@@ -69,7 +69,8 @@ const box = (w, h, d) => {
   const k = w + ',' + h + ',' + d;
   return GC[k] || (GC[k] = new T.BoxGeometry(w, h, d));
 };
-function worldUV(geo, tu, tv) {
+/** UV en coordonnées du monde ; off décale la texture le long des façades (fenêtres centrées sur les travées). */
+function worldUV(geo, tu, tv, off = 0) {
   const p = geo.attributes.position,
     n = geo.attributes.normal,
     uv = geo.attributes.uv;
@@ -80,7 +81,7 @@ function worldUV(geo, tu, tv) {
     const x = p.getX(i),
       y = p.getY(i),
       z = p.getZ(i);
-    uv.setXY(i, (Math.abs(nx) > 0.5 ? z : x) / tu, y / tv);
+    uv.setXY(i, (Math.abs(nx) > 0.5 ? z : x) / tu + off, y / tv);
   }
   uv.needsUpdate = true;
 }

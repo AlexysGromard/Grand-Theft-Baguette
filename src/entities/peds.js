@@ -7,7 +7,7 @@ import { navTarget } from '../world/navigation.js';
 import { carDamage } from './vehicles.js';
 import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
-import { blocks, collideCircle, insideSolid, nearestBlock, nearestS, perimPos } from '../world/city.js';
+import { blocks, collideCircle, los, nearestBlock, nearestS, perimPos } from '../world/city.js';
 import { RC } from '../world/layout.js';
 
 /* ================= PIÉTONS ================= */
@@ -163,12 +163,6 @@ function copsNear(e, r) {
       return true;
   return false;
 }
-const inView = (a, x, y) => {
-  const d = hyp(a.x - x, a.y - y),
-    n = Math.ceil(d / 24);
-  for (let i = 1; i < n; i++) if (insideSolid(x + ((a.x - x) * i) / n, y + ((a.y - y) * i) / n)) return false;
-  return true;
-};
 const COP_SEES = 840, // ~60 m, sans bâtiment entre les deux
   WITNESS = 560; // ~40 m : un passant appelle le 17 après quelques secondes
 /** Explosion du joueur : +2 étoiles seulement si un flic l'a vue ou si un passant a le temps d'appeler. */
@@ -176,7 +170,7 @@ function witnessBlast(x, y) {
   const cops = S.cars
     .filter((c) => c.cop && !c.wreck)
     .concat(S.peds.filter((p) => (p.type === 'cop' || p.type === 'crs') && p.state !== 'dead'));
-  if (cops.some((c) => hyp(c.x - x, c.y - y) < COP_SEES && inView(c, x, y))) {
+  if (cops.some((c) => hyp(c.x - x, c.y - y) < COP_SEES && los(c.x, c.y, x, y))) {
     addWanted(2, 'Explosion sous les yeux de la police !');
     return;
   }

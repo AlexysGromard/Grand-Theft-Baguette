@@ -5,7 +5,7 @@ import { M, S, player, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp } from '../core/utils.js';
 import { gps, gpsHint } from '../game/gps.js';
 import { blocks } from '../world/city.js';
-import { RC, WORLD } from '../world/layout.js';
+import { NB, RC, WORLD } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
 import { rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
@@ -32,6 +32,8 @@ MAPC.width = MAPC.height = MAP_PX;
     hopital: '#eef1f3',
     police: '#5a6f96',
     garage: '#b04848',
+    bois: '#3f7a35',
+    usine: '#5f6268',
   };
   for (const row of blocks)
     for (const b of row) {
@@ -43,6 +45,9 @@ MAPC.width = MAPC.height = MAP_PX;
       if (b.type === 'haus') {
         m.fillStyle = '#d6cbb0'; // cour intérieure
         m.fillRect(I.x0 + 110, I.y0 + 110, I.x1 - I.x0 - 220, I.y1 - I.y0 - 220);
+      } else if (b.type === 'usine') {
+        m.fillStyle = '#868c94'; // hangars
+        for (const s of b.sheds) m.fillRect(s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0);
       } else if (b.type === 'parc') {
         const [cx, cy] = b.eif;
         m.fillStyle = '#cdbf96';
@@ -80,11 +85,11 @@ MAPC.width = MAPC.height = MAP_PX;
   m.lineWidth = 4;
   m.setLineDash([22, 22]);
   m.beginPath();
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k <= NB; k++) {
     m.moveTo(RC(0), RC(k));
-    m.lineTo(RC(5), RC(k));
+    m.lineTo(RC(NB), RC(k));
     m.moveTo(RC(k), RC(0));
-    m.lineTo(RC(k), RC(5));
+    m.lineTo(RC(k), RC(NB));
   }
   m.stroke();
   m.setLineDash([]);

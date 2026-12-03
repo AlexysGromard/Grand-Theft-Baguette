@@ -1,7 +1,7 @@
 // Dessin 2D du plan de la ville (sert de texture au sol 3D et aux toits).
 import { ctx } from '../core/canvas.js';
 import { TAU, mulberry } from '../core/utils.js';
-import { HALF_ROAD, LANE, RC } from '../world/layout.js';
+import { HALF_ROAD, LANE, NB, RC } from '../world/layout.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
 
 /* ================= RENDU ================= */
@@ -130,8 +130,8 @@ function drawSidewalk(b) {
 
 /** Rues : taches d'asphalte, caniveaux, bouches d'égout (dessiné une fois dans la texture du sol). */
 function drawStreetDetails() {
-  for (let k = 0; k < 6; k++)
-    for (let sg = 0; sg < 5; sg++)
+  for (let k = 0; k <= NB; k++)
+    for (let sg = 0; sg < NB; sg++)
       for (const horiz of [true, false]) {
         // tronçon de rue entre deux carrefours ; (along, across) -> (x, y)
         const a0 = RC(sg) + HALF_ROAD,
@@ -241,6 +241,16 @@ function drawBlock(b) {
     otext('DU ROND-POINT', cx, cy + 34, '36px ' + AF, '#f1c40f', '#3a1010', 5);
     ctx.fillStyle = '#2b2b2b';
     for (let i = 0; i < 4; i++) circ(I.x0 + 80 + i * 36, I.y0 + 80, 12);
+  } else if (b.type === 'bois') {
+    ctx.fillStyle = '#4f8a3c';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#c9b68a'; // allée cavalière
+    ctx.fillRect(I.x0, cy - 14, w, 28);
+  } else if (b.type === 'usine') {
+    ctx.fillStyle = '#5a5d63';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#e1b12c'; // quais de chargement
+    for (let x = I.x0 + 40; x < I.x1 - 40; x += 46) ctx.fillRect(x, I.y1 - 140, 3, 36);
   } else if (b.type === 'parc') {
     ctx.fillStyle = '#6aa84f';
     ctx.fillRect(I.x0, I.y0, w, h);
@@ -481,10 +491,10 @@ function drawShopFront(s) {
 }
 function drawRoads(vx0, vy0, vx1, vy1) {
   ctx.fillStyle = 'rgba(255,255,255,.78)';
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k <= NB; k++) {
     const y = RC(k);
     if (y < vy0 - 80 || y > vy1 + 80) continue;
-    for (let sg = 0; sg < 5; sg++) {
+    for (let sg = 0; sg < NB; sg++) {
       const xa = RC(sg) + HALF_ROAD,
         xb = RC(sg + 1) - HALF_ROAD;
       if (xb < vx0 || xa > vx1) continue;
@@ -497,10 +507,10 @@ function drawRoads(vx0, vy0, vx1, vy1) {
       }
     }
   }
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k <= NB; k++) {
     const x = RC(k);
     if (x < vx0 - 80 || x > vx1 + 80) continue;
-    for (let sg = 0; sg < 5; sg++) {
+    for (let sg = 0; sg < NB; sg++) {
       const ya = RC(sg) + HALF_ROAD,
         yb = RC(sg + 1) - HALF_ROAD;
       if (yb < vy0 || ya > vy1) continue;

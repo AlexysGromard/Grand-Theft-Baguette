@@ -36,6 +36,8 @@ const CHOICES = {
   place: ['wallace', 'morris', 'banc', 'banc'],
   parc: ['banc', 'banc', 'poubelle', 'wallace'],
   cite: ['banc', 'poubelle', 'poubelle', null],
+  bois: ['banc', 'poubelle', null, null],
+  usine: ['poubelle', null, null],
 };
 const CAFES = new Set(['boulangerie', 'tabac', 'grec']);
 

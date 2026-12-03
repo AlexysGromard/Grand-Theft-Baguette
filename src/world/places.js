@@ -16,7 +16,7 @@ const SHOPS = [
   { kind: 'garage', name: 'Garage du Rond-Point', bx: 1, by: 3, side: 'E', off: 0.5 },
   { kind: 'grec', name: 'Le Grec « Sandwich-Frites »', bx: 2, by: 3, side: 'S', off: 0.4 },
   { kind: 'hopital', name: 'Hôpital Sainte-Baguette', bx: 0, by: 2, side: 'E', off: 0.5 },
-  { kind: 'concession', name: "Concession « Prestige de l'Étoile »", bx: 0, by: 0, side: 'S', off: 0.5 },
+  { kind: 'concession', name: "Concession « Prestige de l'Étoile »", bx: 5, by: 2, side: 'S', off: 0.5 },
 ];
 for (const s of SHOPS) {
   const b = blocks[s.by][s.bx];
@@ -59,6 +59,11 @@ const ROUNDS = [
   [4, 2],
   [3, 4],
   [2, 0],
+  [5, 2],
+  [7, 4],
+  [4, 6],
+  [6, 6],
+  [2, 6],
 ];
 const RADARS = [
   { ax: 'h', k: 1, seg: 0, lim: 50 },
@@ -69,6 +74,9 @@ const RADARS = [
   { ax: 'h', k: 0, seg: 2, lim: 70 },
   { ax: 'v', k: 0, seg: 1, lim: 70 },
   { ax: 'v', k: 2, seg: 0, lim: 50 },
+  { ax: 'h', k: 5, seg: 5, lim: 50 },
+  { ax: 'v', k: 6, seg: 6, lim: 70 },
+  { ax: 'h', k: 7, seg: 1, lim: 90 },
 ].map((r) => {
   const al = RC(r.seg) + SEG / 2; // au milieu du tronçon
   return Object.assign(r, { x: r.ax === 'h' ? al : RC(r.k), y: r.ax === 'h' ? RC(r.k) : al, cd: 0 });

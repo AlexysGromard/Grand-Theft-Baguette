@@ -1,7 +1,7 @@
 // Navigation des poursuivants sur la grille de rues (pure : pas de DOM, testable).
 import { clamp, hyp } from '../core/utils.js';
 import { los } from './city.js';
-import { HALF_ROAD, RC, SEG } from './layout.js';
+import { HALF_ROAD, NB, RC, SEG } from './layout.js';
 
 function navTarget(e, P) {
   if (e.navT > 0) {
@@ -15,10 +15,10 @@ function navTarget(e, P) {
   }
   const fi = (e.x - HALF_ROAD) / SEG,
     fj = (e.y - HALF_ROAD) / SEG,
-    i = clamp(Math.round(fi), 0, 5),
-    j = clamp(Math.round(fj), 0, 5);
-  const pi = clamp(Math.round((P.x - HALF_ROAD) / SEG), 0, 5),
-    pj = clamp(Math.round((P.y - HALF_ROAD) / SEG), 0, 5),
+    i = clamp(Math.round(fi), 0, NB),
+    j = clamp(Math.round(fj), 0, NB);
+  const pi = clamp(Math.round((P.x - HALF_ROAD) / SEG), 0, NB),
+    pj = clamp(Math.round((P.y - HALF_ROAD) / SEG), 0, NB),
     ix = RC(i),
     iy = RC(j);
   const onH = Math.abs(e.y - iy) < 90,
@@ -39,15 +39,15 @@ function navTarget(e, P) {
       ty = RC(j + Math.sign(dj));
     }
   } else if (onH) {
-    const ia = clamp(Math.floor(fi), 0, 5),
-      ib = clamp(Math.ceil(fi), 0, 5);
+    const ia = clamp(Math.floor(fi), 0, NB),
+      ib = clamp(Math.ceil(fi), 0, NB);
     const da = Math.abs(RC(ia) - P.x) + Math.abs(iy - P.y),
       db = Math.abs(RC(ib) - P.x) + Math.abs(iy - P.y);
     tx = da < db ? RC(ia) : RC(ib);
     ty = iy;
   } else if (onV) {
-    const ja = clamp(Math.floor(fj), 0, 5),
-      jb = clamp(Math.ceil(fj), 0, 5);
+    const ja = clamp(Math.floor(fj), 0, NB),
+      jb = clamp(Math.ceil(fj), 0, NB);
     const da = Math.abs(RC(ja) - P.y) + Math.abs(ix - P.x),
       db = Math.abs(RC(jb) - P.y) + Math.abs(ix - P.x);
     ty = da < db ? RC(ja) : RC(jb);

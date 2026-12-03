@@ -1,9 +1,9 @@
 // Itinéraires sur le réseau de rues (pur : pas de DOM, testable).
-// Les rues forment une grille : 6 x 6 carrefours aux coordonnées RC(i), RC(j), reliés à leurs voisins.
+// Les rues forment une grille : (NB + 1) x (NB + 1) carrefours aux coordonnées RC(i), RC(j), reliés à leurs voisins.
 import { clamp, hyp } from '../core/utils.js';
-import { RC, SEG } from './layout.js';
+import { NB, RC, SEG } from './layout.js';
 
-const N = 6; // carrefours par axe
+const N = NB + 1; // carrefours par axe
 const id = (i, j) => j * N + i;
 const node = (n) => ({ x: RC(n % N), y: RC(Math.floor(n / N)) });
 

@@ -10,7 +10,7 @@ import { deploy, updCopCar } from './police.js';
 import { toast } from '../game/objectives.js';
 import { popText, sparks } from '../systems/effects.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
-import { ANG, DX, DY, LANE, RC } from '../world/layout.js';
+import { ANG, DX, DY, LANE, NB, RC } from '../world/layout.js';
 
 /* ================= VÉHICULES ================= */
 const MODELS = {
@@ -808,7 +808,7 @@ function planTurn(c) {
     if (nd === (d + 2) % 4) continue;
     const ni = i + DX[nd],
       nj = j + DY[nd];
-    if (ni < 0 || ni > 5 || nj < 0 || nj > 5) continue;
+    if (ni < 0 || ni > NB || nj < 0 || nj > NB) continue;
     if (segBlocked(i, j, nd)) continue;
     opts.push(nd);
     if (nd === d) opts.push(nd, nd);
@@ -820,12 +820,12 @@ function planTurn(c) {
 }
 function spawnTraffic(P, init) {
   for (let t = 0; t < 20; t++) {
-    const i = ri(0, 5),
-      j = ri(0, 5),
+    const i = ri(0, NB),
+      j = ri(0, NB),
       d = ri(0, 3),
       ni = i + DX[d],
       nj = j + DY[d];
-    if (ni < 0 || ni > 5 || nj < 0 || nj > 5 || segBlocked(i, j, d)) continue;
+    if (ni < 0 || ni > NB || nj < 0 || nj > NB || segBlocked(i, j, d)) continue;
     const tt = rand(90, 678),
       x = RC(i) + DX[d] * tt - DY[d] * LANE,
       y = RC(j) + DY[d] * tt + DX[d] * LANE;
@@ -921,7 +921,7 @@ function updTraffic(c, dt) {
     }
     c.ti += DX[c.dir];
     c.tj += DY[c.dir];
-    if (c.ti < 0 || c.ti > 5 || c.tj < 0 || c.tj > 5) {
+    if (c.ti < 0 || c.ti > NB || c.tj < 0 || c.tj > NB) {
       c.remove = true;
       return;
     }

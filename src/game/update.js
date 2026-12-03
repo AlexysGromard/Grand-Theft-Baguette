@@ -22,8 +22,8 @@ import { flashed, obj, toast } from './objectives.js';
 import { throwNade, updBoules, updBullets, updGas, updNades, updParts } from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../ui/shop.js';
-import { nearestBlock } from '../world/city.js';
-import { CELL, HALF_ROAD, KMH, PARK, RC, SEG } from '../world/layout.js';
+import { blocks, nearestBlock } from '../world/city.js';
+import { CELL, HALF_ROAD, KMH, NB, PARK, RC, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../world/places.js';
 import { updSave } from './save.js';
 import { updGps } from './gps.js';
@@ -48,15 +48,39 @@ function respawnWorld() {
     c.locked = MODELS[model].tier >= 5;
     S.cars.push(c);
   });
+  // quartier chic : voitures de luxe garées le long des trottoirs (graine dédiée)
+  const Rl = mulberry(1789),
+    lux = Object.keys(MODELS).filter((k) => MODELS[k].tier === 4),
+    gapC = HALF_ROAD - PARK;
+  for (const row of blocks)
+    for (const b of row) {
+      if (!b.chic) continue;
+      for (const side of 'NSEW') {
+        if (Rl() < 0.4) continue;
+        const u = 0.15 + Rl() * 0.7,
+          along = (x0, x1) => x0 + (x1 - x0) * u,
+          q =
+            side === 'S'
+              ? [along(b.x0, b.x1), b.y1 + gapC, PI]
+              : side === 'N'
+                ? [along(b.x0, b.x1), b.y0 - gapC, 0]
+                : side === 'E'
+                  ? [b.x1 + gapC, along(b.y0, b.y1), PI / 2]
+                  : [b.x0 - gapC, along(b.y0, b.y1), -PI / 2];
+        const model = lux[Math.floor(Rl() * lux.length)];
+        if (S.cars.some((c) => hyp(c.x - q[0], c.y - q[1]) < 80)) continue;
+        S.cars.push(Object.assign(makeCar(model, q[0], q[1], q[2]), { parked: true }));
+      }
+    }
   for (let n = 0; n < 60; n++) {
     const h = Rp() < 0.5,
-      k = Math.floor(Rp() * 6),
-      seg = Math.floor(Rp() * 5),
+      k = Math.floor(Rp() * (NB + 1)),
+      seg = Math.floor(Rp() * NB),
       al = seg * SEG + CELL + 40 + Rp() * (SEG - CELL - 80),
       side = Rp() < 0.5 ? -1 : 1,
       off = side * PARK;
     if (h && k === 2 && seg === 2) continue;
-    if ((k === 0 && side < 0) || (k === 5 && side > 0)) continue;
+    if ((k === 0 && side < 0) || (k === NB && side > 0)) continue;
     const x = h ? al : RC(k) + off,
       y = h ? RC(k) + off : al,
       a = h ? (side > 0 ? 0 : PI) : side > 0 ? -PI / 2 : PI / 2;
