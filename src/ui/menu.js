@@ -9,6 +9,7 @@ import { disableSave, resetGame } from '../game/save.js';
 import { closeWheel } from './wheel.js';
 import { isThirdPerson } from '../game/view.js';
 import { requestLock } from './pointer.js';
+import { setQuality } from '../render/quality.js';
 
 const $ = (id) => document.getElementById(id);
 const kbd = (k) => `<kbd>${k}</kbd>`;
@@ -82,6 +83,7 @@ function syncForm() {
   $('set-sens').value = Math.round(settings.mouseSens * 100);
   $('set-invert').checked = settings.invertY;
   $('set-autocam').checked = settings.autoCam;
+  $('set-quality').value = settings.quality;
   $('set-shake').checked = settings.shake;
   $('set-gpsvoice').checked = settings.gpsVoice;
 }
@@ -116,6 +118,7 @@ $('set-carview').onchange = (e) => setSetting('carView', e.target.value);
 $('set-sens').oninput = (e) => setSetting('mouseSens', e.target.value / 100);
 $('set-invert').onchange = (e) => setSetting('invertY', e.target.checked);
 $('set-autocam').onchange = (e) => setSetting('autoCam', e.target.checked);
+$('set-quality').onchange = (e) => setQuality(e.target.value);
 $('set-shake').onchange = (e) => setSetting('shake', e.target.checked);
 $('set-gpsvoice').onchange = (e) => setSetting('gpsVoice', e.target.checked);
 $('restart').onclick = () => {

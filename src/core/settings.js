@@ -9,6 +9,7 @@ const DEFAULTS = {
   carView: 'chase', // vue en voiture (touche V) : 'top' | 'chase' | 'chaseFar' | 'hood'
   mouseSens: 0.5, // sensibilité de la souris en vue 3e personne (0..1)
   invertY: false, // inverser l'axe vertical de la souris
+  quality: 'auto', // qualité graphique : 'auto' | 'high' | 'medium' | 'low'
   autoCam: true, // à pied, la caméra repasse dans le dos du personnage quand on joue au clavier
   shake: true, // tremblements d'écran (chocs, explosions)
   station: 'musette', // station de l'autoradio
@@ -21,6 +22,7 @@ const CHOICES = {
   station: ['off', 'musette', 'info'],
   footView: ['top', 'shoulder', 'far'],
   carView: ['top', 'chase', 'chaseFar', 'hood'],
+  quality: ['auto', 'high', 'medium', 'low'],
 };
 
 /**

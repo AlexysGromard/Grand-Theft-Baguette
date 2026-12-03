@@ -28,8 +28,13 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -750, right: 750, top: 750, bottom: -750, near: 10, far: 3000 });
 sun.shadow.bias = -0.0006;
 scene.add(sun, sun.target);
+let maxPixelRatio = 1.5; // réglé par la qualité graphique (quality.js)
+function setMaxPixelRatio(r) {
+  maxPixelRatio = r;
+  resize3D();
+}
 function resize3D() {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
   renderer.setSize(W, H, false);
   camera.aspect = W / H;
   camera.updateProjectionMatrix();
@@ -75,4 +80,4 @@ const camLook = new T.Vector3(1950, 0, 1650),
   TV = new T.Vector3(),
   TV2 = new T.Vector3();
 
-export { TV, TV2, box, camLook, camPos, camera, ctex, mat, renderer, scene, sun, worldUV };
+export { TV, TV2, box, camLook, camPos, camera, ctex, mat, renderer, scene, setMaxPixelRatio, sun, worldUV };

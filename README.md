@@ -70,6 +70,18 @@ La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu
 
 Le rendu a été calé à l'origine sur three.js r128. Pour garder exactement le même look, `src/render/three/engine.js` désactive la gestion des couleurs introduite en r152 et compense les intensités lumineuses physiques de r155 (× π).
 
+## Performances
+
+Le rendu est pensé pour rester léger quand on ajoutera des décors :
+
+- **Voitures et piétons instanciés** (`src/render/three/instancing.js`) : chaque forme (boîte, cylindre, sphère…) est dessinée en un seul appel GPU pour tous les véhicules et passants. Un nouveau modèle se décrit comme une liste de pièces (`carParts`, `pedParts` dans `entities3d.js`).
+- **Ville statique fusionnée** (`staticMerge.js`) : à la fin de `city3d.js`, tout le décor fixe est regroupé en un maillage par matériau. Un nouveau décor statique ajouté dans `city3d.js` est fusionné automatiquement.
+- **Murs ajourés dans le shader** (`seeThrough.js`) quand ils cachent le joueur ; la caméra évite les bâtiments grâce à leurs boîtes englobantes (`occluders`).
+- **Qualité graphique** (menu pause) : Haute, Moyenne, Basse (sans ombres) ou Auto, qui baisse d'un cran si le jeu passe sous 40 i/s.
+- **`F3`** affiche les images par seconde, le temps par image, les appels de dessin et les triangles.
+
+Ordre de grandeur en vue épaule : ~115 appels de dessin par image (contre ~1 400 avant l'optimisation) et ~1 ms de JavaScript pour préparer une image (contre ~4 ms).
+
 ## Déploiement
 
 Le workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) :

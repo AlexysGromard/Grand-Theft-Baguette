@@ -4,99 +4,12 @@ import { M, S, player } from '../../core/state.js';
 import { PI, hyp, shade } from '../../core/utils.js';
 import { nearDoor } from '../../entities/player.js';
 import { shopRings } from './city3d.js';
-import { box, camLook, ctex, mat, scene } from './engine.js';
+import { camLook, ctex, mat, scene } from './engine.js';
+import { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color } from './instancing.js';
 
-/* objets dynamiques */
-const WHEEL = new T.CylinderGeometry(3.6, 3.6, 3, 12).rotateX(PI / 2),
-  mTire = mat('#151515'),
-  mGlass = mat('#1c2a38');
-const mB = (c) => new T.MeshBasicMaterial({ color: c });
-const mHead = mB(0xfff6c2),
-  mTailOff = mB(0x7a1515),
-  mTailOn = mB(0xff2a2a),
-  mBlueOn = mB(0x4d8bff),
-  mBlueOff = mB(0x1d2f66),
-  mRedOn = mB(0xff3030),
-  mRedOff = mB(0x5a1010);
-const mNeon = new T.MeshBasicMaterial({
-  color: 0x00ffd0,
-  transparent: true,
-  opacity: 0.5,
-  depthWrite: false,
-});
-function buildCar(c, col) {
-  const m = c.m,
-    L = m.l,
-    Wd = m.w,
-    g = new T.Group(),
-    van = !!m.crs,
-    bh = van ? 17 : 8,
-    base = 3;
-  const add = (geo, mt, x, y, z, sh) => {
-    const me = new T.Mesh(geo, mt);
-    me.position.set(x, y, z);
-    if (sh) me.castShadow = true;
-    g.add(me);
-    return me;
-  };
-  add(box(L, bh, Wd), mat(col), 0, base + bh / 2, 0, true);
-  if (van) add(box(4, 8, Wd - 1.5), mGlass, L / 2 - 2.5, base + bh - 4.5, 0);
-  else {
-    const rl = L * 0.46,
-      rx = -L * 0.06;
-    add(box(rl + 6, 6.5, Wd - 2.4), mGlass, rx, base + bh + 3.2, 0, true);
-    add(box(rl, 1.6, Wd - 3), mat(c.wreck ? '#1a1716' : shade(col, -0.12)), rx, base + bh + 7.2, 0);
-    if (m.cv) add(box(rl * 0.7, 0.6, Wd - 5), mat('#3b3b3b'), rx, base + bh + 8.2, 0);
-  }
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) add(WHEEL, mTire, sx * (L / 2 - 7), 3.6, sz * (Wd / 2 - 0.5));
-  if (!c.wreck) {
-    for (const sz of [-1, 1]) add(box(1, 2.5, 4), mHead, L / 2 + 0.3, base + bh - 2.5, sz * (Wd / 2 - 3.5));
-    g.userData.tail = [-1, 1].map((sz) =>
-      add(box(1, 2.5, 4), mTailOff, -L / 2 - 0.3, base + bh - 2.5, sz * (Wd / 2 - 3.5)),
-    );
-    if (m.police && !m.crs) {
-      add(box(L - 8, 2.2, Wd + 0.4), mat('#1d3f8f'), 0, base + 3, 0);
-      add(box(L - 8, 0.8, Wd + 0.5), mat('#d62828'), 0, base + 4.6, 0);
-    }
-    if (m.crs || m.poste)
-      add(box(L - 4, 1.6, Wd + 0.4), mat(m.poste ? '#1d3f8f' : '#ffffff'), 0, base + bh * 0.55, 0);
-    if (m.police) {
-      const rx = van ? L * 0.25 : -L * 0.06,
-        ry = van ? base + bh + 1.2 : base + bh + 8.9;
-      g.userData.bar = [
-        add(box(3, 1.8, Wd * 0.36), mBlueOff, rx, ry, -Wd * 0.19),
-        add(box(3, 1.8, Wd * 0.36), mRedOff, rx, ry, Wd * 0.19),
-      ];
-    }
-    if (m.spoiler) {
-      add(box(2, 1.2, Wd + 1), mat('#111'), -L / 2 + 1, base + bh + 5, 0);
-      for (const sz of [-1, 1])
-        add(box(1.5, 4, 1.5), mat('#111'), -L / 2 + 1.5, base + bh + 2, sz * (Wd / 2 - 3));
-    }
-    if (c.tuned) {
-      const n = new T.Mesh(box(L + 6, 0.3, Wd + 6), mNeon);
-      n.position.y = 0.5;
-      g.add(n);
-    }
-  }
-  return g;
-}
-const PG = {
-  leg: box(3, 8, 3),
-  torso: box(5, 9, 10),
-  arm: box(2.6, 8, 2.6),
-  head: new T.SphereGeometry(3.6, 10, 8),
-  beret: new T.CylinderGeometry(4.3, 4.3, 1.6, 12),
-  hair: new T.SphereGeometry(3.8, 10, 8),
-  helmet: new T.SphereGeometry(4.6, 10, 8),
-  shield: box(1, 15, 11),
-  bag: new T.CylinderGeometry(1.1, 1.1, 18, 6),
-  gun: box(7, 2, 2),
-  shot: box(14, 2.2, 2.2),
-  cap: new T.CylinderGeometry(4, 3.8, 2.2, 12),
-  stick: new T.CylinderGeometry(0.6, 0.6, 16, 5),
-};
+/* ---------- voitures et piétons : pièces instanciées ---------- */
+// Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
+// à chaque frame on les place dans les réserves d'instances (un appel GPU par réserve, pas par pièce).
 const mStripe = new T.MeshLambertMaterial({
   map: ctex(
     16,
@@ -110,7 +23,124 @@ const mStripe = new T.MeshLambertMaterial({
     true,
   ),
 });
-const mShield = new T.MeshLambertMaterial({ color: 0xaac4dc, transparent: true, opacity: 0.55 });
+const POOL = {
+  box: new InstancePool(UNIT_BOX, new T.MeshLambertMaterial(), 4096),
+  stripe: new InstancePool(UNIT_BOX, mStripe, 512), // marinières
+  cyl: new InstancePool(UNIT_CYL, new T.MeshLambertMaterial(), 1024),
+  sphere: new InstancePool(UNIT_SPHERE, new T.MeshLambertMaterial(), 512),
+  light: new InstancePool(UNIT_BOX, new T.MeshBasicMaterial(), 1024, { shadow: false }), // phares, feux, gyrophares
+  neon: new InstancePool(
+    UNIT_BOX,
+    new T.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false }),
+    64,
+    { shadow: false },
+  ),
+  shield: new InstancePool(UNIT_BOX, new T.MeshLambertMaterial({ transparent: true, opacity: 0.55 }), 64, {
+    shadow: false,
+  }),
+};
+// couleurs qui changent pendant le jeu (feux stop, gyrophares)
+const LIGHTS = {
+  tailOff: color(0x7a1515),
+  tailOn: color(0xff2a2a),
+  blueOn: color(0x4d8bff),
+  blueOff: color(0x1d2f66),
+  redOn: color(0xff3030),
+  redOff: color(0x5a1010),
+};
+
+const _p = new T.Vector3(),
+  _s = new T.Vector3(),
+  _q = new T.Quaternion(),
+  _e = new T.Euler(),
+  _base = new T.Matrix4(),
+  _pivot = new T.Matrix4(),
+  _world = new T.Matrix4();
+/** Transformation locale d'une pièce : position, taille, rotations éventuelles autour de x et z. */
+function local(x, y, z, sx, sy, sz, rx = 0, rz = 0, out = new T.Matrix4()) {
+  _q.setFromEuler(_e.set(rx, 0, rz));
+  return out.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
+}
+
+function carParts(c, col) {
+  const m = c.m,
+    L = m.l,
+    Wd = m.w,
+    van = !!m.crs,
+    bh = van ? 17 : 8,
+    base = 3,
+    parts = [];
+  const add = (pool, col, x, y, z, sx, sy, sz, rx, rz, extra) =>
+    parts.push({ pool, color: col && color(col), m: local(x, y, z, sx, sy, sz, rx, rz), ...extra });
+  add('box', col, 0, base + bh / 2, 0, L, bh, Wd);
+  if (van) add('box', '#1c2a38', L / 2 - 2.5, base + bh - 4.5, 0, 4, 8, Wd - 1.5);
+  else {
+    const rl = L * 0.46,
+      rx = -L * 0.06;
+    add('box', '#1c2a38', rx, base + bh + 3.2, 0, rl + 6, 6.5, Wd - 2.4);
+    add('box', c.wreck ? '#1a1716' : shade(col, -0.12), rx, base + bh + 7.2, 0, rl, 1.6, Wd - 3);
+    if (m.cv) add('box', '#3b3b3b', rx, base + bh + 8.2, 0, rl * 0.7, 0.6, Wd - 5);
+  }
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      add('cyl', '#151515', sx * (L / 2 - 7), 3.6, sz * (Wd / 2 - 0.5), 3.6, 3, 3.6, PI / 2);
+  if (!c.wreck) {
+    for (const sz of [-1, 1]) {
+      add('light', '#fff6c2', L / 2 + 0.3, base + bh - 2.5, sz * (Wd / 2 - 3.5), 1, 2.5, 4);
+      add('light', null, -L / 2 - 0.3, base + bh - 2.5, sz * (Wd / 2 - 3.5), 1, 2.5, 4, 0, 0, {
+        dyn: 'tail',
+      });
+    }
+    if (m.police && !m.crs) {
+      add('box', '#1d3f8f', 0, base + 3, 0, L - 8, 2.2, Wd + 0.4);
+      add('box', '#d62828', 0, base + 4.6, 0, L - 8, 0.8, Wd + 0.5);
+    }
+    if (m.crs || m.poste)
+      add('box', m.poste ? '#1d3f8f' : '#ffffff', 0, base + bh * 0.55, 0, L - 4, 1.6, Wd + 0.4);
+    if (m.police) {
+      const rx = van ? L * 0.25 : -L * 0.06,
+        ry = van ? base + bh + 1.2 : base + bh + 8.9;
+      add('light', null, rx, ry, -Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'blue' });
+      add('light', null, rx, ry, Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'red' });
+    }
+    if (m.spoiler) {
+      add('box', '#111', -L / 2 + 1, base + bh + 5, 0, 2, 1.2, Wd + 1);
+      for (const sz of [-1, 1])
+        add('box', '#111', -L / 2 + 1.5, base + bh + 2, sz * (Wd / 2 - 3), 1.5, 4, 1.5);
+    }
+    if (c.tuned) add('neon', '#00ffd0', 0, 0.5, 0, L + 6, 0.3, Wd + 6);
+  }
+  return parts;
+}
+
+function pedParts(p, weapon) {
+  const parts = [],
+    shirtPool = p.stripes ? 'stripe' : 'box',
+    shirt = p.stripes ? '#ffffff' : p.shirt;
+  const add = (pool, col, x, y, z, sx, sy, sz, rx, rz, extra) =>
+    parts.push({ pool, color: color(col), m: local(x, y, z, sx, sy, sz, rx, rz), ...extra });
+  // jambes : articulées à la hanche (y = 8), la pièce pend de 4 sous le pivot
+  for (const s of [-1, 1]) add('box', p.pants || '#2c3440', 0, -4, 0, 3, 8, 3, 0, 0, { leg: s });
+  add(shirtPool, shirt, 0, 12.5, 0, 5, 9, 10);
+  add(shirtPool, shirt, 0, 12.5, -6.3, 2.6, 8, 2.6);
+  add(shirtPool, shirt, 0, 12.5, 6.3, 2.6, 8, 2.6, 0, 0, { arm: true }); // bras qui frappe (joueur)
+  add('sphere', p.skin, 0, 20.5, 0, 3.6, 3.6, 3.6);
+  if (p.type === 'crs') {
+    add('sphere', '#1b2740', 0, 21.3, 0, 4.6, 4.6, 4.6);
+    add('shield', '#aac4dc', 6, 12, 0, 1, 15, 11);
+  } else if (p.type === 'cop') {
+    add('cyl', '#1a2547', 0, 23.6, 0, 3.9, 2.2, 3.9);
+    add('box', '#111', 3.6, 22.8, 0, 3, 0.8, 6);
+  } else if (p.hat === 'beret') add('cyl', '#151515', -0.4, 23.6, 0, 4.3, 1.6, 4.3, 0, 0.15);
+  else add('sphere', p.hair || '#2b1d12', -0.8, 21.4, 0, 3.8, 3.8 * 0.8, 3.8);
+  if (p.baguette || weapon === 'baguette') add('cyl', '#d39b4a', 4, 11, 6.6, 1.1, 18, 1.1, 0, PI / 2);
+  if (weapon === 'pistol') add('box', '#222', 5, 12, 6.6, 7, 2, 2);
+  if (weapon === 'shotgun') add('box', '#2a2a2a', 5, 12, 6.6, 14, 2.2, 2.2);
+  if (p.sign) add('cyl', '#6b4a2a', 1, 27, 0, 0.6, 16, 0.6);
+  return parts;
+}
+
+/** Texture d'un panneau de manif (une par slogan). */
 const SIGNM = {};
 const signMat = (s) =>
   SIGNM[s] ||
@@ -128,54 +158,43 @@ const signMat = (s) =>
       g.fillText(s, w / 2, h / 2 + 1);
     }),
   }));
-function buildPed(p, weapon) {
-  const g = new T.Group(),
-    pants = mat(p.pants || '#2c3440'),
-    skin = mat(p.skin),
-    shirt = p.stripes ? mStripe : mat(p.shirt),
-    legs = [];
-  for (const s of [-1, 1]) {
-    const lg = new T.Group();
-    lg.position.set(0, 8, s * 2.4);
-    const m = new T.Mesh(PG.leg, pants);
-    m.position.y = -4;
-    lg.add(m);
-    g.add(lg);
-    legs.push(lg);
+
+/** Place les pièces d'une voiture dans les réserves. */
+function drawCar(c, blink) {
+  const col = c.wreck ? '#2b2623' : c.color,
+    key = col + (c.tuned ? 't' : '');
+  if (c.__partsKey !== key) {
+    c.__parts = carParts(c, col);
+    c.__partsKey = key;
   }
-  const add = (geo, m, x, y, z) => {
-    const me = new T.Mesh(geo, m);
-    me.position.set(x, y, z);
-    g.add(me);
-    return me;
-  };
-  add(PG.torso, shirt, 0, 12.5, 0).castShadow = true;
-  const arms = [add(PG.arm, shirt, 0, 12.5, -6.3), add(PG.arm, shirt, 0, 12.5, 6.3)];
-  add(PG.head, skin, 0, 20.5, 0);
-  if (p.type === 'crs') {
-    add(PG.helmet, mat('#1b2740'), 0, 21.3, 0);
-    add(PG.shield, mShield, 6, 12, 0);
-  } else if (p.type === 'cop') {
-    add(PG.cap, mat('#1a2547'), 0, 23.6, 0);
-    add(box(3, 0.8, 6), mat('#111'), 3.6, 22.8, 0);
-  } else if (p.hat === 'beret') {
-    add(PG.beret, mat('#151515'), -0.4, 23.6, 0).rotation.z = 0.15;
-  } else add(PG.hair, mat(p.hair || '#2b1d12'), -0.8, 21.4, 0).scale.set(1, 0.8, 1);
-  if (p.baguette || weapon === 'baguette') add(PG.bag, mat('#d39b4a'), 4, 11, 6.6).rotation.z = PI / 2;
-  if (weapon === 'pistol') add(PG.gun, mat('#222'), 5, 12, 6.6);
-  if (weapon === 'shotgun') add(PG.shot, mat('#2a2a2a'), 5, 12, 6.6);
-  if (p.sign) {
-    add(PG.stick, mat('#6b4a2a'), 1, 27, 0);
-    const sp = new T.Sprite(signMat(p.sign));
-    sp.scale.set(p.sign.length * 3.4 + 8, 10, 1);
-    sp.position.y = 38;
-    g.add(sp);
-    g.userData.sign = sp;
+  _q.setFromEuler(_e.set(0, -c.a, 0));
+  _base.compose(_p.set(c.x, 0, c.y), _q, _s.set(1, 1, 1));
+  for (const part of c.__parts) {
+    let col = part.color;
+    if (part.dyn === 'tail') col = c.brake ? LIGHTS.tailOn : LIGHTS.tailOff;
+    else if (part.dyn === 'blue') col = c.siren && blink ? LIGHTS.blueOn : LIGHTS.blueOff;
+    else if (part.dyn === 'red') col = c.siren && !blink ? LIGHTS.redOn : LIGHTS.redOff;
+    POOL[part.pool].push(_world.multiplyMatrices(_base, part.m), col);
   }
-  g.userData.legs = legs;
-  g.userData.arms = arms;
-  return g;
 }
+
+/** Place les pièces d'un piéton (ou du joueur), avec la marche et le coup de poing. */
+function drawPed(o, parts, t, moving, down, armSwing = 0) {
+  _q.setFromEuler(_e.set(0, -o.a, down ? -PI / 2 : 0));
+  _base.compose(_p.set(o.x, down ? 2.6 : 0, o.y), _q, _s.set(1, 1, 1));
+  const sw = moving && !down ? Math.sin(t * 0.35) * 0.6 : 0;
+  for (const part of parts) {
+    if (part.leg) {
+      // pivot de la hanche, puis la jambe
+      local(0, 8, part.leg * 2.4, 1, 1, 1, 0, part.leg < 0 ? sw : -sw, _pivot);
+      _world.multiplyMatrices(_base, _pivot).multiply(part.m);
+    } else if (part.arm && armSwing) {
+      _world.multiplyMatrices(_base, local(0, 12.5, 6.3, 2.6, 8, 2.6, 0, armSwing, _pivot));
+    } else _world.multiplyMatrices(_base, part.m);
+    POOL[part.pool].push(_world, part.color);
+  }
+}
+
 const EMO = {};
 const emoMat = (e) =>
   EMO[e] ||
@@ -292,48 +311,38 @@ function syncObj(o, key, build) {
   g.userData.fr = FR;
   return g;
 }
-function posePed(g, p, t, moving, down) {
-  g.position.set(p.x, down ? 2.6 : 0, p.y);
-  g.rotation.set(0, -p.a, down ? -PI / 2 : 0);
-  const sw = moving && !down ? Math.sin(t * 0.35) * 0.6 : 0;
-  g.userData.legs[0].rotation.z = sw;
-  g.userData.legs[1].rotation.z = -sw;
-}
 
 function sync3D() {
   FR++;
   const blink = Math.floor(S.time / 8) % 2;
-  for (const c of S.cars) {
-    const col = c.wreck ? '#2b2623' : c.color,
-      g = syncObj(c, col + (c.tuned ? 't' : ''), () => buildCar(c, col));
-    g.visible = Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400;
-    if (!g.visible) continue;
-    g.position.set(c.x, 0, c.y);
-    g.rotation.y = -c.a;
-    if (g.userData.tail) {
-      const tm = c.brake ? mTailOn : mTailOff;
-      g.userData.tail[0].material = tm;
-      g.userData.tail[1].material = tm;
-    }
-    if (g.userData.bar) {
-      const on = c.siren;
-      g.userData.bar[0].material = on && blink ? mBlueOn : mBlueOff;
-      g.userData.bar[1].material = on && !blink ? mRedOn : mRedOff;
-    }
-  }
+  for (const pool of Object.values(POOL)) pool.begin();
+  for (const c of S.cars)
+    if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink);
   for (const p of S.peds) {
-    const g = syncObj(p, 'p', () => buildPed(p));
-    g.visible = Math.abs(p.x - camLook.x) < 1100 && Math.abs(p.y - camLook.z) < 1100;
-    if (!g.visible) continue;
-    posePed(g, p, p.t, p.moving, p.state === 'dead' || p.state === 'knock');
-    if (g.userData.sign) g.userData.sign.visible = p.state === 'march';
+    if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
+    if (!p.__parts) p.__parts = pedParts(p);
+    const down = p.state === 'dead' || p.state === 'knock';
+    drawPed(p, p.__parts, p.t, p.moving, down);
+    if (p.sign && p.state === 'march') {
+      // panneau de manif : sprite à part (texte différent pour chacun)
+      const holder = p.__signHolder || (p.__signHolder = {});
+      const sp = syncObj(holder, p.sign, () => {
+        const s = new T.Sprite(signMat(p.sign));
+        s.scale.set(p.sign.length * 3.4 + 8, 10, 1);
+        return s;
+      });
+      sp.position.set(p.x, 38, p.y);
+    }
   }
   if (!player.car) {
-    const dead = S.over && S.over.type === 'dead',
-      g = syncObj(player, player.weapon, () => buildPed(PLOOK, player.weapon));
-    posePed(g, player, player.walk, player.moving, dead);
-    g.userData.arms[1].rotation.z = player.swing > 0 ? -1.3 : 0;
+    const dead = S.over && S.over.type === 'dead';
+    if (player.__partsKey !== player.weapon) {
+      player.__parts = pedParts(PLOOK, player.weapon);
+      player.__partsKey = player.weapon;
+    }
+    drawPed(player, player.__parts, player.walk, player.moving, dead, player.swing > 0 ? -1.3 : 0);
   }
+  for (const pool of Object.values(POOL)) pool.end();
   for (const k of S.pickups) {
     const e = k.kind === 'cash' ? (k.v >= 100 ? '💰' : '💶') : k.kind === 'merguez' ? '🌭' : '📦';
     const g = syncObj(k, e, () => {

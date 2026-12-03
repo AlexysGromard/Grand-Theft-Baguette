@@ -4,9 +4,14 @@ import { withCtx } from '../../core/canvas.js';
 import { PI, TAU } from '../../core/utils.js';
 import { drawBlock, drawRoads, drawShopFront } from '../draw2d.js';
 import { box, ctex, mat, scene, worldUV } from './engine.js';
+import { seeThrough } from './seeThrough.js';
+import { mergeStatic } from './staticMerge.js';
 import { blocks } from '../../world/city.js';
 import { RC, WORLD } from '../../world/layout.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
+
+// tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
+const existing = new Set(scene.children);
 
 /* textures */
 const texHaus = ctex(
@@ -119,18 +124,21 @@ const mHausWall = new T.MeshLambertMaterial({ map: texHaus }),
 const mConc = new T.MeshLambertMaterial({ map: texConc }),
   mConcTop = mat('#9d978b');
 const M6 = (s, t) => [s, s, t, t, s, s];
+/** Boîtes englobantes des bâtiments : collision de la caméra (la ville fusionnée n'a plus de maillage par bâtiment). */
 const occluders = [];
 function addBox(x0, z0, x1, z1, y0, h, mats, tu, tv, occ) {
   const geo = new T.BoxGeometry(x1 - x0, h, z1 - z0);
   geo.translate(0, h / 2, 0);
   if (tu) worldUV(geo, tu, tv);
-  const ms = occ ? mats.map((m) => m.clone()) : mats;
-  const me = new T.Mesh(geo, ms);
+  if (occ) {
+    occluders.push(new T.Box3(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y0 + h, z1)));
+    for (const m of mats) seeThrough(m); // ajouré quand il cache le joueur
+  }
+  const me = new T.Mesh(geo, mats);
   me.position.set((x0 + x1) / 2, y0, (z0 + z1) / 2);
   me.castShadow = true;
   me.receiveShadow = true;
   scene.add(me);
-  if (occ) occluders.push(me);
   return me;
 }
 function blockRoofTex(b) {
@@ -534,8 +542,15 @@ for (const s of SHOPS) {
   );
   ring.rotation.x = -PI / 2;
   ring.position.set(s.dx, 0.8, s.dy);
+  ring.userData.keep = true; // animé : pas fusionné
   scene.add(ring);
   shopRings.push([s, ring]);
 }
 
-export { occluders, shopRings };
+/* fusion de tout le décor statique (un maillage par matériau) */
+const cityStats = mergeStatic(
+  scene,
+  scene.children.filter((o) => !existing.has(o)),
+);
+
+export { cityStats, occluders, shopRings };
