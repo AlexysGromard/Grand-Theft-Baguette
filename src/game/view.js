@@ -30,6 +30,7 @@ const AIM = { dist: 32, height: 24, side: 8, pitch: 0.08, fov: 42 };
 const PITCH_MIN = -0.35, // regarder vers le haut
   PITCH_MAX = 1.05; // regarder vers le bas
 const RECENTER_AFTER = 75; // frames sans bouger la souris avant que la caméra revienne derrière la voiture
+const RECENTER_DRIVING = 50; // pareil en roulant (~0,8 s)
 
 /** État courant de la caméra, lu par le rendu 3D, la minimap et le joueur. */
 const view = {
@@ -121,9 +122,11 @@ function updView(dt) {
   }
   view.chaseYaw = view.chaseYaw === null ? c.a : chaseStep(view.chaseYaw, c, c.inSteer || 0, dt);
   view.idle += dt;
-  // la caméra revient derrière la voiture si on ne touche plus la souris, ou plus vite quand on roule
-  if (view.idle > RECENTER_AFTER || Math.abs(c.fwd) > 3) {
-    const k = 1 - Math.pow(Math.abs(c.fwd) > 3 ? 0.93 : 0.96, dt);
+  // la caméra revient derrière la voiture quand on ne touche plus la souris (plus tôt et plus vite en
+  // roulant) ; tant qu'on bouge la souris, on peut regarder autour de soi, même à pleine vitesse
+  const moving = Math.abs(c.fwd) > 3;
+  if (view.idle > (moving ? RECENTER_DRIVING : RECENTER_AFTER)) {
+    const k = 1 - Math.pow(moving ? 0.94 : 0.96, dt);
     view.carYaw += angDiff(view.carYaw, 0) * k;
     view.carPitch += (0 - view.carPitch) * k;
   }
