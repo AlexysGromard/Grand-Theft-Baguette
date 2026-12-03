@@ -290,7 +290,7 @@ function update(dt) {
   cleanup();
   updCamera(dt);
   updView(dt);
-  updAudio();
+  updAudio(dt);
   if (S.over) {
     S.over.t -= dt;
     if (S.over.t <= 0) respawn();

@@ -1,8 +1,8 @@
 // Modèles de voitures, physique, collisions, dégâts et trafic.
-import { sfxBoom, sfxCrash, sfxHonk, sfxScreech, sfxThump } from '../audio/audio.js';
+import { sfxBoom, sfxCrash, sfxHonk, sfxThump } from '../audio/audio.js';
 import { K, S, cam, player, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
-import { carPhysics } from './carPhysics.js';
+import { carPhysics, smoothInput, updEngine } from './carPhysics.js';
 import { hitPed, makePed, say } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
@@ -22,6 +22,7 @@ const MODELS = {
     max: 8.6,
     turn: 0.052,
     grip: 0.2,
+    sound: 'city',
     colors: ['#c8102e', '#f2f2f2', '#1d3c78', '#7a7f87', '#2b2b2b', '#e3a21a'],
   },
   twingo: {
@@ -33,6 +34,7 @@ const MODELS = {
     max: 7.6,
     turn: 0.06,
     grip: 0.22,
+    sound: 'city',
     round: 8,
     colors: ['#3fa7d6', '#f4d35e', '#ee6c4d', '#6ab04c', '#c44569'],
   },
@@ -45,6 +47,7 @@ const MODELS = {
     max: 8.8,
     turn: 0.055,
     grip: 0.21,
+    sound: 'sport',
     colors: ['#f2c14e', '#5b8c5a', '#e0e0e0', '#2d6cdf'],
   },
   p206: {
@@ -56,6 +59,7 @@ const MODELS = {
     max: 8.8,
     turn: 0.053,
     grip: 0.19,
+    sound: 'sport',
     spoiler: true,
     colors: ['#151515', '#c0c0c0', '#0a5bd3', '#b30000'],
   },
@@ -68,6 +72,7 @@ const MODELS = {
     max: 9.4,
     turn: 0.05,
     grip: 0.2,
+    sound: 'city',
     colors: ['#5d6670', '#e8e8e8', '#24324a', '#7b1e1e'],
   },
   espace: {
@@ -79,6 +84,7 @@ const MODELS = {
     max: 8,
     turn: 0.042,
     grip: 0.17,
+    sound: 'diesel',
     colors: ['#4a5a3a', '#3b4b6b', '#9a9a9a'],
   },
   deuxcv: {
@@ -90,6 +96,7 @@ const MODELS = {
     max: 5.6,
     turn: 0.06,
     grip: 0.15,
+    sound: 'small',
     round: 9,
     cv: true,
     colors: ['#b8a07a', '#8c2f39', '#3d5a80'],
@@ -103,6 +110,7 @@ const MODELS = {
     max: 8,
     turn: 0.07,
     grip: 0.24,
+    sound: 'scooter',
     scooter: true,
     colors: ['#7fc7c0', '#e8d8b0', '#c0392b', '#f2f2f2', '#2b2b2b'],
   },
@@ -115,6 +123,7 @@ const MODELS = {
     max: 7.5,
     turn: 0.05,
     grip: 0.2,
+    sound: 'diesel',
     poste: true,
     colors: ['#f6c500'],
   },
@@ -127,6 +136,7 @@ const MODELS = {
     max: 9.6,
     turn: 0.055,
     grip: 0.22,
+    sound: 'sport',
     police: true,
     colors: ['#f5f5f5'],
   },
@@ -139,6 +149,7 @@ const MODELS = {
     max: 8.4,
     turn: 0.04,
     grip: 0.2,
+    sound: 'diesel',
     police: true,
     crs: true,
     colors: ['#1b2a4a'],
@@ -679,13 +690,14 @@ function updCar(c, dt) {
       dn = K.KeyS || K.ArrowDown,
       lf = K.KeyA || K.ArrowLeft,
       rt = K.KeyD || K.ArrowRight;
-    carPhysics(
+    const [thr, steer] = smoothInput(
       c,
       S.over ? 0 : (up ? 1 : 0) - (dn ? 1 : 0),
       S.over ? 0 : (rt ? 1 : 0) - (lf ? 1 : 0),
-      !!K.Space,
       dt,
     );
+    carPhysics(c, thr, steer, !!K.Space, dt);
+    updEngine(c, dt);
   } else if (c.cop) updCopCar(c, dt);
   else {
     carPhysics(c, 0, 0, false, dt);
@@ -714,7 +726,6 @@ function addSkid(c) {
   if (c.skid) {
     S.skids.push([c.skid[0], c.skid[1], pts[0], pts[1]], [c.skid[2], c.skid[3], pts[2], pts[3]]);
     if (S.skids.length > 700) S.skids.splice(0, S.skids.length - 700);
-    if (c.player && Math.random() < 0.15) sfxScreech();
   }
   c.skid = pts;
 }
