@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carPhysics, smoothInput, updEngine } from '../src/entities/carPhysics.js';
+import { BODY, carPhysics, smoothInput, updBody, updEngine } from '../src/entities/carPhysics.js';
 import { RC } from '../src/world/layout.js';
 
 const makeTestCar = (m = {}) => ({
@@ -186,5 +186,47 @@ describe('régime moteur', () => {
       prev = { gear: c.gear, rpm: c.rpm };
     }
     expect(drops).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('mouvements de caisse', () => {
+  const drive = (thr, steer, n) => {
+    const c = makeTestCar({ max: 8.6, acc: 0.17, turn: 0.052 });
+    c.player = true;
+    run(c, 200, 1);
+    let maxRoll = 0,
+      minPitch = 0;
+    for (let i = 0; i < n; i++) {
+      const [t, s] = smoothInput(c, thr, steer, 1);
+      carPhysics(c, t, s, false, 1);
+      updBody(c, 1);
+      maxRoll = Math.max(maxRoll, Math.abs(c.roll));
+      minPitch = Math.min(minPitch, c.pitch);
+    }
+    return { c, maxRoll, minPitch };
+  };
+
+  it('en virage, la caisse penche vers l’extérieur, sans exagération', () => {
+    const { c, maxRoll } = drive(1, 1, 60); // virage du côté où le cap augmente
+    expect(c.roll).toBeLessThan(0); // la caisse penche à l'opposé du centre du virage
+    expect(maxRoll).toBeLessThanOrEqual(BODY.maxRoll * 1.3);
+    expect(maxRoll).toBeGreaterThan(0.02);
+  });
+
+  it('au freinage, le nez plonge', () => {
+    const { minPitch } = drive(-1, 0, 20);
+    expect(minPitch).toBeLessThan(-0.01);
+  });
+
+  it('en roue libre en ligne droite, la caisse se remet presque à plat', () => {
+    const { c } = drive(0, 0, 120);
+    expect(Math.abs(c.roll)).toBeLessThan(0.002);
+    expect(Math.abs(c.pitch)).toBeLessThan(0.015); // léger plongeon dû au frein moteur
+  });
+
+  it('les roues avant braquent et les roues tournent', () => {
+    const { c } = drive(1, 1, 20);
+    expect(c.wheelSteer).toBeGreaterThan(0.3);
+    expect(c.wheelSpin).not.toBe(0);
   });
 });
