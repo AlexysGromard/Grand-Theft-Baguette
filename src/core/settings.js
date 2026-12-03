@@ -11,12 +11,35 @@ const DEFAULTS = {
   gpsVoice: true, // consignes vocales du GPS en voiture
 };
 
-const settings = { ...DEFAULTS };
-try {
-  Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}'));
-} catch {
-  /* réglages corrompus : on garde les valeurs par défaut */
+// Valeurs autorisées pour les réglages à choix.
+const CHOICES = { layout: ['auto', 'azerty', 'qwerty'], station: ['off', 'musette', 'info'] };
+
+/**
+ * Valide des réglages relus du localStorage (modifiable à la main ou corrompu).
+ * Liste blanche : seules les clés connues, du bon type, sont gardées. Pas d'Object.assign sur
+ * l'objet brut, qui laisserait une clé "__proto__" modifier le prototype.
+ */
+function sanitizeSettings(raw) {
+  const out = { ...DEFAULTS };
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const key of Object.keys(DEFAULTS)) {
+    if (!Object.hasOwn(raw, key)) continue;
+    const v = raw[key],
+      def = DEFAULTS[key];
+    if (typeof def === 'number' && Number.isFinite(v)) out[key] = Math.min(1, Math.max(0, v));
+    else if (typeof def === 'boolean' && typeof v === 'boolean') out[key] = v;
+    else if (CHOICES[key]?.includes(v)) out[key] = v;
+  }
+  return out;
 }
+
+let stored = null;
+try {
+  stored = JSON.parse(localStorage.getItem(KEY));
+} catch {
+  /* réglages corrompus ou stockage indisponible : valeurs par défaut */
+}
+const settings = sanitizeSettings(stored);
 
 const listeners = new Set();
 function onSettingsChange(fn) {
@@ -54,4 +77,4 @@ function moveKeys() {
     : { up: 'W', left: 'A', down: 'S', right: 'D' };
 }
 
-export { layout, moveKeys, onSettingsChange, setSetting, settings };
+export { layout, moveKeys, onSettingsChange, sanitizeSettings, setSetting, settings };

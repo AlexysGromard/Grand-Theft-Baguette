@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { sanitizeSave } from '../src/game/saveFormat.js';
+import { sanitizeSettings } from '../src/core/settings.js';
+
+const known = { weapons: ['fists', 'baguette', 'pistol', 'shotgun'], objectives: ['vol', 'grec', 'w3'] };
+const valid = {
+  v: 1,
+  savedAt: 1,
+  x: 1500,
+  y: 1600,
+  hp: 80,
+  armor: 20,
+  money: 1234,
+  weapon: 'pistol',
+  owned: { fists: true, pistol: true },
+  ammo: { pistol: 24, shotgun: 0 },
+  permis: 9,
+  bagDur: 0,
+  objectives: ['vol', 'grec'],
+  jobs: 2,
+};
+
+describe('sanitizeSave', () => {
+  it('garde une sauvegarde valide telle quelle', () => {
+    expect(sanitizeSave(valid, known)).toEqual(valid);
+  });
+
+  it('rejette ce qui n’est pas une sauvegarde', () => {
+    for (const raw of [null, 42, 'x', [], {}, { v: 2 }]) expect(sanitizeSave(raw, known)).toBeNull();
+  });
+
+  it('borne les nombres et remplace les valeurs invalides', () => {
+    const s = sanitizeSave(
+      {
+        ...valid,
+        hp: 1e9,
+        armor: -5,
+        money: 'beaucoup',
+        permis: 99,
+        x: 'nord',
+        ammo: { pistol: 1e12, shotgun: NaN },
+      },
+      known,
+    );
+    expect(s).toMatchObject({
+      hp: 100,
+      armor: 0,
+      money: 0,
+      permis: 12,
+      x: null,
+      ammo: { pistol: 9999, shotgun: 0 },
+    });
+  });
+
+  it('ignore les armes et objectifs inconnus', () => {
+    const s = sanitizeSave(
+      {
+        ...valid,
+        owned: { fists: false, bazooka: true, pistol: 'oui', shotgun: true },
+        objectives: ['vol', 'vol', 'hack', 3],
+      },
+      known,
+    );
+    expect(s.owned).toEqual({ fists: true, pistol: false, shotgun: true });
+    expect(s.objectives).toEqual(['vol']);
+    expect(s.weapon).toBe('fists'); // le pistolet n'est plus possédé
+  });
+
+  it('refuse une arme équipée inconnue', () => {
+    expect(sanitizeSave({ ...valid, weapon: 'constructor' }, known).weapon).toBe('fists');
+  });
+
+  it('ne se laisse pas polluer par __proto__', () => {
+    const raw = JSON.parse('{"v":1,"owned":{"__proto__":{"polluted":true}},"__proto__":{"polluted":true}}');
+    const s = sanitizeSave(raw, known);
+    expect(s.polluted).toBeUndefined();
+    expect(s.owned.polluted).toBeUndefined();
+    expect({}.polluted).toBeUndefined();
+  });
+});
+
+describe('sanitizeSettings', () => {
+  it('donne les valeurs par défaut pour une entrée absente ou invalide', () => {
+    for (const raw of [null, 'x', [], 42])
+      expect(sanitizeSettings(raw)).toMatchObject({ volume: 0.5, layout: 'auto' });
+  });
+
+  it('garde les réglages valides et rejette les autres', () => {
+    const s = sanitizeSettings({
+      volume: 0.8,
+      radioVolume: 7,
+      layout: 'dvorak',
+      shake: 'non',
+      chaseCam: true,
+      extra: 1,
+    });
+    expect(s).toMatchObject({ volume: 0.8, radioVolume: 1, layout: 'auto', shake: true, chaseCam: true });
+    expect(s.extra).toBeUndefined();
+  });
+
+  it('ne se laisse pas polluer par __proto__', () => {
+    const s = sanitizeSettings(JSON.parse('{"__proto__":{"volume":0.1,"polluted":true}}'));
+    expect(s.polluted).toBeUndefined();
+    expect(Object.getPrototypeOf(s)).toBe(Object.prototype);
+    expect(s.volume).toBe(0.5);
+  });
+});

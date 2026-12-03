@@ -2,6 +2,8 @@
 import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
 import { OBJ } from './objectives.js';
+import { sanitizeSave } from './saveFormat.js';
+import { WEAP } from '../entities/player.js';
 
 const KEY = 'gtb.save.v1';
 const AUTOSAVE_FRAMES = 300; // ~5 s à 60 i/s
@@ -55,8 +57,8 @@ function saveGame() {
 
 function readSave() {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY));
-    return d && d.v === 1 ? d : null;
+    const raw = JSON.parse(localStorage.getItem(KEY));
+    return sanitizeSave(raw, { weapons: WEAP, objectives: OBJ.map((o) => o.id) });
   } catch {
     return null;
   }

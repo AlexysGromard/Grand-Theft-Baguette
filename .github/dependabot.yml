@@ -1,0 +1,16 @@
+# Propose chaque semaine une pull request quand une dépendance npm a une mise à jour
+# (et immédiatement en cas de faille de sécurité connue).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: dev
+    groups:
+      outils-de-dev:
+        dependency-type: development
+    ignore:
+      # three.js : montée de version manuelle (le rendu doit être revérifié à chaque fois)
+      - dependency-name: three
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']

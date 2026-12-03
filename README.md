@@ -64,3 +64,25 @@ La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu
 - Qualité : ESLint, Prettier, Vitest
 
 Le rendu a été calé à l'origine sur three.js r128. Pour garder exactement le même look, `src/render/three/engine.js` désactive la gestion des couleurs introduite en r152 et compense les intensités lumineuses physiques de r155 (× π).
+
+## Sécurité
+
+- **Aucune ressource externe** : three.js et la police Anton sont embarqués dans le build. Aucun appel à un CDN ni à Google Fonts (pas d'IP des joueurs envoyée à des tiers).
+- **CSP stricte** injectée dans `index.html` au build (`vite.config.js`) : seuls les scripts, styles et polices du site sont autorisés ; un script injecté est bloqué.
+- **Données du `localStorage` validées** (`src/game/saveFormat.js`, `sanitizeSettings` dans `src/core/settings.js`) : une sauvegarde ou des réglages trafiqués ou corrompus sont nettoyés au lieu de faire planter le jeu.
+- **Pas d'injection HTML** : les textes affichés passent par `textContent`.
+- **Dépendances** : `npm audit` à 0 vulnérabilité, Dependabot propose les mises à jour sur `dev`.
+
+### En-têtes HTTP à configurer sur le serveur
+
+Certaines protections ne peuvent pas être mises dans la page et doivent être envoyées par le serveur web (Nginx, Caddy…) :
+
+```
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Strict-Transport-Security: max-age=31536000; includeSubDomains   (uniquement en HTTPS)
+```
+
+Ne servir que le dossier `dist/` en production, jamais le serveur de dev Vite (`npm run dev`).

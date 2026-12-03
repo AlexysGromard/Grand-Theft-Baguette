@@ -1,4 +1,5 @@
 // Point d'entrée : peuple le monde et lance la boucle de jeu.
+import '@fontsource/anton/400.css'; // police hébergée avec le jeu (pas d'appel à Google Fonts)
 import './style.css';
 import { updRadio } from './audio/radio.js';
 import { S } from './core/state.js';
