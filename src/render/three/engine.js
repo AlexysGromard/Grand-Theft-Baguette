@@ -4,14 +4,23 @@ import { H, W } from '../../core/canvas.js';
 
 /* ================= MOTEUR 3D (Three.js) ================= */
 
-// Le rendu a été calé sur three.js r128. Depuis r152, three convertit les couleurs (sRGB ↔ linéaire)
+// Le rendu a été calé sur three.js r128. Depuis r152, three convertit les couleurs (sRGB <-> linéaire)
 // et depuis r155 les intensités lumineuses sont physiques (÷ π). On garde l'ancien comportement
-// pour conserver exactement le même rendu : pas de gestion des couleurs, sortie linéaire, lumières × π.
+// pour conserver exactement le même rendu : pas de gestion des couleurs, sortie linéaire, lumières x π.
 T.ColorManagement.enabled = false;
 const LEGACY_LIGHT = Math.PI;
 
 const glc = document.getElementById('gl');
-const renderer = new T.WebGLRenderer({ canvas: glc, antialias: true, powerPreference: 'high-performance' });
+// Pas d'anticrénelage ni de profondeur sur le canevas : on dessine dans les tampons du post-traitement
+// (postfx.js), qui fait l'anticrénelage (SMAA) et a sa propre profondeur.
+const renderer = new T.WebGLRenderer({
+  canvas: glc,
+  antialias: false,
+  stencil: false,
+  depth: false,
+  powerPreference: 'high-performance',
+});
+renderer.info.autoReset = false; // plusieurs passes par image : on remet les compteurs à zéro nous-mêmes
 renderer.outputColorSpace = T.LinearSRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap; // PCFSoftShadowMap a été retiré (r180), PCF filtre maintenant en doux
@@ -21,15 +30,21 @@ const SKY = 0xb3d9f2;
 scene.background = new T.Color(SKY);
 scene.fog = new T.Fog(SKY, 1100, 2900);
 const camera = new T.PerspectiveCamera(50, 1, 2, 8000);
-scene.add(new T.HemisphereLight(0xeaf3ff, 0x8a7d66, 0.78 * LEGACY_LIGHT));
-const sun = new T.DirectionalLight(0xfff0d0, 0.72 * LEGACY_LIGHT);
+// ambiance froide et plus faible, soleil chaud et plus fort : faces à l'ombre bleutées, faces au soleil dorées
+scene.add(new T.HemisphereLight(0xc9dcf5, 0x7d705c, 0.6 * LEGACY_LIGHT));
+const sun = new T.DirectionalLight(0xffe2b8, 0.92 * LEGACY_LIGHT);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -750, right: 750, top: 750, bottom: -750, near: 10, far: 3000 });
 sun.shadow.bias = -0.0006;
 scene.add(sun, sun.target);
+let maxPixelRatio = 1.5; // réglé par la qualité graphique (quality.js)
+function setMaxPixelRatio(r) {
+  maxPixelRatio = r;
+  resize3D();
+}
 function resize3D() {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
   renderer.setSize(W, H, false);
   camera.aspect = W / H;
   camera.updateProjectionMatrix();
@@ -75,4 +90,4 @@ const camLook = new T.Vector3(1950, 0, 1650),
   TV = new T.Vector3(),
   TV2 = new T.Vector3();
 
-export { TV, TV2, box, camLook, camPos, camera, ctex, mat, renderer, scene, sun, worldUV };
+export { TV, TV2, box, camLook, camPos, camera, ctex, mat, renderer, scene, setMaxPixelRatio, sun, worldUV };

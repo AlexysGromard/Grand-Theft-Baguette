@@ -9,11 +9,14 @@ import { initTitle, showError } from './ui/menu.js';
 import { render } from './render/render.js';
 import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
+import { applyQualitySetting, qualityTick } from './render/quality.js';
 
+applyQualitySetting();
 initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
 respawnWorld();
 let last = performance.now();
 function frame(now) {
+  qualityTick(now - last);
   const dt = Math.min(3, (now - last) / 16.667);
   last = now;
   try {

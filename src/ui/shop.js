@@ -5,6 +5,7 @@ import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { exitCar, heal } from '../entities/player.js';
 import { obj, toast } from '../game/objectives.js';
 import { popText } from '../systems/effects.js';
+import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
 import { blocks, perimPos } from '../world/city.js';
 
 /* boutiques UI */
@@ -33,15 +34,14 @@ const SHOPDESC = {
   hopital: "Temps d'attente aux urgences : 6 h. Mais pour toi, c'est rapide.",
 };
 function scratch() {
-  const r = Math.random();
-  let w;
-  if (r < 0.55) return 'Perdu ! Retente ta chance… ou pas.';
-  else if (r < 0.85) w = 5;
-  else if (r < 0.97) w = 50;
-  else if (r < 0.995) w = 500;
-  else w = 15000;
+  const w = drawScratch();
+  if (!w) return 'Perdu ! Retente ta chance... ou pas.';
   player.money += w;
-  return w >= 500 ? `🎉 JACKPOT : ${fmt(w)} € !` : `Gagné : ${w} € !`;
+  return w >= 500
+    ? `🎉 JACKPOT : ${fmt(w)} € !`
+    : w === SCRATCH_PRICE
+      ? 'Remboursé : 5 € !'
+      : `Gagné : ${w} € !`;
 }
 const ITEMS = {
   boulangerie: [
@@ -75,7 +75,12 @@ const ITEMS = {
     },
   ],
   tabac: [
-    { l: '🎟️ Ticket à gratter', d: 'Tente ta chance. La Française des Jeux te remercie.', p: 5, f: scratch },
+    {
+      l: '🎟️ Ticket à gratter',
+      d: 'Tente ta chance. La Française des Jeux te remercie.',
+      p: SCRATCH_PRICE,
+      f: scratch,
+    },
     { l: '📰 Le journal du jour', d: 'Les nouvelles de Paname.', p: 2.5, f: () => '« ' + pick(NEWS) + ' »' },
     {
       l: '🍬 Bonbon caramel',
@@ -92,6 +97,7 @@ const ITEMS = {
       l: '🔫 Pistolet 9 mm',
       d: '+24 balles. Le classique.',
       p: 300,
+      own: 'pistol',
       f: () => {
         player.owned.pistol = true;
         player.ammo.pistol += 24;
@@ -113,6 +119,7 @@ const ITEMS = {
       l: '💥 Fusil à pompe',
       d: '+12 cartouches. Pour la chasse… urbaine.',
       p: 850,
+      own: 'shotgun',
       f: () => {
         player.owned.shotgun = true;
         player.ammo.shotgun += 12;
@@ -267,12 +274,15 @@ const PRICE = {
   p308: 650,
   espace: 550,
   kangoo: 500,
+  scooter: 180,
   police: 1500,
   crs: 2200,
 };
 const shopEl = document.getElementById('shop'),
   slist = document.getElementById('slist'),
   smsg = document.getElementById('smsg');
+/** Arme déjà possédée : on ne la revend pas (les munitions s'achètent à part). */
+const isOwned = (it) => !!it.own && !!player.owned[it.own];
 function openShop(sh) {
   S.shop = sh;
   mouse.down = false;
@@ -289,7 +299,8 @@ function renderShop() {
   ITEMS[sh.kind].forEach((it, i) => {
     const b = document.createElement('button');
     b.className = 'item';
-    b.disabled = player.money < it.p || (it.car && !player.car);
+    const owned = isOwned(it);
+    b.disabled = owned || player.money < it.p || (it.car && !player.car);
     const k = document.createElement('span');
     k.className = 'k';
     k.textContent = i + 1;
@@ -300,23 +311,25 @@ function renderShop() {
     l.appendChild(sm);
     const p = document.createElement('span');
     p.className = 'p';
-    p.textContent = it.price
-      ? player.car
-        ? '+' +
-          fmt(
-            Math.round(
-              (PRICE[player.car.model] || 300) *
-                (0.4 + (0.6 * player.car.hp) / 100) *
-                (player.car.tuned ? 1.3 : 1),
-            ),
-          ) +
-          ' €'
-        : '—'
-      : it.job
-        ? S.job
-          ? 'en cours'
-          : '+ pourboire'
-        : fmt(it.p) + ' €';
+    p.textContent = owned
+      ? 'Déjà possédé'
+      : it.price
+        ? player.car
+          ? '+' +
+            fmt(
+              Math.round(
+                (PRICE[player.car.model] || 300) *
+                  (0.4 + (0.6 * player.car.hp) / 100) *
+                  (player.car.tuned ? 1.3 : 1),
+              ),
+            ) +
+            ' €'
+          : '—'
+        : it.job
+          ? S.job
+            ? 'en cours'
+            : '+ pourboire'
+          : fmt(it.p) + ' €';
     b.append(k, l, p);
     b.onclick = () => buy(i);
     slist.appendChild(b);
@@ -325,6 +338,10 @@ function renderShop() {
 function buy(i) {
   const it = ITEMS[S.shop.kind][i];
   if (!it) return;
+  if (isOwned(it)) {
+    smsg.textContent = "Tu l'as déjà. Les munitions sont juste en dessous.";
+    return;
+  }
   if (it.car && !player.car) {
     smsg.textContent = 'Viens avec une voiture, champion.';
     return;

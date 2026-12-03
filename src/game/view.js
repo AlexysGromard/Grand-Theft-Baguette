@@ -19,8 +19,8 @@ const VIEWS = {
   ],
   car: [
     { id: 'top', label: 'Vue du dessus' },
-    { id: 'chase', label: 'Poursuite', dist: 112, height: 20, side: 0, pitch: 0.2, fov: 60 },
-    { id: 'chaseFar', label: 'Poursuite éloignée', dist: 175, height: 26, side: 0, pitch: 0.26, fov: 60 },
+    { id: 'chase', label: 'Poursuite', dist: 135, height: 24, side: 0, pitch: 0.2, fov: 60 },
+    { id: 'chaseFar', label: 'Poursuite éloignée', dist: 205, height: 30, side: 0, pitch: 0.26, fov: 60 },
     { id: 'hood', label: 'Capot', hood: true, pitch: 0.04, fov: 72 },
   ],
 };
@@ -71,7 +71,7 @@ function cycleView() {
 
 /** Mouvement de souris (souris capturée) : oriente la caméra. */
 function mouseLook(dx, dy) {
-  const k = 0.0008 + settings.mouseSens * 0.0044; // sensibilité 0..1 → 0,0008..0,0052 rad/pixel
+  const k = 0.0008 + settings.mouseSens * 0.0044; // sensibilité 0..1 -> 0,0008..0,0052 rad/pixel
   const sy = settings.invertY ? -1 : 1;
   if (player.car) {
     view.carYaw += dx * k;
@@ -126,7 +126,7 @@ function updView(dt) {
 }
 
 /**
- * Au changement à pied ↔ voiture. fromYaw : cap de la caméra juste avant de descendre de voiture,
+ * Au changement à pied <-> voiture. fromYaw : cap de la caméra juste avant de descendre de voiture,
  * pour que la vue à pied reprenne dans la même direction au lieu de faire un demi-tour.
  */
 function onVehicleChange(fromYaw) {

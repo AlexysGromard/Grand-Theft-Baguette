@@ -1,0 +1,63 @@
+# Grand Theft Baguette
+
+Jeu d'action parodique dans un Paris en 3D, dans le navigateur. JavaScript (ES modules, pas de TypeScript),
+Vite, three.js et postprocessing. Aucun backend : site statique déployé sur un VPS.
+
+Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
+
+## Commandes
+
+- `npm run dev` : serveur de dev (port 5173, souvent déjà lancé par l'utilisateur : ne pas le tuer)
+- `npm run check` : lint + format + tests. Doit passer avant de rendre la main.
+- `npm test` : Vitest (tests de logique pure dans `tests/`)
+- `npm run build` : build de prod dans `dist/` (la CI vérifie la présence de la CSP)
+- Commandes projet : `/issue`, `/issue-start <n>`, `/commit`, `/pr`, `/check`, `/release`
+
+## Carte du code (`src/`)
+
+- `core/` : état global (`state.js`), réglages, utilitaires (`mulberry` pour l'aléatoire déterministe)
+- `world/` : la ville. **Modules purs** (ni DOM ni three.js) donc testables : `layout.js` (dimensions),
+  `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`
+- `entities/` : joueur, piétons, véhicules, police, physique des voitures
+- `systems/` : effets, ramassables, pigeons
+- `game/` : boucle de mise à jour, vues et caméra, sauvegarde, objectifs
+- `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
+- `render/three/` : scène 3D. `city3d.js` construit le décor statique puis le fusionne (`staticMerge.js`) ;
+  `instancing.js` gère les pools d'objets dynamiques ; `entities3d.js` les place à chaque image
+- `audio/` : sons synthétisés et radio
+
+## Règles du projet
+
+- **Commentaires** : en français, sobres, au clavier. Interdits dans les commentaires : tirets longs ou
+  demi-cadratins, flèches Unicode, `…`, `≈`, `×`, guillemets anglais courbes, emojis. Utiliser `-`, `->`,
+  `...`, `~`, `x`. Les emojis restent permis dans les **chaînes du jeu** (boutique, toasts). Vérifié par la
+  règle ESLint `local/no-ai-chars` (`tools/eslint-no-ai-chars.js`).
+- Pas de commentaire qui paraphrase le code, pas de bannière décorative, pas de JSDoc systématique.
+- Textes affichés au joueur en français ; identifiants en anglais.
+- Les dimensions viennent de `world/layout.js` (1 m ~ 14 unités, `KMH` pour les vitesses). Ne pas
+  coder de tailles de rue ou de trottoir en dur.
+- Décor statique : l'ajouter dans `city3d.js` (ou un module appelé avant la fusion) ; il sera fusionné
+  automatiquement. Objets mobiles ou nombreux : passer par les pools d'`instancing.js`, jamais un `Mesh` par objet.
+- Budget GPU : environ 150 appels de dessin (overlay F3). Vérifier après tout ajout graphique.
+- Tout obstacle placé sur un trottoir doit laisser passer les piétons (test « aucun obstacle ne coupe le
+  chemin des passants »). Le placement aléatoire utilise une graine dédiée pour ne pas changer le reste de la carte.
+- Sécurité : aucune ressource externe (CSP stricte injectée au build, polices auto-hébergées) ; toute
+  donnée lue depuis `localStorage` passe par la validation de `saveFormat.js`.
+- `three` est figé en 0.187.0 car `postprocessing` exige `<0.188`. Ne pas le mettre à jour seul.
+
+## Pièges connus
+
+- Rendu : `ColorManagement` désactivé, sortie en `LinearSRGBColorSpace`, intensités des lumières x PI.
+  Les couleurs du code sont donc des couleurs d'écran directes.
+- Les deux passes finales du composer ont `renderToScreen = true` (sinon écran noir en qualité basse).
+- L'occlusion ambiante (N8AO) a été retirée : elle divisait les fps par deux. Pas d'ombres temps réel coûteuses.
+- Un test de snapshot de la ville existe : un changement de carte volontaire se met à jour avec
+  `npx vitest -u`, en expliquant pourquoi dans le commit.
+- Tests dans le navigateur : relancer le serveur Vite après avoir modifié `src/`, le HMR peut dupliquer des modules.
+
+## Git
+
+- On ne travaille jamais directement sur `main` ni `dev` : une branche `<type>/<issue>-<slug>` depuis `dev`.
+- Commits Conventional Commits en anglais (hook commitlint). L'utilisateur commite et pousse lui-même
+  sauf demande explicite : proposer le message et la commande.
+- Ne jamais pousser sur `main`, créer un tag ou forcer un push sans accord explicite : `main` déploie en production.

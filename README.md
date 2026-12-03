@@ -46,7 +46,7 @@ src/
   input.js              clavier, souris, bouton « C'est parti »
   style.css
   core/                 état global (S, player, cam…), réglages, canvas HUD, utilitaires
-  world/                plan de la ville, collisions, boutiques / radars
+  world/                plan de la ville, collisions, boutiques / radars, mobilier urbain (props.js)
   entities/             véhicules, police, piétons, joueur
   systems/              projectiles, particules, objets à ramasser
   game/                 boucle de simulation, objectifs et messages, sauvegarde
@@ -61,14 +61,37 @@ tests/                  tests unitaires des modules purs (ville, collisions, phy
 
 La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu = `z` de three.js.
 
+**Échelle** : 1 m ≈ 14 unités (un personnage mesure 24 unités ≈ 1,75 m). Les dimensions de la ville sont dans `src/world/layout.js` : rue de 160 unités (~11,5 m, deux voies + stationnement), trottoirs de 40 (~3 m), voies de circulation à ±26 du milieu de la rue, voitures garées à ±62. Les voitures font ~3,6 m (Clio), les immeubles haussmanniens ~16 m de façade.
+
 ## Stack
 
 - JavaScript vanilla en modules ES, bundlé avec [Vite](https://vite.dev/)
-- [three.js](https://threejs.org/) 0.187
+- [three.js](https://threejs.org/) 0.187, [postprocessing](https://github.com/pmndrs/postprocessing) (anticrénelage SMAA, étalonnage)
 - Police Anton (Google Fonts)
 - Qualité : ESLint, Prettier, Vitest
 
 Le rendu a été calé à l'origine sur three.js r128. Pour garder exactement le même look, `src/render/three/engine.js` désactive la gestion des couleurs introduite en r152 et compense les intensités lumineuses physiques de r155 (× π).
+
+## Performances
+
+Le rendu est pensé pour rester léger quand on ajoutera des décors :
+
+- **Voitures et piétons instanciés** (`src/render/three/instancing.js`) : chaque forme (boîte, cylindre, sphère…) est dessinée en un seul appel GPU pour tous les véhicules et passants. Un nouveau modèle se décrit comme une liste de pièces (`carParts`, `pedParts` dans `entities3d.js`).
+- **Mobilier urbain** (`world/props.js` pour le placement, `render/three/props3d.js` pour les modèles) : lampadaires, colonnes Morris, fontaines Wallace, kiosques, bancs, poubelles, bouches de métro Guimard, terrasses de café. Placé automatiquement sur les trottoirs (coins, portes, radars et chemin des passants dégagés) ; les objets imposants bloquent le joueur et les voitures. ~460 objets pour une poignée d'appels de dessin grâce à la fusion.
+- **Façades et sols** (`render/three/facades.js`, `draw2d.js`) : toits mansardés avec lucarnes, balcons filants aux 2e et 5e étages, corniche, devantures colorées et stores bannes ; pavés sur les places, dalles et bordures de trottoir, bouches d'égout, asphalte et passages piétons patinés (dessinés une fois dans la texture du sol, sans coût en jeu).
+- **Vie dans les rues** : pigeons en groupes qui s'envolent quand on approche, qu'une voiture passe vite ou au moindre coup de feu (`systems/pigeons.js`) ; passants plus variés (taille, coiffure, sac, sac à dos, poussette, chien) ; scooters avec leur pilote dans la circulation (on peut les voler) ; voitures avec pare-chocs, plaques, rétroviseurs et jantes. Tout passe par les réserves d'instances : aucun appel de dessin en plus.
+- **Ville statique fusionnée** (`staticMerge.js`) : à la fin de `city3d.js`, tout le décor fixe est regroupé en un maillage par matériau. Un nouveau décor statique ajouté dans `city3d.js` est fusionné automatiquement.
+- **Murs ajourés dans le shader** (`seeThrough.js`) quand ils cachent le joueur ; la caméra évite les bâtiments grâce à leurs boîtes englobantes (`occluders`).
+- **Qualité graphique** (menu pause) : Haute, Moyenne, Basse (sans ombres ni anticrénelage) ou Auto, qui baisse d'un cran si le jeu passe sous 40 i/s.
+- **Ambiance** (`sky.js`, `postfx.js`) : ciel en dégradé et nuages instanciés, anticrénelage SMAA, étalonnage et vignettage — quasiment gratuits. L'occlusion ambiante (N8AO) a été essayée puis retirée : elle divisait les images par seconde par deux.
+- **`F3`** affiche les images par seconde, le temps par image, les appels de dessin et les triangles.
+
+Ordre de grandeur en vue épaule : ~115 appels de dessin par image (contre ~1 400 avant l'optimisation) et ~1 ms de JavaScript pour préparer une image (contre ~4 ms).
+
+## Contribuer
+
+Tout part d'une issue, chaque issue a sa branche créée depuis `dev`, et `main` ne reçoit que des versions.
+Le détail (nommage des branches, Conventional Commits, versions) est dans [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Déploiement
 
@@ -85,7 +108,7 @@ Secrets à définir dans l'environnement GitHub **VPS** (Settings → Environmen
 - **CSP stricte** injectée dans `index.html` au build (`vite.config.js`) : seuls les scripts, styles et polices du site sont autorisés ; un script injecté est bloqué.
 - **Données du `localStorage` validées** (`src/game/saveFormat.js`, `sanitizeSettings` dans `src/core/settings.js`) : une sauvegarde ou des réglages trafiqués ou corrompus sont nettoyés au lieu de faire planter le jeu.
 - **Pas d'injection HTML** : les textes affichés passent par `textContent`.
-- **Dépendances** : `npm audit` à 0 vulnérabilité, Dependabot propose les mises à jour sur `dev`.
+- **Dépendances** : `npm audit` à 0 vulnérabilité ; les mises à jour se font à la main (`npm outdated`).
 
 ### En-têtes HTTP à configurer sur le serveur
 

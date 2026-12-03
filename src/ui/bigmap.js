@@ -6,7 +6,7 @@ import { clearWaypoint, gps, setWaypoint } from '../game/gps.js';
 import { toast } from '../game/objectives.js';
 import { AF, otext, rrPath } from '../render/draw2d.js';
 import { blocks } from '../world/city.js';
-import { WORLD } from '../world/layout.js';
+import { UNITS_PER_METER, WORLD } from '../world/layout.js';
 import { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawRoute, icon, playerArrow, pois } from './minimap.js';
 import { closeWheel } from './wheel.js';
 
@@ -34,6 +34,7 @@ const LEGEND = [
   ['🚔', '#22305a', 'Commissariat'],
   ['✊', '#ef4135', 'Manif'],
   ['📸', '#3a3d44', 'Radar'],
+  ['🚇', '#1f4a33', 'Métro'],
   ['📍', '#7a3fd1', 'Ton repère'],
 ];
 
@@ -158,7 +159,7 @@ function drawBigMap() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const info = gps.route
-    ? `GPS : ${Math.round(gps.route.len / 2.2)} m jusqu'${gps.route.kind === 'job' ? 'à la livraison' : 'au repère'} · `
+    ? `GPS : ${Math.round(gps.route.len / UNITS_PER_METER)} m jusqu'${gps.route.kind === 'job' ? 'à la livraison' : 'au repère'} · `
     : '';
   otext(
     `${info}Clic : placer un repère · clic droit : l'effacer · G ou Échap : fermer`,

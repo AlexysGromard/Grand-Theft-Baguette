@@ -11,9 +11,15 @@ import { setPaused } from './ui/menu.js';
 import { buy, closeShop } from './ui/shop.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
+import { togglePerfOverlay } from './render/quality.js';
 
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
+  if (e.code === 'F3') {
+    e.preventDefault(); // F3 = « rechercher » dans le navigateur
+    if (!e.repeat) togglePerfOverlay();
+    return;
+  }
   if (S.shop) {
     if (/^Digit[1-9]$/.test(e.code)) buy(+e.code.slice(5) - 1);
     if (e.code === 'Escape' || e.code === 'KeyE') {
@@ -113,7 +119,7 @@ function wantLock() {
 function relockAfter(e) {
   if (e.code !== 'Escape' && wantLock()) requestLock();
 }
-/** Appelée à chaque frame : libère la souris dès qu'elle ne doit plus être capturée (menu, boutique, vue du dessus…). */
+/** Appelée à chaque frame : libère la souris dès qu'elle ne doit plus être capturée (menu, boutique, vue du dessus...). */
 function syncPointer() {
   if (isLocked() && !wantLock()) releaseLock();
 }

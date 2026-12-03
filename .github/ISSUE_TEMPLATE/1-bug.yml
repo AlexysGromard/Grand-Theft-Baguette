@@ -1,0 +1,42 @@
+name: Bug
+description: Quelque chose ne marche pas comme prévu dans le jeu.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Un titre court qui décrit le symptôme, par exemple « La voiture traverse les kiosques à grande vitesse ».
+  - type: textarea
+    id: probleme
+    attributes:
+      label: Ce qui se passe
+      description: Le comportement observé, en une ou deux phrases.
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce qui devrait se passer
+    validations:
+      required: true
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Pour reproduire
+      description: Les étapes minimales, numérotées.
+      placeholder: |
+        1. Lancer une partie
+        2. Monter dans une voiture (F)
+        3. Foncer sur un kiosque
+    validations:
+      required: true
+  - type: input
+    id: environnement
+    attributes:
+      label: Navigateur et machine
+      placeholder: Chrome 131, macOS, qualité « auto »
+  - type: textarea
+    id: medias
+    attributes:
+      label: Captures, vidéo ou erreurs de la console
+      description: Glissez les fichiers ici. La touche F3 affiche les fps et les appels GPU.

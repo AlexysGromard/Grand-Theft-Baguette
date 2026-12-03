@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blocks, collideCircle, insideSolid, los, nearestS, perimPos } from '../src/world/city.js';
 import { RADARS, SHOPS } from '../src/world/places.js';
-import { NB, RC, WORLD } from '../src/world/layout.js';
+import { NB, RC, SIDEWALK, WORLD } from '../src/world/layout.js';
 
 describe('génération de la ville', () => {
   it('produit une grille NB × NB de blocs', () => {
@@ -13,6 +13,34 @@ describe('génération de la ville', () => {
     const summary = blocks.flat().map((b) => [b.type, b.roof ?? null, b.trees.length, b.ptrees.length]);
     expect(summary).toMatchSnapshot();
     expect(blocks[0][0].chim[0]).toMatchSnapshot();
+  });
+});
+
+describe('mise à l’échelle', () => {
+  const rects = (b) => [
+    ...b.solids.filter((r) => !r.prop).map((r) => [r.x0, r.y0, r.x1, r.y1]),
+    ...(b.cite?.stade ? [b.cite.stade] : []),
+    ...(b.cite?.basket ? [b.cite.basket] : []),
+  ];
+  const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+  it('aucun bâtiment (ni terrain de sport) ne se chevauche dans un bloc', () => {
+    for (const b of blocks.flat()) {
+      const rs = rects(b);
+      for (let i = 0; i < rs.length; i++)
+        for (let j = i + 1; j < rs.length; j++)
+          expect(overlap(rs[i], rs[j]), `${b.name} ${i}/${j}`).toBe(false);
+    }
+  });
+
+  it('les bâtiments restent derrière le trottoir', () => {
+    for (const b of blocks.flat())
+      for (const r of rects(b)) {
+        expect(r[0]).toBeGreaterThanOrEqual(b.x0 + SIDEWALK);
+        expect(r[1]).toBeGreaterThanOrEqual(b.y0 + SIDEWALK);
+        expect(r[2]).toBeLessThanOrEqual(b.x1 - SIDEWALK);
+        expect(r[3]).toBeLessThanOrEqual(b.y1 - SIDEWALK);
+      }
   });
 });
 

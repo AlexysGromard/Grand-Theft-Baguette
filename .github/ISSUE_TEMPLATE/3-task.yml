@@ -1,0 +1,24 @@
+name: Tâche technique
+description: Refactor, performance, outillage, CI, dépendances, documentation.
+labels: [chore]
+body:
+  - type: textarea
+    id: contexte
+    attributes:
+      label: Contexte
+      description: Pourquoi ce travail est nécessaire maintenant.
+    validations:
+      required: true
+  - type: textarea
+    id: criteres
+    attributes:
+      label: Critères d'acceptation
+      value: |
+        - [ ] 
+        - [ ] `npm run check` passe
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes

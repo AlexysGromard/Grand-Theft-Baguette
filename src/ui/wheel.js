@@ -9,7 +9,7 @@ import { AF, otext } from '../render/draw2d.js';
 import { isLocked } from './pointer.js';
 
 const SLOW_MO = 0.25; // vitesse du jeu pendant la sélection
-const TAP_MS = 180; // en dessous : appui bref → élément suivant, comme avant
+const TAP_MS = 180; // en dessous : appui bref -> élément suivant, comme avant
 const DEADZONE = 28; // px autour du centre où la souris ne change pas la sélection
 
 let wheel = null;
@@ -61,7 +61,7 @@ function applyHover() {
   else setStation(it.id);
 }
 
-/** Relâchement de la touche : appui bref → suivant ; sinon → élément visé. */
+/** Relâchement de la touche : appui bref -> suivant ; sinon -> élément visé. */
 function releaseWheel(kind) {
   if (!wheel || wheel.kind !== kind) return;
   const tap = performance.now() - wheel.openedAt < TAP_MS && !wheel.moved;
@@ -111,7 +111,7 @@ function drawWheel() {
   if (!wheel) return;
   const list = items(),
     n = list.length;
-  // la roue peut perdre sa raison d'être (sortie de voiture, mort…)
+  // la roue peut perdre sa raison d'être (sortie de voiture, mort...)
   if ((wheel.kind === 'radio' && !player.car) || S.over || !S.running) {
     wheel = null;
     return;

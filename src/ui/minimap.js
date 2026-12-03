@@ -9,6 +9,7 @@ import { RC, WORLD } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
 import { rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
+import { PROPS } from '../world/props.js';
 
 const COP_SIGHT = 650; // rayon de copsNear() dans updWanted : hors de ces cercles, la recherche retombe
 const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
@@ -107,6 +108,9 @@ function pois() {
   }));
   for (const r of RADARS)
     list.push({ x: r.x, y: r.y, icon: '📸', bg: '#3a3d44', label: `Radar ${r.lim}`, small: true });
+  for (const m of PROPS)
+    if (m.type === 'metro')
+      list.push({ x: m.x, y: m.y, icon: '🚇', bg: '#1f4a33', label: `Métro ${m.name}` });
   list.push({ x: POLICE_DOOR.x, y: POLICE_DOOR.y, icon: '🚔', bg: '#22305a', label: 'Commissariat central' });
   list.push({ x: M.x, y: RC(2), icon: '✊', bg: '#ef4135', label: 'La manif' });
   if (S.job)

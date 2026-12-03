@@ -21,11 +21,12 @@ import { throwNade, updBullets, updGas, updNades, updParts } from '../systems/ef
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../ui/shop.js';
 import { nearestBlock } from '../world/city.js';
-import { KMH, RC, SEG } from '../world/layout.js';
+import { CELL, HALF_ROAD, KMH, PARK, RC, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
 import { updSave } from './save.js';
 import { updGps } from './gps.js';
 import { updView } from './view.js';
+import { updPigeons } from '../systems/pigeons.js';
 
 /* ================= BOUCLE ================= */
 function respawnWorld() {
@@ -34,23 +35,23 @@ function respawnWorld() {
     const h = Rp() < 0.5,
       k = Math.floor(Rp() * 6),
       seg = Math.floor(Rp() * 5),
-      al = seg * SEG + 128 + 30 + Rp() * 580,
+      al = seg * SEG + CELL + 40 + Rp() * (SEG - CELL - 80),
       side = Rp() < 0.5 ? -1 : 1,
-      off = side * 56;
+      off = side * PARK;
     if (h && k === 2 && seg === 2) continue;
     if ((k === 0 && side < 0) || (k === 5 && side > 0)) continue;
     const x = h ? al : RC(k) + off,
       y = h ? RC(k) + off : al,
       a = h ? (side > 0 ? 0 : PI) : side > 0 ? -PI / 2 : PI / 2;
-    if (S.cars.some((c) => hyp(c.x - x, c.y - y) < 60)) continue;
+    if (S.cars.some((c) => hyp(c.x - x, c.y - y) < 80)) continue;
     const c = makeCar(TRAFFIC[Math.floor(Rp() * TRAFFIC.length)], x, y, a);
     c.parked = true;
     S.cars.push(c);
   }
   for (const x of [2580, 2660, 2900])
-    S.cars.push(Object.assign(makeCar('police', x, RC(2) - 56, PI), { parked: true }));
+    S.cars.push(Object.assign(makeCar('police', x, RC(2) - PARK, PI), { parked: true }));
   S.cars.push(Object.assign(makeCar('crs', 2200, 1712, 0), { parked: true }));
-  S.cars.push(Object.assign(makeCar('clio', 1420, RC(2) - 56, PI, '#c8102e'), { parked: true }));
+  S.cars.push(Object.assign(makeCar('clio', 1420, RC(2) - PARK, PI, '#c8102e'), { parked: true }));
   for (let i = 0; i < 30; i++) {
     const r = Math.floor(i / 5),
       c = i % 5;
@@ -142,7 +143,7 @@ function updRadars(dt) {
     const c = player.car,
       al = r.ax === 'h' ? c.x - r.x : c.y - r.y,
       cr = r.ax === 'h' ? c.y - r.y : c.x - r.x;
-    if (Math.abs(al) < 20 && Math.abs(cr) < 64) {
+    if (Math.abs(al) < 20 && Math.abs(cr) < HALF_ROAD) {
       const kmh = Math.abs(c.fwd) * KMH;
       if (kmh > r.lim + 0.5) {
         flashed(kmh, r.lim);
@@ -276,6 +277,7 @@ function update(dt) {
   updGas(dt);
   updParts(dt);
   updPickups(dt);
+  updPigeons(dt);
   if (S.running) {
     updWanted(dt);
     updRadars(dt);

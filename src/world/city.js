@@ -1,6 +1,6 @@
 // Génération des blocs de la ville et collisions avec le décor.
 import { R, clamp, hyp, rpick, rr } from '../core/utils.js';
-import { BT, CELL, CITE, NB, SEG, WORLD, ZN } from './layout.js';
+import { BT, CELL, CITE, NB, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
 
 const blocks = [];
 function perimPos(pr, s) {
@@ -51,9 +51,10 @@ function buildBlocks() {
         trees: [],
         ptrees: [],
       };
-      const I = { x0: x0 + 20, y0: y0 + 20, x1: x1 - 20, y1: y1 - 20 };
+      const I = { x0: x0 + SIDEWALK, y0: y0 + SIDEWALK, x1: x1 - SIDEWALK, y1: y1 - SIDEWALK };
       b.in = I;
-      const pr = { x0: x0 + 10, y0: y0 + 10, x1: x1 - 10, y1: y1 - 10 };
+      const h = SIDEWALK / 2; // les passants marchent au milieu du trottoir
+      const pr = { x0: x0 + h, y0: y0 + h, x1: x1 - h, y1: y1 - h };
       pr.w = pr.x1 - pr.x0;
       pr.h = pr.y1 - pr.y0;
       pr.P = 2 * (pr.w + pr.h);
@@ -164,7 +165,7 @@ function buildBlocks() {
         b.solids.push({ x0: cx - 20, y0: cy - 20, x1: cx + 20, y1: cy + 20 });
         for (const sx of [-1, 1])
           for (const sy of [-1, 1])
-            for (let k = 0; k < 3; k++) b.ptrees.push([cx + sx * (150 + k * 65), cy + sy * 235, 15]);
+            for (let k = 0; k < 3; k++) b.ptrees.push([cx + sx * (150 + k * 55), cy + sy * 235, 15]);
       }
       row.push(b);
     }

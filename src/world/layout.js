@@ -2,13 +2,18 @@
 import { PI } from '../core/utils.js';
 
 /* ================= MONDE ================= */
-const CELL = 128,
-  SEG = 768,
+// Échelle : 1 m ~ 14 unités (un personnage mesure 24 unités ~ 1,75 m).
+const UNITS_PER_METER = 14;
+const CELL = 160, // largeur d'une rue (~11,5 m : deux voies + stationnement des deux côtés)
+  HALF_ROAD = CELL / 2,
+  SEG = 768, // une rue + un pâté de maisons
   NB = 5,
   WORLD = SEG * NB + CELL,
-  LANE = 32,
+  LANE = 26, // axe d'une voie de circulation, depuis le milieu de la rue
+  PARK = 62, // axe des voitures garées, depuis le milieu de la rue
+  SIDEWALK = 40, // largeur des trottoirs (~3 m)
   KMH = 18;
-const RC = (k) => k * SEG + 64;
+const RC = (k) => k * SEG + HALF_ROAD;
 const DX = [1, 0, -1, 0],
   DY = [0, 1, 0, -1],
   ANG = [0, PI / 2, PI, -PI / 2];
@@ -31,7 +36,7 @@ const CITE = {
     bars: [
       [a + 40, b + 40, c - 40, b + 120],
       [a + 40, b + 200, a + 120, d - 40],
-      [a + 220, b + 220, a + 340, b + 340],
+      [a + 200, b + 200, a + 300, b + 300],
     ],
     stade: [c - 260, d - 210, c - 40, d - 50],
     grass: [[a + 160, d - 160, a + 320, d - 40]],
@@ -65,4 +70,22 @@ const CITE = {
   }),
 };
 
-export { ANG, BT, CELL, CITE, DX, DY, KMH, LANE, NB, RC, SEG, WORLD, ZN };
+export {
+  ANG,
+  BT,
+  CELL,
+  CITE,
+  DX,
+  DY,
+  HALF_ROAD,
+  KMH,
+  LANE,
+  NB,
+  PARK,
+  RC,
+  SEG,
+  SIDEWALK,
+  UNITS_PER_METER,
+  WORLD,
+  ZN,
+};

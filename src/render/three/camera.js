@@ -5,6 +5,7 @@ import { S, cam, mouse, player, pp } from '../../core/state.js';
 import { clamp, rand } from '../../core/utils.js';
 import { AIM, currentView, isThirdPerson, view, viewYaw } from '../../game/view.js';
 import { occluders } from './city3d.js';
+import { setSeeThrough } from './seeThrough.js';
 import { TV, TV2, camLook, camPos, camera, sun } from './engine.js';
 import { settings } from '../../core/settings.js';
 
@@ -19,11 +20,17 @@ const cur = { dist: 48, height: 22, side: 9, fov: 50, col: 48 };
 const COLLISION_MARGIN = 4;
 
 /** Distance libre depuis `from` dans la direction `dir` (unitaire), bornée à `max` : la caméra ne traverse pas les murs. */
+const _ray = new T.Ray(),
+  _hit = new T.Vector3();
 function freeDistance(from, dir, max) {
-  RAY.set(from, dir);
-  RAY.far = max + COLLISION_MARGIN;
-  const hit = RAY.intersectObjects(occluders, false)[0];
-  return hit ? Math.max(3, hit.distance - COLLISION_MARGIN) : max;
+  _ray.set(from, dir);
+  let best = max + COLLISION_MARGIN;
+  for (const box of occluders)
+    if (_ray.intersectBox(box, _hit)) {
+      const d = _hit.distanceTo(from);
+      if (d < best) best = d;
+    }
+  return best < max + COLLISION_MARGIN ? Math.max(3, best - COLLISION_MARGIN) : max;
 }
 
 function thirdPerson(v) {
@@ -82,7 +89,7 @@ function topDown() {
     camLook.lerp(TV2, 0.05);
   } else {
     const sp = player.car ? Math.abs(player.car.fwd) : 0,
-      h = 320 + sp * 32;
+      h = 400 + sp * 32; // au-dessus des immeubles (plus hauts depuis la mise à l'échelle)
     TV.set(cam.x, h, cam.y + h * 0.5);
     TV2.set(cam.x, 0, cam.y);
     camPos.lerp(TV, 0.15);
@@ -109,28 +116,17 @@ function cam3D() {
   sun.target.position.copy(camLook);
 }
 
-const RAY = new T.Raycaster(),
-  faded = new Set();
-function setOp(o, a) {
-  for (const m of o.material) {
-    m.transparent = a < 1;
-    m.opacity = a;
-    m.depthWrite = a >= 1;
-  }
-}
+const RAY = new T.Raycaster();
+// Vue du dessus : large zone ajourée autour du joueur. 3e personne : la caméra évite déjà les murs, on
+// n'ajoure que ce qui coupe vraiment la ligne de vue (sinon les façades voisines seraient tramées).
+const SEE_THROUGH_TOP = 40,
+  SEE_THROUGH_TPS = 10;
+/** Rend ajourés les murs entre la caméra et le joueur (voir seeThrough.js). */
 function occlude() {
-  for (const o of faded) setOp(o, 1);
-  faded.clear();
-  if (!S.running) return;
+  if (!S.running) return setSeeThrough(camera.position, camera.position, 0);
   const P = pp();
-  TV.set(P.x, 12, P.y).sub(camera.position);
-  const d = TV.length();
-  RAY.set(camera.position, TV.normalize());
-  RAY.far = d - 4;
-  for (const h of RAY.intersectObjects(occluders, false)) {
-    setOp(h.object, 0.25);
-    faded.add(h.object);
-  }
+  TV.set(P.x, 12, P.y);
+  setSeeThrough(camera.position, TV, isThirdPerson() ? SEE_THROUGH_TPS : SEE_THROUGH_TOP);
 }
 const PLANE = new T.Plane(new T.Vector3(0, 1, 0), -10),
   NDC = new T.Vector2(),

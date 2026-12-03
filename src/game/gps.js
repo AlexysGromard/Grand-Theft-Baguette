@@ -3,6 +3,7 @@ import { gpsSay } from '../audio/radio.js';
 import { S, player, pp } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 import { findRoute, nextTurn, snapToRoad } from '../world/gps.js';
+import { UNITS_PER_METER } from '../world/layout.js';
 import { toast } from './objectives.js';
 
 const RECALC_FRAMES = 12; // l'itinéraire suit le joueur : recalcul ~5 fois par seconde
@@ -15,8 +16,8 @@ let recalc = 0,
   announced = null,
   lastKind = null;
 
-const meters = (d) => d / 2.2; // même échelle que le compteur et les livraisons
-const roundMeters = (d) => Math.max(50, Math.round(meters(d) / 50) * 50);
+const meters = (d) => d / UNITS_PER_METER;
+const roundMeters = (d) => Math.max(10, Math.round(meters(d) / 10) * 10);
 
 function setWaypoint(x, y) {
   const p = snapToRoad(x, y);

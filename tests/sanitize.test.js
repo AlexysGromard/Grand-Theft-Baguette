@@ -103,7 +103,7 @@ describe('sanitizeSettings', () => {
       shake: true,
       invertY: true,
       footView: 'far',
-      carView: 'chase', // vue inconnue → valeur par défaut
+      carView: 'chase', // vue inconnue -> valeur par défaut
     });
     expect(s.extra).toBeUndefined();
   });

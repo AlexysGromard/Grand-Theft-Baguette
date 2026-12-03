@@ -14,3 +14,7 @@ dist/
 # Env
 .env
 .env.*
+
+# Claude Code : réglages et notes perso (les réglages partagés sont dans .claude/settings.json)
+.claude/settings.local.json
+CLAUDE.local.md

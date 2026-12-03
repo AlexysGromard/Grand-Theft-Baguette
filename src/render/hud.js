@@ -7,7 +7,7 @@ import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
 import { drawMinimap } from '../ui/minimap.js';
-import { KMH } from '../world/layout.js';
+import { KMH, UNITS_PER_METER } from '../world/layout.js';
 import { RADARS } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
 import { isThirdPerson, view } from '../game/view.js';
@@ -173,7 +173,7 @@ function drawHUD() {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     otext(
-      `🛵 Livraison : ${Math.round(d / 2.2)} m · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · ${j.reward} €`,
+      `🛵 Livraison : ${Math.round(d / UNITS_PER_METER)} m · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · ${j.reward} €`,
       mx,
       my - 10,
       '700 15px system-ui',
@@ -227,7 +227,7 @@ function drawHUD() {
     );
     if (lim)
       otext(
-        `🐺 Coyote : radar ${lim} à ${Math.round(dr / 2.2)} m`,
+        `🐺 Coyote : radar ${lim} à ${Math.round(dr / UNITS_PER_METER)} m`,
         W / 2,
         H - 92,
         '700 14px system-ui',

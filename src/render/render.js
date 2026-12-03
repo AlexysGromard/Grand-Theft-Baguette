@@ -4,11 +4,14 @@ import { S } from '../core/state.js';
 import { AF, otext, rrPath } from './draw2d.js';
 import { drawHUD } from './hud.js';
 import { cam3D, occlude, project } from './three/camera.js';
-import { camLook, camera, renderer, scene } from './three/engine.js';
+import { camLook, renderer } from './three/engine.js';
 import { sync3D } from './three/entities3d.js';
 import { drawWheel } from '../ui/wheel.js';
 import { syncGps3D } from './three/gps3d.js';
 import { drawBigMap } from '../ui/bigmap.js';
+import { recordRenderInfo, qualityLabel, stats } from './quality.js';
+import { renderPost } from './three/postfx.js';
+import { updateSky } from './three/sky.js';
 
 function bubbleS(x, y, s, col) {
   ctx.font = 'bold 12px system-ui';
@@ -31,7 +34,10 @@ function render() {
   syncGps3D();
   cam3D();
   occlude();
-  renderer.render(scene, camera);
+  updateSky();
+  renderer.info.reset();
+  renderPost();
+  recordRenderInfo();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   const near = (o) => Math.abs(o.x - camLook.x) < 700 && Math.abs(o.y - camLook.z) < 700;
@@ -62,7 +68,31 @@ function render() {
   ctx.globalAlpha = 1;
   drawHUD();
   drawWheel();
+  drawPerfOverlay();
   drawBigMap();
+}
+
+/** Compteur de performances (F3). */
+function drawPerfOverlay() {
+  if (!stats.visible) return;
+  const lines = [
+    `${stats.fps.toFixed(0)} i/s · ${stats.ms.toFixed(1)} ms`,
+    `${stats.calls} appels de dessin`,
+    `${(stats.triangles / 1000).toFixed(0)} k triangles`,
+    `Qualité : ${qualityLabel()}`,
+  ];
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = 'rgba(0,0,0,.7)';
+  rrPath(16, H - 316, 190, 84, 8);
+  ctx.fill();
+  ctx.font = '600 12px ui-monospace, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = stats.fps < 40 ? '#ff8a80' : '#7fe08a';
+  lines.forEach((l, i) => {
+    ctx.fillText(l, 26, H - 306 + i * 17);
+    ctx.fillStyle = '#e8e8e8';
+  });
 }
 
 export { render };

@@ -1,7 +1,7 @@
 // Dessin 2D du plan de la ville (sert de texture au sol 3D et aux toits).
 import { ctx } from '../core/canvas.js';
-import { TAU } from '../core/utils.js';
-import { RC } from '../world/layout.js';
+import { TAU, mulberry } from '../core/utils.js';
+import { HALF_ROAD, LANE, RC } from '../world/layout.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
 
 /* ================= RENDU ================= */
@@ -94,12 +94,86 @@ function drawHausRoof(b, roof) {
     if (big) ctx.fillRect(x + 5, y - 1, 2, 2);
   }
 }
-function drawBlock(b) {
+// détails du sol : tirages déterministes (même carte à chaque chargement)
+const GR = mulberry(4242);
+
+/** Trottoir : dalles, bordure en pierre claire côté rue. */
+function drawSidewalk(b) {
+  const I = b.in;
   ctx.fillStyle = '#bab5aa';
   ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  // joints des dalles, perpendiculaires à la rue
+  ctx.strokeStyle = 'rgba(0,0,0,.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = b.x0 + 26; x < b.x1; x += 26) {
+    ctx.moveTo(x, b.y0);
+    ctx.lineTo(x, I.y0);
+    ctx.moveTo(x, I.y1);
+    ctx.lineTo(x, b.y1);
+  }
+  for (let y = b.y0 + 26; y < b.y1; y += 26) {
+    ctx.moveTo(b.x0, y);
+    ctx.lineTo(I.x0, y);
+    ctx.moveTo(I.x1, y);
+    ctx.lineTo(b.x1, y);
+  }
+  ctx.stroke();
+  // bordure : bande de pierre claire, puis l'arête sombre du caniveau
+  ctx.strokeStyle = '#d6d0c3';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(b.x0 + 4.5, b.y0 + 4.5, b.x1 - b.x0 - 9, b.y1 - b.y0 - 9);
   ctx.strokeStyle = '#8c877d';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(b.x0 + 1.5, b.y0 + 1.5, b.x1 - b.x0 - 3, b.y1 - b.y0 - 3);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(b.x0 + 1, b.y0 + 1, b.x1 - b.x0 - 2, b.y1 - b.y0 - 2);
+}
+
+/** Rues : taches d'asphalte, caniveaux, bouches d'égout (dessiné une fois dans la texture du sol). */
+function drawStreetDetails() {
+  for (let k = 0; k < 6; k++)
+    for (let sg = 0; sg < 5; sg++)
+      for (const horiz of [true, false]) {
+        // tronçon de rue entre deux carrefours ; (along, across) -> (x, y)
+        const a0 = RC(sg) + HALF_ROAD,
+          a1 = RC(sg + 1) - HALF_ROAD,
+          c = RC(k);
+        const pt = (along, across) => (horiz ? [along, c + across] : [c + across, along]);
+        for (let i = 0; i < 7; i++) {
+          const [x, y] = pt(a0 + GR() * (a1 - a0), (GR() - 0.5) * HALF_ROAD * 1.6);
+          ctx.fillStyle = GR() < 0.6 ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.04)';
+          ctx.beginPath();
+          const r1 = 18 + GR() * 40,
+            r2 = 7 + GR() * 14;
+          ctx.ellipse(x, y, horiz ? r1 : r2, horiz ? r2 : r1, 0, 0, TAU);
+          ctx.fill();
+        }
+        // caniveaux le long des trottoirs
+        ctx.fillStyle = 'rgba(0,0,0,.18)';
+        for (const s of [-1, 1]) {
+          const [x, y] = pt(a0, s * (HALF_ROAD - 4));
+          if (horiz) ctx.fillRect(x, y - 1.5, a1 - a0, 3);
+          else ctx.fillRect(x - 1.5, y, 3, a1 - a0);
+        }
+        // deux bouches d'égout sur les voies
+        for (let i = 0; i < 2; i++) {
+          const [x, y] = pt(a0 + 60 + GR() * (a1 - a0 - 120), (GR() < 0.5 ? -1 : 1) * LANE);
+          ctx.fillStyle = '#2e2f33';
+          circ(x, y, 5.5);
+          ctx.strokeStyle = '#5a5c62';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(x, y, 5.5, 0, TAU);
+          ctx.moveTo(x - 4, y);
+          ctx.lineTo(x + 4, y);
+          ctx.moveTo(x, y - 4);
+          ctx.lineTo(x, y + 4);
+          ctx.stroke();
+        }
+      }
+}
+
+function drawBlock(b) {
+  drawSidewalk(b);
   const I = b.in,
     w = I.x1 - I.x0,
     h = I.y1 - I.y0,
@@ -177,20 +251,15 @@ function drawBlock(b) {
     ctx.fillRect(cx - 150, cy - 150, 300, 300);
     drawEiffel(cx, cy);
   } else if (b.type === 'place') {
-    ctx.fillStyle = '#d6cfbf';
+    // pavés en rangées décalées, teintes légèrement variées
+    ctx.fillStyle = '#bdb4a2';
     ctx.fillRect(I.x0, I.y0, w, h);
-    ctx.strokeStyle = 'rgba(0,0,0,.07)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = I.x0; x < I.x1; x += 30) {
-      ctx.moveTo(x, I.y0);
-      ctx.lineTo(x, I.y1);
-    }
-    for (let y = I.y0; y < I.y1; y += 30) {
-      ctx.moveTo(I.x0, y);
-      ctx.lineTo(I.x1, y);
-    }
-    ctx.stroke();
+    const PAVES = ['#d6cfbf', '#d1c9b8', '#dbd4c5', '#cec5b2'];
+    for (let y = I.y0, row = 0; y < I.y1; y += 7, row++)
+      for (let x = I.x0 - (row % 2) * 6; x < I.x1; x += 12) {
+        ctx.fillStyle = PAVES[Math.floor(GR() * PAVES.length)];
+        ctx.fillRect(Math.max(x, I.x0), y, Math.min(11, I.x1 - x), 6);
+      }
     ctx.fillStyle = '#bfb6a3';
     circ(cx, cy, 64);
     ctx.fillStyle = '#a89f8a';
@@ -416,13 +485,15 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     const y = RC(k);
     if (y < vy0 - 80 || y > vy1 + 80) continue;
     for (let sg = 0; sg < 5; sg++) {
-      const xa = RC(sg) + 64,
-        xb = RC(sg + 1) - 64;
+      const xa = RC(sg) + HALF_ROAD,
+        xb = RC(sg + 1) - HALF_ROAD;
       if (xb < vx0 || xa > vx1) continue;
       for (let x = xa + 34; x < xb - 34; x += 38) ctx.fillRect(x, y - 1.5, 20, 3);
-      for (let yy = y - 56; yy < y + 50; yy += 13) {
+      for (let yy = y - HALF_ROAD + 8; yy < y + HALF_ROAD - 14; yy += 13) {
+        ctx.globalAlpha = 0.65 + GR() * 0.35; // peinture plus ou moins usée
         ctx.fillRect(xa + 5, yy, 17, 8);
         ctx.fillRect(xb - 22, yy, 17, 8);
+        ctx.globalAlpha = 1;
       }
     }
   }
@@ -430,13 +501,15 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     const x = RC(k);
     if (x < vx0 - 80 || x > vx1 + 80) continue;
     for (let sg = 0; sg < 5; sg++) {
-      const ya = RC(sg) + 64,
-        yb = RC(sg + 1) - 64;
+      const ya = RC(sg) + HALF_ROAD,
+        yb = RC(sg + 1) - HALF_ROAD;
       if (yb < vy0 || ya > vy1) continue;
       for (let y = ya + 34; y < yb - 34; y += 38) ctx.fillRect(x - 1.5, y, 3, 20);
-      for (let xx = x - 56; xx < x + 50; xx += 13) {
+      for (let xx = x - HALF_ROAD + 8; xx < x + HALF_ROAD - 14; xx += 13) {
+        ctx.globalAlpha = 0.65 + GR() * 0.35;
         ctx.fillRect(xx, ya + 5, 8, 17);
         ctx.fillRect(xx, yb - 22, 8, 17);
+        ctx.globalAlpha = 1;
       }
     }
   }
@@ -461,8 +534,8 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     circ(x - 3, y + 8, 3);
   }
   for (const r of RADARS) {
-    const bx = r.ax === 'h' ? r.x : r.x + 74,
-      by = r.ax === 'h' ? r.y + 74 : r.y;
+    const bx = r.ax === 'h' ? r.x : r.x + HALF_ROAD + 10,
+      by = r.ax === 'h' ? r.y + HALF_ROAD + 10 : r.y;
     if (bx < vx0 - 60 || bx > vx1 + 60 || by < vy0 - 60 || by > vy1 + 60) continue;
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     ctx.fillRect(bx - 5, by - 5, 14, 14);
@@ -485,4 +558,4 @@ function drawRoads(vx0, vy0, vx1, vy1) {
   }
 }
 
-export { AF, circ, drawBlock, drawRoads, drawShopFront, otext, rrPath };
+export { AF, circ, drawBlock, drawRoads, drawShopFront, drawStreetDetails, otext, rrPath };
