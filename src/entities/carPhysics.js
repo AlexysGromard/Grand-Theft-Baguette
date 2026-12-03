@@ -132,13 +132,15 @@ function carPhysics(c, thr, steer, hb, dt) {
  * repart du centre immédiatement.
  */
 const INPUT = { steerIn: 0.085, steerOut: 0.16, thrIn: 0.1, thrOut: 0.25 };
-function smoothInput(c, thrTarget, steerTarget, dt) {
+/** Réglage « Direction » du menu : multiplie la vitesse à laquelle le volant braque et revient au centre. */
+const STEERING = { soft: 0.6, normal: 1, sharp: 1.6 };
+function smoothInput(c, thrTarget, steerTarget, dt, steerK = 1) {
   const toward = (v, t, up, down) => {
     if (t !== 0 && Math.sign(t) !== Math.sign(v) && v !== 0) v = 0; // contre-braquage immédiat
     const rate = Math.abs(t) > Math.abs(v) ? up : down;
     return v < t ? Math.min(t, v + rate * dt) : Math.max(t, v - rate * dt);
   };
-  c.inSteer = toward(c.inSteer || 0, steerTarget, INPUT.steerIn, INPUT.steerOut);
+  c.inSteer = toward(c.inSteer || 0, steerTarget, INPUT.steerIn * steerK, INPUT.steerOut * steerK);
   // freiner doit répondre tout de suite ; seul l'accélérateur monte progressivement
   c.inThr =
     thrTarget < 0 ? thrTarget : toward(Math.max(c.inThr || 0, 0), thrTarget, INPUT.thrIn, INPUT.thrOut);
@@ -213,4 +215,4 @@ function updBody(c, dt) {
   c.wheelSpin = ((c.wheelSpin || 0) + (fwd * dt) / BODY.wheelR) % (Math.PI * 2);
 }
 
-export { BODY, GEARS, TUNE, carPhysics, damageEffect, smoothInput, updBody, updEngine };
+export { BODY, GEARS, STEERING, TUNE, carPhysics, damageEffect, smoothInput, updBody, updEngine };

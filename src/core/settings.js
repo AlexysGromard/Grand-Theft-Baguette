@@ -14,6 +14,7 @@ const DEFAULTS = {
   shake: true, // tremblements d'écran (chocs, explosions)
   station: 'musette', // station de l'autoradio
   gpsVoice: true, // consignes vocales du GPS en voiture
+  steering: 'normal', // réactivité de la direction au clavier : 'soft' | 'normal' | 'sharp'
 };
 
 // Valeurs autorisées pour les réglages à choix.
@@ -23,6 +24,7 @@ const CHOICES = {
   footView: ['top', 'shoulder', 'far'],
   carView: ['top', 'chase', 'chaseFar', 'hood'],
   quality: ['auto', 'high', 'medium', 'low'],
+  steering: ['soft', 'normal', 'sharp'],
 };
 
 /**
