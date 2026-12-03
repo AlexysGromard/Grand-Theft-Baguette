@@ -86,4 +86,4 @@ function gpsHint() {
   return `${icon} ${Math.round(meters(t.dist))} m`;
 }
 
-export { clearWaypoint, gps, gpsHint, gpsTarget, setWaypoint, updGps };
+export { clearWaypoint, gps, gpsHint, setWaypoint, updGps };

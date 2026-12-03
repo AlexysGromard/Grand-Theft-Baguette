@@ -1,8 +1,7 @@
 // Boucle de simulation : population, nettoyage, recherche, caméra, mort / arrestation.
 import { sfxAlert, sfxBeep, updAudio } from '../audio/audio.js';
-import { H } from '../core/canvas.js';
 import { M, S, cam, mouse, player, pp, viewR } from '../core/state.js';
-import { PI, clamp, hyp, mulberry, pick, rand } from '../core/utils.js';
+import { PI, hyp, mulberry, pick, rand } from '../core/utils.js';
 import {
   CHANTS,
   CRS_SAY,
@@ -197,25 +196,20 @@ function updManifLeader(dt) {
 function updCamera(dt) {
   const P = pp();
   let tx = P.x,
-    ty = P.y,
-    tz = 1;
+    ty = P.y;
   if (player.car) {
     const c = player.car;
     tx += c.vx * 14;
     ty += c.vy * 14;
-    tz = 1 - clamp(Math.abs(c.fwd) / 10, 0, 1) * 0.32;
   }
   if (!S.running) {
     const t = S.time * 0.004;
     tx = 1900 + Math.cos(t) * 260;
     ty = 1700 + Math.sin(t * 0.8) * 200;
-    tz = 0.9;
   }
   const k = 1 - Math.pow(0.9, dt);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
-  cam.z += (tz - cam.z) * (1 - Math.pow(0.96, dt));
-  S.Z = cam.z * clamp(H / 820, 0.72, 1.3);
 }
 function wasted() {
   if (S.over) return;
@@ -288,7 +282,7 @@ function update(dt) {
     updZone();
     updJob(dt);
     updGps(dt);
-    updSave(dt);
+    updSave();
   }
   population(dt);
   cleanup();

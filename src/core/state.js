@@ -31,7 +31,6 @@ const S = {
   ramCd: 0,
   gasOn: 0,
   hurtT: 0,
-  Z: 1,
   muted: false,
   allDone: false,
 };
@@ -57,7 +56,7 @@ const player = {
   swing: 0,
   bagDur: 0,
 };
-const cam = { x: player.x, y: player.y, z: 1 };
+const cam = { x: player.x, y: player.y };
 const M = { x: 1820, dir: 1, pause: 0, chantT: 120, nadeT: 300 };
 const mouse = { x: 0, y: 0, down: false };
 const K = {};

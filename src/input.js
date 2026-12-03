@@ -139,4 +139,4 @@ if ('ontouchstart' in window && !matchMedia('(pointer:fine)').matches) {
   document.body.appendChild(t);
 }
 
-export { syncPointer, wantLock };
+export { syncPointer };

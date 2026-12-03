@@ -114,15 +114,4 @@ function onVehicleChange(fromYaw) {
   }
 }
 
-export {
-  AIM,
-  VIEWS,
-  currentView,
-  cycleView,
-  isThirdPerson,
-  mouseLook,
-  onVehicleChange,
-  updView,
-  view,
-  viewYaw,
-};
+export { AIM, currentView, cycleView, isThirdPerson, mouseLook, onVehicleChange, updView, view, viewYaw };

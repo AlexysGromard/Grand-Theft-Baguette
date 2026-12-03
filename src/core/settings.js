@@ -85,4 +85,4 @@ function moveKeys() {
     : { up: 'W', left: 'A', down: 'S', right: 'D' };
 }
 
-export { layout, moveKeys, onSettingsChange, sanitizeSettings, setSetting, settings };
+export { moveKeys, onSettingsChange, sanitizeSettings, setSetting, settings };

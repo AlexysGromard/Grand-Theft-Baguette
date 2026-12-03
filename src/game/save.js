@@ -123,4 +123,4 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveGame();
 });
 
-export { disableSave, loadGame, resetGame, saveGame, updSave };
+export { disableSave, loadGame, resetGame, updSave };
