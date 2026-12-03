@@ -87,6 +87,77 @@ const sfxShotgun = () => {
   sfxNoise(0.35, 0.55, 1600);
   sfxBeep(90, 0.15, 'square', 0.2, 40);
 };
+// sons d'armes : couches ['n', délai ms, durée, volume, fréquence, filtre] (bruit)
+// ou ['b', délai ms, fréquence, durée, onde, volume, fréquence finale] (ton)
+const WSND = {
+  fists: [['n', 0, 0.06, 0.06, 2500]],
+  baguette: [['n', 0, 0.08, 0.08, 2500]],
+  opinel: [
+    ['n', 0, 0.09, 0.1, 5000, 'highpass'],
+    ['b', 0, 2200, 0.07, 'sine', 0.04, 1200],
+  ],
+  pistol: [
+    ['n', 0, 0.14, 0.4, 3200, 'highpass'],
+    ['b', 0, 140, 0.08, 'square', 0.18, 50],
+  ],
+  shotgun: [
+    ['n', 0, 0.35, 0.55, 1600],
+    ['b', 0, 90, 0.15, 'square', 0.2, 40],
+    ['b', 260, 2200, 0.03, 'square', 0.05], // pompe : clac-clac
+    ['b', 340, 1600, 0.03, 'square', 0.05],
+  ],
+  frf2: [
+    ['n', 0, 0.2, 0.6, 5200, 'highpass'],
+    ['b', 0, 120, 0.14, 'square', 0.24, 40],
+    ['n', 90, 0.7, 0.16, 800], // écho entre les immeubles
+    ['b', 600, 1900, 0.03, 'square', 0.05], // culasse
+  ],
+  famas: [
+    ['n', 0, 0.07, 0.3, 4200, 'highpass'],
+    ['b', 0, 230, 0.05, 'square', 0.11, 90],
+  ],
+  aa52: [
+    ['n', 0, 0.12, 0.42, 2000],
+    ['b', 0, 95, 0.09, 'square', 0.2, 40],
+  ],
+  petanque: [['n', 0, 0.2, 0.07, 1200, 'bandpass']],
+  grenade: [
+    ['b', 0, 3200, 0.02, 'square', 0.05], // goupille
+    ['n', 60, 0.22, 0.1, 1500, 'bandpass'],
+  ],
+  lrac: [
+    ['b', 0, 70, 0.3, 'sine', 0.35, 30],
+    ['n', 0, 0.6, 0.4, 1100, 'bandpass'],
+    ['b', 0, 300, 0.7, 'sawtooth', 0.04, 1400], // la roquette qui file
+  ],
+  mortier: [
+    ['b', 0, 130, 0.16, 'sine', 0.35, 50], // ploc du départ
+    ['n', 0, 0.15, 0.3, 600],
+    ['b', 120, 700, 1.1, 'sine', 0.05, 2600], // sifflement
+  ],
+};
+function sfxWeapon(w) {
+  for (const s of WSND[w] || WSND.pistol) {
+    const play = () =>
+      s[0] === 'n' ? sfxNoise(s[2], s[3], s[4], s[5]) : sfxBeep(s[2], s[3], s[4], s[5], s[6]);
+    if (s[1]) setTimeout(play, s[1]);
+    else play();
+  }
+}
+/** Boule contre boule : le « clac » métallique. */
+const sfxClack = (v = 1) => {
+  sfxBeep(2600, 0.06, 'triangle', 0.12 * v, 1900);
+  sfxNoise(0.04, 0.15 * v, 4500, 'highpass');
+};
+const sfxThud = () => sfxNoise(0.1, 0.14, 300);
+/** Bouquet final : une série de pétards. */
+const sfxFirework = () => {
+  for (let i = 0; i < 7; i++)
+    setTimeout(
+      () => sfxNoise(0.08, 0.18, 3000 + Math.random() * 3000, 'highpass'),
+      300 + i * 70 + Math.random() * 60,
+    );
+};
 const sfxHit = () => sfxNoise(0.08, 0.22, 700);
 const sfxThump = (v = 1) => sfxNoise(0.12, Math.min(0.35, 0.12 + v * 0.1), 400);
 /** Raclement de tôle contre un mur (appelé par à-coups pendant le frottement). */
@@ -215,4 +286,8 @@ export {
   sfxShotgun,
   sfxThump,
   updAudio,
+  sfxClack,
+  sfxFirework,
+  sfxThud,
+  sfxWeapon,
 };

@@ -1,5 +1,5 @@
 // Joueur : armes, tir, déplacements, voitures et interactions.
-import { sfxAlert, sfxBeep, sfxGun, sfxHonk, sfxNoise, sfxShotgun } from '../audio/audio.js';
+import { sfxAlert, sfxBeep, sfxHonk, sfxNoise, sfxWeapon } from '../audio/audio.js';
 import { K, S, mouse, player, pp } from '../core/state.js';
 import { angDiff, clamp, hyp, pick, rand } from '../core/utils.js';
 import { isThirdPerson, moveYaw, onVehicleChange, view, viewYaw } from '../game/view.js';
@@ -11,6 +11,7 @@ import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { openShop } from '../ui/shop.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { SHOPS } from '../world/places.js';
+import { MODES } from '../systems/petanque.js';
 
 /* ================= JOUEUR ================= */
 const WEAP = [
@@ -57,6 +58,13 @@ const WDEF = {
   mortier: { cat: 5, cd: 60, toss: 'mortier', range: 560, unit: 'fusées' },
 };
 const AMMO = WEAP.filter((w) => !WDEF[w].melee);
+/** Touche T avec la pétanque : pointer, tirer ou lancer le cochonnet. */
+function cycleBoulMode() {
+  if (player.weapon !== 'petanque' || player.car) return;
+  player.boulMode = MODES[(MODES.indexOf(player.boulMode) + 1) % MODES.length];
+  toast(BOUL_LABEL[player.boulMode]);
+}
+const BOUL_LABEL = { pointer: '🎯 Tu pointes', tirer: '💥 Tu tires', cochonnet: '🟠 Lancer du cochonnet' };
 /** Touches 1 à 5 : une catégorie, appuyer encore passe à l'arme suivante de la catégorie. */
 function selectCategory(n) {
   const own = WEAP.filter((w) => WDEF[w].cat === n && player.owned[w]);
@@ -135,7 +143,8 @@ function tryFire() {
         popText(p.x, p.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
     }
-    sfxNoise(0.08, hit ? 0.3 : 0.08, hit ? 700 : 2500);
+    if (hit) sfxNoise(0.08, 0.3, 700);
+    else sfxWeapon(w);
     if (w === 'baguette' && hit) {
       player.bagDur--;
       if (player.bagDur <= 0) {
@@ -146,20 +155,23 @@ function tryFire() {
     }
     return;
   }
-  if (player.ammo[w] <= 0) {
+  // le cochonnet est gratuit et réutilisable : il ne consomme pas de boule
+  const free = w === 'petanque' && player.boulMode === 'cochonnet';
+  if (!free && player.ammo[w] <= 0) {
     player.cd = 20;
     sfxBeep(200, 0.05, 'square', 0.1);
     toast("Plus de munitions ! Direction l'armurerie de la Cité.");
     return;
   }
-  player.ammo[w]--;
+  if (!free) player.ammo[w]--;
   player.cd = def.cd;
+  sfxWeapon(w);
   if (def.toss) {
     // lancer en cloche vers le viseur, à portée limitée
     const t = isThirdPerson() ? aimTarget() : groundPoint(),
       d = clamp(hyp(t.x - player.x, t.y - player.y), 60, def.range);
-    throwNade(player.x + fx * 10, player.y + fy * 10, player.x + fx * d, player.y + fy * d, def.toss);
-    sfxNoise(0.12, 0.12, 900);
+    const mode = w === 'petanque' ? player.boulMode : null;
+    throwNade(player.x + fx * 10, player.y + fy * 10, player.x + fx * d, player.y + fy * d, def.toss, mode);
     return;
   }
   for (let i = 0; i < (def.n || 1); i++)
@@ -173,8 +185,6 @@ function tryFire() {
       def.life,
     );
   if (def.boom) S.bullets[S.bullets.length - 1].boom = def.boom;
-  if (def.n || def.boom || w === 'frf2') sfxShotgun();
-  else sfxGun(w === 'pistol' ? 1 : 0.7);
   if (def.shake) S.shake = Math.max(S.shake, def.shake);
   S.parts.push({
     x: player.x + fx * 16,
@@ -369,6 +379,8 @@ function honkPlayer() {
 }
 
 export {
+  BOUL_LABEL,
+  cycleBoulMode,
   addWanted,
   AMMO,
   cycleWeapon,

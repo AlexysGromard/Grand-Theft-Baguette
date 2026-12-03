@@ -3,12 +3,19 @@ import { applyVolume } from './audio/audio.js';
 import { H, W, cv } from './core/canvas.js';
 import { K, S, mouse, player } from './core/state.js';
 import { clamp } from './core/utils.js';
-import { cycleWeapon, honkPlayer, interact, selectCategory, vehicleAction } from './entities/player.js';
+import {
+  cycleBoulMode,
+  cycleWeapon,
+  honkPlayer,
+  interact,
+  selectCategory,
+  vehicleAction,
+} from './entities/player.js';
 import { cycleView, isThirdPerson, mouseLook, view } from './game/view.js';
 import { isLocked, lockUnavailable, onUnexpectedUnlock, releaseLock, requestLock } from './ui/pointer.js';
 import { toast } from './game/objectives.js';
 import { setPaused } from './ui/menu.js';
-import { buy, closeShop } from './ui/shop.js';
+import { buy, closeShop, shopTab } from './ui/shop.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 import { togglePerfOverlay } from './render/quality.js';
@@ -22,6 +29,8 @@ addEventListener('keydown', (e) => {
   }
   if (S.shop) {
     if (/^Digit[1-9]$/.test(e.code)) buy(+e.code.slice(5) - 1);
+    if (e.code === 'ArrowRight' || (e.code === 'Tab' && !e.shiftKey)) shopTab(1);
+    if (e.code === 'ArrowLeft' || (e.code === 'Tab' && e.shiftKey)) shopTab(-1);
     if (e.code === 'Escape' || e.code === 'KeyE') {
       closeShop();
       relockAfter(e);
@@ -52,6 +61,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') interact();
   if (/^Digit[1-5]$/.test(e.code)) selectCategory(+e.code.slice(5));
   if (e.code === 'KeyF') vehicleAction();
+  if (e.code === 'KeyT' && S.running) cycleBoulMode();
   if (e.code === 'KeyG') openMap();
   if (e.code === 'Tab' && S.running && !S.over) openWheel('weapon');
   if (e.code === 'KeyV' && S.running) {

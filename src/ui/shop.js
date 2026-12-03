@@ -69,6 +69,7 @@ function gun(w, l, d, p, n, ammoL, ammoP) {
       l: ammoL,
       d: 'Recharge.',
       p: ammoP,
+      ammoOf: w,
       f: () => {
         if (!player.owned[w]) return "!Il te faut l'arme d'abord.";
         player.ammo[w] += n;
@@ -143,6 +144,7 @@ const ITEMS = {
       l: '📦 Balles 9 mm × 24',
       d: 'Pour le pistolet.',
       p: 60,
+      ammoOf: 'pistol',
       f: () => {
         if (!player.owned.pistol) return "!Il te faut un pistolet d'abord.";
         player.ammo.pistol += 24;
@@ -165,6 +167,7 @@ const ITEMS = {
       l: '📦 Cartouches × 12',
       d: 'Pour le fusil à pompe.',
       p: 90,
+      ammoOf: 'shotgun',
       f: () => {
         if (!player.owned.shotgun) return "!Il te faut un fusil d'abord.";
         player.ammo.shotgun += 12;
@@ -173,11 +176,11 @@ const ITEMS = {
     ...gun('opinel', '🔪 Opinel n°8', 'Le couteau de pique-nique. Rapide et silencieux.', 120, 0),
     ...gun(
       'petanque',
-      '⚪ Triplette de pétanque',
-      '+6 boules. Tu tires ou tu pointes ?',
+      '⚪ Jeu de pétanque',
+      '+3 boules et le cochonnet. Touche T : pointer, tirer ou lancer le cochonnet.',
       200,
-      6,
-      '⚪ 6 boules',
+      3,
+      '⚪ 3 boules',
       60,
     ),
     ...gun(
@@ -374,8 +377,11 @@ const carItems = () =>
     .map((k) => {
       const m = MODELS[k];
       return {
-        l: '⭐'.repeat(m.tier) + ' ' + m.name,
-        d: `« ${m.nick} » · ${Math.round(m.max * KMH)} km/h`,
+        icon: m.scooter ? '🛵' : m.tier >= 3 ? '🏎️' : '🚗',
+        l: m.name,
+        d: `« ${m.nick} »`,
+        tab: '⭐'.repeat(m.tier) + ' ' + TIER[m.tier],
+        stats: carStats(m),
         p: m.price,
         ownCar: k,
         f: () => {
@@ -400,6 +406,7 @@ const outItems = () =>
 const items = (kind) =>
   kind === 'concession' ? carItems() : kind === 'garage' ? [...ITEMS.garage, ...outItems()] : ITEMS[kind];
 const shopEl = document.getElementById('shop'),
+  stabs = document.getElementById('stabs'),
   slist = document.getElementById('slist'),
   smsg = document.getElementById('smsg');
 /** Arme déjà possédée : on ne la revend pas (les munitions s'achètent à part). */
@@ -407,50 +414,131 @@ const isOwned = (it) =>
   (!!it.own && !!player.owned[it.own]) || (!!it.ownCar && player.cars.includes(it.ownCar));
 function openShop(sh) {
   S.shop = sh;
+  S.shopTab = null;
   mouse.down = false;
   renderShop();
   shopEl.classList.remove('hidden');
 }
+const TIER = ['', 'Populaire', 'Familiale', 'Sportive', 'Premium', 'Hypercar'];
+const CAT = { 1: '🔪 Mêlée', 2: '🔫 Pistolets', 3: '🎯 Fusils', 4: '🪖 Automatiques', 5: '💣 Explosifs' };
+const bar = (v) => Math.max(0.06, Math.min(1, v));
+/** Barres de caractéristiques, relatives au meilleur véhicule du jeu. */
+function carStats(m) {
+  const best = (k) => Math.max(...Object.values(MODELS).map((o) => o[k]));
+  return [
+    ['Vitesse', bar(m.max / best('max')), Math.round(m.max * KMH) + ' km/h'],
+    ['Accélération', bar(m.acc / best('acc'))],
+    ['Tenue', bar(m.grip / best('grip'))],
+    ['Maniabilité', bar(m.turn / best('turn'))],
+  ];
+}
+function weaponStats(w) {
+  const d = WDEF[w],
+    power =
+      d.boom || d.toss === 'grenade' || d.toss === 'mortier'
+        ? 1
+        : (d.melee || d.dmg * (d.n || 1) || 45) / 130,
+    reach = d.melee ? d.reach / 400 : d.toss ? d.range / 600 : (d.sp * (d.life || 45)) / 1200;
+  return [
+    ['Dégâts', bar(power)],
+    ['Cadence', bar(60 / d.cd / 12)],
+    ['Portée', bar(reach)],
+  ];
+}
+// l'armurerie est rangée par catégorie d'arme (calculé à l'ouverture : WDEF n'existe pas encore au chargement)
+function decorate(kind, list) {
+  if (kind !== 'armurerie') return list;
+  for (const it of list) {
+    const w = it.own || it.ammoOf;
+    it.tab ??= w ? CAT[WDEF[w].cat] : '🦺 Protection';
+    if (it.own && !it.stats) it.stats = weaponStats(it.own);
+  }
+  return list;
+}
+/** Articles du rayon courant. */
+function shelf() {
+  const all = decorate(S.shop.kind, items(S.shop.kind)),
+    tabs = [...new Set(all.map((it) => it.tab).filter(Boolean))],
+    tab = tabs.includes(S.shopTab) ? S.shopTab : tabs[0];
+  return { tabs, tab, list: tab ? all.filter((it) => it.tab === tab) : all };
+}
+/** Flèches ou Tab : rayon suivant ou précédent. */
+function shopTab(d) {
+  const { tabs, tab } = shelf();
+  if (tabs.length < 2) return;
+  S.shopTab = tabs[(tabs.indexOf(tab) + d + tabs.length) % tabs.length];
+  smsg.textContent = '';
+  renderShop();
+}
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+function priceText(it, owned) {
+  if (owned) {
+    const w = it.own;
+    return w && WDEF[w] && !WDEF[w].melee ? `✔ ${player.ammo[w]} ${WDEF[w].unit}` : '✔ Possédé';
+  }
+  if (it.price) return player.car ? '+' + fmt(resale(player.car)) + ' €' : '-';
+  if (it.job) return S.job ? 'en cours' : '+ pourboire';
+  return it.p ? fmt(it.p) + ' €' : 'Gratuit';
+}
 function renderShop() {
-  const sh = S.shop;
+  const sh = S.shop,
+    { tabs, tab, list } = shelf();
   document.getElementById('sname').textContent = sh.name;
   document.getElementById('smoney').textContent = fmt(player.money) + ' €';
   document.getElementById('sdesc').textContent =
     SHOPDESC[sh.kind] + (sh.kind === 'garage' && !player.car ? ' (Reviens en voiture, champion.)' : '');
-  slist.innerHTML = '';
-  items(sh.kind).forEach((it, i) => {
-    const b = document.createElement('button');
-    b.className = 'item';
-    const owned = isOwned(it);
-    b.disabled = owned || player.money < it.p || (it.car && !player.car);
-    const k = document.createElement('span');
-    k.className = 'k';
-    k.textContent = i + 1;
-    const l = document.createElement('span');
-    l.textContent = it.l;
-    const sm = document.createElement('small');
-    sm.textContent = it.d;
-    l.appendChild(sm);
-    const p = document.createElement('span');
-    p.className = 'p';
-    p.textContent = owned
-      ? 'Déjà possédé'
-      : it.price
-        ? player.car
-          ? '+' + fmt(resale(player.car)) + ' €'
-          : '—'
-        : it.job
-          ? S.job
-            ? 'en cours'
-            : '+ pourboire'
-          : fmt(it.p) + ' €';
-    b.append(k, l, p);
-    b.onclick = () => buy(i);
-    slist.appendChild(b);
-  });
+  stabs.replaceChildren(
+    ...tabs.map((t) => {
+      const b = el('button', 'tab' + (t === tab ? ' on' : ''), t);
+      b.onclick = () => {
+        S.shopTab = t;
+        renderShop();
+      };
+      return b;
+    }),
+  );
+  stabs.classList.toggle('hidden', tabs.length < 2);
+  slist.replaceChildren(
+    ...list.map((it, i) => {
+      const owned = isOwned(it),
+        poor = !owned && player.money < it.p,
+        b = el('button', 'item' + (owned ? ' owned' : '') + (poor ? ' poor' : ''));
+      b.disabled = owned || poor || (it.car && !player.car);
+      // icône : champ dédié, ou premier mot du libellé quand c'est un emoji
+      const [first, ...rest] = it.l.split(' '),
+        hasEmoji = !it.icon && !/[\p{L}\p{N}]/u.test(first),
+        top = el('div', 'top');
+      top.append(
+        el('span', 'ic', it.icon || (hasEmoji ? first : '🛒')),
+        el('span', 'k', i < 9 ? String(i + 1) : ''),
+      );
+      b.append(top, el('span', 'nm', hasEmoji ? rest.join(' ') : it.l), el('small', null, it.d));
+      if (it.stats) {
+        const st = el('div', 'stats');
+        for (const [label, v, txt] of it.stats) {
+          const row = el('div', 'stat'),
+            track = el('span', 'bar'),
+            fill = el('i');
+          fill.style.width = Math.round(v * 100) + '%';
+          track.append(fill);
+          row.append(el('span', null, label), track, el('span', 'sv', txt || ''));
+          st.append(row);
+        }
+        b.append(st);
+      }
+      b.append(el('span', 'p', priceText(it, owned)));
+      b.onclick = () => buy(i);
+      return b;
+    }),
+  );
 }
 function buy(i) {
-  const it = items(S.shop.kind)[i];
+  const it = shelf().list[i];
   if (!it) return;
   if (isOwned(it)) {
     smsg.textContent = "Tu l'as déjà. Les munitions sont juste en dessous.";
@@ -517,4 +605,4 @@ function closeShop() {
 }
 document.getElementById('sclose').onclick = closeShop;
 
-export { JOKES, NEWS, buy, closeShop, openShop, updJob };
+export { JOKES, NEWS, buy, closeShop, openShop, shopTab, updJob };

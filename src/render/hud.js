@@ -2,7 +2,7 @@
 import { DPR, H, W, ctx } from '../core/canvas.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
-import { WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
+import { BOUL_LABEL, WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
 import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
@@ -107,7 +107,10 @@ function drawHUD() {
       ctx.stroke();
     }
   }
-  const wl = WLABEL[player.weapon] + (WDEF[player.weapon].melee ? '' : '  ' + player.ammo[player.weapon]);
+  const wl =
+    WLABEL[player.weapon] +
+    (WDEF[player.weapon].melee ? '' : '  ' + player.ammo[player.weapon]) +
+    (player.weapon === 'petanque' ? `  ·  ${BOUL_LABEL[player.boulMode]} (T)` : '');
   ctx.textAlign = 'right';
   otext(wl, W - pad, pad + 104, `600 15px system-ui`, '#fff', '#000', 4);
   otext(

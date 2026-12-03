@@ -1,11 +1,13 @@
 // Projectiles, lacrymos, particules et textes flottants.
-import { sfxNoise } from '../audio/audio.js';
+import { sfxClack, sfxFirework, sfxNoise, sfxThud } from '../audio/audio.js';
 import { S, cam, player, pp } from '../core/state.js';
 import { hyp, pick, rand } from '../core/utils.js';
 import { hitPed } from '../entities/peds.js';
 import { addWanted, hurtPlayer } from '../entities/player.js';
 import { blast, carCircles, carDamage, wake } from '../entities/vehicles.js';
 import { insideSolid } from '../world/city.js';
+import { UNITS_PER_METER } from '../world/layout.js';
+import { THROW, landBoule, pickBoules, stepBoules } from './petanque.js';
 
 /* projectiles & effets */
 function spawnBullet(x, y, a, sp, owner, dmg, life) {
@@ -73,13 +75,15 @@ function updBullets(dt) {
 }
 const FIREWORKS = ['#ff4d6d', '#ffd23f', '#3fa7d6', '#7fe08a', '#c77dff', '#ffffff'];
 /** kind : absent = lacrymo des CRS ; sinon boule, grenade ou mortier, lancés par le joueur. */
-function throwNade(x, y, tx, ty, kind) {
-  S.nades.push({ x0: x, y0: y, x1: tx, y1: ty, t: 0, dur: kind === 'mortier' ? 80 : 50, kind });
+function throwNade(x, y, tx, ty, kind, mode) {
+  const th = mode ? THROW[mode] : { dur: kind === 'mortier' ? 80 : 50, h: kind === 'mortier' ? 120 : 60 };
+  S.nades.push({ x0: x, y0: y, x1: tx, y1: ty, t: 0, dur: th.dur, h: th.h, kind, mode });
 }
 function landNade(n) {
   if (n.kind === 'grenade') blast(n.x1, n.y1, 110, 'player');
   else if (n.kind === 'mortier') {
     blast(n.x1, n.y1, 90, 'player');
+    sfxFirework();
     for (let i = 0; i < 5; i++)
       popText(
         n.x1 + rand(-50, 50),
@@ -89,6 +93,8 @@ function landNade(n) {
         24,
       );
   } else {
+    // pétanque : un passant pris pour cible encaisse, puis la boule reste au sol
+    const tir = n.mode === 'tirer';
     let best = null,
       bd = 20;
     for (const p of S.peds) {
@@ -98,8 +104,31 @@ function landNade(n) {
         best = p;
       }
     }
-    if (best) hitPed(best, 45, (n.x1 - n.x0) * 0.01, (n.y1 - n.y0) * 0.01, 'player');
-    popText(n.x1, n.y1 - 12, best ? 'CARREAU !' : 'PLOC.', '#ffd93b', 18);
+    if (best && n.mode !== 'cochonnet') {
+      hitPed(best, tir ? 45 : 15, (n.x1 - n.x0) * 0.01, (n.y1 - n.y0) * 0.01, 'player');
+      popText(n.x1, n.y1 - 12, 'BOING !', '#ffd93b', 18);
+    }
+    const r = landBoule(S.boules, n.mode, n.x1, n.y1, n.x1 - n.x0, n.y1 - n.y0);
+    if (r === 'carreau') {
+      popText(n.x1, n.y1 - 12, 'CARREAU !', '#ffd93b', 22);
+      sfxClack(1.3);
+    } else if (near(n.x1, n.y1)) sfxThud();
+  }
+}
+const near = (x, y) => hyp(x - cam.x, y - cam.y) < 600;
+/** Boules au sol : roulent, s'entrechoquent, se ramassent en marchant dessus. */
+function updBoules(dt) {
+  for (const e of stepBoules(S.boules, dt, insideSolid)) {
+    if (e.type === 'clac') {
+      if (near(e.x, e.y)) sfxClack();
+    } else if (e.dist !== undefined && near(e.x, e.y))
+      popText(e.x, e.y - 10, `${Math.round((e.dist / UNITS_PER_METER) * 100)} cm du cochonnet`, '#fff', 15);
+  }
+  if (player.car || !S.boules.length) return;
+  const n = pickBoules(S.boules, player.x, player.y);
+  if (n) {
+    player.ammo.petanque += n;
+    popText(player.x, player.y - 20, `+${n} boule${n > 1 ? 's' : ''}`, '#b9bec6', 15);
   }
 }
 function updNades(dt) {
@@ -166,4 +195,4 @@ function updParts(dt) {
   S.texts = S.texts.filter((t) => t.life > 0);
 }
 
-export { popText, sparks, spawnBullet, throwNade, updBullets, updGas, updNades, updParts };
+export { popText, sparks, spawnBullet, throwNade, updBoules, updBullets, updGas, updNades, updParts };

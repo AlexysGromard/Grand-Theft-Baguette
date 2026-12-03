@@ -4,9 +4,10 @@ import { M, S, player } from '../../core/state.js';
 import { PI, hyp, shade } from '../../core/utils.js';
 import { nearDoor } from '../../entities/player.js';
 import { shopRings } from './city3d.js';
-import { camLook, ctex, mat, scene } from './engine.js';
+import { camLook, ctex, scene } from './engine.js';
 import { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color } from './instancing.js';
 import { flocks } from '../../systems/pigeons.js';
+import { RADIUS } from '../../systems/petanque.js';
 
 /* ---------- voitures et piétons : pièces instanciées ---------- */
 // Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
@@ -152,18 +153,61 @@ function carParts(c, col) {
   return parts;
 }
 
-// arme en main : longueur, couleur, épaisseur (boule ou grenade : une sphère)
+// arme en main : pièces [réserve, couleur, x, y, z, sx, sy, sz, rx, rz] autour de la main (x vers l'avant)
+const WOOD = '#6b4423',
+  STEEL = '#26282c',
+  OLIVE = '#3d4a2c';
 const HELD = {
-  opinel: [5, '#c9c9c9', 1.2],
-  pistol: [7, '#222', 2],
-  shotgun: [14, '#2a2a2a', 2.2],
-  frf2: [18, '#3b3f2a', 2],
-  famas: [12, '#2f3a2a', 2.6],
-  aa52: [16, '#1d1d1d', 2.8],
-  lrac: [20, '#4a5a3a', 3.6],
-  mortier: [10, '#c0392b', 3.2],
-  petanque: [3, '#b9bec6', 3, true],
-  grenade: [3, '#3b4a2a', 3, true],
+  opinel: [
+    ['box', '#a87a4a', 3.5, 12, 6.6, 4, 1.4, 1.2],
+    ['box', '#c9a227', 5.6, 12, 6.6, 0.5, 1.6, 1.4], // virole
+    ['box', '#e0e0e0', 8, 12.2, 6.6, 4.5, 1, 0.4],
+  ],
+  pistol: [
+    ['box', STEEL, 6, 12.8, 6.6, 7, 1.8, 1.5],
+    ['box', '#1a1a1a', 3.6, 10.8, 6.6, 1.8, 3.2, 1.3],
+  ],
+  shotgun: [
+    ['box', STEEL, 10, 12.6, 6.6, 15, 1.3, 1.3],
+    ['box', WOOD, 11, 11.6, 6.6, 5, 1.4, 1.7], // pompe
+    ['box', WOOD, 0.5, 11.8, 6.6, 7, 2.4, 1.6], // crosse
+  ],
+  frf2: [
+    ['box', OLIVE, 11, 12.6, 6.6, 20, 1.2, 1.2],
+    ['box', OLIVE, 1, 12, 6.6, 9, 2.6, 1.8],
+    ['cyl', '#111', 5, 14.6, 6.6, 1, 7, 1, 0, PI / 2], // lunette
+    ['box', STEEL, 17, 10.2, 5.4, 0.5, 4, 0.5, 0.35], // bipied
+    ['box', STEEL, 17, 10.2, 7.8, 0.5, 4, 0.5, -0.35],
+  ],
+  famas: [
+    ['box', OLIVE, 5, 12.6, 6.6, 14, 2.8, 1.8],
+    ['box', '#222', 6, 15.4, 6.6, 9, 0.9, 0.8], // poignée de transport
+    ['box', '#222', 13.5, 12.9, 6.6, 4, 0.8, 0.8], // canon
+    ['box', '#222', 1, 10.4, 6.6, 2, 3, 1.2], // chargeur derrière la poignée
+  ],
+  aa52: [
+    ['box', STEEL, 6, 12.6, 6.6, 12, 2.8, 2.2],
+    ['box', STEEL, 15.5, 12.8, 6.6, 8, 1, 1],
+    ['box', WOOD, -2, 12.2, 6.6, 6, 2.4, 1.6],
+    ['box', '#c9a227', 4, 10.6, 8.6, 5, 0.8, 2.6], // bande de cartouches
+    ['box', STEEL, 18, 10, 5.4, 0.5, 5, 0.5, 0.35],
+    ['box', STEEL, 18, 10, 7.8, 0.5, 5, 0.5, -0.35],
+  ],
+  lrac: [
+    ['cyl', '#4a5a3a', 6, 15, 6.6, 2.6, 24, 2.6, 0, PI / 2],
+    ['box', '#222', 4, 12, 6.6, 2, 3.6, 1.6],
+    ['box', '#222', 3, 17.8, 5, 3, 1.6, 1], // viseur
+  ],
+  mortier: [
+    ['cyl', '#1d3f8f', 6, 14, 6.6, 2.4, 10, 2.4, 0, PI / 2 - 0.5],
+    ['cyl', '#f2f2f2', 6.9, 14.6, 6.6, 2.5, 2, 2.5, 0, PI / 2 - 0.5],
+    ['cyl', '#c8102e', 8.6, 15.5, 6.6, 2.5, 2, 2.5, 0, PI / 2 - 0.5],
+  ],
+  petanque: [['sphere', '#b9bec6', 5, 12, 6.6, 2, 2, 2]],
+  grenade: [
+    ['sphere', '#3b4a2a', 5, 12, 6.6, 1.8, 2.2, 1.8],
+    ['box', '#9a9a9a', 5, 14.4, 6.6, 0.8, 0.8, 0.8],
+  ],
 };
 function pedParts(p, weapon) {
   const parts = [],
@@ -216,8 +260,7 @@ function pedParts(p, weapon) {
       add('box', ac, x, 2, z, 1.2, 4, 1.2);
   }
   if (p.baguette || weapon === 'baguette') add('cyl', '#d39b4a', 4, 11, 6.6, 1.1, 18, 1.1, 0, PI / 2);
-  const g = HELD[weapon];
-  if (g) add(g[3] ? 'sphere' : 'box', g[1], 5, 12, 6.6, g[0], g[2], g[2]);
+  for (const g of HELD[weapon] || []) add(...g);
   if (p.sign) add('cyl', '#6b4a2a', 1, 27, 0, 0.6, 16, 0.6);
   return parts;
 }
@@ -240,6 +283,15 @@ const signMat = (s) =>
       g.fillText(s, w / 2, h / 2 + 1);
     }),
   }));
+
+/* pétanque : boules et cochonnet au sol (rayon dans RADIUS) */
+const BOULE_COL = { boule: color('#b9bec6'), cochon: color('#e67e22') };
+function drawBoules() {
+  for (const b of S.boules) {
+    const r = RADIUS[b.kind];
+    POOL.sphere.push(local(b.x, r, b.y, r, r, r, 0, 0, _pivot), BOULE_COL[b.kind]);
+  }
+}
 
 /* pigeons : corps, tête qui picore au sol, ailes qui battent en vol */
 const PIGEON = {
@@ -493,6 +545,7 @@ function sync3D() {
     drawPed(player, player.__parts, player.walk, player.moving, dead, player.swing > 0 ? -1.3 : 0);
   }
   drawPigeons();
+  drawBoules();
   for (const pool of Object.values(POOL)) pool.end();
   for (const k of S.pickups) {
     const e = k.kind === 'cash' ? (k.v >= 100 ? '💰' : '💶') : k.kind === 'merguez' ? '🌭' : '📦';
@@ -572,17 +625,20 @@ function sync3D() {
     m.material.opacity = Math.min(1, g.life / 120) * 0.4;
   });
   for (let i = S.gas.length; i < gasPool.length; i++) gasPool[i].visible = false;
+  const NADE_COL = { boule: '#b9bec6', cochon: '#e67e22', grenade: '#3b4a2a', mortier: '#c0392b' };
   S.nades.forEach((n, i) => {
     const m =
       nadePool[i] ||
       (nadePool[i] = (() => {
-        const x = new T.Mesh(new T.SphereGeometry(2.5, 8, 6), mat('#556'));
+        const x = new T.Mesh(new T.SphereGeometry(2.5, 8, 6), new T.MeshLambertMaterial());
         scene.add(x);
         return x;
       })());
     const t = n.t / n.dur;
     m.visible = true;
-    m.position.set(n.x0 + (n.x1 - n.x0) * t, 8 + Math.sin(t * PI) * 60, n.y0 + (n.y1 - n.y0) * t);
+    m.position.set(n.x0 + (n.x1 - n.x0) * t, 8 + Math.sin(t * PI) * (n.h || 60), n.y0 + (n.y1 - n.y0) * t);
+    m.material.color.set(NADE_COL[n.mode === 'cochonnet' ? 'cochon' : n.kind] || '#556');
+    m.scale.setScalar(n.kind === 'boule' ? (n.mode === 'cochonnet' ? 0.5 : 0.8) : 1);
     // traînée : lacrymo blanche pour les CRS, fumée pour grenades et fusées, rien pour une boule
     if (n.kind !== 'boule' && Math.random() < 0.5)
       S.parts.push({
