@@ -1,8 +1,9 @@
 // Modèles de voitures, physique, collisions, dégâts et trafic.
-import { sfxBoom, sfxCrash, sfxHonk, sfxScreech, sfxThump } from '../audio/audio.js';
+import { sfxBoom, sfxCrash, sfxHonk, sfxScrape, sfxThump } from '../audio/audio.js';
 import { K, S, cam, player, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
-import { carPhysics } from './carPhysics.js';
+import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
+import { settings } from '../core/settings.js';
 import { hitPed, makePed, say } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
@@ -22,6 +23,7 @@ const MODELS = {
     max: 8.6,
     turn: 0.052,
     grip: 0.2,
+    sound: 'city',
     colors: ['#c8102e', '#f2f2f2', '#1d3c78', '#7a7f87', '#2b2b2b', '#e3a21a'],
   },
   twingo: {
@@ -33,6 +35,7 @@ const MODELS = {
     max: 7.6,
     turn: 0.06,
     grip: 0.22,
+    sound: 'city',
     round: 8,
     colors: ['#3fa7d6', '#f4d35e', '#ee6c4d', '#6ab04c', '#c44569'],
   },
@@ -45,6 +48,7 @@ const MODELS = {
     max: 8.8,
     turn: 0.055,
     grip: 0.21,
+    sound: 'sport',
     colors: ['#f2c14e', '#5b8c5a', '#e0e0e0', '#2d6cdf'],
   },
   p206: {
@@ -56,6 +60,7 @@ const MODELS = {
     max: 8.8,
     turn: 0.053,
     grip: 0.19,
+    sound: 'sport',
     spoiler: true,
     colors: ['#151515', '#c0c0c0', '#0a5bd3', '#b30000'],
   },
@@ -68,6 +73,7 @@ const MODELS = {
     max: 9.4,
     turn: 0.05,
     grip: 0.2,
+    sound: 'city',
     colors: ['#5d6670', '#e8e8e8', '#24324a', '#7b1e1e'],
   },
   espace: {
@@ -79,6 +85,8 @@ const MODELS = {
     max: 8,
     turn: 0.042,
     grip: 0.17,
+    sound: 'diesel',
+    roll: 1.3,
     colors: ['#4a5a3a', '#3b4b6b', '#9a9a9a'],
   },
   deuxcv: {
@@ -90,6 +98,8 @@ const MODELS = {
     max: 5.6,
     turn: 0.06,
     grip: 0.15,
+    sound: 'small',
+    roll: 2.2, // suspension très souple : beaucoup de roulis
     round: 9,
     cv: true,
     colors: ['#b8a07a', '#8c2f39', '#3d5a80'],
@@ -103,6 +113,7 @@ const MODELS = {
     max: 8,
     turn: 0.07,
     grip: 0.24,
+    sound: 'scooter',
     scooter: true,
     colors: ['#7fc7c0', '#e8d8b0', '#c0392b', '#f2f2f2', '#2b2b2b'],
   },
@@ -115,6 +126,7 @@ const MODELS = {
     max: 7.5,
     turn: 0.05,
     grip: 0.2,
+    sound: 'diesel',
     poste: true,
     colors: ['#f6c500'],
   },
@@ -127,6 +139,7 @@ const MODELS = {
     max: 9.6,
     turn: 0.055,
     grip: 0.22,
+    sound: 'sport',
     police: true,
     colors: ['#f5f5f5'],
   },
@@ -139,6 +152,9 @@ const MODELS = {
     max: 8.4,
     turn: 0.04,
     grip: 0.2,
+    sound: 'diesel',
+    roll: 1.3,
+    mass: 2.2, // lourd : pousse les voitures légères
     police: true,
     crs: true,
     colors: ['#1b2a4a'],
@@ -224,30 +240,61 @@ function makeCar(model, x, y, a, color) {
     brake: false,
   };
 }
+/*
+ * Murs : un choc de face arrête la voiture (rebond, dégâts) ; un choc de biais la fait glisser le long
+ * du mur. Le nez est réorienté parallèlement au mur, sinon l'adhérence transformerait la vitesse le long
+ * du mur en glissement latéral et l'effacerait : la voiture resterait collée au mur.
+ */
+const WALL = {
+  bounce: 1.3, // 1 = plus de vitesse vers le mur, au-delà : rebond
+  glance: 0.75, // sinus de l'angle d'impact en dessous duquel on glisse le long du mur (~50 degrés)
+  align: 0.3, // part de l'écart de cap corrigée par image de contact
+  scrape: 0.993, // frottement le long du mur, par image
+  damageFrom: 2.5, // vitesse d'impact à partir de laquelle la voiture s'abîme
+};
 function carWalls(c) {
   const fx = Math.cos(c.a),
     fy = Math.sin(c.a),
     off = c.m.l / 2 - c.m.w / 2,
     r = c.m.w / 2 + 1;
+  c.scraping = 0;
   for (const s of [off, -off]) {
     const n = collideCircle(c, fx * s, fy * s, r);
-    if (n) {
-      const vn = c.vx * n.nx + c.vy * n.ny;
-      if (vn < 0) {
-        c.vx -= n.nx * vn * 1.35;
-        c.vy -= n.ny * vn * 1.35;
-        const imp = -vn;
-        if (imp > 2.5) {
-          carDamage(c, (imp - 2.5) * 6);
-          sparks(c.x + fx * s - n.nx * r, c.y + fy * s - n.ny * r, imp);
-          if (c.player) {
-            sfxCrash(imp);
-            S.shake = Math.max(S.shake, imp * 1.4);
-          }
-        }
-      }
+    if (!n) continue;
+    const vn = c.vx * n.nx + c.vy * n.ny;
+    if (vn >= 0) continue;
+    const speed = Math.hypot(c.vx, c.vy),
+      imp = -vn,
+      sin = imp / Math.max(speed, 0.001);
+    c.vx -= n.nx * vn * WALL.bounce;
+    c.vy -= n.ny * vn * WALL.bounce;
+    const px = c.x + fx * s - n.nx * r,
+      py = c.y + fy * s - n.ny * r;
+    if (sin < WALL.glance && speed > 1) {
+      // de biais : le nez suit le mur, dans le sens du mouvement, et on frotte
+      const tx = -n.ny,
+        ty = n.nx,
+        vt = c.vx * tx + c.vy * ty,
+        along = Math.atan2(ty * Math.sign(vt), tx * Math.sign(vt));
+      const fwdDir = (c.fwd || 0) >= 0 ? along : along + Math.PI;
+      c.a += angDiff(c.a, fwdDir) * WALL.align;
+      c.vx *= WALL.scrape;
+      c.vy *= WALL.scrape;
+      c.scraping = Math.abs(vt);
+      if (Math.random() < 0.35) sparks(px, py, Math.min(4, Math.abs(vt) * 0.5));
+    }
+    if (imp > WALL.damageFrom) {
+      carDamage(c, (imp - WALL.damageFrom) * 6);
+      sparks(px, py, imp);
+    }
+    if (c.player) {
+      if (imp > 1.2) sfxCrash(imp);
+      else if (imp > 0.5) sfxThump(imp);
+      // secousse proportionnelle au choc (coupée par le réglage « secousses »)
+      S.shake = Math.max(S.shake, imp * 1.4);
     }
   }
+  if (c.player && c.scraping > 1 && Math.random() < 0.3) sfxScrape(c.scraping);
 }
 function carDamage(c, d) {
   if (c.wreck || d <= 0) return;
@@ -349,6 +396,12 @@ function carCircles(c) {
     [c.x - fx * o, c.y - fy * o],
   ];
 }
+/**
+ * Rayon de contact entre deux véhicules. Le scooter, fin, se faufile entre deux files de voitures :
+ * face à lui, les voitures n'ont pas de marge au-delà de leur largeur réelle.
+ */
+const bumper = (c, other) => (c.m.scooter ? c.m.w / 2 - 1.5 : c.m.w / 2 + (other.m.scooter ? -0.5 : 1));
+const heavy = (c) => (c.m.mass || 1) > 1.5;
 function carPairs() {
   const cs = S.cars,
     n = cs.length;
@@ -360,8 +413,8 @@ function carPairs() {
       if (Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) continue;
       const ca = carCircles(a),
         cb = carCircles(b),
-        ra = a.m.w / 2 + 1,
-        rb = b.m.w / 2 + 1;
+        ra = bumper(a, b),
+        rb = bumper(b, a);
       let best = null;
       for (const p of ca)
         for (const q of cb) {
@@ -380,8 +433,11 @@ function carPairs() {
         if (a.ai) wake(a);
         if (b.ai) wake(b);
       }
-      const ma = a.ai ? 0 : 1 / (a.m.l * a.m.w),
-        mb = b.ai ? 0 : 1 / (b.m.l * b.m.w),
+      // un véhicule lourd (fourgon CRS) bouscule les voitures de la circulation au lieu de buter dessus
+      if (vn < -0.5 && a.ai && heavy(b) && !heavy(a)) wake(a);
+      if (vn < -0.5 && b.ai && heavy(a) && !heavy(b)) wake(b);
+      const ma = a.ai ? 0 : 1 / (a.m.l * a.m.w * (a.m.mass || 1)),
+        mb = b.ai ? 0 : 1 / (b.m.l * b.m.w * (b.m.mass || 1)),
         mt = ma + mb;
       if (mt === 0) continue;
       a.x -= (nx * pen * ma) / mt;
@@ -679,13 +735,15 @@ function updCar(c, dt) {
       dn = K.KeyS || K.ArrowDown,
       lf = K.KeyA || K.ArrowLeft,
       rt = K.KeyD || K.ArrowRight;
-    carPhysics(
+    const [thr, steer] = smoothInput(
       c,
       S.over ? 0 : (up ? 1 : 0) - (dn ? 1 : 0),
       S.over ? 0 : (rt ? 1 : 0) - (lf ? 1 : 0),
-      !!K.Space,
       dt,
+      STEERING[settings.steering] || 1,
     );
+    carPhysics(c, thr, steer, !!K.Space, dt);
+    updEngine(c, dt);
   } else if (c.cop) updCopCar(c, dt);
   else {
     carPhysics(c, 0, 0, false, dt);
@@ -711,10 +769,23 @@ function addSkid(c) {
     by = c.y - fy * c.m.l * 0.32,
     w = c.m.w * 0.38;
   const pts = [bx + lx * w, by + ly * w, bx - lx * w, by - ly * w];
+  // fumée de pneus, d'autant plus dense que la voiture glisse (seulement près de la caméra)
+  const slide = Math.min(1, (Math.abs(c.lat) - 1) / 2.5 + (c.hb ? 0.4 : 0));
+  if (slide > 0 && hyp(c.x - cam.x, c.y - cam.y) < 900 && Math.random() < slide * 0.7)
+    for (const k of [1, -1])
+      S.parts.push({
+        x: bx + lx * w * k + rand(-2, 2),
+        y: by + ly * w * k + rand(-2, 2),
+        vx: rand(-0.3, 0.3) - c.vx * 0.1,
+        vy: rand(-0.3, 0.3) - c.vy * 0.1,
+        life: 45,
+        max: 45,
+        size: rand(6, 10),
+        type: 'tire',
+      });
   if (c.skid) {
     S.skids.push([c.skid[0], c.skid[1], pts[0], pts[1]], [c.skid[2], c.skid[3], pts[2], pts[3]]);
     if (S.skids.length > 700) S.skids.splice(0, S.skids.length - 700);
-    if (c.player && Math.random() < 0.15) sfxScreech();
   }
   c.skid = pts;
 }

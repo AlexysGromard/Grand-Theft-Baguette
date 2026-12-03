@@ -16,6 +16,7 @@ import {
 import { exitCar, updatePlayer } from '../entities/player.js';
 import { spawnCopCar } from '../entities/police.js';
 import { TRAFFIC, carPairs, carPeds, makeCar, spawnTraffic, updCar } from '../entities/vehicles.js';
+import { updBody } from '../entities/carPhysics.js';
 import { flashed, obj, toast } from './objectives.js';
 import { throwNade, updBullets, updGas, updNades, updParts } from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
@@ -267,7 +268,10 @@ function respawn() {
 function update(dt) {
   S.time += dt;
   if (S.running && !S.over) updatePlayer(dt);
-  for (const c of S.cars) updCar(c, dt);
+  for (const c of S.cars) {
+    updCar(c, dt);
+    updBody(c, dt);
+  }
   carPairs();
   carPeds();
   for (const p of S.peds) updPed(p, dt);
@@ -290,7 +294,7 @@ function update(dt) {
   cleanup();
   updCamera(dt);
   updView(dt);
-  updAudio();
+  updAudio(dt);
   if (S.over) {
     S.over.t -= dt;
     if (S.over.t <= 0) respawn();

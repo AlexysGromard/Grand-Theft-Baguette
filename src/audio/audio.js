@@ -2,14 +2,16 @@
 import { S, cam, player } from '../core/state.js';
 import { settings } from '../core/settings.js';
 import { hyp } from '../core/utils.js';
+import { createEngine } from './engineSound.js';
+import { updEngine } from '../entities/carPhysics.js';
 
 /* ================= AUDIO ================= */
 let AC = null,
   MG = null,
   sirenO,
   sirenG,
-  engO,
-  engG,
+  engine,
+  voices = [],
   NBUF;
 function initAudio() {
   try {
@@ -31,17 +33,16 @@ function initAudio() {
     f.connect(sirenG);
     sirenG.connect(MG);
     sirenO.start();
-    engO = AC.createOscillator();
-    engO.type = 'sawtooth';
-    engG = AC.createGain();
-    engG.gain.value = 0;
-    const f2 = AC.createBiquadFilter();
-    f2.type = 'lowpass';
-    f2.frequency.value = 420;
-    engO.connect(f2);
-    f2.connect(engG);
-    engG.connect(MG);
-    engO.start();
+    engine = createEngine(AC, MG, NBUF, () => {
+      sfxNoise(0.07, 0.16, 700);
+      sfxBeep(70, 0.06, 'square', 0.06, 40);
+    });
+    // quelques voix pour les moteurs des voitures proches, chacune spatialisée gauche-droite
+    voices = Array.from({ length: VOICES }, () => {
+      const pan = AC.createStereoPanner();
+      pan.connect(MG);
+      return { pan, eng: createEngine(AC, pan, NBUF, () => {}), car: null };
+    });
   } catch {
     AC = null;
   }
@@ -87,7 +88,12 @@ const sfxShotgun = () => {
   sfxBeep(90, 0.15, 'square', 0.2, 40);
 };
 const sfxHit = () => sfxNoise(0.08, 0.22, 700);
-const sfxThump = () => sfxNoise(0.12, 0.35, 400);
+const sfxThump = (v = 1) => sfxNoise(0.12, Math.min(0.35, 0.12 + v * 0.1), 400);
+/** Raclement de tôle contre un mur (appelé par à-coups pendant le frottement). */
+const sfxScrape = (v) => {
+  sfxNoise(0.09, Math.min(0.09, 0.025 + v * 0.008), 2600 + Math.random() * 900, 'bandpass');
+  sfxNoise(0.07, Math.min(0.06, 0.02 + v * 0.005), 700, 'bandpass');
+};
 const sfxCrash = (i) => sfxNoise(0.25, Math.min(0.5, 0.1 + i * 0.05), 900);
 const sfxCoin = () => {
   sfxBeep(988, 0.07, 'square', 0.08);
@@ -105,7 +111,6 @@ const sfxAlert = () => {
   sfxBeep(660, 0.1, 'square', 0.08);
   setTimeout(() => sfxBeep(880, 0.14, 'square', 0.08), 110);
 };
-const sfxScreech = () => sfxNoise(0.12, 0.05, 2500, 'bandpass');
 function sfxHonk(v) {
   v = v || 1;
   sfxBeep(370, 0.17, 'square', 0.09 * v);
@@ -116,22 +121,74 @@ function sfxHonk(v) {
   }, 220);
 }
 
-function updAudio() {
+const VOICES = 3, // moteurs d'autres voitures entendus en même temps
+  HEAR = 650, // distance d'écoute des autres moteurs
+  SOUND_SPEED = 80; // vitesse du son en unités par image (343 m/s)
+
+/** Position et vitesse de l'auditeur (le joueur, ou sa voiture). */
+function listener() {
+  const c = player.car;
+  return { x: cam.x, y: cam.y, vx: c ? c.vx : 0, vy: c ? c.vy : 0, a: c ? c.a : player.a };
+}
+/** Effet Doppler : plus aigu quand la source approche, plus grave quand elle s'éloigne. */
+function doppler(src, L) {
+  const dx = src.x - L.x,
+    dy = src.y - L.y,
+    d = Math.max(1, Math.hypot(dx, dy));
+  const closing = ((src.vx - L.vx) * dx + (src.vy - L.vy) * dy) / d; // > 0 : s'éloigne
+  return Math.min(1.25, Math.max(0.8, SOUND_SPEED / (SOUND_SPEED + closing)));
+}
+/** Gauche-droite selon la direction de la source par rapport au regard de l'auditeur. */
+function panOf(src, L) {
+  const ang = Math.atan2(src.y - L.y, src.x - L.x) - L.a;
+  return Math.max(-0.8, Math.min(0.8, Math.sin(ang)));
+}
+
+function updVoices(L, dt) {
+  const near = S.cars
+    .filter((c) => !c.player && !c.wreck && !c.parked && Math.hypot(c.vx || 0, c.vy || 0) > 0.3)
+    .map((c) => ({ c, d: hyp(c.x - L.x, c.y - L.y) }))
+    .filter((o) => o.d < HEAR)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, VOICES);
+  const t = AC.currentTime;
+  voices.forEach((v, i) => {
+    const o = near[i];
+    if (!o) return v.eng.update(null, dt);
+    const c = o.c,
+      speed = Math.hypot(c.vx, c.vy);
+    // régime estimé pour les voitures qui n'ont pas de commandes (trafic) : charge selon qu'elles accélèrent
+    const e = c.__eng || (c.__eng = { m: c.m, fwd: 0 });
+    e.thr = c.cop && c.siren ? 1 : speed > e.fwd + 0.01 ? 0.7 : 0.15;
+    e.fwd = speed;
+    updEngine(e, dt);
+    const vol = Math.pow(1 - o.d / HEAR, 2) * 0.6;
+    v.eng.update(e, dt, { vol, pitch: doppler(c, L), tyres: false });
+    v.pan.pan.setTargetAtTime(panOf(c, L), t, 0.05);
+  });
+}
+
+function updAudio(dt = 1) {
   if (!AC) return;
   const t = AC.currentTime;
-  let sd = 1e9;
+  const L = listener();
+  let sd = 1e9,
+    siren = null;
   if (S.wanted > 0)
     for (const c of S.cars)
       if (c.cop && c.siren && !c.wreck) {
-        const d = hyp(c.x - cam.x, c.y - cam.y);
-        if (d < sd) sd = d;
+        const d = hyp(c.x - L.x, c.y - L.y);
+        if (d < sd) {
+          sd = d;
+          siren = c;
+        }
       }
   sirenG.gain.setTargetAtTime(sd < 1000 ? 0.06 * (1 - sd / 1000) : 0, t, 0.1);
-  sirenO.frequency.setValueAtTime(Math.floor(S.time / 34) % 2 ? 435 : 580, t);
-  if (player.car && !S.over) {
-    engO.frequency.setTargetAtTime(38 + Math.abs(player.car.fwd) * 15, t, 0.05);
-    engG.gain.setTargetAtTime(0.045, t, 0.1);
-  } else engG.gain.setTargetAtTime(0, t, 0.1);
+  // deux tons du pin-pon, décalés par l'effet Doppler de la voiture la plus proche
+  const dop = siren ? doppler(siren, L) : 1;
+  sirenO.frequency.setTargetAtTime((Math.floor(S.time / 34) % 2 ? 435 : 580) * dop, t, 0.02);
+  updVoices(L, dt);
+  engine.update(player.car && !S.over && !player.car.wreck ? player.car : null, dt);
 }
 
 /** Applique le volume général et la coupure du son (touche M). */
@@ -149,12 +206,12 @@ export {
   sfxBoom,
   sfxCoin,
   sfxCrash,
+  sfxScrape,
   sfxFlash,
   sfxGun,
   sfxHit,
   sfxHonk,
   sfxNoise,
-  sfxScreech,
   sfxShotgun,
   sfxThump,
   updAudio,

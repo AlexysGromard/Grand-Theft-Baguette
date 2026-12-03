@@ -4,7 +4,7 @@
 import { setSetting, settings } from '../core/settings.js';
 import { S, mouse, player } from '../core/state.js';
 import { PI, angDiff, clamp } from '../core/utils.js';
-import { FOLLOW_AFTER, MOUSE_ACTIVE, followStep, movementYaw } from './cameraFollow.js';
+import { FOLLOW_AFTER, MOUSE_ACTIVE, chaseStep, followStep, movementYaw } from './cameraFollow.js';
 import { toast } from './objectives.js';
 
 /**
@@ -30,12 +30,14 @@ const AIM = { dist: 32, height: 24, side: 8, pitch: 0.08, fov: 42 };
 const PITCH_MIN = -0.35, // regarder vers le haut
   PITCH_MAX = 1.05; // regarder vers le bas
 const RECENTER_AFTER = 75; // frames sans bouger la souris avant que la caméra revienne derrière la voiture
+const RECENTER_DRIVING = 50; // pareil en roulant (~0,8 s)
 
 /** État courant de la caméra, lu par le rendu 3D, la minimap et le joueur. */
 const view = {
   yaw: 0, // cap de la caméra à pied
   pitch: 0.2,
-  carYaw: 0, // décalage du regard par rapport au cap de la voiture
+  chaseYaw: null, // cap de la caméra de poursuite (suit la trajectoire avec retard, voir cameraFollow.js)
+  carYaw: 0, // décalage du regard (souris) par rapport à la caméra de poursuite
   carPitch: 0,
   idle: RECENTER_AFTER,
   footIdle: FOLLOW_AFTER, // frames depuis le dernier mouvement de souris, à pied
@@ -88,7 +90,9 @@ function mouseLook(dx, dy) {
 function viewYaw() {
   const c = player.car;
   if (!c) return view.yaw;
-  return c.a + view.carYaw + (view.lookBack ? PI : 0);
+  // la vue capot reste fixée à la voiture ; les autres suivent la trajectoire en douceur
+  const base = currentView().hood || view.chaseYaw === null ? c.a : view.chaseYaw;
+  return base + view.carYaw + (view.lookBack ? PI : 0);
 }
 
 const isAiming = () => view.aiming || mouse.down;
@@ -116,10 +120,13 @@ function updView(dt) {
     }
     return;
   }
+  view.chaseYaw = view.chaseYaw === null ? c.a : chaseStep(view.chaseYaw, c, c.inSteer || 0, dt);
   view.idle += dt;
-  // la caméra revient derrière la voiture si on ne touche plus la souris, ou plus vite quand on roule
-  if (view.idle > RECENTER_AFTER || Math.abs(c.fwd) > 3) {
-    const k = 1 - Math.pow(Math.abs(c.fwd) > 3 ? 0.93 : 0.96, dt);
+  // la caméra revient derrière la voiture quand on ne touche plus la souris (plus tôt et plus vite en
+  // roulant) ; tant qu'on bouge la souris, on peut regarder autour de soi, même à pleine vitesse
+  const moving = Math.abs(c.fwd) > 3;
+  if (view.idle > (moving ? RECENTER_DRIVING : RECENTER_AFTER)) {
+    const k = 1 - Math.pow(moving ? 0.94 : 0.96, dt);
     view.carYaw += angDiff(view.carYaw, 0) * k;
     view.carPitch += (0 - view.carPitch) * k;
   }
@@ -131,6 +138,7 @@ function updView(dt) {
  */
 function onVehicleChange(fromYaw) {
   view.carYaw = view.carPitch = 0;
+  view.chaseYaw = player.car ? player.car.a : null;
   view.idle = RECENTER_AFTER;
   view.lookBack = false;
   if (!player.car && fromYaw !== undefined) {

@@ -107,9 +107,13 @@ function carParts(c, col) {
     add('box', c.wreck ? '#1a1716' : shade(col, -0.12), rx, base + bh + 7.2, 0, rl, 1.6, Wd - 3);
     if (m.cv) add('box', '#3b3b3b', rx, base + bh + 8.2, 0, rl * 0.7, 0.6, Wd - 5);
   }
+  // roues : placées à chaque image (braquage, rotation), avec une barre d'enjoliveur pour voir tourner
   for (const sx of [-1, 1])
-    for (const sz of [-1, 1])
-      add('cyl', '#151515', sx * (L / 2 - 7), 3.6, sz * (Wd / 2 - 0.5), 3.6, 3, 3.6, PI / 2);
+    for (const sz of [-1, 1]) {
+      const wheel = { x: sx * (L / 2 - 7), z: sz * (Wd / 2 - 0.5), front: sx > 0, side: sz };
+      parts.push({ pool: 'cyl', color: color('#151515'), wheel });
+      parts.push({ pool: 'box', color: color('#b9bec6'), wheel, hub: true });
+    }
   if (!c.wreck) {
     for (const sz of [-1, 1]) {
       add('light', '#fff6c2', L / 2 + 0.3, base + bh - 2.5, sz * (Wd / 2 - 3.5), 1, 2.5, 4);
@@ -265,13 +269,48 @@ function drawCar(c, blink) {
   }
   _q.setFromEuler(_e.set(0, -c.a, 0));
   _base.compose(_p.set(c.x, 0, c.y), _q, _s.set(1, 1, 1));
+  // caisse inclinée (roulis, tangage) autour de l'axe des roues ; les roues restent au sol
+  _q.setFromEuler(_e.set(c.roll || 0, 0, c.pitch || 0));
+  _pivot.compose(_p.set(0, 0, 0), _q, _s.set(1, 1, 1));
+  // le scooter se couche autour de ses points de contact au sol, une voiture penche autour de ses essieux
+  const pivotY = c.m.scooter ? 0 : AXLE;
+  _body
+    .makeTranslation(0, pivotY, 0)
+    .multiply(_pivot)
+    .multiply(_unpivot.makeTranslation(0, -pivotY, 0));
+  _bodyBase.multiplyMatrices(_base, _body);
   for (const part of c.__parts) {
+    if (part.wheel) {
+      POOL[part.pool].push(_world.multiplyMatrices(_base, wheelMatrix(c, part)), part.color);
+      continue;
+    }
     let col = part.color;
     if (part.dyn === 'tail') col = c.brake ? LIGHTS.tailOn : LIGHTS.tailOff;
     else if (part.dyn === 'blue') col = c.siren && blink ? LIGHTS.blueOn : LIGHTS.blueOff;
     else if (part.dyn === 'red') col = c.siren && !blink ? LIGHTS.redOn : LIGHTS.redOff;
-    POOL[part.pool].push(_world.multiplyMatrices(_base, part.m), col);
+    POOL[part.pool].push(_world.multiplyMatrices(_bodyBase, part.m), col);
   }
+}
+
+const AXLE = 3.6,
+  _body = new T.Matrix4(),
+  _bodyBase = new T.Matrix4(),
+  _unpivot = new T.Matrix4(),
+  _wheel = new T.Matrix4(),
+  _off = new T.Vector3();
+/** Matrice locale d'une roue (pneu ou barre d'enjoliveur) : braquage pour l'avant, rotation selon la vitesse. */
+function wheelMatrix(c, part) {
+  const w = part.wheel,
+    steer = w.front ? c.wheelSteer || 0 : 0,
+    spin = -(c.wheelSpin || 0);
+  _e.set(PI / 2, steer, spin, 'YZX');
+  _q.setFromEuler(_e);
+  if (!part.hub) return _wheel.compose(_p.set(w.x, AXLE, w.z), _q, _s.set(3.6, 3, 3.6));
+  // barre d'enjoliveur sur la face extérieure : un rayon qui tourne avec la roue
+  _e.set(0, steer, spin, 'YZX');
+  _q.setFromEuler(_e);
+  _off.set(0, 0, w.side * 1.6).applyQuaternion(_q);
+  return _wheel.compose(_p.set(w.x + _off.x, AXLE + _off.y, w.z + _off.z), _q, _s.set(4.6, 1, 0.4));
 }
 
 /** Place les pièces d'un piéton (ou du joueur), avec la marche et le coup de poing. */
@@ -455,7 +494,7 @@ function sync3D() {
       scene.remove(g);
       dyn.delete(g);
     }
-  const bk = { fire: [], smoke: [], spark: [], gas: [] };
+  const bk = { fire: [], smoke: [], spark: [], gas: [], tire: [] };
   for (const p of S.parts) {
     const b = bk[p.type === 'muzzle' ? 'fire' : p.type];
     if (b) b.push(p);
@@ -475,9 +514,10 @@ function sync3D() {
     a[i + 1] = 7;
     a[i + 2] = p.y;
   });
-  fillPts(PT.gas, bk.gas, (p, a, i) => {
+  // gaz lacrymogène et fumée de pneus partagent la même réserve de points (même teinte claire)
+  fillPts(PT.gas, bk.gas.concat(bk.tire), (p, a, i) => {
     a[i] = p.x;
-    a[i + 1] = 14;
+    a[i + 1] = p.type === 'tire' ? 4 + (p.max - p.life) * 0.25 : 14;
     a[i + 2] = p.y;
   });
   fillPts(PT.bullet, S.bullets, (b, a, i) => {
