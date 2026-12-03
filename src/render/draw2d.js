@@ -133,7 +133,7 @@ function drawStreetDetails() {
   for (let k = 0; k < 6; k++)
     for (let sg = 0; sg < 5; sg++)
       for (const horiz of [true, false]) {
-        // tronçon de rue entre deux carrefours ; (along, across) → (x, y)
+        // tronçon de rue entre deux carrefours ; (along, across) -> (x, y)
         const a0 = RC(sg) + HALF_ROAD,
           a1 = RC(sg + 1) - HALF_ROAD,
           c = RC(k);

@@ -147,7 +147,7 @@ const MODELS = {
 for (const k in MODELS) {
   const m = MODELS[k];
   m.max *= 0.72;
-  // gabarit réaliste à côté des piétons (une Clio fait ~50 unités ≈ 3,6 m)
+  // gabarit réaliste à côté des piétons (une Clio fait ~50 unités ~ 3,6 m)
   m.l *= 1.4;
   m.w *= 1.4;
   m.acc *= 0.8;

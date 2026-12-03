@@ -119,7 +119,7 @@ function wantLock() {
 function relockAfter(e) {
   if (e.code !== 'Escape' && wantLock()) requestLock();
 }
-/** Appelée à chaque frame : libère la souris dès qu'elle ne doit plus être capturée (menu, boutique, vue du dessus…). */
+/** Appelée à chaque frame : libère la souris dès qu'elle ne doit plus être capturée (menu, boutique, vue du dessus...). */
 function syncPointer() {
   if (isLocked() && !wantLock()) releaseLock();
 }

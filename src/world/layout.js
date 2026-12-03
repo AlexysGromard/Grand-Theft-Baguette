@@ -2,7 +2,7 @@
 import { PI } from '../core/utils.js';
 
 /* ================= MONDE ================= */
-// Échelle : 1 m ≈ 14 unités (un personnage mesure 24 unités ≈ 1,75 m).
+// Échelle : 1 m ~ 14 unités (un personnage mesure 24 unités ~ 1,75 m).
 const UNITS_PER_METER = 14;
 const CELL = 160, // largeur d'une rue (~11,5 m : deux voies + stationnement des deux côtés)
   HALF_ROAD = CELL / 2,

@@ -15,7 +15,7 @@ import { buildHaussmannFacades } from './facades.js';
 // tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
 const existing = new Set(scene.children);
 
-// Hauteurs (1 m ≈ 14 unités) : immeuble haussmannien ~16 m de façade + toit en zinc
+// Hauteurs (1 m ~ 14 unités) : immeuble haussmannien ~16 m de façade + toit en zinc
 const HAUS_H = 225,
   ROOF_H = 30,
   ROOF_INSET = 6, // le toit commence un peu en retrait de la façade
@@ -586,7 +586,7 @@ for (const s of SHOPS) {
   shopRings.push([s, ring]);
 }
 
-/* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro…) */
+/* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro...) */
 buildProps(scene);
 
 /* fusion de tout le décor statique (un maillage par matériau) */

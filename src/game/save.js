@@ -75,7 +75,7 @@ function applyState(d) {
     permis: d.permis,
     bagDur: d.bagDur,
   });
-  // une position dans un mur (carte modifiée entre deux versions) → point de départ
+  // une position dans un mur (carte modifiée entre deux versions) -> point de départ
   const ok = Number.isFinite(d.x) && Number.isFinite(d.y) && !insideSolid(d.x, d.y);
   player.x = ok ? d.x : FRESH.x;
   player.y = ok ? d.y : FRESH.y;

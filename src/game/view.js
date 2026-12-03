@@ -71,7 +71,7 @@ function cycleView() {
 
 /** Mouvement de souris (souris capturée) : oriente la caméra. */
 function mouseLook(dx, dy) {
-  const k = 0.0008 + settings.mouseSens * 0.0044; // sensibilité 0..1 → 0,0008..0,0052 rad/pixel
+  const k = 0.0008 + settings.mouseSens * 0.0044; // sensibilité 0..1 -> 0,0008..0,0052 rad/pixel
   const sy = settings.invertY ? -1 : 1;
   if (player.car) {
     view.carYaw += dx * k;
@@ -126,7 +126,7 @@ function updView(dt) {
 }
 
 /**
- * Au changement à pied ↔ voiture. fromYaw : cap de la caméra juste avant de descendre de voiture,
+ * Au changement à pied <-> voiture. fromYaw : cap de la caméra juste avant de descendre de voiture,
  * pour que la vue à pied reprenne dans la même direction au lieu de faire un demi-tour.
  */
 function onVehicleChange(fromYaw) {

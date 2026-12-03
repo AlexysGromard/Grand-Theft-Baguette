@@ -1,5 +1,5 @@
 // Itinéraires sur le réseau de rues (pur : pas de DOM, testable).
-// Les rues forment une grille : 6 × 6 carrefours aux coordonnées RC(i), RC(j), reliés à leurs voisins.
+// Les rues forment une grille : 6 x 6 carrefours aux coordonnées RC(i), RC(j), reliés à leurs voisins.
 import { clamp, hyp } from '../core/utils.js';
 import { RC, SEG } from './layout.js';
 
@@ -37,7 +37,7 @@ function neighbors(n) {
 
 /**
  * Itinéraire par les rues entre deux points quelconques.
- * Renvoie { road, len } : road = points sur la chaussée (départ, carrefours…, arrivée), len = longueur par la route.
+ * Renvoie { road, len } : road = points sur la chaussée (départ, carrefours..., arrivée), len = longueur par la route.
  */
 function findRoute(fx, fy, tx, ty) {
   const s = snapToRoad(fx, fy),

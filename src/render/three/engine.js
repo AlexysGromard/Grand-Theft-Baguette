@@ -4,9 +4,9 @@ import { H, W } from '../../core/canvas.js';
 
 /* ================= MOTEUR 3D (Three.js) ================= */
 
-// Le rendu a été calé sur three.js r128. Depuis r152, three convertit les couleurs (sRGB ↔ linéaire)
+// Le rendu a été calé sur three.js r128. Depuis r152, three convertit les couleurs (sRGB <-> linéaire)
 // et depuis r155 les intensités lumineuses sont physiques (÷ π). On garde l'ancien comportement
-// pour conserver exactement le même rendu : pas de gestion des couleurs, sortie linéaire, lumières × π.
+// pour conserver exactement le même rendu : pas de gestion des couleurs, sortie linéaire, lumières x π.
 T.ColorManagement.enabled = false;
 const LEGACY_LIGHT = Math.PI;
 

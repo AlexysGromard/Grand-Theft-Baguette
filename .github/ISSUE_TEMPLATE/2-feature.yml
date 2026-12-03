@@ -1,0 +1,41 @@
+name: Fonctionnalité
+description: Une idée ou une amélioration pour le jeu.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Un titre court qui dit ce qu'on veut, par exemple « Ajouter un cycle jour/nuit ».
+  - type: textarea
+    id: pourquoi
+    attributes:
+      label: Pourquoi
+      description: Le problème ou l'envie de départ, du point de vue du joueur.
+    validations:
+      required: true
+  - type: textarea
+    id: quoi
+    attributes:
+      label: Ce qu'on propose
+      description: Ce que le joueur verra ou pourra faire. Pas besoin de décrire le code.
+    validations:
+      required: true
+  - type: textarea
+    id: criteres
+    attributes:
+      label: Critères d'acceptation
+      description: Une liste de points vérifiables. L'issue est terminée quand tous sont cochés.
+      value: |
+        - [ ] 
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: hors
+    attributes:
+      label: Hors périmètre
+      description: Ce qu'on ne fait pas dans cette issue (pour éviter qu'elle grossisse).
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes, références, maquettes

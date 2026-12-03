@@ -1,6 +1,6 @@
-// Rendu instancié : toutes les pièces de même forme et de même matériau (carrosseries, jambes, roues…)
+// Rendu instancié : toutes les pièces de même forme et de même matériau (carrosseries, jambes, roues...)
 // sont dessinées en un seul appel GPU, quel que soit le nombre de voitures et de piétons.
-// Chaque frame : begin() → push(matrice, couleur) pour chaque pièce visible → end().
+// Chaque frame : begin() -> push(matrice, couleur) pour chaque pièce visible -> end().
 import * as T from 'three';
 import { scene } from './engine.js';
 

@@ -62,7 +62,7 @@ function buildHaussmannFacades(scene, b, { wallH, roofInset, slope }) {
   for (const f of streetFaces(I)) {
     const [ux, uz] = f.u,
       [nx, nz] = f.n;
-    // rotation qui aligne l'axe x local des boîtes sur la façade (three : x local → (cos ry, 0, −sin ry))
+    // rotation qui aligne l'axe x local des boîtes sur la façade (three : x local -> (cos ry, 0, -sin ry))
     const ry = Math.atan2(-uz, ux);
     // signe de l'axe z local par rapport à la rue (pour incliner les stores du bon côté)
     const zToStreet = Math.sign(Math.sin(ry) * nx + Math.cos(ry) * nz) || 1;

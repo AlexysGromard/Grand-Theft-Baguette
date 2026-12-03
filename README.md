@@ -88,6 +88,11 @@ Le rendu est pensé pour rester léger quand on ajoutera des décors :
 
 Ordre de grandeur en vue épaule : ~115 appels de dessin par image (contre ~1 400 avant l'optimisation) et ~1 ms de JavaScript pour préparer une image (contre ~4 ms).
 
+## Contribuer
+
+Tout part d'une issue, chaque issue a sa branche créée depuis `dev`, et `main` ne reçoit que des versions.
+Le détail (nommage des branches, Conventional Commits, versions) est dans [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Déploiement
 
 Le workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) :
