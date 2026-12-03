@@ -230,7 +230,7 @@ function carDamage(c, d) {
     c.hp = 0;
     c.burning = 150;
     if (c.ai) wake(c);
-    if (c.player) toast('🔥 Ça sent le cramé ! Sors de là (E) !');
+    if (c.player) toast('🔥 Ça sent le cramé ! Sors de là (F) !');
   }
 }
 function wake(c) {

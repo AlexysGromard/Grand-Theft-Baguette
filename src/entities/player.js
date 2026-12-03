@@ -282,17 +282,9 @@ function nearCar() {
 }
 function interact() {
   if (!S.running || S.over || S.paused) return;
+  // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
   const sh = nearDoor();
-  if (sh) {
-    openShop(sh);
-    return;
-  }
-  if (player.car) {
-    exitCar();
-    return;
-  }
-  const c = nearCar();
-  if (c) enterCar(c);
+  if (sh) openShop(sh);
 }
 
 /** Touche F : monter dans la voiture la plus proche, ou en descendre. */
