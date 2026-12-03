@@ -1,5 +1,5 @@
 // Modèles de voitures, physique, collisions, dégâts et trafic.
-import { sfxBoom, sfxCrash, sfxHonk, sfxThump } from '../audio/audio.js';
+import { sfxBoom, sfxCrash, sfxHonk, sfxScrape, sfxThump } from '../audio/audio.js';
 import { K, S, cam, player, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { carPhysics, smoothInput, updEngine } from './carPhysics.js';
@@ -235,30 +235,61 @@ function makeCar(model, x, y, a, color) {
     brake: false,
   };
 }
+/*
+ * Murs : un choc de face arrête la voiture (rebond, dégâts) ; un choc de biais la fait glisser le long
+ * du mur. Le nez est réorienté parallèlement au mur, sinon l'adhérence transformerait la vitesse le long
+ * du mur en glissement latéral et l'effacerait : la voiture resterait collée au mur.
+ */
+const WALL = {
+  bounce: 1.3, // 1 = plus de vitesse vers le mur, au-delà : rebond
+  glance: 0.75, // sinus de l'angle d'impact en dessous duquel on glisse le long du mur (~50 degrés)
+  align: 0.3, // part de l'écart de cap corrigée par image de contact
+  scrape: 0.993, // frottement le long du mur, par image
+  damageFrom: 2.5, // vitesse d'impact à partir de laquelle la voiture s'abîme
+};
 function carWalls(c) {
   const fx = Math.cos(c.a),
     fy = Math.sin(c.a),
     off = c.m.l / 2 - c.m.w / 2,
     r = c.m.w / 2 + 1;
+  c.scraping = 0;
   for (const s of [off, -off]) {
     const n = collideCircle(c, fx * s, fy * s, r);
-    if (n) {
-      const vn = c.vx * n.nx + c.vy * n.ny;
-      if (vn < 0) {
-        c.vx -= n.nx * vn * 1.35;
-        c.vy -= n.ny * vn * 1.35;
-        const imp = -vn;
-        if (imp > 2.5) {
-          carDamage(c, (imp - 2.5) * 6);
-          sparks(c.x + fx * s - n.nx * r, c.y + fy * s - n.ny * r, imp);
-          if (c.player) {
-            sfxCrash(imp);
-            S.shake = Math.max(S.shake, imp * 1.4);
-          }
-        }
-      }
+    if (!n) continue;
+    const vn = c.vx * n.nx + c.vy * n.ny;
+    if (vn >= 0) continue;
+    const speed = Math.hypot(c.vx, c.vy),
+      imp = -vn,
+      sin = imp / Math.max(speed, 0.001);
+    c.vx -= n.nx * vn * WALL.bounce;
+    c.vy -= n.ny * vn * WALL.bounce;
+    const px = c.x + fx * s - n.nx * r,
+      py = c.y + fy * s - n.ny * r;
+    if (sin < WALL.glance && speed > 1) {
+      // de biais : le nez suit le mur, dans le sens du mouvement, et on frotte
+      const tx = -n.ny,
+        ty = n.nx,
+        vt = c.vx * tx + c.vy * ty,
+        along = Math.atan2(ty * Math.sign(vt), tx * Math.sign(vt));
+      const fwdDir = (c.fwd || 0) >= 0 ? along : along + Math.PI;
+      c.a += angDiff(c.a, fwdDir) * WALL.align;
+      c.vx *= WALL.scrape;
+      c.vy *= WALL.scrape;
+      c.scraping = Math.abs(vt);
+      if (Math.random() < 0.35) sparks(px, py, Math.min(4, Math.abs(vt) * 0.5));
+    }
+    if (imp > WALL.damageFrom) {
+      carDamage(c, (imp - WALL.damageFrom) * 6);
+      sparks(px, py, imp);
+    }
+    if (c.player) {
+      if (imp > 1.2) sfxCrash(imp);
+      else if (imp > 0.5) sfxThump(imp);
+      // secousse proportionnelle au choc (coupée par le réglage « secousses »)
+      S.shake = Math.max(S.shake, imp * 1.4);
     }
   }
+  if (c.player && c.scraping > 1 && Math.random() < 0.3) sfxScrape(c.scraping);
 }
 function carDamage(c, d) {
   if (c.wreck || d <= 0) return;
