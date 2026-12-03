@@ -267,6 +267,7 @@ const PRICE = {
   p308: 650,
   espace: 550,
   kangoo: 500,
+  scooter: 180,
   police: 1500,
   crs: 2200,
 };

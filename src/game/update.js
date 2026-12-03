@@ -26,6 +26,7 @@ import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
 import { updSave } from './save.js';
 import { updGps } from './gps.js';
 import { updView } from './view.js';
+import { updPigeons } from '../systems/pigeons.js';
 
 /* ================= BOUCLE ================= */
 function respawnWorld() {
@@ -276,6 +277,7 @@ function update(dt) {
   updGas(dt);
   updParts(dt);
   updPickups(dt);
+  updPigeons(dt);
   if (S.running) {
     updWanted(dt);
     updRadars(dt);

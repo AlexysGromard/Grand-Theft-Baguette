@@ -94,6 +94,18 @@ const MODELS = {
     cv: true,
     colors: ['#b8a07a', '#8c2f39', '#3d5a80'],
   },
+  scooter: {
+    name: 'Scooter',
+    nick: 'le roi des couloirs de bus',
+    l: 19,
+    w: 7,
+    acc: 0.2,
+    max: 8,
+    turn: 0.07,
+    grip: 0.24,
+    scooter: true,
+    colors: ['#7fc7c0', '#e8d8b0', '#c0392b', '#f2f2f2', '#2b2b2b'],
+  },
   kangoo: {
     name: 'Renault Kangoo La Poste',
     nick: 'le facteur est pressé',
@@ -154,12 +166,24 @@ const TRAFFIC = [
   'deuxcv',
   'kangoo',
   'r5',
+  'scooter',
+  'scooter',
 ];
 
 function makeCar(model, x, y, a, color) {
   const m = MODELS[model];
   const col = color || pick(m.colors);
+  // les scooters ont un pilote visible : on lui choisit une tenue
+  const rider = m.scooter
+    ? {
+        shirt: pick(['#2c3e50', '#c0392b', '#7f8c8d', '#e8e2d4', '#16a085']),
+        pants: pick(['#2c3440', '#3b4a6b', '#222']),
+        skin: pick(['#f1c9a5', '#e0ac80', '#c68863', '#8d5a3b']),
+        helmet: pick(['#c0392b', '#f2f2f2', '#2b2b2b', '#c9a227']),
+      }
+    : null;
   return {
+    rider,
     m,
     model,
     x,

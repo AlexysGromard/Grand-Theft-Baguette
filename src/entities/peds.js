@@ -100,10 +100,16 @@ function makePed(type, x, y) {
     dirS: 1,
     s: 0,
   };
+  // un peu de variété : taille, coiffure, accessoire
+  p.size = rand(0.9, 1.08);
+  p.hairStyle = pick(['court', 'court', 'long', 'long', 'chauve']);
   if (type === 'civ') {
     if (Math.random() < 0.28) p.hat = 'beret';
     if (Math.random() < 0.22) p.stripes = true;
     if (Math.random() < 0.2) p.baguette = true;
+    const r = Math.random();
+    p.acc = r < 0.15 ? 'sac' : r < 0.27 ? 'sacados' : r < 0.35 ? 'poussette' : r < 0.45 ? 'chien' : null;
+    if (p.acc) p.accColor = pick(['#7a4a1f', '#2b2b2b', '#b0302b', '#1d2b4f', '#c9a227', '#e8e2d4']);
   }
   if (type === 'manif') {
     p.state = 'march';

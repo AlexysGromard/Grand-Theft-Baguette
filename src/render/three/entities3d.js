@@ -6,6 +6,7 @@ import { nearDoor } from '../../entities/player.js';
 import { shopRings } from './city3d.js';
 import { camLook, ctex, mat, scene } from './engine.js';
 import { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color } from './instancing.js';
+import { flocks } from '../../systems/pigeons.js';
 
 /* ---------- voitures et piétons : pièces instanciées ---------- */
 // Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
@@ -24,10 +25,10 @@ const mStripe = new T.MeshLambertMaterial({
   ),
 });
 const POOL = {
-  box: new InstancePool(UNIT_BOX, new T.MeshLambertMaterial(), 4096),
+  box: new InstancePool(UNIT_BOX, new T.MeshLambertMaterial(), 8192),
   stripe: new InstancePool(UNIT_BOX, mStripe, 512), // marinières
-  cyl: new InstancePool(UNIT_CYL, new T.MeshLambertMaterial(), 1024),
-  sphere: new InstancePool(UNIT_SPHERE, new T.MeshLambertMaterial(), 512),
+  cyl: new InstancePool(UNIT_CYL, new T.MeshLambertMaterial(), 2048),
+  sphere: new InstancePool(UNIT_SPHERE, new T.MeshLambertMaterial(), 1024),
   light: new InstancePool(UNIT_BOX, new T.MeshBasicMaterial(), 1024, { shadow: false }), // phares, feux, gyrophares
   neon: new InstancePool(
     UNIT_BOX,
@@ -62,6 +63,30 @@ function local(x, y, z, sx, sy, sz, rx = 0, rz = 0, out = new T.Matrix4()) {
   return out.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
 }
 
+/** Scooter, avec son pilote casqué quand quelqu'un le conduit (+x = l'avant). */
+function scooterParts(c, col, parts, add) {
+  const L = c.m.l,
+    W = c.m.w;
+  add('box', col, -L * 0.08, 7, 0, L * 0.6, 5, W * 0.75); // carénage
+  add('box', col, L * 0.3, 10, 0, 2.2, 12, W * 0.85); // tablier avant
+  add('box', '#2b2b2b', -L * 0.16, 10.5, 0, L * 0.36, 2, W * 0.6); // selle
+  add('box', '#26282c', L * 0.33, 17, 0, 1.2, 1.2, W * 1.5); // guidon
+  add('light', '#fff6c2', L * 0.37, 13, 0, 0.8, 2, 3);
+  for (const x of [-L * 0.34, L * 0.36]) {
+    add('cyl', '#151515', x, 3.4, 0, 3.4, 2.2, 3.4, PI / 2);
+    add('cyl', '#b9bec6', x, 3.4, 0, 1.8, 2.4, 1.8, PI / 2);
+  }
+  if (c.driver) {
+    const rider = c.player ? { shirt: '#f5f5f5', pants: '#1f2a44', skin: '#f1c9a5' } : c.rider;
+    add('box', rider.pants, -L * 0.12, 13.5, 0, 6, 3, 6); // cuisses
+    add('box', rider.shirt, -L * 0.14, 20, 0, 5, 9, 9); // buste
+    for (const sz of [-1, 1]) add('box', rider.shirt, L * 0.08, 20, sz * 5, 9, 2.4, 2.4, 0, -0.5); // bras vers le guidon
+    add('sphere', rider.skin, -L * 0.13, 27.5, 0, 3.4, 3.4, 3.4);
+    add('sphere', rider.helmet || '#c0392b', -L * 0.13, 28.6, 0, 4.3, 4, 4.3); // casque
+  }
+  return parts;
+}
+
 function carParts(c, col) {
   const m = c.m,
     L = m.l,
@@ -72,6 +97,7 @@ function carParts(c, col) {
     parts = [];
   const add = (pool, col, x, y, z, sx, sy, sz, rx, rz, extra) =>
     parts.push({ pool, color: col && color(col), m: local(x, y, z, sx, sy, sz, rx, rz), ...extra });
+  if (m.scooter) return scooterParts(c, col, parts, add);
   add('box', col, 0, base + bh / 2, 0, L, bh, Wd);
   if (van) add('box', '#1c2a38', L / 2 - 2.5, base + bh - 4.5, 0, 4, 8, Wd - 1.5);
   else {
@@ -108,6 +134,14 @@ function carParts(c, col) {
       for (const sz of [-1, 1])
         add('box', '#111', -L / 2 + 1.5, base + bh + 2, sz * (Wd / 2 - 3), 1.5, 4, 1.5);
     }
+    // détails : pare-chocs, plaques (avec la bande bleue européenne), rétroviseurs
+    for (const sx of [-1, 1]) {
+      add('box', '#26282c', sx * (L / 2 + 0.4), base + 2, 0, 1.6, 2.6, Wd - 1);
+      add('box', '#f2f2f2', sx * (L / 2 + 1.25), base + 3.4, 0, 0.3, 1.8, 6.5);
+      add('box', '#1d3f8f', sx * (L / 2 + 1.35), base + 3.4, -2.6, 0.3, 1.8, 1.2);
+    }
+    if (!van)
+      for (const sz of [-1, 1]) add('box', col, L * 0.12, base + bh + 2, sz * (Wd / 2 + 0.8), 2, 1.6, 1.6);
     if (c.tuned) add('neon', '#00ffd0', 0, 0.5, 0, L + 6, 0.3, Wd + 6);
   }
   return parts;
@@ -132,7 +166,37 @@ function pedParts(p, weapon) {
     add('cyl', '#1a2547', 0, 23.6, 0, 3.9, 2.2, 3.9);
     add('box', '#111', 3.6, 22.8, 0, 3, 0.8, 6);
   } else if (p.hat === 'beret') add('cyl', '#151515', -0.4, 23.6, 0, 4.3, 1.6, 4.3, 0, 0.15);
-  else add('sphere', p.hair || '#2b1d12', -0.8, 21.4, 0, 3.8, 3.8 * 0.8, 3.8);
+  else if (p.hairStyle !== 'chauve') add('sphere', p.hair || '#2b1d12', -0.8, 21.4, 0, 3.8, 3.8 * 0.8, 3.8);
+  if (p.hairStyle === 'long' && p.type !== 'crs' && p.type !== 'cop')
+    add('box', p.hair || '#2b1d12', -2.6, 18, 0, 2.6, 8, 7.2); // cheveux longs dans le dos
+  // accessoires des passants (+x = devant eux, z = sur le côté)
+  const ac = p.accColor;
+  if (p.acc === 'sac') add('box', ac, 0, 10, 7.6, 4.5, 5, 1.8);
+  else if (p.acc === 'sacados') add('box', ac, -4.2, 14, 0, 3.4, 8, 7);
+  else if (p.acc === 'poussette') {
+    add('box', ac, 13, 9, 0, 10, 6, 7); // nacelle
+    add('box', ac, 9.5, 12.5, 0, 3, 4, 7, 0, 0.5); // capote
+    add('box', '#222', 6, 12, 0, 1, 1, 8); // poignée
+    for (const [x, z] of [
+      [9, -3.6],
+      [9, 3.6],
+      [17, -3.6],
+      [17, 3.6],
+    ])
+      add('cyl', '#151515', x, 2, z, 2, 1, 2, PI / 2);
+  } else if (p.acc === 'chien') {
+    add('box', ac, 12, 6, 9, 9, 4, 3.6); // corps
+    add('box', ac, 17, 8.5, 9, 4, 4, 3.4); // tête
+    add('box', '#151515', 19.2, 8.2, 9, 0.8, 1.2, 1.2); // truffe
+    add('box', ac, 7.2, 8.5, 9, 3, 1, 1, 0, 0.7); // queue
+    for (const [x, z] of [
+      [8.5, 7.6],
+      [8.5, 10.4],
+      [15.5, 7.6],
+      [15.5, 10.4],
+    ])
+      add('box', ac, x, 2, z, 1.2, 4, 1.2);
+  }
   if (p.baguette || weapon === 'baguette') add('cyl', '#d39b4a', 4, 11, 6.6, 1.1, 18, 1.1, 0, PI / 2);
   if (weapon === 'pistol') add('box', '#222', 5, 12, 6.6, 7, 2, 2);
   if (weapon === 'shotgun') add('box', '#2a2a2a', 5, 12, 6.6, 14, 2.2, 2.2);
@@ -159,10 +223,42 @@ const signMat = (s) =>
     }),
   }));
 
+/* pigeons : corps, tête qui picore au sol, ailes qui battent en vol */
+const PIGEON = {
+  body: [color('#8a8f99'), local(0, 2.4, 0, 2.6, 2, 1.8)],
+  head: color('#5f6673'),
+  wing: color('#7d838e'),
+};
+function drawPigeons() {
+  for (const f of flocks) {
+    if (Math.abs(f.x - camLook.x) > 1000 || Math.abs(f.y - camLook.z) > 1000) {
+      if (!f.flying) continue;
+    }
+    for (const b of f.birds) {
+      _q.setFromEuler(_e.set(0, -b.a, 0));
+      _base.compose(_p.set(b.x, b.z, b.y), _q, _s.set(1, 1, 1));
+      POOL.sphere.push(_world.multiplyMatrices(_base, PIGEON.body[1]), PIGEON.body[0]);
+      const peck = !f.flying && Math.sin(b.t * 0.15) > 0.7 ? -1.6 : 0; // coups de bec
+      POOL.sphere.push(
+        _world.multiplyMatrices(_base, local(2.4, 4 + peck, 0, 1.1, 1.1, 1.1, 0, 0, _pivot)),
+        PIGEON.head,
+      );
+      if (f.flying) {
+        const flap = Math.sin(b.t * 0.9) * 0.9;
+        for (const s of [-1, 1])
+          POOL.box.push(
+            _world.multiplyMatrices(_base, local(0, 3, s * 2.4, 2.6, 0.3, 3.6, s * flap, 0, _pivot)),
+            PIGEON.wing,
+          );
+      }
+    }
+  }
+}
+
 /** Place les pièces d'une voiture dans les réserves. */
 function drawCar(c, blink) {
   const col = c.wreck ? '#2b2623' : c.color,
-    key = col + (c.tuned ? 't' : '');
+    key = col + (c.tuned ? 't' : '') + (c.m.scooter ? (c.player ? 'p' : c.driver ? 'd' : '') : '');
   if (c.__partsKey !== key) {
     c.__parts = carParts(c, col);
     c.__partsKey = key;
@@ -181,7 +277,8 @@ function drawCar(c, blink) {
 /** Place les pièces d'un piéton (ou du joueur), avec la marche et le coup de poing. */
 function drawPed(o, parts, t, moving, down, armSwing = 0) {
   _q.setFromEuler(_e.set(0, -o.a, down ? -PI / 2 : 0));
-  _base.compose(_p.set(o.x, down ? 2.6 : 0, o.y), _q, _s.set(1, 1, 1));
+  const k = o.size || 1;
+  _base.compose(_p.set(o.x, down ? 2.6 : 0, o.y), _q, _s.set(k, k, k));
   const sw = moving && !down ? Math.sin(t * 0.35) * 0.6 : 0;
   for (const part of parts) {
     if (part.leg) {
@@ -342,6 +439,7 @@ function sync3D() {
     }
     drawPed(player, player.__parts, player.walk, player.moving, dead, player.swing > 0 ? -1.3 : 0);
   }
+  drawPigeons();
   for (const pool of Object.values(POOL)) pool.end();
   for (const k of S.pickups) {
     const e = k.kind === 'cash' ? (k.v >= 100 ? '💰' : '💶') : k.kind === 'merguez' ? '🌭' : '📦';
