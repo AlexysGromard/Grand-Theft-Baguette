@@ -5,6 +5,7 @@ import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { exitCar, heal } from '../entities/player.js';
 import { obj, toast } from '../game/objectives.js';
 import { popText } from '../systems/effects.js';
+import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
 import { blocks, perimPos } from '../world/city.js';
 
 /* boutiques UI */
@@ -33,15 +34,14 @@ const SHOPDESC = {
   hopital: "Temps d'attente aux urgences : 6 h. Mais pour toi, c'est rapide.",
 };
 function scratch() {
-  const r = Math.random();
-  let w;
-  if (r < 0.55) return 'Perdu ! Retente ta chance… ou pas.';
-  else if (r < 0.85) w = 5;
-  else if (r < 0.97) w = 50;
-  else if (r < 0.995) w = 500;
-  else w = 15000;
+  const w = drawScratch();
+  if (!w) return 'Perdu ! Retente ta chance... ou pas.';
   player.money += w;
-  return w >= 500 ? `🎉 JACKPOT : ${fmt(w)} € !` : `Gagné : ${w} € !`;
+  return w >= 500
+    ? `🎉 JACKPOT : ${fmt(w)} € !`
+    : w === SCRATCH_PRICE
+      ? 'Remboursé : 5 € !'
+      : `Gagné : ${w} € !`;
 }
 const ITEMS = {
   boulangerie: [
@@ -75,7 +75,12 @@ const ITEMS = {
     },
   ],
   tabac: [
-    { l: '🎟️ Ticket à gratter', d: 'Tente ta chance. La Française des Jeux te remercie.', p: 5, f: scratch },
+    {
+      l: '🎟️ Ticket à gratter',
+      d: 'Tente ta chance. La Française des Jeux te remercie.',
+      p: SCRATCH_PRICE,
+      f: scratch,
+    },
     { l: '📰 Le journal du jour', d: 'Les nouvelles de Paname.', p: 2.5, f: () => '« ' + pick(NEWS) + ' »' },
     {
       l: '🍬 Bonbon caramel',
