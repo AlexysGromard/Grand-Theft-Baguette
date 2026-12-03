@@ -89,7 +89,7 @@ function topDown() {
     camLook.lerp(TV2, 0.05);
   } else {
     const sp = player.car ? Math.abs(player.car.fwd) : 0,
-      h = 320 + sp * 32;
+      h = 400 + sp * 32; // au-dessus des immeubles (plus hauts depuis la mise à l'échelle)
     TV.set(cam.x, h, cam.y + h * 0.5);
     TV2.set(cam.x, 0, cam.y);
     camPos.lerp(TV, 0.15);

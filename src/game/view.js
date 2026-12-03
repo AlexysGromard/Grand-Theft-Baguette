@@ -19,8 +19,8 @@ const VIEWS = {
   ],
   car: [
     { id: 'top', label: 'Vue du dessus' },
-    { id: 'chase', label: 'Poursuite', dist: 112, height: 20, side: 0, pitch: 0.2, fov: 60 },
-    { id: 'chaseFar', label: 'Poursuite éloignée', dist: 175, height: 26, side: 0, pitch: 0.26, fov: 60 },
+    { id: 'chase', label: 'Poursuite', dist: 135, height: 24, side: 0, pitch: 0.2, fov: 60 },
+    { id: 'chaseFar', label: 'Poursuite éloignée', dist: 205, height: 30, side: 0, pitch: 0.26, fov: 60 },
     { id: 'hood', label: 'Capot', hood: true, pitch: 0.04, fov: 72 },
   ],
 };

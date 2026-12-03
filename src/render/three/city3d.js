@@ -7,11 +7,15 @@ import { box, ctex, mat, scene, worldUV } from './engine.js';
 import { seeThrough } from './seeThrough.js';
 import { mergeStatic } from './staticMerge.js';
 import { blocks } from '../../world/city.js';
-import { RC, WORLD } from '../../world/layout.js';
+import { HALF_ROAD, RC, WORLD } from '../../world/layout.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 
 // tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
 const existing = new Set(scene.children);
+
+// Hauteurs (1 m ≈ 14 unités) : immeuble haussmannien ~16 m de façade + toit en zinc
+const HAUS_H = 225,
+  ROOF_H = 30;
 
 /* textures */
 const texHaus = ctex(
@@ -194,8 +198,8 @@ for (const row of blocks)
         [I.x0, I.y0 + cI, I.x0 + cI, I.y1 - cI],
         [I.x1 - cI, I.y0 + cI, I.x1, I.y1 - cI],
       ]) {
-        addBox(w[0], w[1], w[2], w[3], 0, 150, M6(mHausWall, mHausTop), 40, 150, true);
-        addBox(w[0] + 6, w[1] + 6, w[2] - 6, w[3] - 6, 150, 24, M6(mZinc, mZincTop), 40, 24, true);
+        addBox(w[0], w[1], w[2], w[3], 0, HAUS_H, M6(mHausWall, mHausTop), 40, HAUS_H, true);
+        addBox(w[0] + 6, w[1] + 6, w[2] - 6, w[3] - 6, HAUS_H, ROOF_H, M6(mZinc, mZincTop), 40, ROOF_H, true);
       }
       b.chim.forEach((c, i) => {
         if (i % 2 === 0) chims.push(c);
@@ -207,7 +211,7 @@ for (const row of blocks)
         I.x1,
         I.y1,
         0,
-        110,
+        150,
         [...M6(new T.MeshLambertMaterial({ map: officeTex('#eef0f2', '#7fa7c9', '#ffffff') }), null)].map(
           (m, i) =>
             i === 2 ? new T.MeshLambertMaterial({ map: blockRoofTex(b) }) : i === 3 ? mat('#ccc') : m,
@@ -223,7 +227,7 @@ for (const row of blocks)
         I.x1,
         I.y1,
         0,
-        100,
+        140,
         M6(new T.MeshLambertMaterial({ map: officeTex('#8f9fbd', '#2c3a55', '#dfe5f0') }), null).map(
           (m, i) =>
             i === 2 ? new T.MeshLambertMaterial({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
@@ -239,7 +243,7 @@ for (const row of blocks)
         I.x1,
         I.y1,
         0,
-        58,
+        75,
         M6(new T.MeshLambertMaterial({ map: officeTex('#9b3434', '#2a2a2a', '#d8b04a') }), null).map(
           (m, i) =>
             i === 2 ? new T.MeshLambertMaterial({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
@@ -252,7 +256,7 @@ for (const row of blocks)
       const L = b.cite;
       for (const r of L.bars) {
         const tower = r[2] - r[0] < 150 && r[3] - r[1] < 150,
-          h = tower ? 330 : 230;
+          h = tower ? 380 : 270;
         addBox(r[0], r[1], r[2], r[3], 0, h, M6(mConc, mConcTop), 32, 32, true);
         const mx = (r[0] + r[2]) / 2,
           mz = (r[1] + r[3]) / 2;
@@ -267,7 +271,7 @@ for (const row of blocks)
           L.shop[2],
           L.shop[3],
           0,
-          42,
+          50,
           M6(mat('#3a3a3a'), mat('#4a4a4a')),
           0,
           0,
@@ -398,7 +402,7 @@ for (const [i, j] of ROUNDS) {
     chims.length,
   );
   chims.forEach((c, i) => {
-    M4.makeTranslation(c[0], 174, c[1]);
+    M4.makeTranslation(c[0], HAUS_H + ROOF_H, c[1]);
     ch.setMatrixAt(i, M4);
   });
   ch.castShadow = true;
@@ -437,8 +441,8 @@ const limMat = (l) =>
     }),
   }));
 for (const r of RADARS) {
-  const bx = r.ax === 'h' ? r.x : r.x + 74,
-    bz = r.ax === 'h' ? r.y + 74 : r.y;
+  const bx = r.ax === 'h' ? r.x : r.x + HALF_ROAD + 10,
+    bz = r.ax === 'h' ? r.y + HALF_ROAD + 10 : r.y;
   const pole = new T.Mesh(new T.CylinderGeometry(1.2, 1.2, 24, 6), mat('#777'));
   pole.position.set(bx, 12, bz);
   scene.add(pole);

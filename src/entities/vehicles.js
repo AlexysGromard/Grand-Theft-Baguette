@@ -135,6 +135,9 @@ const MODELS = {
 for (const k in MODELS) {
   const m = MODELS[k];
   m.max *= 0.72;
+  // gabarit réaliste à côté des piétons (une Clio fait ~50 unités ≈ 3,6 m)
+  m.l *= 1.4;
+  m.w *= 1.4;
   m.acc *= 0.8;
   m.turn *= 1.08;
 }
@@ -330,7 +333,7 @@ function carPairs() {
     for (let j = i + 1; j < n; j++) {
       const b = cs[j];
       if (a.ai && b.ai) continue;
-      if (Math.abs(a.x - b.x) > 64 || Math.abs(a.y - b.y) > 64) continue;
+      if (Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) continue;
       const ca = carCircles(a),
         cb = carCircles(b),
         ra = a.m.w / 2 + 1,
@@ -405,7 +408,7 @@ function carPeds() {
     const lethal = sp > 1.6 && !c.ai && !c.cop;
     for (const p of S.peds) {
       if (p.state === 'dead') continue;
-      if (Math.abs(p.x - c.x) > 50 || Math.abs(p.y - c.y) > 50) continue;
+      if (Math.abs(p.x - c.x) > 70 || Math.abs(p.y - c.y) > 70) continue;
       const q = closestOnSeg(p.x, p.y, ax, ay, bx, by),
         dx = p.x - q[0],
         dy = p.y - q[1],
@@ -434,7 +437,7 @@ function carPeds() {
       }
     }
     if (!player.car && !S.over && c !== player.car) {
-      if (Math.abs(player.x - c.x) > 50 || Math.abs(player.y - c.y) > 50) continue;
+      if (Math.abs(player.x - c.x) > 70 || Math.abs(player.y - c.y) > 70) continue;
       const q = closestOnSeg(player.x, player.y, ax, ay, bx, by),
         dx = player.x - q[0],
         dy = player.y - q[1],
@@ -489,7 +492,7 @@ function spawnTraffic(P, init) {
       y = RC(j) + DY[d] * tt + DX[d] * LANE;
     const dd = hyp(x - P.x, y - P.y);
     if ((!init && dd < viewR() + 60) || dd > 1500) continue;
-    if (S.cars.some((c) => Math.abs(c.x - x) < 70 && Math.abs(c.y - y) < 70)) continue;
+    if (S.cars.some((c) => Math.abs(c.x - x) < 95 && Math.abs(c.y - y) < 95)) continue;
     const c = makeCar(pick(TRAFFIC), x, y, ANG[d]);
     c.ai = true;
     c.driver = true;
@@ -519,7 +522,7 @@ function updTraffic(c, dt) {
       if (Math.abs(rx) > 120 || Math.abs(ry) > 120) continue;
       const ah = rx * fx + ry * fy;
       if (ah <= 0) continue;
-      if (ah < reach + o.m.l / 2 && Math.abs(-rx * fy + ry * fx) < 20) {
+      if (ah < reach + o.m.l / 2 && Math.abs(-rx * fy + ry * fx) < (c.m.w + o.m.w) / 2) {
         block = 1;
         who = o;
         break;
@@ -532,7 +535,7 @@ function updTraffic(c, dt) {
           ry = p.y - c.y;
         if (Math.abs(rx) > 90 || Math.abs(ry) > 90) continue;
         const ah = rx * fx + ry * fy;
-        if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < 18) {
+        if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < c.m.w / 2 + 6) {
           block = 2;
           break;
         }
@@ -541,7 +544,7 @@ function updTraffic(c, dt) {
       const rx = player.x - c.x,
         ry = player.y - c.y,
         ah = rx * fx + ry * fy;
-      if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < 18) block = 3;
+      if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < c.m.w / 2 + 6) block = 3;
     }
   }
   c.cur += clamp((block ? 0 : c.spd) - c.cur, -0.22 * dt, 0.06 * dt);

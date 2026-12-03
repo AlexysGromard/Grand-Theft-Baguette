@@ -1,7 +1,7 @@
 // Dessin 2D du plan de la ville (sert de texture au sol 3D et aux toits).
 import { ctx } from '../core/canvas.js';
 import { TAU } from '../core/utils.js';
-import { RC } from '../world/layout.js';
+import { HALF_ROAD, RC } from '../world/layout.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
 
 /* ================= RENDU ================= */
@@ -416,11 +416,11 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     const y = RC(k);
     if (y < vy0 - 80 || y > vy1 + 80) continue;
     for (let sg = 0; sg < 5; sg++) {
-      const xa = RC(sg) + 64,
-        xb = RC(sg + 1) - 64;
+      const xa = RC(sg) + HALF_ROAD,
+        xb = RC(sg + 1) - HALF_ROAD;
       if (xb < vx0 || xa > vx1) continue;
       for (let x = xa + 34; x < xb - 34; x += 38) ctx.fillRect(x, y - 1.5, 20, 3);
-      for (let yy = y - 56; yy < y + 50; yy += 13) {
+      for (let yy = y - HALF_ROAD + 8; yy < y + HALF_ROAD - 14; yy += 13) {
         ctx.fillRect(xa + 5, yy, 17, 8);
         ctx.fillRect(xb - 22, yy, 17, 8);
       }
@@ -430,11 +430,11 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     const x = RC(k);
     if (x < vx0 - 80 || x > vx1 + 80) continue;
     for (let sg = 0; sg < 5; sg++) {
-      const ya = RC(sg) + 64,
-        yb = RC(sg + 1) - 64;
+      const ya = RC(sg) + HALF_ROAD,
+        yb = RC(sg + 1) - HALF_ROAD;
       if (yb < vy0 || ya > vy1) continue;
       for (let y = ya + 34; y < yb - 34; y += 38) ctx.fillRect(x - 1.5, y, 3, 20);
-      for (let xx = x - 56; xx < x + 50; xx += 13) {
+      for (let xx = x - HALF_ROAD + 8; xx < x + HALF_ROAD - 14; xx += 13) {
         ctx.fillRect(xx, ya + 5, 8, 17);
         ctx.fillRect(xx, yb - 22, 8, 17);
       }
@@ -461,8 +461,8 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     circ(x - 3, y + 8, 3);
   }
   for (const r of RADARS) {
-    const bx = r.ax === 'h' ? r.x : r.x + 74,
-      by = r.ax === 'h' ? r.y + 74 : r.y;
+    const bx = r.ax === 'h' ? r.x : r.x + HALF_ROAD + 10,
+      by = r.ax === 'h' ? r.y + HALF_ROAD + 10 : r.y;
     if (bx < vx0 - 60 || bx > vx1 + 60 || by < vy0 - 60 || by > vy1 + 60) continue;
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     ctx.fillRect(bx - 5, by - 5, 14, 14);

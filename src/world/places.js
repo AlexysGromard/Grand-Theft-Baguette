@@ -1,8 +1,11 @@
 // Boutiques, commissariat, ronds-points et radars.
 import { blocks } from './city.js';
-import { RC, SEG } from './layout.js';
+import { RC, SEG, SIDEWALK } from './layout.js';
 
 /* boutiques */
+// porte des boutiques : sur le trottoir, 10 devant la façade
+const DOOR = SIDEWALK - 10;
+
 const SHOPS = [
   { kind: 'boulangerie', name: 'Boulangerie « Au Bon Pain »', bx: 1, by: 1, side: 'S', off: 0.3 },
   { kind: 'boulangerie', name: 'Boulangerie « La Baguette Dorée »', bx: 3, by: 2, side: 'W', off: 0.6 },
@@ -18,15 +21,15 @@ for (const s of SHOPS) {
   s.b = b;
   if (s.side === 'S') {
     s.dx = b.x0 + (b.x1 - b.x0) * s.off;
-    s.dy = b.y1 - 10;
+    s.dy = b.y1 - DOOR;
   } else if (s.side === 'N') {
     s.dx = b.x0 + (b.x1 - b.x0) * s.off;
-    s.dy = b.y0 + 10;
+    s.dy = b.y0 + DOOR;
   } else if (s.side === 'W') {
-    s.dx = b.x0 + 10;
+    s.dx = b.x0 + DOOR;
     s.dy = b.y0 + (b.y1 - b.y0) * s.off;
   } else {
-    s.dx = b.x1 - 10;
+    s.dx = b.x1 - DOOR;
     s.dy = b.y0 + (b.y1 - b.y0) * s.off;
   }
 }
@@ -38,7 +41,7 @@ const SHOPSTYLE = {
   grec: { c: '#2a7a3b', c2: '#fff', t: 'GREC', ic: '🥙' },
   hopital: { c: '#d63031', c2: '#fff', t: 'URGENCES', ic: '🏥' },
 };
-const POLICE_DOOR = { x: blocks[1][3].x0 + 320, y: blocks[1][3].y1 - 10 };
+const POLICE_DOOR = { x: blocks[1][3].x0 + 320, y: blocks[1][3].y1 - DOOR };
 const ROUNDS = [
   [1, 1],
   [1, 4],
@@ -56,7 +59,7 @@ const RADARS = [
   { ax: 'v', k: 0, seg: 1, lim: 70 },
   { ax: 'v', k: 2, seg: 0, lim: 50 },
 ].map((r) => {
-  const al = r.seg * SEG + 64 + 384;
+  const al = RC(r.seg) + SEG / 2; // au milieu du tronçon
   return Object.assign(r, { x: r.ax === 'h' ? al : RC(r.k), y: r.ax === 'h' ? RC(r.k) : al, cd: 0 });
 });
 

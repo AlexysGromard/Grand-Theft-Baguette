@@ -5,30 +5,36 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#7d8794",
-    19,
+    18,
     0,
   ],
   [
     "parc",
     null,
     0,
-    49,
+    39,
   ],
   [
     "haus",
-    "#7d8794",
-    16,
-    0,
-  ],
-  [
-    "haus",
-    "#87909c",
-    17,
+    "#8f97a3",
+    13,
     0,
   ],
   [
     "haus",
     "#747e8c",
+    15,
+    0,
+  ],
+  [
+    "haus",
+    "#7d8794",
+    17,
+    0,
+  ],
+  [
+    "haus",
+    "#7d8794",
     16,
     0,
   ],
@@ -40,30 +46,12 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   ],
   [
     "haus",
-    "#87909c",
-    14,
-    0,
-  ],
-  [
-    "haus",
     "#8f97a3",
-    14,
+    15,
     0,
   ],
   [
     "police",
-    "#87909c",
-    0,
-    0,
-  ],
-  [
-    "haus",
-    "#87909c",
-    19,
-    0,
-  ],
-  [
-    "hopital",
     "#8f97a3",
     0,
     0,
@@ -71,7 +59,19 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#747e8c",
-    16,
+    19,
+    0,
+  ],
+  [
+    "hopital",
+    "#87909c",
+    0,
+    0,
+  ],
+  [
+    "haus",
+    "#8f97a3",
+    13,
     0,
   ],
   [
@@ -83,38 +83,38 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#747e8c",
+    12,
+    0,
+  ],
+  [
+    "haus",
+    "#87909c",
     15,
     0,
   ],
   [
     "haus",
-    "#747e8c",
-    15,
-    0,
-  ],
-  [
-    "haus",
-    "#7d8794",
+    "#87909c",
     15,
     0,
   ],
   [
     "garage",
-    "#747e8c",
+    "#7d8794",
     0,
     0,
   ],
   [
     "haus",
-    "#747e8c",
-    18,
+    "#87909c",
+    15,
     0,
   ],
   [
     "cite",
     null,
     0,
-    6,
+    4,
   ],
   [
     "cite",
@@ -125,40 +125,40 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#87909c",
-    18,
-    0,
-  ],
-  [
-    "haus",
-    "#747e8c",
     14,
     0,
   ],
   [
     "haus",
     "#87909c",
-    16,
+    13,
+    0,
+  ],
+  [
+    "haus",
+    "#747e8c",
+    13,
     0,
   ],
   [
     "cite",
     null,
     0,
-    1,
+    6,
   ],
   [
     "cite",
     null,
     0,
-    10,
+    7,
   ],
 ]
 `;
 
 exports[`génération de la ville > est identique à chaque chargement (RNG seedé) 2`] = `
 [
-  462.7411408964544,
-  726.8230336154811,
+  476.97220398887987,
+  706.8230336154811,
   0,
 ]
 `;

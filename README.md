@@ -61,6 +61,8 @@ tests/                  tests unitaires des modules purs (ville, collisions, phy
 
 La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu = `z` de three.js.
 
+**Échelle** : 1 m ≈ 14 unités (un personnage mesure 24 unités ≈ 1,75 m). Les dimensions de la ville sont dans `src/world/layout.js` : rue de 160 unités (~11,5 m, deux voies + stationnement), trottoirs de 40 (~3 m), voies de circulation à ±26 du milieu de la rue, voitures garées à ±62. Les voitures font ~3,6 m (Clio), les immeubles haussmanniens ~16 m de façade.
+
 ## Stack
 
 - JavaScript vanilla en modules ES, bundlé avec [Vite](https://vite.dev/)

@@ -269,7 +269,7 @@ function nearDoor() {
 }
 function nearCar() {
   let best = null,
-    bd = 48;
+    bd = 60; // portée pour monter : les voitures font ~50 de long
   for (const c of S.cars) {
     if (c.wreck) continue;
     const d = hyp(c.x - player.x, c.y - player.y);

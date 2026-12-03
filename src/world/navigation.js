@@ -1,7 +1,7 @@
 // Navigation des poursuivants sur la grille de rues (pure : pas de DOM, testable).
 import { clamp, hyp } from '../core/utils.js';
 import { los } from './city.js';
-import { RC, SEG } from './layout.js';
+import { HALF_ROAD, RC, SEG } from './layout.js';
 
 function navTarget(e, P) {
   if (e.navT > 0) {
@@ -13,12 +13,12 @@ function navTarget(e, P) {
     e.nav = null;
     return null;
   }
-  const fi = (e.x - 64) / SEG,
-    fj = (e.y - 64) / SEG,
+  const fi = (e.x - HALF_ROAD) / SEG,
+    fj = (e.y - HALF_ROAD) / SEG,
     i = clamp(Math.round(fi), 0, 5),
     j = clamp(Math.round(fj), 0, 5);
-  const pi = clamp(Math.round((P.x - 64) / SEG), 0, 5),
-    pj = clamp(Math.round((P.y - 64) / SEG), 0, 5),
+  const pi = clamp(Math.round((P.x - HALF_ROAD) / SEG), 0, 5),
+    pj = clamp(Math.round((P.y - HALF_ROAD) / SEG), 0, 5),
     ix = RC(i),
     iy = RC(j);
   const onH = Math.abs(e.y - iy) < 90,
