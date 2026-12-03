@@ -80,7 +80,12 @@ const sfxShotgun = () => {
   sfxBeep(90, 0.15, 'square', 0.2, 40);
 };
 const sfxHit = () => sfxNoise(0.08, 0.22, 700);
-const sfxThump = () => sfxNoise(0.12, 0.35, 400);
+const sfxThump = (v = 1) => sfxNoise(0.12, Math.min(0.35, 0.12 + v * 0.1), 400);
+/** Raclement de tôle contre un mur (appelé par à-coups pendant le frottement). */
+const sfxScrape = (v) => {
+  sfxNoise(0.09, Math.min(0.09, 0.025 + v * 0.008), 2600 + Math.random() * 900, 'bandpass');
+  sfxNoise(0.07, Math.min(0.06, 0.02 + v * 0.005), 700, 'bandpass');
+};
 const sfxCrash = (i) => sfxNoise(0.25, Math.min(0.5, 0.1 + i * 0.05), 900);
 const sfxCoin = () => {
   sfxBeep(988, 0.07, 'square', 0.08);
@@ -138,6 +143,7 @@ export {
   sfxBoom,
   sfxCoin,
   sfxCrash,
+  sfxScrape,
   sfxFlash,
   sfxGun,
   sfxHit,
