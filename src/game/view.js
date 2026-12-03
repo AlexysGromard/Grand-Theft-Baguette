@@ -1,0 +1,128 @@
+// Points de vue de la caméra (touche V) et regard à la souris.
+// La simulation reste en 2D (x, y) ; la caméra 3D est placée à partir de `yaw` (cap, même convention que
+// player.a : atan2(dy, dx)) et `pitch` (inclinaison vers le bas, en radians).
+import { setSetting, settings } from '../core/settings.js';
+import { S, player } from '../core/state.js';
+import { PI, angDiff, clamp } from '../core/utils.js';
+import { toast } from './objectives.js';
+
+/**
+ * Réglages de chaque vue. dist : recul de la caméra, height : hauteur du point visé (pivot),
+ * side : décalage vers l'épaule droite, pitch : inclinaison par défaut, fov : champ de vision.
+ */
+const VIEWS = {
+  foot: [
+    { id: 'top', label: 'Vue du dessus' },
+    { id: 'shoulder', label: 'Épaule', dist: 48, height: 22, side: 9, pitch: 0.2, fov: 60 },
+    { id: 'far', label: 'Épaule éloignée', dist: 92, height: 26, side: 5, pitch: 0.28, fov: 60 },
+  ],
+  car: [
+    { id: 'top', label: 'Vue du dessus' },
+    { id: 'chase', label: 'Poursuite', dist: 112, height: 20, side: 0, pitch: 0.2, fov: 60 },
+    { id: 'chaseFar', label: 'Poursuite éloignée', dist: 175, height: 26, side: 0, pitch: 0.26, fov: 60 },
+    { id: 'hood', label: 'Capot', hood: true, pitch: 0.04, fov: 72 },
+  ],
+};
+// Visée (clic droit maintenu) : la caméra se rapproche par-dessus l'épaule.
+const AIM = { dist: 32, height: 24, side: 8, pitch: 0.08, fov: 42 };
+
+const PITCH_MIN = -0.35, // regarder vers le haut
+  PITCH_MAX = 1.05; // regarder vers le bas
+const RECENTER_AFTER = 75; // frames sans bouger la souris avant que la caméra revienne derrière la voiture
+
+/** État courant de la caméra, lu par le rendu 3D, la minimap et le joueur. */
+const view = {
+  yaw: 0, // cap de la caméra à pied
+  pitch: 0.2,
+  carYaw: 0, // décalage du regard par rapport au cap de la voiture
+  carPitch: 0,
+  idle: RECENTER_AFTER,
+  aiming: false, // clic droit maintenu
+  lookBack: false, // C maintenu en voiture
+};
+
+const listFor = (inCar) => (inCar ? VIEWS.car : VIEWS.foot);
+const settingKey = (inCar) => (inCar ? 'carView' : 'footView');
+
+/** Vue active (objet de VIEWS) selon que le joueur est à pied ou en voiture. */
+function currentView() {
+  const inCar = !!player.car,
+    list = listFor(inCar);
+  return list.find((v) => v.id === settings[settingKey(inCar)]) || list[0];
+}
+const isThirdPerson = () => S.running && currentView().id !== 'top';
+
+function cycleView() {
+  const inCar = !!player.car,
+    list = listFor(inCar),
+    i = list.indexOf(currentView()),
+    next = list[(i + 1) % list.length];
+  setSetting(settingKey(inCar), next.id);
+  if (!inCar && next.id !== 'top') {
+    view.yaw = player.a; // on démarre dans le dos du personnage
+    view.pitch = next.pitch;
+  }
+  toast(`🎥 ${next.label}`);
+  return next;
+}
+
+/** Mouvement de souris (souris capturée) : oriente la caméra. */
+function mouseLook(dx, dy) {
+  const k = 0.0008 + settings.mouseSens * 0.0044; // sensibilité 0..1 → 0,0008..0,0052 rad/pixel
+  const sy = settings.invertY ? -1 : 1;
+  if (player.car) {
+    view.carYaw += dx * k;
+    view.carPitch = clamp(view.carPitch + dy * k * sy, -0.3, 0.6);
+    view.idle = 0;
+  } else {
+    view.yaw += dx * k;
+    view.pitch = clamp(view.pitch + dy * k * sy, PITCH_MIN, PITCH_MAX);
+  }
+}
+
+/** Cap de la caméra dans le monde (pour la minimap et les déplacements). */
+function viewYaw() {
+  const c = player.car;
+  if (!c) return view.yaw;
+  return c.a + view.carYaw + (view.lookBack ? PI : 0);
+}
+
+/** Appelée à chaque frame : recentrage auto en voiture. */
+function updView(dt) {
+  const c = player.car;
+  if (!c) return;
+  view.idle += dt;
+  // la caméra revient derrière la voiture si on ne touche plus la souris, ou plus vite quand on roule
+  if (view.idle > RECENTER_AFTER || Math.abs(c.fwd) > 3) {
+    const k = 1 - Math.pow(Math.abs(c.fwd) > 3 ? 0.93 : 0.96, dt);
+    view.carYaw += angDiff(view.carYaw, 0) * k;
+    view.carPitch += (0 - view.carPitch) * k;
+  }
+}
+
+/**
+ * Au changement à pied ↔ voiture. fromYaw : cap de la caméra juste avant de descendre de voiture,
+ * pour que la vue à pied reprenne dans la même direction au lieu de faire un demi-tour.
+ */
+function onVehicleChange(fromYaw) {
+  view.carYaw = view.carPitch = 0;
+  view.idle = RECENTER_AFTER;
+  view.lookBack = false;
+  if (!player.car && fromYaw !== undefined) {
+    view.yaw = fromYaw;
+    view.pitch = currentView().pitch ?? view.pitch;
+  }
+}
+
+export {
+  AIM,
+  VIEWS,
+  currentView,
+  cycleView,
+  isThirdPerson,
+  mouseLook,
+  onVehicleChange,
+  updView,
+  view,
+  viewYaw,
+};

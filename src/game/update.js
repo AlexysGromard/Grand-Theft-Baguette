@@ -26,6 +26,7 @@ import { KMH, RC, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
 import { updSave } from './save.js';
 import { updGps } from './gps.js';
+import { updView } from './view.js';
 
 /* ================= BOUCLE ================= */
 function respawnWorld() {
@@ -292,6 +293,7 @@ function update(dt) {
   population(dt);
   cleanup();
   updCamera(dt);
+  updView(dt);
   updAudio();
   if (S.over) {
     S.over.t -= dt;

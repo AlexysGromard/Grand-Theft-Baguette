@@ -91,10 +91,20 @@ describe('sanitizeSettings', () => {
       radioVolume: 7,
       layout: 'dvorak',
       shake: 'non',
-      chaseCam: true,
+      invertY: true,
+      footView: 'far',
+      carView: 'cockpit',
       extra: 1,
     });
-    expect(s).toMatchObject({ volume: 0.8, radioVolume: 1, layout: 'auto', shake: true, chaseCam: true });
+    expect(s).toMatchObject({
+      volume: 0.8,
+      radioVolume: 1,
+      layout: 'auto',
+      shake: true,
+      invertY: true,
+      footView: 'far',
+      carView: 'chase', // vue inconnue → valeur par défaut
+    });
     expect(s.extra).toBeUndefined();
   });
 

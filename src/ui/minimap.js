@@ -8,6 +8,7 @@ import { blocks } from '../world/city.js';
 import { RC, WORLD } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
 import { rrPath } from '../render/draw2d.js';
+import { isThirdPerson, viewYaw } from '../game/view.js';
 
 const COP_SIGHT = 650; // rayon de copsNear() dans updWanted : hors de ces cercles, la recherche retombe
 const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
@@ -219,7 +220,7 @@ const view = { rot: 0, r: 420 };
 function drawMinimap(x, y, size) {
   const P = pp(),
     car = player.car;
-  const targetRot = S.camMode === 1 && car ? -(car.a + PI / 2) : 0;
+  const targetRot = isThirdPerson() ? -(viewYaw() + PI / 2) : 0;
   view.rot += angDiff(view.rot, targetRot) * 0.12;
   const targetR = car ? 480 + clamp(Math.abs(car.fwd) / 7, 0, 1) * 420 : 380; // dézoom avec la vitesse
   view.r += (targetR - view.r) * 0.05;

@@ -1,6 +1,6 @@
 // HUD : argent, vie, gyrophares, objectifs, minimap, compteur, messages.
 import { DPR, H, W, ctx } from '../core/canvas.js';
-import { S, player, pp } from '../core/state.js';
+import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
 import { WLABEL, nearCar, nearDoor } from '../entities/player.js';
 import { OBJ } from '../game/objectives.js';
@@ -10,6 +10,8 @@ import { drawMinimap } from '../ui/minimap.js';
 import { KMH } from '../world/layout.js';
 import { RADARS } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
+import { isThirdPerson, view } from '../game/view.js';
+import { isLocked, lockUnavailable } from '../ui/pointer.js';
 
 function bar(x, y, w, h, v, c) {
   ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -19,6 +21,38 @@ function bar(x, y, w, h, v, c) {
   rrPath(x, y, Math.max(0, w * clamp(v, 0, 1)), h, 3);
   ctx.fill();
 }
+/** Viseur au centre de l'écran en vue épaule (à pied). Plus marqué en visée. */
+function drawCrosshair() {
+  if (!isThirdPerson() || player.car || S.over) return;
+  const x = W / 2,
+    y = H / 2,
+    aim = view.aiming || mouse.down,
+    melee = player.weapon === 'fists' || player.weapon === 'baguette';
+  ctx.lineCap = 'round';
+  for (const [w, c] of [
+    [4, 'rgba(0,0,0,.6)'],
+    [2, '#fff'],
+  ]) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    if (aim && !melee) {
+      const g = 5,
+        l = 9;
+      ctx.moveTo(x - g - l, y);
+      ctx.lineTo(x - g, y);
+      ctx.moveTo(x + g, y);
+      ctx.lineTo(x + g + l, y);
+      ctx.moveTo(x, y - g - l);
+      ctx.lineTo(x, y - g);
+      ctx.moveTo(x, y + g);
+      ctx.lineTo(x, y + g + l);
+    } else ctx.arc(x, y, aim ? 5 : 2, 0, PI * 2);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+}
+
 function drawHUD() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (S.flash > 0) {
@@ -208,10 +242,16 @@ function drawHUD() {
     if (d) hint = 'E — Entrer : ' + d.name;
     else {
       const c = nearCar();
-      if (c) hint = `E — ${c.driver ? 'Voler' : 'Prendre'} : ${c.m.name}${c.m.police ? ' (🚨 risqué)' : ''}`;
+      if (c) hint = `F — ${c.driver ? 'Voler' : 'Prendre'} : ${c.m.name}${c.m.police ? ' (🚨 risqué)' : ''}`;
     }
   }
   if (hint) otext(hint, W / 2, player.car ? H - 112 : H - 24, '700 15px system-ui', '#fff', '#000', 4);
+  drawCrosshair();
+  if (isThirdPerson() && !isLocked() && !lockUnavailable() && !S.over && !S.shop && !S.mapOpen && !S.paused) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    otext('🖱️ Clique pour contrôler la caméra', W / 2, H * 0.62, '700 16px system-ui', '#fff', '#000', 4);
+  }
   if (player.arrest > 0) {
     const w = 220;
     bar(W / 2 - w / 2, H / 2 + 60, w, 10, player.arrest / 100, '#3d7bff');

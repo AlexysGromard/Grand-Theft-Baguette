@@ -5,14 +5,22 @@ const DEFAULTS = {
   volume: 0.5, // volume général (gain maître)
   radioVolume: 0.6, // volume de la radio, relatif au volume général
   layout: 'auto', // 'auto' | 'azerty' | 'qwerty' : sert uniquement à l'affichage des touches
-  chaseCam: false, // caméra poursuite par défaut en voiture
+  footView: 'shoulder', // vue à pied (touche V) : 'top' | 'shoulder' | 'far'
+  carView: 'chase', // vue en voiture (touche V) : 'top' | 'chase' | 'chaseFar' | 'hood'
+  mouseSens: 0.5, // sensibilité de la souris en vue 3e personne (0..1)
+  invertY: false, // inverser l'axe vertical de la souris
   shake: true, // tremblements d'écran (chocs, explosions)
   station: 'musette', // station de l'autoradio
   gpsVoice: true, // consignes vocales du GPS en voiture
 };
 
 // Valeurs autorisées pour les réglages à choix.
-const CHOICES = { layout: ['auto', 'azerty', 'qwerty'], station: ['off', 'musette', 'info'] };
+const CHOICES = {
+  layout: ['auto', 'azerty', 'qwerty'],
+  station: ['off', 'musette', 'info'],
+  footView: ['top', 'shoulder', 'far'],
+  carView: ['top', 'chase', 'chaseFar', 'hood'],
+};
 
 /**
  * Valide des réglages relus du localStorage (modifiable à la main ou corrompu).

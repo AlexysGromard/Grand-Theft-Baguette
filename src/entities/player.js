@@ -2,10 +2,11 @@
 import { sfxAlert, sfxBeep, sfxGun, sfxHonk, sfxNoise, sfxShotgun } from '../audio/audio.js';
 import { K, S, mouse, player, pp } from '../core/state.js';
 import { angDiff, hyp, pick, rand } from '../core/utils.js';
+import { isThirdPerson, onVehicleChange, view, viewYaw } from '../game/view.js';
 import { copsNear, hitPed, makePed, say } from './peds.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
-import { mouseGround } from '../render/three/camera.js';
+import { aimTarget, mouseGround } from '../render/three/camera.js';
 import { popText, spawnBullet } from '../systems/effects.js';
 import { openShop } from '../ui/shop.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
@@ -149,20 +150,33 @@ function updatePlayer(dt) {
       player.cd = 30;
     }
   } else {
-    let mx = 0,
-      my = 0;
-    if (K.KeyW || K.ArrowUp) my -= 1;
-    if (K.KeyS || K.ArrowDown) my += 1;
-    if (K.KeyA || K.ArrowLeft) mx -= 1;
-    if (K.KeyD || K.ArrowRight) mx += 1;
-    const run = K.ShiftLeft || K.ShiftRight,
-      sp = (run ? 3.3 : 2.1) * (S.gasOn > 0 ? 0.7 : 1);
+    const fwd = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),
+      strafe = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
+    const tps = isThirdPerson(),
+      aiming = tps && (view.aiming || mouse.down);
+    let mx, my;
+    if (tps) {
+      // 3e personne : avancer = vers où regarde la caméra
+      const yaw = viewYaw(),
+        fx = Math.cos(yaw),
+        fy = Math.sin(yaw);
+      mx = fx * fwd - fy * strafe;
+      my = fy * fwd + fx * strafe;
+    } else {
+      // vue du dessus : avancer = vers le haut de l'écran (le nord)
+      mx = strafe;
+      my = -fwd;
+    }
+    const run = (K.ShiftLeft || K.ShiftRight) && !aiming,
+      sp = (run ? 3.3 : 2.1) * (aiming ? 0.65 : 1) * (S.gasOn > 0 ? 0.7 : 1);
     if (mx || my) {
       const l = hyp(mx, my);
       player.x += (mx / l) * sp * dt;
       player.y += (my / l) * sp * dt;
       player.walk += dt * (run ? 1.4 : 1);
       player.moving = true;
+      // sans viser, le personnage se tourne dans le sens de la marche
+      if (tps && !aiming) player.a += angDiff(player.a, Math.atan2(my, mx)) * Math.min(1, 0.25 * dt);
     } else player.moving = false;
     player.x += player.kx * dt;
     player.y += player.ky * dt;
@@ -170,8 +184,14 @@ function updatePlayer(dt) {
     player.kx *= f;
     player.ky *= f;
     collideCircle(player, 0, 0, 8);
-    const hp = mouseGround();
-    if (hp) player.a = Math.atan2(hp.z - player.y, hp.x - player.x);
+    if (aiming) {
+      // en visée (ou en tirant), le personnage regarde vers le viseur au centre de l'écran
+      const t = aimTarget();
+      player.a = Math.atan2(t.y - player.y, t.x - player.x);
+    } else if (!tps) {
+      const hp = mouseGround();
+      if (hp) player.a = Math.atan2(hp.z - player.y, hp.x - player.x);
+    }
     if (mouse.down) tryFire();
   }
   let near = false;
@@ -219,12 +239,14 @@ function enterCar(c) {
   c.angry = 0;
   c.parked = false;
   player.car = c;
+  onVehicleChange();
   toast(`🚗 ${c.m.name} — « ${c.m.nick} »`);
   obj('vol');
   sfxBeep(300, 0.06, 'square', 0.08);
 }
 function exitCar() {
-  const c = player.car,
+  const camYaw = viewYaw(),
+    c = player.car,
     lx = Math.sin(c.a),
     ly = -Math.cos(c.a);
   player.x = c.x + lx * (c.m.w / 2 + 11);
@@ -234,6 +256,8 @@ function exitCar() {
   c.driver = false;
   c.skid = null;
   player.car = null;
+  player.a = camYaw;
+  onVehicleChange(camYaw);
 }
 function nearDoor() {
   const P = pp();
@@ -271,6 +295,16 @@ function interact() {
   if (c) enterCar(c);
 }
 
+/** Touche F : monter dans la voiture la plus proche, ou en descendre. */
+function vehicleAction() {
+  if (!S.running || S.over || S.paused) return;
+  if (player.car) exitCar();
+  else {
+    const c = nearCar();
+    if (c) enterCar(c);
+  }
+}
+
 function honkPlayer() {
   sfxHonk(1);
   const c = player.car;
@@ -295,4 +329,5 @@ export {
   nearDoor,
   selectWeapon,
   updatePlayer,
+  vehicleAction,
 };

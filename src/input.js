@@ -1,29 +1,40 @@
 // Clavier, souris et bouton de démarrage.
 import { applyVolume } from './audio/audio.js';
-import { cv } from './core/canvas.js';
-import { setSetting } from './core/settings.js';
+import { H, W, cv } from './core/canvas.js';
 import { K, S, mouse, player } from './core/state.js';
-import { WEAP, cycleWeapon, honkPlayer, interact, selectWeapon } from './entities/player.js';
+import { clamp } from './core/utils.js';
+import { WEAP, cycleWeapon, honkPlayer, interact, selectWeapon, vehicleAction } from './entities/player.js';
+import { cycleView, isThirdPerson, mouseLook, view } from './game/view.js';
+import { isLocked, lockUnavailable, onUnexpectedUnlock, releaseLock, requestLock } from './ui/pointer.js';
 import { toast } from './game/objectives.js';
 import { setPaused } from './ui/menu.js';
 import { buy, closeShop } from './ui/shop.js';
-import { clickWheel, closeWheel, openWheel, releaseWheel } from './ui/wheel.js';
+import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
   if (S.shop) {
     if (/^Digit[1-9]$/.test(e.code)) buy(+e.code.slice(5) - 1);
-    if (e.code === 'Escape' || e.code === 'KeyE') closeShop();
+    if (e.code === 'Escape' || e.code === 'KeyE') {
+      closeShop();
+      if (wantLock()) requestLock();
+    }
     e.preventDefault();
     return;
   }
   if (S.paused) {
-    if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) setPaused(false);
+    if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) {
+      setPaused(false);
+      if (wantLock()) requestLock();
+    }
     return;
   }
   if (S.mapOpen) {
-    if ((e.code === 'KeyG' || e.code === 'Escape') && !e.repeat) closeMap();
+    if ((e.code === 'KeyG' || e.code === 'Escape') && !e.repeat) {
+      closeMap();
+      if (wantLock()) requestLock();
+    }
     if (e.code === 'Tab') e.preventDefault();
     return;
   }
@@ -34,14 +45,14 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyE') interact();
   if (/^Digit[1-4]$/.test(e.code)) selectWeapon(WEAP[+e.code.slice(5) - 1]);
-  if (e.code === 'KeyF') cycleWeapon(1);
+  if (e.code === 'KeyF') vehicleAction();
   if (e.code === 'KeyG') openMap();
   if (e.code === 'Tab' && S.running && !S.over) openWheel('weapon');
-  if (e.code === 'KeyC' && S.running) {
-    S.camMode = S.camMode ? 0 : 1;
-    setSetting('chaseCam', S.camMode === 1);
-    toast(S.camMode ? '🎥 Caméra poursuite (en voiture)' : '🎥 Caméra du dessus');
+  if (e.code === 'KeyV' && S.running) {
+    cycleView();
+    if (wantLock()) requestLock(); // la touche est un geste du joueur : on peut capturer la souris
   }
+  if (e.code === 'KeyC' && player.car && S.running) view.lookBack = true; // regarder derrière (maintenu)
   if (e.code === 'KeyH' && player.car && S.running) honkPlayer();
   if (e.code === 'KeyR' && player.car && S.running && !S.over) openWheel('radio');
   if ((e.code === 'KeyP' || e.code === 'Escape') && S.running && !S.over) setPaused(true);
@@ -55,24 +66,54 @@ addEventListener('keyup', (e) => {
   K[e.code] = false;
   if (e.code === 'Tab') releaseWheel('weapon');
   if (e.code === 'KeyR') releaseWheel('radio');
+  if (e.code === 'KeyC') view.lookBack = false;
 });
 addEventListener('blur', () => {
   closeWheel();
   for (const k in K) K[k] = false;
   mouse.down = false;
+  view.aiming = view.lookBack = false;
 });
 cv.addEventListener('mousemove', (e) => {
-  mouse.x = e.clientX;
-  mouse.y = e.clientY;
+  if (!isLocked()) {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+  } else if (wheelOpen()) {
+    // souris capturée : la roue de sélection suit un curseur virtuel
+    mouse.x = clamp(mouse.x + e.movementX, 0, W);
+    mouse.y = clamp(mouse.y + e.movementY, 0, H);
+  } else mouseLook(e.movementX, e.movementY);
 });
 cv.addEventListener('mousedown', (e) => {
-  mouse.x = e.clientX;
-  mouse.y = e.clientY;
+  if (!isLocked()) {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+  }
   if (S.mapOpen) return mapClick(e.button);
+  // en 3e personne, le premier clic sert à capturer la souris (pas de tir)
+  if (wantLock() && !isLocked() && !wheelOpen() && !lockUnavailable()) return requestLock();
+  if (e.button === 2) view.aiming = true;
   if (e.button === 0 && !clickWheel()) mouse.down = true;
 });
-addEventListener('mouseup', () => {
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouse.down = false;
+  if (e.button === 2) view.aiming = false;
+});
+
+/* ---------- capture de la souris (vue 3e personne) ---------- */
+/** La souris doit être capturée : vue 3e personne en jeu, sans menu ni carte ouverts. */
+function wantLock() {
+  return isThirdPerson() && !S.paused && !S.shop && !S.mapOpen;
+}
+/** Appelée à chaque frame : libère la souris dès qu'elle ne doit plus être capturée (menu, boutique, vue du dessus…). */
+function syncPointer() {
+  if (isLocked() && !wantLock()) releaseLock();
+}
+// Échap libère la souris (géré par le navigateur) : on met le jeu en pause, comme dans les jeux PC.
+onUnexpectedUnlock(() => {
+  view.aiming = false;
   mouse.down = false;
+  if (S.running && !S.over && !S.paused && !S.shop && !S.mapOpen) setPaused(true);
 });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener(
@@ -89,3 +130,5 @@ if ('ontouchstart' in window && !matchMedia('(pointer:fine)').matches) {
   t.textContent = 'Ce jeu se joue au clavier + souris 🖥️';
   document.body.appendChild(t);
 }
+
+export { syncPointer, wantLock };

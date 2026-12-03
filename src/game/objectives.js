@@ -5,7 +5,7 @@ import { addWanted } from '../entities/player.js';
 
 /* objectifs, messages */
 const OBJ = [
-  { id: 'vol', t: "Vole une caisse (E près d'une voiture)", r: 50 },
+  { id: 'vol', t: "Vole une caisse (F près d'une voiture)", r: 50 },
   { id: 'baguette', t: 'Achète une baguette à la boulangerie', r: 30 },
   { id: 'manif', t: 'Trouve la manif place de la République', r: 50 },
   { id: 'flash', t: 'Fais-toi flasher par un radar 📸', r: 80 },

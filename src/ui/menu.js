@@ -7,6 +7,8 @@ import { fmt } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
 import { disableSave, resetGame } from '../game/save.js';
 import { closeWheel } from './wheel.js';
+import { isThirdPerson } from '../game/view.js';
+import { requestLock } from './pointer.js';
 
 const $ = (id) => document.getElementById(id);
 const kbd = (k) => `<kbd>${k}</kbd>`;
@@ -17,15 +19,15 @@ function controlsHTML() {
   const rows = [
     [
       'À pied',
-      `${kbd(`${m.up} ${m.left} ${m.down} ${m.right}`)} bouger · ${kbd('Maj')} courir · souris viser · clic frapper / tirer`,
+      `${kbd(`${m.up} ${m.left} ${m.down} ${m.right}`)} bouger · ${kbd('Maj')} courir · souris caméra · clic droit viser · clic gauche frapper / tirer`,
     ],
     [
       'Au volant',
-      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations)`,
+      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('C')} maintenu regarder derrière · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations)`,
     ],
     [
       'Partout',
-      `${kbd('E')} voler une caisse / sortir / entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('C')} caméra poursuite · ${kbd('P')} pause · ${kbd('M')} son`,
+      `${kbd('V')} changer de vue · ${kbd('F')} monter / descendre de voiture · ${kbd('E')} entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('C')} caméra poursuite · ${kbd('P')} pause · ${kbd('M')} son`,
     ],
   ];
   return rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');
@@ -41,7 +43,6 @@ onSettingsChange((key) => {
 /* ---------- écran titre ---------- */
 function initTitle(save) {
   renderControls();
-  S.camMode = settings.chaseCam ? 1 : 0;
   if (save) {
     $('play').textContent = 'Continuer la partie ▶';
     $('savetext').textContent =
@@ -60,12 +61,13 @@ function startGame() {
   initAudio();
   $('start').classList.add('hidden');
   S.running = true;
+  if (isThirdPerson()) requestLock();
   cam.x = player.x;
   cam.y = player.y;
   toast(
     $('play').textContent.startsWith('Continuer')
       ? 'Bon retour à Paname !'
-      : `Bienvenue à Paname ! Vole une caisse avec E.`,
+      : `Bienvenue à Paname ! Vole une caisse avec F.`,
   );
   S.zone = '';
 }
@@ -75,7 +77,10 @@ function syncForm() {
   $('set-volume').value = Math.round(settings.volume * 100);
   $('set-radio').value = Math.round(settings.radioVolume * 100);
   $('set-layout').value = settings.layout;
-  $('set-cam').value = settings.chaseCam ? 'chase' : 'top';
+  $('set-footview').value = settings.footView;
+  $('set-carview').value = settings.carView;
+  $('set-sens').value = Math.round(settings.mouseSens * 100);
+  $('set-invert').checked = settings.invertY;
   $('set-shake').checked = settings.shake;
   $('set-gpsvoice').checked = settings.gpsVoice;
 }
@@ -92,7 +97,10 @@ function setPaused(v) {
   } else document.activeElement?.blur?.();
 }
 
-$('resume').onclick = () => setPaused(false);
+$('resume').onclick = () => {
+  setPaused(false);
+  if (isThirdPerson()) requestLock();
+};
 $('set-volume').oninput = (e) => {
   setSetting('volume', e.target.value / 100);
   applyVolume();
@@ -102,10 +110,10 @@ $('set-radio').oninput = (e) => {
   applyRadioVolume();
 };
 $('set-layout').onchange = (e) => setSetting('layout', e.target.value);
-$('set-cam').onchange = (e) => {
-  setSetting('chaseCam', e.target.value === 'chase');
-  S.camMode = settings.chaseCam ? 1 : 0;
-};
+$('set-footview').onchange = (e) => setSetting('footView', e.target.value);
+$('set-carview').onchange = (e) => setSetting('carView', e.target.value);
+$('set-sens').oninput = (e) => setSetting('mouseSens', e.target.value / 100);
+$('set-invert').onchange = (e) => setSetting('invertY', e.target.checked);
 $('set-shake').onchange = (e) => setSetting('shake', e.target.checked);
 $('set-gpsvoice').onchange = (e) => setSetting('gpsVoice', e.target.checked);
 $('restart').onclick = () => {

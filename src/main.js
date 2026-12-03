@@ -7,7 +7,7 @@ import { loadGame } from './game/save.js';
 import { respawnWorld, update } from './game/update.js';
 import { initTitle, showError } from './ui/menu.js';
 import { render } from './render/render.js';
-import './input.js';
+import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
 
 initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
@@ -20,6 +20,7 @@ function frame(now) {
     if (!S.paused && !S.shop && !S.mapOpen) update(dt * timeScale()); // ralenti pendant la roue de sélection
     render();
     updRadio();
+    syncPointer();
   } catch (err) {
     showError(err); // le jeu continue de tourner, mais le joueur sait que quelque chose a cassé
   }

@@ -61,12 +61,28 @@
             </select>
           </label>
           <label
-            >Caméra en voiture
-            <select id="set-cam">
+            >Vue à pied (V)
+            <select id="set-footview">
+              <option value="shoulder">Épaule</option>
+              <option value="far">Épaule éloignée</option>
               <option value="top">Vue du dessus</option>
-              <option value="chase">Poursuite</option>
             </select>
           </label>
+          <label
+            >Vue en voiture (V)
+            <select id="set-carview">
+              <option value="chase">Poursuite</option>
+              <option value="chaseFar">Poursuite éloignée</option>
+              <option value="hood">Capot</option>
+              <option value="top">Vue du dessus</option>
+            </select>
+          </label>
+          <label
+            >Sensibilité de la souris <input id="set-sens" type="range" min="0" max="100" step="5"
+          /></label>
+          <label class="check"
+            ><input id="set-invert" type="checkbox" /> Inverser l'axe vertical de la souris</label
+          >
           <label class="check"><input id="set-shake" type="checkbox" /> Tremblements d'écran</label>
           <label class="check"><input id="set-gpsvoice" type="checkbox" /> Voix du GPS en voiture</label>
         </div>

@@ -6,7 +6,7 @@ import { sanitizeSave } from './saveFormat.js';
 import { WEAP } from '../entities/player.js';
 
 const KEY = 'gtb.save.v1';
-const AUTOSAVE_FRAMES = 300; // ~5 s à 60 i/s
+const AUTOSAVE_MS = 5000; // temps réel : la sauvegarde ne dépend pas de la fluidité du jeu
 
 // Valeurs de départ, pour pouvoir recommencer sans recharger la page.
 const FRESH = structuredClone({
@@ -23,7 +23,7 @@ const FRESH = structuredClone({
 });
 
 let disabled = false;
-let timer = AUTOSAVE_FRAMES;
+let lastSave = performance.now();
 
 function snapshot() {
   const onFoot = !player.car;
@@ -105,11 +105,11 @@ function resetGame() {
   applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0 });
 }
 
-/** Sauvegarde automatique, appelée à chaque frame de simulation. */
-function updSave(dt) {
-  timer -= dt;
-  if (timer <= 0) {
-    timer = AUTOSAVE_FRAMES;
+/** Sauvegarde automatique toutes les 5 s, appelée à chaque frame de simulation. */
+function updSave() {
+  const now = performance.now();
+  if (now - lastSave >= AUTOSAVE_MS) {
+    lastSave = now;
     saveGame();
   }
 }

@@ -6,6 +6,7 @@ import { S, mouse, player } from '../core/state.js';
 import { PI, TAU, clamp, hyp } from '../core/utils.js';
 import { WEAP, WLABEL, cycleWeapon, selectWeapon } from '../entities/player.js';
 import { AF, otext } from '../render/draw2d.js';
+import { isLocked } from './pointer.js';
 
 const SLOW_MO = 0.25; // vitesse du jeu pendant la sélection
 const TAP_MS = 180; // en dessous : appui bref → élément suivant, comme avant
@@ -40,6 +41,10 @@ function currentId() {
 
 function openWheel(kind) {
   if (wheel) return;
+  if (isLocked()) {
+    mouse.x = W / 2;
+    mouse.y = H / 2;
+  }
   wheel = { kind, openedAt: performance.now(), moved: false, hover: null, ox: mouse.x, oy: mouse.y };
   const list = items();
   wheel.hover = Math.max(

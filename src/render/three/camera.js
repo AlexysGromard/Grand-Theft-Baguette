@@ -2,26 +2,84 @@
 import * as T from 'three';
 import { H, W } from '../../core/canvas.js';
 import { S, cam, mouse, player, pp } from '../../core/state.js';
-import { rand } from '../../core/utils.js';
+import { clamp, rand } from '../../core/utils.js';
+import { AIM, currentView, isThirdPerson, view, viewYaw } from '../../game/view.js';
 import { occluders } from './city3d.js';
 import { TV, TV2, camLook, camPos, camera, sun } from './engine.js';
 import { settings } from '../../core/settings.js';
 
-function cam3D() {
+/* ---------- 3e personne : épaule, poursuite, capot ---------- */
+const PIVOT = new T.Vector3(),
+  DIR = new T.Vector3(),
+  RIGHT = new T.Vector3(),
+  SHOULDER = new T.Vector3(),
+  LOOK = new T.Vector3();
+// paramètres lissés (zoom de visée, changement de vue)
+const cur = { dist: 48, height: 22, side: 9, fov: 50, col: 48 };
+const COLLISION_MARGIN = 4;
+
+/** Distance libre depuis `from` dans la direction `dir` (unitaire), bornée à `max` : la caméra ne traverse pas les murs. */
+function freeDistance(from, dir, max) {
+  RAY.set(from, dir);
+  RAY.far = max + COLLISION_MARGIN;
+  const hit = RAY.intersectObjects(occluders, false)[0];
+  return hit ? Math.max(3, hit.distance - COLLISION_MARGIN) : max;
+}
+
+function thirdPerson(v) {
+  const c = player.car,
+    aim = !c && view.aiming,
+    p = aim ? AIM : v,
+    k = aim ? 0.3 : 0.18; // l'entrée en visée est plus nerveuse
+  const yaw = viewYaw(),
+    pitch = c ? v.pitch + view.carPitch : view.pitch;
+  DIR.set(Math.cos(pitch) * Math.cos(yaw), -Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw));
+  RIGHT.set(-Math.sin(yaw), 0, Math.cos(yaw));
+  const speedFov = c ? clamp(Math.abs(c.fwd) / 8, 0, 1) * 9 : 0; // sensation de vitesse
+  cur.fov += (p.fov + speedFov - cur.fov) * k;
+
+  if (v.hood) {
+    // vue capot : posée sur l'avant de la voiture
+    const fx = Math.cos(c.a),
+      fz = Math.sin(c.a),
+      fwd = c.m.l * 0.4,
+      y = (c.m.crs ? 17 : 8) + 3 + 7; // 3 = garde au sol, 7 = au-dessus du capot
+    camPos.set(c.x + fx * fwd, y, c.y + fz * fwd);
+    camera.position.copy(camPos);
+    LOOK.copy(camPos).addScaledVector(DIR, 100);
+  } else {
+    cur.dist += (p.dist - cur.dist) * k;
+    cur.height += (p.height - cur.height) * k;
+    cur.side += (p.side - cur.side) * k;
+    const P = pp();
+    PIVOT.set(P.x, cur.height, P.y);
+    // l'épaule ne doit pas être dans un mur (personnage collé à une façade)
+    const side = Math.min(cur.side, freeDistance(PIVOT, RIGHT, cur.side));
+    SHOULDER.copy(PIVOT).addScaledVector(RIGHT, side);
+    // recul : on rentre tout de suite devant un mur, on ressort en douceur
+    TV.copy(DIR).negate();
+    const free = freeDistance(SHOULDER, TV, cur.dist);
+    cur.col = free < cur.col ? free : cur.col + (free - cur.col) * 0.08;
+    camPos.copy(SHOULDER).addScaledVector(TV, Math.min(cur.col, cur.dist));
+    if (camPos.y < 3) camPos.y = 3;
+    camera.position.copy(camPos);
+    LOOK.copy(SHOULDER).addScaledVector(DIR, 100);
+  }
+  // centre de la zone visible (visibilité des objets, ombres, bulles) : un peu devant le joueur
+  const P = pp();
+  camLook.set(P.x + Math.cos(yaw) * 250, 0, P.y + Math.sin(yaw) * 250);
+}
+
+/* ---------- vue du dessus et écran titre ---------- */
+function topDown() {
+  cur.fov += (50 - cur.fov) * 0.15;
+  cur.col = cur.dist; // repart à la bonne distance la prochaine fois
   if (!S.running) {
     const a = S.time * 0.0016;
     TV.set(1950 + Math.cos(a) * 620, 400, 1680 + Math.sin(a) * 620);
     TV2.set(1950, 30, 1650);
     camPos.lerp(TV, 0.05);
     camLook.lerp(TV2, 0.05);
-  } else if (S.camMode === 1 && player.car) {
-    const c = player.car,
-      fx = Math.cos(c.a),
-      fz = Math.sin(c.a);
-    TV.set(c.x - fx * 115, 58, c.y - fz * 115);
-    TV2.set(c.x + fx * 60, 14, c.y + fz * 60);
-    camPos.lerp(TV, 0.12);
-    camLook.lerp(TV2, 0.2);
   } else {
     const sp = player.car ? Math.abs(player.car.fwd) : 0,
       h = 320 + sp * 32;
@@ -31,14 +89,26 @@ function cam3D() {
     camLook.lerp(TV2, 0.25);
   }
   camera.position.copy(camPos);
-  if (S.shake && settings.shake) {
-    camera.position.x += rand(-S.shake, S.shake);
-    camera.position.y += rand(-S.shake, S.shake);
+  LOOK.copy(camLook);
+}
+
+function cam3D() {
+  const v = currentView();
+  if (isThirdPerson()) thirdPerson(v);
+  else topDown();
+  if (Math.abs(camera.fov - cur.fov) > 0.01) {
+    camera.fov = cur.fov;
+    camera.updateProjectionMatrix();
   }
-  camera.lookAt(camLook);
+  if (S.shake && settings.shake) {
+    camera.position.x += rand(-S.shake, S.shake) * (isThirdPerson() ? 0.3 : 1);
+    camera.position.y += rand(-S.shake, S.shake) * (isThirdPerson() ? 0.3 : 1);
+  }
+  camera.lookAt(LOOK);
   sun.position.set(camLook.x + 380, 720, camLook.z + 260);
   sun.target.position.copy(camLook);
 }
+
 const RAY = new T.Raycaster(),
   faded = new Set();
 function setOp(o, a) {
@@ -70,6 +140,19 @@ function mouseGround() {
   RAY.setFromCamera(NDC, camera);
   return RAY.ray.intersectPlane(PLANE, HIT);
 }
+const CENTER = new T.Vector2(0, 0),
+  BULLET_PLANE = new T.Plane(new T.Vector3(0, 1, 0), -12);
+/** Point du monde (x, y) sous le viseur au centre de l'écran, à hauteur des balles. */
+function aimTarget() {
+  RAY.setFromCamera(CENTER, camera);
+  RAY.far = Infinity;
+  const hit = RAY.ray.intersectPlane(BULLET_PLANE, HIT);
+  if (hit && hit.distanceTo(camera.position) < 2500) return { x: hit.x, y: hit.z };
+  // on vise au-dessus de l'horizon : on prend un point loin devant
+  HIT.copy(RAY.ray.direction).multiplyScalar(800).add(camera.position);
+  return { x: HIT.x, y: HIT.z };
+}
+
 const PV = new T.Vector3();
 function project(x, h, y) {
   PV.set(x, h, y).project(camera);
@@ -82,4 +165,4 @@ function project(x, h, y) {
   };
 }
 
-export { cam3D, mouseGround, occlude, project };
+export { aimTarget, cam3D, mouseGround, occlude, project };
