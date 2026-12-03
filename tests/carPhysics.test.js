@@ -238,6 +238,33 @@ describe('mouvements de caisse', () => {
   });
 });
 
+describe('comportements propres aux véhicules', () => {
+  const corner = (m) => {
+    const c = makeTestCar({ max: 8, acc: 0.17, turn: 0.06, ...m });
+    c.player = true;
+    run(c, 200, 1);
+    let maxRoll = 0;
+    for (let i = 0; i < 60; i++) {
+      const [t, s] = smoothInput(c, 1, 1, 1);
+      carPhysics(c, t, s, false, 1);
+      updBody(c, 1);
+      if (Math.abs(c.roll) > Math.abs(maxRoll)) maxRoll = c.roll;
+    }
+    return maxRoll;
+  };
+
+  it('le scooter se couche vers l’intérieur du virage, nettement plus qu’une voiture ne penche', () => {
+    const lean = corner({ scooter: true });
+    expect(lean).toBeGreaterThan(0.15); // vers l'intérieur : signe opposé au roulis d'une voiture
+    expect(lean).toBeLessThanOrEqual(BODY.maxLean * 1.2);
+    expect(corner({})).toBeLessThan(0);
+  });
+
+  it('la 2CV prend beaucoup plus de roulis qu’une voiture normale', () => {
+    expect(Math.abs(corner({ roll: 2.2 }))).toBeGreaterThan(Math.abs(corner({})) * 1.6);
+  });
+});
+
 describe('dégâts', () => {
   const topSpeed = (hp) => {
     const c = makeTestCar();

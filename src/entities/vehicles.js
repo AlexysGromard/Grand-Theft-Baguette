@@ -85,6 +85,7 @@ const MODELS = {
     turn: 0.042,
     grip: 0.17,
     sound: 'diesel',
+    roll: 1.3,
     colors: ['#4a5a3a', '#3b4b6b', '#9a9a9a'],
   },
   deuxcv: {
@@ -97,6 +98,7 @@ const MODELS = {
     turn: 0.06,
     grip: 0.15,
     sound: 'small',
+    roll: 2.2, // suspension très souple : beaucoup de roulis
     round: 9,
     cv: true,
     colors: ['#b8a07a', '#8c2f39', '#3d5a80'],
@@ -150,6 +152,8 @@ const MODELS = {
     turn: 0.04,
     grip: 0.2,
     sound: 'diesel',
+    roll: 1.3,
+    mass: 2.2, // lourd : pousse les voitures légères
     police: true,
     crs: true,
     colors: ['#1b2a4a'],
@@ -391,6 +395,12 @@ function carCircles(c) {
     [c.x - fx * o, c.y - fy * o],
   ];
 }
+/**
+ * Rayon de contact entre deux véhicules. Le scooter, fin, se faufile entre deux files de voitures :
+ * face à lui, les voitures n'ont pas de marge au-delà de leur largeur réelle.
+ */
+const bumper = (c, other) => (c.m.scooter ? c.m.w / 2 - 1.5 : c.m.w / 2 + (other.m.scooter ? -0.5 : 1));
+const heavy = (c) => (c.m.mass || 1) > 1.5;
 function carPairs() {
   const cs = S.cars,
     n = cs.length;
@@ -402,8 +412,8 @@ function carPairs() {
       if (Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) continue;
       const ca = carCircles(a),
         cb = carCircles(b),
-        ra = a.m.w / 2 + 1,
-        rb = b.m.w / 2 + 1;
+        ra = bumper(a, b),
+        rb = bumper(b, a);
       let best = null;
       for (const p of ca)
         for (const q of cb) {
@@ -422,8 +432,11 @@ function carPairs() {
         if (a.ai) wake(a);
         if (b.ai) wake(b);
       }
-      const ma = a.ai ? 0 : 1 / (a.m.l * a.m.w),
-        mb = b.ai ? 0 : 1 / (b.m.l * b.m.w),
+      // un véhicule lourd (fourgon CRS) bouscule les voitures de la circulation au lieu de buter dessus
+      if (vn < -0.5 && a.ai && heavy(b) && !heavy(a)) wake(a);
+      if (vn < -0.5 && b.ai && heavy(a) && !heavy(b)) wake(b);
+      const ma = a.ai ? 0 : 1 / (a.m.l * a.m.w * (a.m.mass || 1)),
+        mb = b.ai ? 0 : 1 / (b.m.l * b.m.w * (b.m.mass || 1)),
         mt = ma + mb;
       if (mt === 0) continue;
       a.x -= (nx * pen * ma) / mt;
