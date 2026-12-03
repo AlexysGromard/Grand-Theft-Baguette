@@ -272,7 +272,12 @@ function drawCar(c, blink) {
   // caisse inclinée (roulis, tangage) autour de l'axe des roues ; les roues restent au sol
   _q.setFromEuler(_e.set(c.roll || 0, 0, c.pitch || 0));
   _pivot.compose(_p.set(0, 0, 0), _q, _s.set(1, 1, 1));
-  _body.makeTranslation(0, AXLE, 0).multiply(_pivot).multiply(_unaxle);
+  // le scooter se couche autour de ses points de contact au sol, une voiture penche autour de ses essieux
+  const pivotY = c.m.scooter ? 0 : AXLE;
+  _body
+    .makeTranslation(0, pivotY, 0)
+    .multiply(_pivot)
+    .multiply(_unpivot.makeTranslation(0, -pivotY, 0));
   _bodyBase.multiplyMatrices(_base, _body);
   for (const part of c.__parts) {
     if (part.wheel) {
@@ -283,14 +288,14 @@ function drawCar(c, blink) {
     if (part.dyn === 'tail') col = c.brake ? LIGHTS.tailOn : LIGHTS.tailOff;
     else if (part.dyn === 'blue') col = c.siren && blink ? LIGHTS.blueOn : LIGHTS.blueOff;
     else if (part.dyn === 'red') col = c.siren && !blink ? LIGHTS.redOn : LIGHTS.redOff;
-    POOL[part.pool].push(_world.multiplyMatrices(c.m.scooter ? _base : _bodyBase, part.m), col);
+    POOL[part.pool].push(_world.multiplyMatrices(_bodyBase, part.m), col);
   }
 }
 
 const AXLE = 3.6,
   _body = new T.Matrix4(),
   _bodyBase = new T.Matrix4(),
-  _unaxle = new T.Matrix4().makeTranslation(0, -AXLE, 0),
+  _unpivot = new T.Matrix4(),
   _wheel = new T.Matrix4(),
   _off = new T.Vector3();
 /** Matrice locale d'une roue (pneu ou barre d'enjoliveur) : braquage pour l'avant, rotation selon la vitesse. */

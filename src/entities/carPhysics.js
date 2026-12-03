@@ -155,6 +155,8 @@ function updEngine(c, dt) {
  * Ressorts amortis : un léger rebond, sans balancement interminable. Angles en radians.
  */
 const BODY = {
+  lean: 0.11, // deux-roues : inclinaison vers l'intérieur du virage
+  maxLean: 0.45,
   roll: 0.022,
   maxRoll: 0.085,
   pitch: 0.5,
@@ -170,9 +172,14 @@ function updBody(c, dt) {
   c.prevA = c.a;
   c.prevFwd = fwd;
   const k = c.m.roll || 1;
-  // accélération centripète = vitesse x vitesse de rotation ; la caisse penche à l'opposé
-  const rollT = clamp(-fwd * yawRate * 60 * BODY.roll * k, -BODY.maxRoll * k, BODY.maxRoll * k);
-  const pitchT = clamp(accel * BODY.pitch * k, -BODY.maxPitch * k, BODY.maxPitch * k);
+  // accélération centripète = vitesse x vitesse de rotation ; la caisse penche à l'opposé.
+  // Un deux-roues, lui, se couche vers l'intérieur du virage (jusqu'à ~25 degrés).
+  const lat = fwd * yawRate * 60;
+  const rollT = c.m.scooter
+    ? clamp(lat * BODY.lean, -BODY.maxLean, BODY.maxLean)
+    : clamp(-lat * BODY.roll * k, -BODY.maxRoll * k, BODY.maxRoll * k);
+  const pk = c.m.scooter ? 0.4 : k;
+  const pitchT = clamp(accel * BODY.pitch * pk, -BODY.maxPitch * pk, BODY.maxPitch * pk);
   const spring = (v, x, t) => {
     v = (v + (t - x) * BODY.spring * dt) * Math.pow(BODY.damp, dt);
     return [v, x + v * dt];
