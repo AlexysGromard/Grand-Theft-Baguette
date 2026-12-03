@@ -1,0 +1,67 @@
+// HUD : argent, vie, gyrophares, objectifs, minimap, compteur, messages.
+import { DPR, H, W, ctx } from '../core/canvas.js';
+import { M, S, player, pp } from '../core/state.js';
+import { PI, clamp, fmt, hyp } from '../core/utils.js';
+import { WLABEL, nearCar, nearDoor } from '../entities/player.js';
+import { OBJ } from '../game/objectives.js';
+import { AF, circ, otext, rrPath } from './draw2d.js';
+import { project } from './three/camera.js';
+import { MM } from '../ui/minimap.js';
+import { KMH, RC, WORLD } from '../world/layout.js';
+import { RADARS, SHOPS } from '../world/places.js';
+
+function bar(x,y,w,h,v,c){ctx.fillStyle='rgba(0,0,0,.55)';rrPath(x-2,y-2,w+4,h+4,4);ctx.fill();ctx.fillStyle=c;rrPath(x,y,Math.max(0,w*clamp(v,0,1)),h,3);ctx.fill();}
+function drawHUD(){
+ ctx.setTransform(DPR,0,0,DPR,0,0);
+ if(S.flash>0){ctx.fillStyle=`rgba(255,255,255,${S.flash*.85})`;ctx.fillRect(0,0,W,H);}
+ if(S.gasOn>0){ctx.fillStyle='rgba(200,235,170,.28)';ctx.fillRect(0,0,W,H);}
+ if(S.running&&(player.hp<35||S.hurtT>0)){const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.7);g.addColorStop(0,'rgba(200,0,0,0)');g.addColorStop(1,`rgba(200,0,0,${S.hurtT>0?.45:.25+.1*Math.sin(S.time*.1)})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
+ if(!S.running)return;
+ const pad=16,sm=W<640;
+ ctx.textAlign='right';ctx.textBaseline='top';otext(fmt(player.money)+' €',W-pad,pad-2,`${sm?26:34}px ${AF}`,'#8ee38f','#0b2a10',5);
+ const bw=sm?140:200;bar(W-pad-bw,pad+44,bw,11,player.hp/100,'#e74c3c');if(player.armor>0)bar(W-pad-bw,pad+61,bw,7,player.armor/100,'#3498db');
+ for(let i=0;i<5;i++){const x=W-pad-12-i*28,y=pad+(player.armor>0?88:82),on=i<S.wanted;ctx.fillStyle='rgba(0,0,0,.5)';circ(x,y,12);
+  if(on){const blink=Math.floor(S.time/10+i)%2;ctx.fillStyle=blink?'#3d7bff':'#ff3b3b';ctx.beginPath();ctx.arc(x,y+3,8,PI,0);ctx.fill();ctx.fillRect(x-9,y+3,18,4);}
+  else{ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y+3,7,PI,0);ctx.stroke();}}
+ const wl=WLABEL[player.weapon]+(player.weapon==='pistol'||player.weapon==='shotgun'?'  '+player.ammo[player.weapon]:'');
+ ctx.textAlign='right';otext(wl,W-pad,pad+104,`600 15px system-ui`,'#fff','#000',4);
+ otext(`🪪 Permis : ${player.permis} pts`,W-pad,pad+126,'600 13px system-ui',player.permis<=4?'#ff8a80':'#e6e6e6','#000',3);
+ // objectifs
+ const todo=OBJ.filter(o=>!o.done).slice(0,3);
+ if(todo.length&&!sm){ctx.fillStyle='rgba(10,12,18,.62)';rrPath(pad,pad,300,30+todo.length*22,10);ctx.fill();ctx.textAlign='left';ctx.textBaseline='top';otext('OBJECTIFS',pad+12,pad+9,'15px '+AF,'#ffd23f');
+  todo.forEach((o,i)=>{otext('□ '+o.t,pad+12,pad+31+i*22,'13px system-ui','#e8e8e8');});}
+ // minimap
+ const ms=sm?130:190,mx=pad,my=H-ms-pad,s=ms/WORLD;
+ ctx.fillStyle='rgba(0,0,0,.55)';rrPath(mx-4,my-4,ms+8,ms+8,10);ctx.fill();ctx.drawImage(MM,mx,my,ms,ms);
+ ctx.fillStyle='rgba(239,65,53,.75)';circ(mx+M.x*s,my+RC(2)*s,4);
+ ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const sh of SHOPS){ctx.fillStyle='#111';circ(mx+sh.dx*s,my+sh.dy*s,5);ctx.fillStyle='#ffd23f';ctx.fillText(sh.kind[0].toUpperCase(),mx+sh.dx*s,my+sh.dy*s+.5);}
+ for(const r of RADARS){ctx.fillStyle='#fff';ctx.fillRect(mx+r.x*s-1.5,my+r.y*s-1.5,3,3);}
+ for(const c of S.cars)if(c.cop&&!c.wreck){ctx.fillStyle=Math.floor(S.time/8)%2?'#3d7bff':'#ff3b3b';circ(mx+c.x*s,my+c.y*s,2.6);}
+ const P=pp();ctx.save();ctx.translate(mx+P.x*s,my+P.y*s);ctx.rotate(player.car?player.car.a:player.a);ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(-4,-4);ctx.lineTo(-2,0);ctx.lineTo(-4,4);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+ if(S.job){const j=S.job,P2=pp(),a=Math.atan2(j.y-P2.y,j.x-P2.x),d=hyp(j.x-P2.x,j.y-P2.y),sec=Math.max(0,Math.ceil(j.t/60));
+  ctx.fillStyle='#2ee86b';circ(mx+j.x*s,my+j.y*s,4);
+  const pj=project(j.x,10,j.y);if(!pj.ok){let ax=pj.x-W/2,ay=pj.y-H/2;if(pj.behind){ax=-ax;ay=-ay;}const a2=Math.atan2(ay,ax),r=Math.min(W,H)/2-70;ctx.save();ctx.translate(W/2+Math.cos(a2)*r,H/2+Math.sin(a2)*r);ctx.rotate(a2);ctx.fillStyle='#2ee86b';ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(18,0);ctx.lineTo(-10,-12);ctx.lineTo(-4,0);ctx.lineTo(-10,12);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}
+  ctx.textAlign='left';ctx.textBaseline='bottom';otext(`🛵 Livraison : ${Math.round(d/2.2)} m · ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} · ${j.reward} €`,mx,my-10,'700 15px system-ui',sec<15?'#ff8a80':'#2ee86b','#000',4);}
+ // zone
+ if(S.zoneT>0){ctx.globalAlpha=Math.min(1,S.zoneT/40);ctx.textAlign='right';ctx.textBaseline='bottom';otext(S.zone,W-pad,H-pad,`italic ${sm?22:30}px ${AF}`,'#fff','#000',5);ctx.globalAlpha=1;}
+ // compteur
+ ctx.textAlign='center';ctx.textBaseline='bottom';let hint='';
+ if(player.car&&!S.over){const c=player.car,kmh=Math.round(Math.abs(c.fwd)*KMH);let lim=null,dr=1e9;for(const r of RADARS){const d=hyp(r.x-c.x,r.y-c.y);if(d<380&&d<dr){dr=d;lim=r.lim;}}
+  otext(String(kmh),W/2,H-34,`${sm?36:46}px ${AF}`,lim&&kmh>lim?'#ff5a4f':'#fff','#000',6);ctx.textBaseline='bottom';otext(`km/h · ${c.m.name}${c.hp<40?' · 💨 fumante':''}`,W/2,H-14,'600 13px system-ui','#ddd','#000',3);
+  if(lim)otext(`🐺 Coyote : radar ${lim} à ${Math.round(dr/2.2)} m`,W/2,H-92,'700 14px system-ui','#ffd23f','#000',4);
+  const d=nearDoor();if(d)hint='E — '+d.name;}
+ else if(!S.over){const d=nearDoor();if(d)hint='E — Entrer : '+d.name;else{const c=nearCar();if(c)hint=`E — ${c.driver?'Voler':'Prendre'} : ${c.m.name}${c.m.police?' (🚨 risqué)':''}`;}}
+ if(hint)otext(hint,W/2,player.car?H-112:H-24,'700 15px system-ui','#fff','#000',4);
+ if(player.arrest>0){const w=220;bar(W/2-w/2,H/2+60,w,10,player.arrest/100,'#3d7bff');ctx.textBaseline='bottom';otext('LES MAINS EN L\'AIR ! (fuis !)',W/2,H/2+54,'18px '+AF,'#fff','#000',4);}
+ // toasts
+ ctx.textBaseline='top';S.toasts.forEach((t,i)=>{ctx.globalAlpha=Math.min(1,t.t/30);ctx.font='600 14px system-ui';const w=Math.min(W-40,ctx.measureText(t.s).width+24),y=pad+i*32+(sm?0:4);ctx.fillStyle='rgba(10,12,18,.78)';rrPath(W/2-w/2,y,w,26,8);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(t.s,W/2,y+5);});ctx.globalAlpha=1;
+ if(S.big){const b=S.big,a=Math.min(1,b.life/25),sc=1+Math.max(0,(b.life-b.max+12)/12)*.3;ctx.save();ctx.globalAlpha=a;ctx.translate(W/2,H*.3);ctx.scale(sc,sc);ctx.textAlign='center';ctx.textBaseline='middle';
+  otext(b.t,0,0,`${sm?40:64}px ${AF}`,b.c,'#000',8);otext(b.s,0,sm?36:50,'700 16px system-ui','#fff','#000',4);ctx.restore();}
+ if(S.over){const dead=S.over.type==='dead',a=Math.min(1,(220-S.over.t)/40);ctx.fillStyle=`rgba(${dead?'60,0,0':'0,10,50'},${.55*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';ctx.textBaseline='middle';
+  otext(dead?'T\'ES MORT':'GARDE À VUE',W/2,H/2-20,`${sm?52:88}px ${AF}`,dead?'#ef4135':'#5d9bff','#000',10);
+  otext(dead?'Direction l\'hôpital Sainte-Baguette… merci la Sécu.':'Les flics t\'ont chopé. 48 h au poste, mon grand.',W/2,H/2+44,'700 17px system-ui','#fff','#000',4);ctx.globalAlpha=1;}
+ if(S.paused){ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.textBaseline='middle';otext('PAUSE',W/2,H/2,`80px ${AF}`,'#fff','#000',8);otext('P pour reprendre',W/2,H/2+56,'600 16px system-ui','#ddd');}
+}
+
+export { drawHUD };

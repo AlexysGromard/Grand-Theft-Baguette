@@ -1,0 +1,78 @@
+// Joueur : armes, tir, déplacements, voitures et interactions.
+import { sfxAlert, sfxBeep, sfxGun, sfxHonk, sfxNoise, sfxShotgun } from '../audio/audio.js';
+import { K, S, mouse, player, pp } from '../core/state.js';
+import { angDiff, hyp, pick, rand } from '../core/utils.js';
+import { copsNear, hitPed, makePed, say } from './peds.js';
+import { obj, toast } from '../game/objectives.js';
+import { busted, wasted } from '../game/update.js';
+import { mouseGround } from '../render/three/camera.js';
+import { popText, spawnBullet } from '../systems/effects.js';
+import { openShop } from '../ui/shop.js';
+import { collideCircle, nearestBlock } from '../world/city.js';
+import { SHOPS } from '../world/places.js';
+
+/* ================= JOUEUR ================= */
+const WEAP=['fists','baguette','pistol','shotgun'];
+const WLABEL={fists:'👊 Poings',baguette:'🥖 Baguette',pistol:'🔫 Pistolet',shotgun:'💥 Fusil à pompe'};
+function selectWeapon(w){if(player.owned[w]){player.weapon=w;}}
+function cycleWeapon(d){const own=WEAP.filter(w=>player.owned[w]);let i=own.indexOf(player.weapon);i=(i+d+own.length)%own.length;player.weapon=own[i];}
+function heal(n){player.hp=Math.min(100,player.hp+n);}
+function hurtPlayer(d,quiet){if(S.over||!S.running)return;if(player.armor>0){const a=Math.min(player.armor,d*.7);player.armor-=a;d-=a;}player.hp-=d;if(!quiet)S.hurtT=20;if(player.hp<=0){player.hp=0;wasted();}}
+function addWanted(n,why){if(S.over||!S.running)return;const b=S.wanted;S.wanted=Math.min(5,S.wanted+n);S.calm=0;if(S.wanted>b){toast('🚨 '+why);sfxAlert();}if(S.wanted>=3)obj('w3');}
+function tryFire(){
+ const w=player.weapon;if(player.cd>0)return;
+ const a=player.a,fx=Math.cos(a),fy=Math.sin(a);
+ if(w==='fists'||w==='baguette'){
+  player.cd=w==='baguette'?26:20;player.swing=10;let hit=false;const reach=w==='baguette'?38:28;
+  for(const p of S.peds){if(p.state==='dead')continue;const dx=p.x-player.x,dy=p.y-player.y,d=hyp(dx,dy);
+   if(d<reach&&d>0&&Math.abs(angDiff(a,Math.atan2(dy,dx)))<1){hitPed(p,w==='baguette'?28:14,dx/d*3,dy/d*3,'player');hit=true;popText(p.x,p.y-16,w==='baguette'?pick(['CRAC !','CROUSTI !','SHBLAM !']):pick(['PAF !','POW !','BIM !']),'#ffd93b',18);}}
+  sfxNoise(.08,hit?.3:.08,hit?700:2500);
+  if(w==='baguette'&&hit){player.bagDur--;if(player.bagDur<=0){player.owned.baguette=false;player.weapon='fists';toast('🥖 Ta baguette a cassé. Elle était rassie de toute façon.');}}
+  return;
+ }
+ if(player.ammo[w]<=0){player.cd=20;sfxBeep(200,.05,'square',.1);toast('Plus de munitions ! Direction l\'armurerie de la Cité.');return;}
+ player.ammo[w]--;
+ if(w==='pistol'){player.cd=13;spawnBullet(player.x+fx*12,player.y+fy*12,a+rand(-.04,.04),15,'player',26);sfxGun(1);}
+ else{player.cd=48;for(let i=0;i<7;i++)spawnBullet(player.x+fx*12,player.y+fy*12,a+rand(-.22,.22),rand(12,15),'player',15,22);sfxShotgun();S.shake=Math.max(S.shake,4);}
+ S.parts.push({x:player.x+fx*16,y:player.y+fy*16,vx:0,vy:0,life:4,max:4,size:9,type:'muzzle'});
+ S.noise={x:player.x,y:player.y,t:S.time};
+ if(copsNear(player,550)){if(S.wanted<1)addWanted(1,'Coups de feu signalés !');else S.calm=0;}
+}
+function updatePlayer(dt){
+ player.cd=Math.max(0,player.cd-dt);player.hitCd=Math.max(0,player.hitCd-dt);if(player.swing>0)player.swing-=dt;
+ if(player.car){if(mouse.down&&player.cd<=0){honkPlayer();player.cd=30;}}
+ else{
+  let mx=0,my=0;if(K.KeyW||K.ArrowUp)my-=1;if(K.KeyS||K.ArrowDown)my+=1;if(K.KeyA||K.ArrowLeft)mx-=1;if(K.KeyD||K.ArrowRight)mx+=1;
+  const run=K.ShiftLeft||K.ShiftRight,sp=(run?3.3:2.1)*(S.gasOn>0?.7:1);
+  if(mx||my){const l=hyp(mx,my);player.x+=mx/l*sp*dt;player.y+=my/l*sp*dt;player.walk+=dt*(run?1.4:1);player.moving=true;}else player.moving=false;
+  player.x+=player.kx*dt;player.y+=player.ky*dt;const f=Math.pow(.88,dt);player.kx*=f;player.ky*=f;
+  collideCircle(player,0,0,8);
+  const hp=mouseGround();if(hp)player.a=Math.atan2(hp.z-player.y,hp.x-player.x);
+  if(mouse.down)tryFire();
+ }
+ let near=false;
+ if(S.wanted>0&&S.wanted<=2&&(!player.car||Math.abs(player.car.fwd)<.4)){const P=pp(),r=player.car?40:24;for(const p of S.peds)if(p.type==='cop'&&p.state==='chase'&&hyp(p.x-P.x,p.y-P.y)<r){near=true;break;}}
+ if(near){player.arrest+=dt;if(player.arrest>100)busted();}else player.arrest=Math.max(0,player.arrest-dt*2);
+}
+function enterCar(c){
+ if(c.driver&&!c.player){
+  const lx=Math.sin(c.a),ly=-Math.cos(c.a);
+  if(c.cop||c.m.police){addWanted(c.m.crs?2:1,'Vol d\'un véhicule de police !');const p=makePed(c.m.crs?'crs':'cop',c.x+lx*(c.m.w/2+12),c.y+ly*(c.m.w/2+12));p.van=true;p.state='chase';collideCircle(p,0,0,7);S.peds.push(p);}
+  else{const p=makePed('civ',c.x+lx*(c.m.w/2+12),c.y+ly*(c.m.w/2+12));p.blk=nearestBlock(p.x,p.y);p.state='return';p.fleeT=200;collideCircle(p,0,0,7);say(p,pick(['Ma voiture !','Au voleur !','Mais c\'est pas vrai !','Mon crédit auto !']));S.peds.push(p);if(copsNear(c,450))addWanted(1,'Vol de voiture sous le nez d\'un flic !');}
+ }else if(c.m.police)addWanted(c.m.crs?2:1,'Vol d\'un véhicule de police !');
+ c.ai=false;c.cop=false;c.siren=false;c.driver=true;c.player=true;c.angry=0;c.parked=false;player.car=c;
+ toast(`🚗 ${c.m.name} — « ${c.m.nick} »`);obj('vol');sfxBeep(300,.06,'square',.08);
+}
+function exitCar(){const c=player.car,lx=Math.sin(c.a),ly=-Math.cos(c.a);player.x=c.x+lx*(c.m.w/2+11);player.y=c.y+ly*(c.m.w/2+11);collideCircle(player,0,0,8);c.player=false;c.driver=false;c.skid=null;player.car=null;}
+function nearDoor(){const P=pp();for(const sh of SHOPS){const d=hyp(sh.dx-P.x,sh.dy-P.y);if(d<(player.car?80:36)&&(!player.car||sh.kind==='garage'))return sh;}return null;}
+function nearCar(){let best=null,bd=48;for(const c of S.cars){if(c.wreck)continue;const d=hyp(c.x-player.x,c.y-player.y);if(d<bd){bd=d;best=c;}}return best;}
+function interact(){
+ if(!S.running||S.over||S.paused)return;
+ const sh=nearDoor();if(sh){openShop(sh);return;}
+ if(player.car){exitCar();return;}
+ const c=nearCar();if(c)enterCar(c);
+}
+
+function honkPlayer(){sfxHonk(1);const c=player.car;c.say='POUET POUET !';c.sayT=50;for(const p of S.peds)if(p.type==='civ'&&hyp(p.x-c.x,p.y-c.y)<120&&Math.random()<.5)say(p,pick(['Oh ça va hein !','On se calme !','Klaxonne pas !']));}
+
+export { WEAP, WLABEL, addWanted, cycleWeapon, exitCar, heal, honkPlayer, hurtPlayer, interact, nearCar, nearDoor, selectWeapon, updatePlayer };

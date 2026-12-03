@@ -1,0 +1,27 @@
+// Moteur three.js : renderer, scène, lumières, caméra et helpers de textures / matériaux.
+import * as T from 'three';
+import { H, W } from '../../core/canvas.js';
+
+/* ================= MOTEUR 3D (Three.js) ================= */
+
+const glc=document.getElementById('gl');
+const renderer=new T.WebGLRenderer({canvas:glc,antialias:true,powerPreference:'high-performance'});
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+const MAXANI=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+const scene=new T.Scene();const SKY=0xb3d9f2;scene.background=new T.Color(SKY);scene.fog=new T.Fog(SKY,1100,2900);
+const camera=new T.PerspectiveCamera(50,1,2,8000);
+scene.add(new T.HemisphereLight(0xeaf3ff,0x8a7d66,.78));
+const sun=new T.DirectionalLight(0xfff0d0,.72);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-750,right:750,top:750,bottom:-750,near:10,far:3000});sun.shadow.bias=-.0006;scene.add(sun,sun.target);
+function resize3D(){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(W,H,false);camera.aspect=W/H;camera.updateProjectionMatrix();}
+addEventListener('resize',resize3D);resize3D();
+
+function ctex(w,h,draw,rep){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.anisotropy=MAXANI;if(rep)t.wrapS=t.wrapT=T.RepeatWrapping;return t;}
+const MC={};const mat=col=>MC[col]||(MC[col]=new T.MeshLambertMaterial({color:new T.Color(col)}));
+const GC={};const box=(w,h,d)=>{const k=w+','+h+','+d;return GC[k]||(GC[k]=new T.BoxGeometry(w,h,d));};
+function worldUV(geo,tu,tv){const p=geo.attributes.position,n=geo.attributes.normal,uv=geo.attributes.uv;
+ for(let i=0;i<p.count;i++){const nx=n.getX(i),ny=n.getY(i);if(Math.abs(ny)>.5)continue;const x=p.getX(i),y=p.getY(i),z=p.getZ(i);uv.setXY(i,(Math.abs(nx)>.5?z:x)/tu,y/tv);}uv.needsUpdate=true;}
+
+const camLook=new T.Vector3(1950,0,1650),camPos=new T.Vector3(1950,500,2300),TV=new T.Vector3(),TV2=new T.Vector3();
+
+export { TV, TV2, box, camLook, camPos, camera, ctex, mat, renderer, scene, sun, worldUV };

@@ -1,0 +1,21 @@
+// Rendu d'une frame : 3D puis surcouche 2D (bulles, textes, HUD).
+import { DPR, H, W, ctx } from '../core/canvas.js';
+import { S } from '../core/state.js';
+import { AF, otext, rrPath } from './draw2d.js';
+import { drawHUD } from './hud.js';
+import { cam3D, occlude, project } from './three/camera.js';
+import { camLook, camera, renderer, scene } from './three/engine.js';
+import { sync3D } from './three/entities3d.js';
+
+function bubbleS(x,y,s,col){ctx.font='bold 12px system-ui';const w=ctx.measureText(s).width+14;ctx.fillStyle=col||'#fff';rrPath(x-w/2,y-22,w,19,8);ctx.fill();ctx.beginPath();ctx.moveTo(x-5,y-3.5);ctx.lineTo(x+5,y-3.5);ctx.lineTo(x,y+3);ctx.fill();ctx.fillStyle='#111';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s,x,y-12);}
+function render(){
+ sync3D();cam3D();occlude();renderer.render(scene,camera);
+ ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
+ const near=o=>Math.abs(o.x-camLook.x)<700&&Math.abs(o.y-camLook.z)<700;
+ for(const p of S.peds)if(p.sayT>0&&p.say&&near(p)){const q=project(p.x,p.sign&&p.state==='march'?46:30,p.y);if(q.ok)bubbleS(q.x,q.y,p.say,p.type==='manif'?'#ffe0d6':p.type==='crs'||p.type==='cop'?'#d6e4ff':'#fff');}
+ for(const c of S.cars)if(c.sayT>0&&c.say&&near(c)){const q=project(c.x,28,c.y);if(q.ok)bubbleS(q.x,q.y,c.say,'#fff7c2');}
+ ctx.textAlign='center';ctx.textBaseline='middle';for(const t of S.texts){const q=project(t.x,24+(60-t.life)*.6,t.y);if(!q.ok)continue;ctx.globalAlpha=Math.min(1,t.life/20);otext(t.s,q.x,q.y,`${t.size+4}px ${AF}`,t.c,'#000',4);}ctx.globalAlpha=1;
+ drawHUD();
+}
+
+export { render };
