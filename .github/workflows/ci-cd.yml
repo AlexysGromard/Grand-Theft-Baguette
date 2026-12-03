@@ -113,24 +113,25 @@ jobs:
           path: dist
 
       - name: Setup SSH
-        uses: webfactory/ssh-agent@v0.10.0
+        # action tierce qui reçoit la clé SSH : figée sur un commit précis (v0.10.0), une étiquette pouvant être déplacée
+        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
         with:
           ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
 
       - name: Trust VPS host key
-        # Avec le secret VPS_KNOWN_HOSTS (sortie de `ssh-keyscan -p PORT HOTE`), la clé du serveur est vérifiée
-        # et une attaque de l'homme du milieu est impossible. Sans lui, on accepte la clé à la première connexion.
+        # VPS_KNOWN_HOSTS = empreinte du serveur (sortie de `ssh-keyscan -p PORT HOTE`). La CI vérifie que
+        # c'est bien notre VPS qui répond avant d'envoyer quoi que ce soit : sans elle, une machine qui
+        # usurperait l'adresse du VPS recevrait le déploiement. Obligatoire : le déploiement échoue sinon.
         env:
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          if [ -n "$VPS_KNOWN_HOSTS" ]; then
-            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-            echo "SSH_OPTS=-o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Secret VPS_KNOWN_HOSTS absent : la clé du serveur n'est pas vérifiée."
-            echo "SSH_OPTS=-o StrictHostKeyChecking=accept-new" >> "$GITHUB_ENV"
+          if [ -z "$VPS_KNOWN_HOSTS" ]; then
+            echo "::error::Secret VPS_KNOWN_HOSTS manquant : lancer 'ssh-keyscan -p PORT HOTE | gh secret set VPS_KNOWN_HOSTS'."
+            exit 1
           fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
 
       - name: Sync files with rsync
         env:
@@ -139,7 +140,7 @@ jobs:
           VPS_PORT: ${{ secrets.VPS_PORT }}
           PROJECT_PATH: ${{ secrets.PROJECT_PATH }}
         run: |
-          SSH="ssh ${SSH_OPTS} -p ${VPS_PORT}"
+          SSH="ssh -o StrictHostKeyChecking=yes -p ${VPS_PORT}"
           $SSH "${VPS_USER}@${VPS_HOST}" "mkdir -p '${PROJECT_PATH}/${SITE_DIR}'"
           rsync -rtz --delete --chmod=D755,F644 -e "$SSH" \
             dist/ "${VPS_USER}@${VPS_HOST}:${PROJECT_PATH}/${SITE_DIR}/"
