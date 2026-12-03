@@ -15,7 +15,7 @@ import {
 } from '../entities/peds.js';
 import { exitCar, updatePlayer } from '../entities/player.js';
 import { spawnCopCar } from '../entities/police.js';
-import { TRAFFIC, carPairs, carPeds, makeCar, spawnTraffic, updCar } from '../entities/vehicles.js';
+import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnTraffic, updCar } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { flashed, obj, toast } from './objectives.js';
 import { throwNade, updBullets, updGas, updNades, updParts } from '../systems/effects.js';
@@ -23,7 +23,7 @@ import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../ui/shop.js';
 import { nearestBlock } from '../world/city.js';
 import { CELL, HALF_ROAD, KMH, PARK, RC, SEG } from '../world/layout.js';
-import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
+import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../world/places.js';
 import { updSave } from './save.js';
 import { updGps } from './gps.js';
 import { updView } from './view.js';
@@ -32,6 +32,21 @@ import { updPigeons } from '../systems/pigeons.js';
 /* ================= BOUCLE ================= */
 function respawnWorld() {
   const Rp = mulberry(77);
+  // vitrine de la concession : premium à voler (alarme), hypercars verrouillées
+  const cs = SHOPS.find((s) => s.kind === 'concession');
+  [
+    ['a110', -250],
+    ['p911', -170],
+    ['chiron', 110],
+    ['lambo', 190],
+    ['rs6', 270],
+  ].forEach(([model, along]) => {
+    const q = curbSpot(cs, along),
+      c = makeCar(model, q.x, q.y, q.a);
+    c.parked = true;
+    c.locked = MODELS[model].tier >= 5;
+    S.cars.push(c);
+  });
   for (let n = 0; n < 60; n++) {
     const h = Rp() < 0.5,
       k = Math.floor(Rp() * 6),
@@ -124,7 +139,8 @@ function cleanup() {
 function updWanted(dt) {
   if (S.wanted <= 0) return;
   const P = pp();
-  if (copsNear(P, 650)) S.calm = 0;
+  // voiture de luxe volée : le traceur la suit, impossible de se faire oublier sans changer de voiture
+  if (copsNear(P, 650) || (player.car && player.car.flagged)) S.calm = 0;
   else {
     S.calm += dt;
     if (S.calm > 60 * (6 + S.wanted * 2.5)) {

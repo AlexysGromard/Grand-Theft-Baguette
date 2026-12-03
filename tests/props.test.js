@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { METROS, PROPS } from '../src/world/props.js';
 import { insideSolid } from '../src/world/city.js';
-import { POLICE_DOOR, RADARS, SHOPS } from '../src/world/places.js';
+import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../src/world/places.js';
 import { SIDEWALK } from '../src/world/layout.js';
 
 const count = (type) => PROPS.filter((p) => p.type === type).length;
@@ -75,5 +75,15 @@ describe('mobilier urbain', () => {
       const near = PROPS.filter((p) => p.type === 'terrasse' && Math.hypot(p.x - s.dx, p.y - s.dy) < 110);
       expect(near.length, s.name).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('places de stationnement devant les boutiques', () => {
+  it('sont sur la chaussée, pas dans un bâtiment (vitrine de la concession comprise)', () => {
+    for (const s of SHOPS)
+      for (const along of s.kind === 'concession' ? [-250, -170, 0, 110, 190, 270] : [0]) {
+        const q = curbSpot(s, along);
+        expect(insideSolid(q.x, q.y), s.name + ' ' + along).toBe(false);
+      }
   });
 });

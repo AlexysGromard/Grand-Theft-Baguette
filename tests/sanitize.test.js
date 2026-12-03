@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { sanitizeSave } from '../src/game/saveFormat.js';
 import { sanitizeSettings } from '../src/core/settings.js';
 
-const known = { weapons: ['fists', 'baguette', 'pistol', 'shotgun'], objectives: ['vol', 'grec', 'w3'] };
+const known = {
+  weapons: ['fists', 'baguette', 'pistol', 'shotgun'],
+  objectives: ['vol', 'grec', 'w3'],
+  cars: ['clio', 'chiron'],
+};
 const valid = {
   v: 1,
   savedAt: 1,
@@ -13,6 +17,7 @@ const valid = {
   money: 1234,
   weapon: 'pistol',
   owned: { fists: true, pistol: true },
+  cars: ['chiron'],
   ammo: { pistol: 24, shotgun: 0 },
   permis: 9,
   bagDur: 0,
@@ -23,6 +28,14 @@ const valid = {
 describe('sanitizeSave', () => {
   it('garde une sauvegarde valide telle quelle', () => {
     expect(sanitizeSave(valid, known)).toEqual(valid);
+  });
+
+  it('ne garde que les voitures achetables, sans doublon', () => {
+    expect(
+      sanitizeSave({ ...valid, cars: ['chiron', 'chiron', 'police', 42, '__proto__'] }, known).cars,
+    ).toEqual(['chiron']);
+    expect(sanitizeSave({ ...valid, cars: 'chiron' }, known).cars).toEqual([]);
+    expect(sanitizeSave({ ...valid, cars: undefined }, known).cars).toEqual([]);
   });
 
   it('rejette ce qui n’est pas une sauvegarde', () => {

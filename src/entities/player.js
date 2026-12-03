@@ -231,6 +231,14 @@ function enterCar(c) {
       if (copsNear(c, 450)) addWanted(1, "Vol de voiture sous le nez d'un flic !");
     }
   } else if (c.m.police) addWanted(c.m.crs ? 2 : 1, "Vol d'un véhicule de police !");
+  if (!c.owned && !c.stolen && c.m.tier >= 3) {
+    // une sportive se remarque, une voiture de luxe a une alarme et un traceur
+    if (c.m.tier >= 4) {
+      addWanted(2, 'Alarme ! Vol de voiture de luxe signalé !');
+      c.flagged = true;
+    } else addWanted(1, 'Vol de sportive signalé !');
+  }
+  c.stolen = !c.owned;
   c.ai = false;
   c.cop = false;
   c.siren = false;
@@ -293,7 +301,8 @@ function vehicleAction() {
   if (player.car) exitCar();
   else {
     const c = nearCar();
-    if (c) enterCar(c);
+    if (c && c.locked) toast("🔒 Verrouillée. Celle-là, elle s'achète à la concession.");
+    else if (c) enterCar(c);
   }
 }
 

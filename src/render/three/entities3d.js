@@ -92,7 +92,8 @@ function carParts(c, col) {
     L = m.l,
     Wd = m.w,
     van = !!m.crs,
-    bh = van ? 17 : 8,
+    bh = van ? 17 : m.bh || 8,
+    ch = m.cabinH || 6.5, // hauteur des vitres : basse pour les coupés et les hypercars
     base = 3,
     parts = [];
   const add = (pool, col, x, y, z, sx, sy, sz, rx, rz, extra) =>
@@ -101,11 +102,11 @@ function carParts(c, col) {
   add('box', col, 0, base + bh / 2, 0, L, bh, Wd);
   if (van) add('box', '#1c2a38', L / 2 - 2.5, base + bh - 4.5, 0, 4, 8, Wd - 1.5);
   else {
-    const rl = L * 0.46,
-      rx = -L * 0.06;
-    add('box', '#1c2a38', rx, base + bh + 3.2, 0, rl + 6, 6.5, Wd - 2.4);
-    add('box', c.wreck ? '#1a1716' : shade(col, -0.12), rx, base + bh + 7.2, 0, rl, 1.6, Wd - 3);
-    if (m.cv) add('box', '#3b3b3b', rx, base + bh + 8.2, 0, rl * 0.7, 0.6, Wd - 5);
+    const rl = L * (m.cabin || 0.46),
+      rx = L * ((m.cabinX || 0) - 0.06);
+    add('box', '#1c2a38', rx, base + bh + ch / 2, 0, rl + 6, ch, Wd - 2.4);
+    add('box', c.wreck ? '#1a1716' : shade(col, -0.12), rx, base + bh + ch + 0.7, 0, rl, 1.6, Wd - 3);
+    if (m.cv) add('box', '#3b3b3b', rx, base + bh + ch + 1.7, 0, rl * 0.7, 0.6, Wd - 5);
   }
   // roues : placées à chaque image (braquage, rotation), avec une barre d'enjoliveur pour voir tourner
   for (const sx of [-1, 1])
@@ -129,7 +130,7 @@ function carParts(c, col) {
       add('box', m.poste ? '#1d3f8f' : '#ffffff', 0, base + bh * 0.55, 0, L - 4, 1.6, Wd + 0.4);
     if (m.police) {
       const rx = van ? L * 0.25 : -L * 0.06,
-        ry = van ? base + bh + 1.2 : base + bh + 8.9;
+        ry = van ? base + bh + 1.2 : base + bh + ch + 2.4;
       add('light', null, rx, ry, -Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'blue' });
       add('light', null, rx, ry, Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'red' });
     }

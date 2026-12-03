@@ -3,10 +3,13 @@ import { sfxCoin } from '../audio/audio.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { exitCar, heal } from '../entities/player.js';
+import { MODELS, makeCar } from '../entities/vehicles.js';
 import { obj, toast } from '../game/objectives.js';
 import { popText } from '../systems/effects.js';
 import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
 import { blocks, perimPos } from '../world/city.js';
+import { KMH } from '../world/layout.js';
+import { curbSpot } from '../world/places.js';
 
 /* boutiques UI */
 const NEWS = [
@@ -32,6 +35,7 @@ const SHOPDESC = {
   garage: "Le garagiste s'essuie les mains : « Alors, qu'est-ce qu'on lui fait ? »",
   grec: 'Salade, tomate, oignon ? Évidemment.',
   hopital: "Temps d'attente aux urgences : 6 h. Mais pour toi, c'est rapide.",
+  concession: 'Moquette épaisse, café offert. Le vendeur a déjà repéré ton survêtement.',
 };
 function scratch() {
   const w = drawScratch();
@@ -170,6 +174,7 @@ const ITEMS = {
         } while (col === c.color);
         c.color = col;
         c.roofCol = shade(col, -0.12);
+        c.flagged = false;
         S.wanted = 0;
         S.calm = 0;
         S.crsAngry = 0;
@@ -185,7 +190,8 @@ const ITEMS = {
       price: true,
       f: () => {
         const c = player.car;
-        const v = Math.round((PRICE[c.model] || 300) * (0.4 + (0.6 * c.hp) / 100) * (c.tuned ? 1.3 : 1));
+        const v = resale(c);
+        if (c.owned) player.cars = player.cars.filter((k) => k !== c.model);
         exitCar();
         c.remove = true;
         player.money += v;
@@ -265,24 +271,55 @@ const ITEMS = {
     },
   ],
 };
-const PRICE = {
-  deuxcv: 250,
-  twingo: 300,
-  clio: 400,
-  r5: 600,
-  p206: 450,
-  p308: 650,
-  espace: 550,
-  kangoo: 500,
-  scooter: 180,
-  police: 1500,
-  crs: 2200,
-};
+// rachat : moitié du prix neuf selon l'état ; bonus de tuning fixe pour qu'acheter, tuner et revendre ne rapporte rien
+const resale = (c) => Math.round((c.m.price || 600) * 0.5 * (0.4 + (0.6 * c.hp) / 100)) + (c.tuned ? 200 : 0);
+/** Voiture achetée : une seule à la fois par modèle, garée devant la boutique. */
+function spawnOwned(model, sh) {
+  for (const c of S.cars) if (c.owned && c.model === model && c !== player.car) c.remove = true;
+  const q = curbSpot(sh),
+    c = makeCar(model, q.x, q.y, q.a);
+  c.owned = true;
+  c.parked = true;
+  S.cars.push(c);
+}
+const carItems = () =>
+  Object.keys(MODELS)
+    .filter((k) => MODELS[k].tier)
+    .sort((a, b) => MODELS[a].price - MODELS[b].price)
+    .map((k) => {
+      const m = MODELS[k];
+      return {
+        l: '⭐'.repeat(m.tier) + ' ' + m.name,
+        d: `« ${m.nick} » · ${Math.round(m.max * KMH)} km/h`,
+        p: m.price,
+        ownCar: k,
+        f: () => {
+          player.cars.push(k);
+          spawnOwned(k, S.shop);
+          return "Elle t'attend devant. Les clés sont sur le contact.";
+        },
+      };
+    });
+const outItems = () =>
+  player.cars.map((k) => ({
+    l: '🔑 Sortir : ' + MODELS[k].name,
+    d: "Ta voiture, réparée et garée devant. Même si tu l'as cramée.",
+    p: 0,
+    f: () => {
+      if (player.car && player.car.owned && player.car.model === k) return "!T'es assis dedans, champion.";
+      spawnOwned(k, S.shop);
+      return 'Elle est devant, comme neuve.';
+    },
+  }));
+// listes calculées à l'ouverture : la concession suit MODELS, le garage les voitures possédées
+const items = (kind) =>
+  kind === 'concession' ? carItems() : kind === 'garage' ? [...ITEMS.garage, ...outItems()] : ITEMS[kind];
 const shopEl = document.getElementById('shop'),
   slist = document.getElementById('slist'),
   smsg = document.getElementById('smsg');
 /** Arme déjà possédée : on ne la revend pas (les munitions s'achètent à part). */
-const isOwned = (it) => !!it.own && !!player.owned[it.own];
+const isOwned = (it) =>
+  (!!it.own && !!player.owned[it.own]) || (!!it.ownCar && player.cars.includes(it.ownCar));
 function openShop(sh) {
   S.shop = sh;
   mouse.down = false;
@@ -296,7 +333,7 @@ function renderShop() {
   document.getElementById('sdesc').textContent =
     SHOPDESC[sh.kind] + (sh.kind === 'garage' && !player.car ? ' (Reviens en voiture, champion.)' : '');
   slist.innerHTML = '';
-  ITEMS[sh.kind].forEach((it, i) => {
+  items(sh.kind).forEach((it, i) => {
     const b = document.createElement('button');
     b.className = 'item';
     const owned = isOwned(it);
@@ -315,15 +352,7 @@ function renderShop() {
       ? 'Déjà possédé'
       : it.price
         ? player.car
-          ? '+' +
-            fmt(
-              Math.round(
-                (PRICE[player.car.model] || 300) *
-                  (0.4 + (0.6 * player.car.hp) / 100) *
-                  (player.car.tuned ? 1.3 : 1),
-              ),
-            ) +
-            ' €'
+          ? '+' + fmt(resale(player.car)) + ' €'
           : '—'
         : it.job
           ? S.job
@@ -336,7 +365,7 @@ function renderShop() {
   });
 }
 function buy(i) {
-  const it = ITEMS[S.shop.kind][i];
+  const it = items(S.shop.kind)[i];
   if (!it) return;
   if (isOwned(it)) {
     smsg.textContent = "Tu l'as déjà. Les munitions sont juste en dessous.";

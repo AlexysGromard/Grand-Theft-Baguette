@@ -1,6 +1,7 @@
 // Boutiques, commissariat, ronds-points et radars.
+import { PI } from '../core/utils.js';
 import { blocks } from './city.js';
-import { RC, SEG, SIDEWALK } from './layout.js';
+import { HALF_ROAD, PARK, RC, SEG, SIDEWALK } from './layout.js';
 
 /* boutiques */
 // porte des boutiques : sur le trottoir, 10 devant la façade
@@ -15,6 +16,7 @@ const SHOPS = [
   { kind: 'garage', name: 'Garage du Rond-Point', bx: 1, by: 3, side: 'E', off: 0.5 },
   { kind: 'grec', name: 'Le Grec « Sandwich-Frites »', bx: 2, by: 3, side: 'S', off: 0.4 },
   { kind: 'hopital', name: 'Hôpital Sainte-Baguette', bx: 0, by: 2, side: 'E', off: 0.5 },
+  { kind: 'concession', name: "Concession « Prestige de l'Étoile »", bx: 0, by: 0, side: 'S', off: 0.5 },
 ];
 for (const s of SHOPS) {
   const b = blocks[s.by][s.bx];
@@ -40,7 +42,16 @@ const SHOPSTYLE = {
   garage: { c: '#f1c40f', c2: '#222', t: 'GARAGE', ic: '🔧' },
   grec: { c: '#2a7a3b', c2: '#fff', t: 'GREC', ic: '🥙' },
   hopital: { c: '#d63031', c2: '#fff', t: 'URGENCES', ic: '🏥' },
+  concession: { c: '#151515', c2: '#d4af37', t: 'CONCESSION', ic: '🏎️' },
 };
+// sens de circulation à droite : place de stationnement devant la porte, dans le sens des voitures garées
+const CURB = { S: [0, 1, PI], N: [0, -1, 0], E: [1, 0, PI / 2], W: [-1, 0, -PI / 2] };
+/** Place de stationnement devant une boutique (là où apparaît une voiture achetée ou sortie du garage). */
+function curbSpot(s, along = 0) {
+  const [nx, ny, a] = CURB[s.side],
+    d = DOOR + HALF_ROAD - PARK;
+  return { x: s.dx + nx * d + ny * along, y: s.dy + ny * d - nx * along, a };
+}
 const POLICE_DOOR = { x: blocks[1][3].x0 + 320, y: blocks[1][3].y1 - DOOR };
 const ROUNDS = [
   [1, 1],
@@ -63,4 +74,4 @@ const RADARS = [
   return Object.assign(r, { x: r.ax === 'h' ? al : RC(r.k), y: r.ax === 'h' ? RC(r.k) : al, cd: 0 });
 });
 
-export { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE };
+export { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE, curbSpot };

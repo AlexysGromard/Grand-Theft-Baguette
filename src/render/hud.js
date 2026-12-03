@@ -321,8 +321,8 @@ function drawHUD() {
  * Compte-tours : cadran à aiguille (en milliers de tours par minute) avec zone rouge, vitesse au centre
  * et rapport engagé. Le régime affiché suit le régime simulé (c.rpm, 0 = ralenti, 1 = rupteur).
  */
-const REDLINE = { small: 5500, scooter: 9000, city: 6500, sport: 7500, diesel: 4500 };
-const IDLE = { small: 900, scooter: 1500, city: 800, sport: 900, diesel: 750 };
+const REDLINE = { small: 5500, scooter: 9000, city: 6500, sport: 7500, super: 8500, diesel: 4500 };
+const IDLE = { small: 900, scooter: 1500, city: 800, sport: 900, super: 1000, diesel: 750 };
 const DIAL_FROM = Math.PI * 0.75, // aiguille au repos : en bas à gauche
   DIAL_SWEEP = Math.PI * 1.5; // 270 degrés, ouvert vers le bas
 let needle = 0;

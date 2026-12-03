@@ -44,6 +44,7 @@ const player = {
   car: null,
   weapon: 'fists',
   owned: { fists: true },
+  cars: [], // modèles achetés à la concession
   ammo: { pistol: 0, shotgun: 0 },
   permis: 12,
   cd: 0,
