@@ -18,7 +18,7 @@ addEventListener('keydown', (e) => {
     if (/^Digit[1-9]$/.test(e.code)) buy(+e.code.slice(5) - 1);
     if (e.code === 'Escape' || e.code === 'KeyE') {
       closeShop();
-      if (wantLock()) requestLock();
+      relockAfter(e);
     }
     e.preventDefault();
     return;
@@ -26,14 +26,14 @@ addEventListener('keydown', (e) => {
   if (S.paused) {
     if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) {
       setPaused(false);
-      if (wantLock()) requestLock();
+      relockAfter(e);
     }
     return;
   }
   if (S.mapOpen) {
     if ((e.code === 'KeyG' || e.code === 'Escape') && !e.repeat) {
       closeMap();
-      if (wantLock()) requestLock();
+      relockAfter(e);
     }
     if (e.code === 'Tab') e.preventDefault();
     return;
@@ -104,6 +104,14 @@ addEventListener('mouseup', (e) => {
 /** La souris doit être capturée : vue 3e personne en jeu, sans menu ni carte ouverts. */
 function wantLock() {
   return isThirdPerson() && !S.paused && !S.shop && !S.mapOpen;
+}
+/**
+ * Recapture la souris après la fermeture d'un menu, sauf si on l'a fermé avec Échap : Échap est la touche
+ * qui libère la souris pour le navigateur, il la relâcherait aussitôt et le jeu croirait à une demande de
+ * pause. Après Échap, un clic suffit (le HUD l'indique).
+ */
+function relockAfter(e) {
+  if (e.code !== 'Escape' && wantLock()) requestLock();
 }
 /** Appelée à chaque frame : libère la souris dès qu'elle ne doit plus être capturée (menu, boutique, vue du dessus…). */
 function syncPointer() {
