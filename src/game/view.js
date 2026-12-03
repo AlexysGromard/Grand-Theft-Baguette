@@ -4,7 +4,7 @@
 import { setSetting, settings } from '../core/settings.js';
 import { S, mouse, player } from '../core/state.js';
 import { PI, angDiff, clamp } from '../core/utils.js';
-import { FOLLOW_AFTER, MOUSE_ACTIVE, followStep, movementYaw } from './cameraFollow.js';
+import { FOLLOW_AFTER, MOUSE_ACTIVE, chaseStep, followStep, movementYaw } from './cameraFollow.js';
 import { toast } from './objectives.js';
 
 /**
@@ -35,7 +35,8 @@ const RECENTER_AFTER = 75; // frames sans bouger la souris avant que la caméra 
 const view = {
   yaw: 0, // cap de la caméra à pied
   pitch: 0.2,
-  carYaw: 0, // décalage du regard par rapport au cap de la voiture
+  chaseYaw: null, // cap de la caméra de poursuite (suit la trajectoire avec retard, voir cameraFollow.js)
+  carYaw: 0, // décalage du regard (souris) par rapport à la caméra de poursuite
   carPitch: 0,
   idle: RECENTER_AFTER,
   footIdle: FOLLOW_AFTER, // frames depuis le dernier mouvement de souris, à pied
@@ -88,7 +89,9 @@ function mouseLook(dx, dy) {
 function viewYaw() {
   const c = player.car;
   if (!c) return view.yaw;
-  return c.a + view.carYaw + (view.lookBack ? PI : 0);
+  // la vue capot reste fixée à la voiture ; les autres suivent la trajectoire en douceur
+  const base = currentView().hood || view.chaseYaw === null ? c.a : view.chaseYaw;
+  return base + view.carYaw + (view.lookBack ? PI : 0);
 }
 
 const isAiming = () => view.aiming || mouse.down;
@@ -116,6 +119,7 @@ function updView(dt) {
     }
     return;
   }
+  view.chaseYaw = view.chaseYaw === null ? c.a : chaseStep(view.chaseYaw, c, c.inSteer || 0, dt);
   view.idle += dt;
   // la caméra revient derrière la voiture si on ne touche plus la souris, ou plus vite quand on roule
   if (view.idle > RECENTER_AFTER || Math.abs(c.fwd) > 3) {
@@ -131,6 +135,7 @@ function updView(dt) {
  */
 function onVehicleChange(fromYaw) {
   view.carYaw = view.carPitch = 0;
+  view.chaseYaw = player.car ? player.car.a : null;
   view.idle = RECENTER_AFTER;
   view.lookBack = false;
   if (!player.car && fromYaw !== undefined) {
