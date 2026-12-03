@@ -25,7 +25,26 @@ const TUNE = {
   throttleGrip: 1.05,
   handbrakeGrip: 0.035,
   align: 0.05, // la voiture se remet dans l'axe de sa trajectoire quand on ne braque pas
+  sickFrom: 60, // en dessous de cet état (sur 100), le moteur perd de la puissance
+  pullFrom: 50, // en dessous, la voiture tire d'un côté
 };
+
+/**
+ * Effet des dégâts sur la conduite : puissance et vitesse max réduites sous 60 % d'état (jusqu'à -40 %
+ * et -25 % pour une épave), et la voiture tire d'un côté sous 50 %. Le côté est tiré une fois pour toutes
+ * (c.pull) et remis à zéro par une réparation.
+ */
+function damageEffect(c) {
+  const hp = c.hp ?? 100;
+  const sick = clamp(1 - hp / TUNE.sickFrom, 0, 1);
+  if (hp >= TUNE.pullFrom) c.pull = 0;
+  else if (!c.pull) c.pull = (c.x * 7 + c.y * 13) % 2 < 1 ? -1 : 1; // côté stable pour une même voiture
+  return {
+    power: 1 - 0.4 * sick,
+    max: 1 - 0.25 * sick,
+    pull: (c.pull || 0) * clamp(1 - hp / TUNE.pullFrom, 0, 1),
+  };
+}
 
 /** Vrai sur les pavés des places (intérieur des blocs « place »). */
 function onCobbles(b, x, y) {
@@ -34,6 +53,7 @@ function onCobbles(b, x, y) {
 
 function carPhysics(c, thr, steer, hb, dt) {
   const m = c.m;
+  const dmg = damageEffect(c);
   const f0 = c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a);
   const s = Math.abs(f0) / m.max; // vitesse relative 0..1
 
@@ -42,7 +62,8 @@ function carPhysics(c, thr, steer, hb, dt) {
   const lowK = clamp(f0 / TUNE.lowSpeed, -1, 1);
   const yawMax = (TUNE.latG * m.grip) / Math.max(Math.abs(f0), 0.1);
   const yaw = Math.min(m.turn * Math.abs(lowK), yawMax) * Math.sign(lowK);
-  c.a += steer * yaw * dt * (hb ? 1.6 : 1);
+  // une voiture abîmée tire d'un côté (jusqu'à ~1/5 du braquage), sans devenir inconduisible
+  c.a += (steer + dmg.pull * 0.2) * yaw * dt * (hb ? 1.6 : 1);
 
   const fx = Math.cos(c.a),
     fy = Math.sin(c.a);
@@ -60,14 +81,14 @@ function carPhysics(c, thr, steer, hb, dt) {
   }
 
   c.brake = false;
-  if (thr > 0) fwd += m.acc * TUNE.power * thr * (TUNE.launch - TUNE.topEnd * s * s) * dt;
+  if (thr > 0) fwd += m.acc * TUNE.power * dmg.power * thr * (TUNE.launch - TUNE.topEnd * s * s) * dt;
   else if (thr < 0) {
     if (fwd > 0.2) {
       fwd -= Math.min(fwd, m.max * TUNE.brake * -thr * dt);
       c.brake = true;
     } else fwd -= m.acc * TUNE.power * 0.8 * -thr * dt;
   }
-  fwd = clamp(fwd, -m.max * 0.38, m.max);
+  fwd = clamp(fwd, -m.max * 0.38, m.max * dmg.max);
   let drag = thr === 0 ? TUNE.coast : 0.998;
   const b = blockAt(c.x, c.y);
   c.cobbles = onCobbles(b, c.x, c.y);
@@ -185,4 +206,4 @@ function updBody(c, dt) {
   c.wheelSpin = ((c.wheelSpin || 0) + (fwd * dt) / BODY.wheelR) % (Math.PI * 2);
 }
 
-export { BODY, GEARS, TUNE, carPhysics, smoothInput, updBody, updEngine };
+export { BODY, GEARS, TUNE, carPhysics, damageEffect, smoothInput, updBody, updEngine };
