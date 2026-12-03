@@ -372,15 +372,26 @@ function spawnOwned(model, sh) {
 }
 const carItems = () =>
   Object.keys(MODELS)
-    .filter((k) => MODELS[k].tier)
+    .filter((k) => MODELS[k].tier || MODELS[k].cat)
     .sort((a, b) => MODELS[a].price - MODELS[b].price)
     .map((k) => {
       const m = MODELS[k];
       return {
-        icon: m.scooter ? '🛵' : m.tier >= 3 ? '🏎️' : '🚗',
+        icon:
+          m.body === 'bus'
+            ? '🚌'
+            : m.cat === 'lourd'
+              ? '🚛'
+              : m.cat
+                ? '🚐'
+                : m.scooter
+                  ? '🛵'
+                  : m.tier >= 3
+                    ? '🏎️'
+                    : '🚗',
         l: m.name,
         d: `« ${m.nick} »`,
-        tab: '⭐'.repeat(m.tier) + ' ' + TIER[m.tier],
+        tab: m.cat ? CATS[m.cat] : '⭐'.repeat(m.tier) + ' ' + TIER[m.tier],
         stats: carStats(m),
         p: m.price,
         ownCar: k,
@@ -420,6 +431,7 @@ function openShop(sh) {
   shopEl.classList.remove('hidden');
 }
 const TIER = ['', 'Populaire', 'Familiale', 'Sportive', 'Premium', 'Hypercar'];
+const CATS = { util: '🚐 Utilitaires', lourd: '🚛 Poids lourds' };
 const CAT = { 1: '🔪 Mêlée', 2: '🔫 Pistolets', 3: '🎯 Fusils', 4: '🪖 Automatiques', 5: '💣 Explosifs' };
 const bar = (v) => Math.max(0.06, Math.min(1, v));
 /** Barres de caractéristiques, relatives au meilleur véhicule du jeu. */
@@ -430,6 +442,7 @@ function carStats(m) {
     ['Accélération', bar(m.acc / best('acc'))],
     ['Tenue', bar(m.grip / best('grip'))],
     ['Maniabilité', bar(m.turn / best('turn'))],
+    ['Poids', bar(m.mass / best('mass')), String(m.mass).replace('.', ',') + ' t'],
   ];
 }
 function weaponStats(w) {

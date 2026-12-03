@@ -19,7 +19,15 @@ import { spawnCopCar } from '../entities/police.js';
 import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnTraffic, updCar } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { flashed, obj, toast } from './objectives.js';
-import { throwNade, updBoules, updBullets, updGas, updNades, updParts } from '../systems/effects.js';
+import {
+  throwNade,
+  updBoules,
+  updBullets,
+  updDebris,
+  updGas,
+  updNades,
+  updParts,
+} from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../ui/shop.js';
 import { blocks, nearestBlock } from '../world/city.js';
@@ -319,6 +327,7 @@ function update(dt) {
   updBullets(dt);
   updNades(dt);
   updBoules(dt);
+  updDebris(dt);
   updGas(dt);
   updParts(dt);
   updPickups(dt);

@@ -8,11 +8,14 @@ import { hitPed, makePed, say, witnessBlast } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
 import { toast } from '../game/objectives.js';
-import { popText, sparks } from '../systems/effects.js';
+import { debris, popText, sparks } from '../systems/effects.js';
+import { PROPS, TOUGH, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { ANG, DX, DY, LANE, NB, RC } from '../world/layout.js';
 
 /* ================= VÉHICULES ================= */
+// mass : poids en tonnes (chocs entre véhicules, mobilier renversé). tier : gamme des voitures ;
+// cat : utilitaires et poids lourds, rangés à part chez le concessionnaire. body : silhouette (van, truck, tipper, bus).
 const MODELS = {
   clio: {
     tier: 1,
@@ -25,6 +28,7 @@ const MODELS = {
     max: 8.6,
     turn: 0.052,
     grip: 0.2,
+    mass: 1.2,
     sound: 'city',
     colors: ['#c8102e', '#f2f2f2', '#1d3c78', '#7a7f87', '#2b2b2b', '#e3a21a'],
   },
@@ -39,6 +43,7 @@ const MODELS = {
     max: 7.6,
     turn: 0.06,
     grip: 0.22,
+    mass: 1,
     sound: 'city',
     round: 8,
     colors: ['#3fa7d6', '#f4d35e', '#ee6c4d', '#6ab04c', '#c44569'],
@@ -54,6 +59,7 @@ const MODELS = {
     max: 8.8,
     turn: 0.055,
     grip: 0.21,
+    mass: 1.4,
     sound: 'sport',
     colors: ['#f2c14e', '#5b8c5a', '#e0e0e0', '#2d6cdf'],
   },
@@ -68,6 +74,7 @@ const MODELS = {
     max: 8.8,
     turn: 0.053,
     grip: 0.19,
+    mass: 1,
     sound: 'sport',
     spoiler: true,
     colors: ['#151515', '#c0c0c0', '#0a5bd3', '#b30000'],
@@ -83,6 +90,7 @@ const MODELS = {
     max: 9.4,
     turn: 0.05,
     grip: 0.2,
+    mass: 1.3,
     sound: 'city',
     colors: ['#5d6670', '#e8e8e8', '#24324a', '#7b1e1e'],
   },
@@ -97,6 +105,8 @@ const MODELS = {
     max: 8,
     turn: 0.042,
     grip: 0.17,
+    mass: 1.8,
+    rails: true,
     sound: 'diesel',
     roll: 1.3,
     colors: ['#4a5a3a', '#3b4b6b', '#9a9a9a'],
@@ -112,6 +122,7 @@ const MODELS = {
     max: 5.6,
     turn: 0.06,
     grip: 0.15,
+    mass: 0.6,
     sound: 'small',
     roll: 2.2, // suspension très souple : beaucoup de roulis
     round: 9,
@@ -129,12 +140,13 @@ const MODELS = {
     max: 8,
     turn: 0.07,
     grip: 0.24,
+    mass: 0.15,
     sound: 'scooter',
     scooter: true,
     colors: ['#7fc7c0', '#e8d8b0', '#c0392b', '#f2f2f2', '#2b2b2b'],
   },
   kangoo: {
-    tier: 1,
+    cat: 'util',
     price: 700,
     name: 'Renault Kangoo La Poste',
     nick: 'le facteur est pressé',
@@ -144,6 +156,10 @@ const MODELS = {
     max: 7.5,
     turn: 0.05,
     grip: 0.2,
+    mass: 1.4,
+    body: 'van',
+    bh: 14,
+    nose: 0.22,
     sound: 'diesel',
     poste: true,
     colors: ['#f6c500'],
@@ -158,6 +174,8 @@ const MODELS = {
     max: 9.6,
     turn: 0.055,
     grip: 0.22,
+    mass: 1.6,
+    rails: true,
     sound: 'sport',
     police: true,
     colors: ['#f5f5f5'],
@@ -172,9 +190,12 @@ const MODELS = {
     max: 8.4,
     turn: 0.04,
     grip: 0.2,
+    mass: 3,
+    body: 'van',
+    bh: 18,
+    nose: 0.13,
     sound: 'diesel',
     roll: 1.3,
-    mass: 2.2, // lourd : pousse les voitures légères
     police: true,
     crs: true,
     colors: ['#1b2a4a'],
@@ -190,6 +211,7 @@ const MODELS = {
     max: 8.2,
     turn: 0.05,
     grip: 0.19,
+    mass: 1.15,
     sound: 'city',
     colors: ['#d9d9d9', '#3b4a5a', '#a63d2a', '#556b2f'],
   },
@@ -204,6 +226,8 @@ const MODELS = {
     max: 9,
     turn: 0.047,
     grip: 0.19,
+    mass: 1.5,
+    rails: true,
     sound: 'diesel',
     bh: 10, // SUV : caisse haute
     cabinH: 7,
@@ -221,6 +245,8 @@ const MODELS = {
     max: 9.2,
     turn: 0.047,
     grip: 0.19,
+    mass: 1.5,
+    rake: [1.3, 1.1],
     sound: 'diesel',
     roll: 1.5, // suspension hydropneumatique
     colors: ['#1f1f1f', '#5d6670', '#2a3b5c'],
@@ -236,6 +262,7 @@ const MODELS = {
     max: 9.6,
     turn: 0.064,
     grip: 0.24,
+    mass: 0.9,
     sound: 'sport',
     colors: ['#c8102e', '#f2f2f2', '#151515'],
   },
@@ -250,6 +277,7 @@ const MODELS = {
     max: 9.8,
     turn: 0.058,
     grip: 0.23,
+    mass: 1.2,
     sound: 'sport',
     spoiler: true,
     colors: ['#f2c14e', '#e86a10', '#151515', '#c8102e'],
@@ -265,6 +293,7 @@ const MODELS = {
     max: 10,
     turn: 0.055,
     grip: 0.23,
+    mass: 1.4,
     sound: 'sport',
     colors: ['#c8102e', '#f2f2f2', '#2b2b2b', '#5d6670'],
   },
@@ -279,6 +308,7 @@ const MODELS = {
     max: 10.2,
     turn: 0.056,
     grip: 0.25,
+    mass: 1.4,
     sound: 'sport',
     spoiler: true,
     colors: ['#f2c14e', '#e86a10', '#f2f2f2', '#151515'],
@@ -294,6 +324,7 @@ const MODELS = {
     max: 11,
     turn: 0.066,
     grip: 0.27,
+    mass: 1.1,
     sound: 'super',
     bh: 6.5,
     cabinH: 5,
@@ -311,6 +342,8 @@ const MODELS = {
     max: 11.2,
     turn: 0.055,
     grip: 0.22, // propulsion joueuse : ça glisse
+    mass: 1.7,
+    rake: [1.3, 1.1],
     sound: 'super',
     colors: ['#1e5a8c', '#151515', '#f2f2f2', '#6b7a3a'],
   },
@@ -325,8 +358,9 @@ const MODELS = {
     max: 11.3,
     turn: 0.05,
     grip: 0.26,
+    mass: 2.1,
+    rake: [1.6, 0.4],
     sound: 'super',
-    mass: 1.4,
     cabin: 0.62, // break : pavillon long
     cabinX: -0.08,
     colors: ['#7a7f87', '#151515', '#f2f2f2'],
@@ -342,6 +376,7 @@ const MODELS = {
     max: 11.5,
     turn: 0.06,
     grip: 0.27,
+    mass: 1.5,
     sound: 'super',
     bh: 6.5,
     cabinH: 5.5,
@@ -360,6 +395,7 @@ const MODELS = {
     max: 13.5,
     turn: 0.06,
     grip: 0.29,
+    mass: 1.5,
     sound: 'super',
     bh: 5.5,
     cabinH: 4.5,
@@ -380,6 +416,7 @@ const MODELS = {
     max: 13.8,
     turn: 0.054,
     grip: 0.26,
+    mass: 1.6,
     sound: 'super',
     bh: 5.5,
     cabinH: 4.5,
@@ -400,13 +437,108 @@ const MODELS = {
     max: 14.5,
     turn: 0.05,
     grip: 0.28,
+    mass: 2,
     sound: 'super',
     bh: 5.5,
     cabinH: 4.5,
     cabin: 0.36,
-    mass: 1.3,
     fragile: 1.6,
     colors: ['#1d3c78', '#151515', '#c8102e'],
+  },
+  trafic: {
+    cat: 'util',
+    price: 1800,
+    name: 'Renault Trafic',
+    nick: "l'utilitaire de l'artisan",
+    l: 50,
+    w: 21,
+    acc: 0.12,
+    max: 7.6,
+    turn: 0.045,
+    grip: 0.19,
+    mass: 1.9,
+    sound: 'diesel',
+    roll: 1.4,
+    body: 'van',
+    bh: 17,
+    nose: 0.16,
+    colors: ['#f2f2f2', '#e8e8e8', '#9aa3ab', '#1d3c78'],
+  },
+  master: {
+    cat: 'util',
+    price: 2600,
+    name: 'Renault Master',
+    nick: 'le déménagement du dimanche',
+    l: 57,
+    w: 22,
+    acc: 0.11,
+    max: 7.2,
+    turn: 0.04,
+    grip: 0.18,
+    mass: 2.6,
+    sound: 'diesel',
+    roll: 1.5,
+    body: 'van',
+    bh: 20,
+    nose: 0.13,
+    rack: true, // galerie et échelle sur le toit
+    colors: ['#f2f2f2', '#c8102e', '#5d6670'],
+  },
+  porteur: {
+    cat: 'lourd',
+    price: 5200,
+    name: 'Renault Trucks D',
+    nick: 'livraison en double file',
+    l: 82,
+    w: 24,
+    acc: 0.075,
+    max: 6.4,
+    turn: 0.032,
+    grip: 0.17,
+    mass: 12,
+    sound: 'truck',
+    roll: 1.2,
+    body: 'truck',
+    bh: 28,
+    colors: ['#f2f2f2', '#c8102e', '#1d3c78'],
+    colors2: ['#f2f2f2', '#e3a21a', '#2b6e3f'], // caisse
+  },
+  benne: {
+    cat: 'lourd',
+    price: 6500,
+    name: 'Renault Trucks C benne',
+    nick: 'le chantier qui roule',
+    l: 75,
+    w: 24,
+    acc: 0.07,
+    max: 6,
+    turn: 0.03,
+    grip: 0.18,
+    mass: 16,
+    sound: 'truck',
+    roll: 1.2,
+    body: 'tipper',
+    bh: 28,
+    colors: ['#f2f2f2', '#e3a21a'],
+    colors2: ['#e07b1a', '#d9b310', '#b33a2a'], // benne
+  },
+  bus: {
+    cat: 'lourd',
+    price: 9000,
+    name: 'Heuliez GX 337 RATP',
+    nick: 'ligne 38, terminus tout le monde descend',
+    l: 120,
+    w: 25,
+    acc: 0.065,
+    max: 6,
+    turn: 0.028,
+    grip: 0.17,
+    mass: 19,
+    sound: 'truck',
+    roll: 1.1,
+    body: 'bus',
+    bh: 31,
+    colors: ['#e9ecef'],
   },
 };
 for (const k in MODELS) {
@@ -440,6 +572,13 @@ const TRAFFIC = [
   // sportives : rares dans la circulation
   'gti205',
   'golfgti',
+  // utilitaires et poids lourds
+  'trafic',
+  'trafic',
+  'master',
+  'porteur',
+  'benne',
+  'bus',
 ];
 
 function makeCar(model, x, y, a, color) {
@@ -467,6 +606,7 @@ function makeCar(model, x, y, a, color) {
     lat: 0,
     hp: 100,
     color: col,
+    color2: m.colors2 ? pick(m.colors2) : null,
     roofCol: shade(col, -0.12),
     ai: false,
     driver: false,
@@ -509,13 +649,10 @@ const WALL = {
   damageFrom: 2.5, // vitesse d'impact à partir de laquelle la voiture s'abîme
 };
 function carWalls(c) {
-  const fx = Math.cos(c.a),
-    fy = Math.sin(c.a),
-    off = c.m.l / 2 - c.m.w / 2,
-    r = c.m.w / 2 + 1;
+  const r = c.m.w / 2 + 1;
   c.scraping = 0;
-  for (const s of [off, -off]) {
-    const n = collideCircle(c, fx * s, fy * s, r);
+  for (const [qx, qy] of carCircles(c)) {
+    const n = collideCircle(c, qx - c.x, qy - c.y, r);
     if (!n) continue;
     const vn = c.vx * n.nx + c.vy * n.ny;
     if (vn >= 0) continue;
@@ -524,8 +661,8 @@ function carWalls(c) {
       sin = imp / Math.max(speed, 0.001);
     c.vx -= n.nx * vn * WALL.bounce;
     c.vy -= n.ny * vn * WALL.bounce;
-    const px = c.x + fx * s - n.nx * r,
-      py = c.y + fy * s - n.ny * r;
+    const px = qx - n.nx * r,
+      py = qy - n.ny * r;
     if (sin < WALL.glance && speed > 1) {
       // de biais : le nez suit le mur, dans le sens du mouvement, et on frotte
       const tx = -n.ny,
@@ -551,6 +688,35 @@ function carWalls(c) {
     }
   }
   if (c.player && c.scraping > 1 && Math.random() < 0.3) sfxScrape(c.scraping);
+}
+/** Mobilier renversé par un véhicule assez lourd ou assez rapide ; sinon c'est un obstacle (carWalls). */
+function carProps(c) {
+  const sp = hyp(c.vx, c.vy);
+  if (c.ai || sp < 0.8) return;
+  const circles = carCircles(c),
+    r = c.m.w / 2;
+  for (const p of PROPS) {
+    if (p.broken || !(p.type in TOUGH)) continue;
+    if (Math.abs(p.x - c.x) > c.m.l || Math.abs(p.y - c.y) > c.m.l) continue;
+    const pr = propRadius(p);
+    if (!circles.some((q) => hyp(q[0] - p.x, q[1] - p.y) < r + pr)) continue;
+    if (!canBreak(p.type, c.m.mass, sp)) continue;
+    const tough = TOUGH[p.type],
+      slow = 1 - Math.min(0.6, tough / (c.m.mass * sp));
+    p.broken = true;
+    if (p.solid) p.block.solids.splice(p.block.solids.indexOf(p.solid), 1);
+    S.broken.push(p);
+    debris(p.type, p.x, p.y, c.vx, c.vy);
+    c.vx *= slow;
+    c.vy *= slow;
+    carDamage(c, (tough * 1.2) / c.m.mass);
+    if (tough > 1) sparks(p.x, p.y, 3);
+    if (c.player) {
+      if (tough > 1) sfxCrash(Math.min(6, 1.5 + tough / 4));
+      else sfxThump(1.5);
+      S.shake = Math.max(S.shake, 1 + tough * 0.3);
+    }
+  }
 }
 function carDamage(c, d) {
   if (c.wreck || d <= 0) return;
@@ -646,21 +812,24 @@ function blast(x, y, R0, src, skip = null, report = src === 'player') {
   }
   if (report) witnessBlast(x, y);
 }
+/** Centres des cercles de collision le long du véhicule (plus nombreux sur un bus ou un camion). */
 function carCircles(c) {
   const fx = Math.cos(c.a),
     fy = Math.sin(c.a),
-    o = c.m.l / 2 - c.m.w / 2;
-  return [
-    [c.x + fx * o, c.y + fy * o],
-    [c.x - fx * o, c.y - fy * o],
-  ];
+    o = c.m.l / 2 - c.m.w / 2,
+    n = Math.max(2, Math.ceil((2 * o) / (c.m.w * 0.9)) + 1),
+    out = [];
+  for (let i = 0; i < n; i++) {
+    const t = -o + (2 * o * i) / (n - 1);
+    out.push([c.x + fx * t, c.y + fy * t]);
+  }
+  return out;
 }
 /**
  * Rayon de contact entre deux véhicules. Le scooter, fin, se faufile entre deux files de voitures :
  * face à lui, les voitures n'ont pas de marge au-delà de leur largeur réelle.
  */
 const bumper = (c, other) => (c.m.scooter ? c.m.w / 2 - 1.5 : c.m.w / 2 + (other.m.scooter ? -0.5 : 1));
-const heavy = (c) => (c.m.mass || 1) > 1.5;
 function carPairs() {
   const cs = S.cars,
     n = cs.length;
@@ -692,11 +861,11 @@ function carPairs() {
         if (a.ai) wake(a);
         if (b.ai) wake(b);
       }
-      // un véhicule lourd (fourgon CRS) bouscule les voitures de la circulation au lieu de buter dessus
-      if (vn < -0.5 && a.ai && heavy(b) && !heavy(a)) wake(a);
-      if (vn < -0.5 && b.ai && heavy(a) && !heavy(b)) wake(b);
-      const ma = a.ai ? 0 : 1 / (a.m.l * a.m.w * (a.m.mass || 1)),
-        mb = b.ai ? 0 : 1 / (b.m.l * b.m.w * (b.m.mass || 1)),
+      // un véhicule bien plus lourd bouscule la circulation au lieu de buter dessus
+      if (vn < -0.5 && a.ai && b.m.mass > a.m.mass * 1.5) wake(a);
+      if (vn < -0.5 && b.ai && a.m.mass > b.m.mass * 1.5) wake(b);
+      const ma = a.ai ? 0 : 1 / a.m.mass,
+        mb = b.ai ? 0 : 1 / b.m.mass,
         mt = ma + mb;
       if (mt === 0) continue;
       a.x -= (nx * pen * ma) / mt;
@@ -713,8 +882,10 @@ function carPairs() {
         if (a.player) b.lastHitBy = 'player';
         if (b.player) a.lastHitBy = 'player';
         if (imp > 2.2) {
-          carDamage(a, (imp - 2.2) * 5);
-          carDamage(b, (imp - 2.2) * 5);
+          // le plus léger encaisse : une Twingo contre un bus, c'est la Twingo qui plie
+          const share = (o, s) => clamp((2 * o.m.mass) / (o.m.mass + s.m.mass), 0.15, 1.85);
+          carDamage(a, (imp - 2.2) * 5 * share(b, a));
+          carDamage(b, (imp - 2.2) * 5 * share(a, b));
           sparks((a.x + b.x) / 2, (a.y + b.y) / 2, imp);
           if (a.player || b.player) {
             sfxCrash(imp);
@@ -831,8 +1002,11 @@ function spawnTraffic(P, init) {
       y = RC(j) + DY[d] * tt + DX[d] * LANE;
     const dd = hyp(x - P.x, y - P.y);
     if ((!init && dd < viewR() + 60) || dd > 1500) continue;
-    if (S.cars.some((c) => Math.abs(c.x - x) < 95 && Math.abs(c.y - y) < 95)) continue;
-    const c = makeCar(pick(TRAFFIC), x, y, ANG[d]);
+    const model = pick(TRAFFIC),
+      gap = 45 + MODELS[model].l / 2;
+    if (S.cars.some((c) => Math.abs(c.x - x) < gap + c.m.l / 2 && Math.abs(c.y - y) < gap + c.m.l / 2))
+      continue;
+    const c = makeCar(model, x, y, ANG[d]);
     c.ai = true;
     c.driver = true;
     c.dir = d;
@@ -953,6 +1127,7 @@ function updCar(c, dt) {
         size: rand(6, 12),
         type: 'smoke',
       });
+    carProps(c);
     carWalls(c);
     return;
   }
@@ -1011,6 +1186,7 @@ function updCar(c, dt) {
       if (c.angry <= 0) driverExit(c);
     }
   }
+  carProps(c);
   carWalls(c);
   if (Math.abs(c.lat) > 1.5 || (c.player && K.Space && Math.abs(c.fwd) > 2.5)) addSkid(c);
   else c.skid = null;

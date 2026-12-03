@@ -4,6 +4,8 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const ATTRS = ['position', 'normal', 'uv'];
+// sommets de chaque objet cassable (userData.breakId) dans les maillages fusionnés
+const PIECES = new Map();
 
 /** Extrait les sommets [start, start+count) d'une géométrie non indexée, avec seulement position/normal/uv. */
 function slice(geo, start, count) {
@@ -35,6 +37,8 @@ function mergeStatic(scene, objects) {
       const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(
         m.matrixWorld,
       );
+      let id;
+      for (let o = m; o && id === undefined; o = o.parent) id = o.userData.breakId;
       const groups =
         Array.isArray(m.material) && g.groups.length
           ? g.groups
@@ -44,8 +48,11 @@ function mergeStatic(scene, objects) {
         if (!mat) continue;
         const key = `${mat.uuid}|${m.castShadow}|${m.receiveShadow}`;
         if (!buckets.has(key))
-          buckets.set(key, { mat, cast: m.castShadow, receive: m.receiveShadow, geos: [] });
-        buckets.get(key).geos.push(slice(g, gr.start, gr.count));
+          buckets.set(key, { mat, cast: m.castShadow, receive: m.receiveShadow, geos: [], n: 0, marks: [] });
+        const bk = buckets.get(key);
+        if (id !== undefined) bk.marks.push([id, bk.n, gr.count]);
+        bk.n += gr.count;
+        bk.geos.push(slice(g, gr.start, gr.count));
       }
       merged.push(m);
     });
@@ -56,9 +63,23 @@ function mergeStatic(scene, objects) {
     mesh.castShadow = b.cast;
     mesh.receiveShadow = b.receive;
     mesh.matrixAutoUpdate = false; // déjà en coordonnées du monde
+    const pos = mesh.geometry.getAttribute('position');
+    for (const [id, start, count] of b.marks) {
+      if (!PIECES.has(id)) PIECES.set(id, []);
+      PIECES.get(id).push({ pos, start, count });
+    }
     scene.add(mesh);
   }
   return { before: merged.length, after: buckets.size };
 }
 
-export { mergeStatic };
+/** Efface un objet fusionné (mobilier renversé) : ses sommets sont écrasés sur un point sous le sol. */
+function hideStatic(id) {
+  for (const { pos, start, count } of PIECES.get(id) || []) {
+    for (let i = start; i < start + count; i++) pos.setXYZ(i, pos.getX(start), -50, pos.getZ(start));
+    pos.addUpdateRange(start * 3, count * 3);
+    pos.needsUpdate = true;
+  }
+}
+
+export { hideStatic, mergeStatic };

@@ -11,6 +11,8 @@ const S = {
   gas: [],
   nades: [],
   boules: [], // pétanque : boules et cochonnet posés au sol
+  debris: [], // morceaux de mobilier renversé
+  broken: [], // mobilier cassé à effacer du décor fusionné (rendu)
   skids: [],
   toasts: [],
   big: null,

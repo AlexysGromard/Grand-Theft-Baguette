@@ -1,11 +1,11 @@
 // Projectiles, lacrymos, particules et textes flottants.
 import { sfxClack, sfxFirework, sfxNoise, sfxThud } from '../audio/audio.js';
 import { S, cam, player, pp } from '../core/state.js';
-import { hyp, pick, rand } from '../core/utils.js';
+import { TAU, hyp, pick, rand } from '../core/utils.js';
 import { hitPed } from '../entities/peds.js';
 import { addWanted, hurtPlayer } from '../entities/player.js';
 import { blast, carCircles, carDamage, wake } from '../entities/vehicles.js';
-import { insideSolid } from '../world/city.js';
+import { collideCircle, insideSolid } from '../world/city.js';
 import { UNITS_PER_METER } from '../world/layout.js';
 import { THROW, landBoule, pickBoules, stepBoules } from './petanque.js';
 
@@ -42,7 +42,7 @@ function updBullets(dt) {
         if (Math.abs(c.x - b.x) < 30 && Math.abs(c.y - b.y) < 30) {
           const q = carCircles(c);
           const r = c.m.w / 2 + 1;
-          if (hyp(q[0][0] - b.x, q[0][1] - b.y) < r || hyp(q[1][0] - b.x, q[1][1] - b.y) < r) {
+          if (q.some((p) => hyp(p[0] - b.x, p[1] - b.y) < r)) {
             if (c.ai) wake(c);
             if (b.owner === 'player') {
               c.lastHitBy = 'player';
@@ -195,4 +195,101 @@ function updParts(dt) {
   S.texts = S.texts.filter((t) => t.life > 0);
 }
 
-export { popText, sparks, spawnBullet, throwNade, updBoules, updBullets, updGas, updNades, updParts };
+/* débris du mobilier renversé : [couleur, longueur, hauteur, largeur] */
+const DEBRIS = {
+  lamp: [
+    ['#1c2621', 60, 2.2, 2.2], // le mât, couché sur la chaussée
+    ['#fff1c4', 6, 7, 6],
+    ['#1c2621', 5, 5, 5],
+  ],
+  banc: [
+    ['#7a5230', 18, 1.5, 4],
+    ['#7a5230', 18, 1.5, 4],
+    ['#1c2621', 3, 6, 3],
+    ['#1c2621', 3, 6, 3],
+  ],
+  poubelle: [
+    ['#1f4a33', 5, 7, 5],
+    ['#e8e8e8', 2.5, 2.5, 2.5],
+    ['#c9c1a8', 2, 2, 2],
+  ],
+  wallace: [
+    ['#1f4a33', 7, 14, 7],
+    ['#1f4a33', 9, 4, 9],
+    ['#1f4a33', 3, 9, 3],
+  ],
+  morris: [
+    ['#1f4a33', 18, 12, 18],
+    ['#c0392b', 10, 12, 1],
+    ['#e1a730', 10, 12, 1],
+    ['#1f4a33', 12, 6, 12],
+  ],
+  kiosque: [
+    ['#1f4a33', 18, 16, 3],
+    ['#1f4a33', 14, 3, 14],
+    ['#f2f2f2', 6, 0.5, 8],
+    ['#f2f2f2', 6, 0.5, 8],
+  ],
+};
+/** Morceaux projetés dans le sens du choc ; ils restent au sol 20 s. */
+function debris(type, x, y, vx, vy) {
+  for (const [col, sx, sy, sz] of DEBRIS[type] || []) {
+    const k = rand(0.5, 1);
+    S.debris.push({
+      x,
+      y,
+      z: sy / 2 + 4,
+      vx: vx * k + rand(-1, 1),
+      vy: vy * k + rand(-1, 1),
+      vz: rand(1.5, 4),
+    });
+    Object.assign(S.debris.at(-1), {
+      a: rand(0, TAU),
+      tilt: 0,
+      spin: rand(-0.15, 0.15),
+      col,
+      sx,
+      sy,
+      sz,
+      t: 1200,
+    });
+  }
+  if (S.debris.length > 160) S.debris.splice(0, S.debris.length - 160);
+}
+function updDebris(dt) {
+  for (const d of S.debris) {
+    d.t -= dt;
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    if (d.z > d.sy / 2 || d.vz > 0) {
+      d.vz -= 0.25 * dt;
+      d.z += d.vz * dt;
+      d.a += d.spin * dt;
+      d.tilt += d.spin * dt;
+      if (d.z <= d.sy / 2) {
+        d.z = d.sy / 2;
+        d.vz = 0;
+        d.tilt = 0; // retombe à plat
+      }
+    } else {
+      d.vx *= 0.88;
+      d.vy *= 0.88;
+    }
+    collideCircle(d, 0, 0, Math.min(d.sx, d.sz) / 2);
+  }
+  if (S.debris.some((d) => d.t <= 0)) S.debris = S.debris.filter((d) => d.t > 0);
+}
+
+export {
+  popText,
+  sparks,
+  spawnBullet,
+  throwNade,
+  updBoules,
+  updBullets,
+  updGas,
+  updNades,
+  updParts,
+  debris,
+  updDebris,
+};

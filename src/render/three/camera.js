@@ -50,13 +50,15 @@ function thirdPerson(v) {
     const fx = Math.cos(c.a),
       fz = Math.sin(c.a),
       fwd = c.m.l * 0.4,
-      y = (c.m.crs ? 17 : 8) + 3 + 7; // 3 = garde au sol, 7 = au-dessus du capot
+      y = (c.m.bh || 8) + 3 + 7; // 3 = garde au sol, 7 = au-dessus du capot
     camPos.set(c.x + fx * fwd, y, c.y + fz * fwd);
     camera.position.copy(camPos);
     LOOK.copy(camPos).addScaledVector(DIR, 100);
   } else {
-    cur.dist += (p.dist - cur.dist) * k;
-    cur.height += (p.height - cur.height) * k;
+    // bus et camions : la caméra recule et monte avec la taille du véhicule
+    const big = c ? Math.max(0, c.m.l - 60) : 0;
+    cur.dist += (p.dist + big * 0.9 - cur.dist) * k;
+    cur.height += (p.height + big * 0.2 - cur.height) * k;
     cur.side += (p.side - cur.side) * k;
     const P = pp();
     PIVOT.set(P.x, cur.height, P.y);

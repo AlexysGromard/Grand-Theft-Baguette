@@ -28,7 +28,7 @@ function controlsHTML() {
     ],
     [
       'Partout',
-      `${kbd('V')} changer de vue · ${kbd('F')} monter / descendre de voiture · ${kbd('E')} entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('P')} pause · ${kbd('M')} son`,
+      `${kbd('V')} changer de vue · ${kbd('F')} monter / descendre de voiture · ${kbd('E')} entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('5')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('P')} pause · ${kbd('M')} son`,
     ],
   ];
   return rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');

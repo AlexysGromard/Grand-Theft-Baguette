@@ -339,10 +339,14 @@ function nearDoor() {
 }
 function nearCar() {
   let best = null,
-    bd = 60; // portée pour monter : les voitures font ~50 de long
+    bd = 50; // portée pour monter, depuis l'axe du véhicule (un bus fait 170 de long)
   for (const c of S.cars) {
     if (c.wreck) continue;
-    const d = hyp(c.x - player.x, c.y - player.y);
+    const fx = Math.cos(c.a),
+      fy = Math.sin(c.a),
+      o = c.m.l / 2 - c.m.w / 2,
+      t = Math.max(-o, Math.min(o, (player.x - c.x) * fx + (player.y - c.y) * fy)),
+      d = hyp(c.x + fx * t - player.x, c.y + fy * t - player.y);
     if (d < bd) {
       bd = d;
       best = c;

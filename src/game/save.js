@@ -65,7 +65,7 @@ function readSave() {
       weapons: WEAP,
       ammo: AMMO,
       objectives: OBJ.map((o) => o.id),
-      cars: Object.keys(MODELS).filter((k) => MODELS[k].tier),
+      cars: Object.keys(MODELS).filter((k) => MODELS[k].tier || MODELS[k].cat),
     });
   } catch {
     return null;

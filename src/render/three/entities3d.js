@@ -8,6 +8,8 @@ import { camLook, ctex, scene } from './engine.js';
 import { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color } from './instancing.js';
 import { flocks } from '../../systems/pigeons.js';
 import { RADIUS } from '../../systems/petanque.js';
+import { PROPS } from '../../world/props.js';
+import { hideStatic } from './staticMerge.js';
 
 /* ---------- voitures et piétons : pièces instanciées ---------- */
 // Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
@@ -88,69 +90,250 @@ function scooterParts(c, col, parts, add) {
   return parts;
 }
 
+const GLASS = '#1c2a38';
+
 function carParts(c, col) {
   const m = c.m,
     L = m.l,
     Wd = m.w,
-    van = !!m.crs,
-    bh = van ? 17 : m.bh || 8,
-    ch = m.cabinH || 6.5, // hauteur des vitres : basse pour les coupés et les hypercars
     base = 3,
+    dead = c.wreck,
     parts = [];
   const add = (pool, col, x, y, z, sx, sy, sz, rx, rz, extra) =>
     parts.push({ pool, color: col && color(col), m: local(x, y, z, sx, sy, sz, rx, rz), ...extra });
   if (m.scooter) return scooterParts(c, col, parts, add);
-  add('box', col, 0, base + bh / 2, 0, L, bh, Wd);
-  if (van) add('box', '#1c2a38', L / 2 - 2.5, base + bh - 4.5, 0, 4, 8, Wd - 1.5);
-  else {
-    const rl = L * (m.cabin || 0.46),
-      rx = L * ((m.cabinX || 0) - 0.06);
-    add('box', '#1c2a38', rx, base + bh + ch / 2, 0, rl + 6, ch, Wd - 2.4);
-    add('box', c.wreck ? '#1a1716' : shade(col, -0.12), rx, base + bh + ch + 0.7, 0, rl, 1.6, Wd - 3);
-    if (m.cv) add('box', '#3b3b3b', rx, base + bh + ch + 1.7, 0, rl * 0.7, 0.6, Wd - 5);
-  }
-  // roues : placées à chaque image (braquage, rotation), avec une barre d'enjoliveur pour voir tourner
-  for (const sx of [-1, 1])
+  // vitre inclinée (pare-brise, lunette) : boîte dont la face du dessus va de (x0, y0) à (x1, y1)
+  const slope = (x0, y0, x1, y1, w, tint = GLASS, t = 4) => {
+    const ang = Math.atan2(y1 - y0, x1 - x0);
+    let nx = -Math.sin(ang),
+      ny = Math.cos(ang);
+    if (ny < 0) [nx, ny] = [-nx, -ny];
+    add(
+      'box',
+      tint,
+      (x0 + x1) / 2 - (nx * t) / 2,
+      (y0 + y1) / 2 - (ny * t) / 2,
+      0,
+      Math.hypot(x1 - x0, y1 - y0),
+      t,
+      w,
+      0,
+      ang,
+    );
+  };
+  // essieu : roue et enjoliveur de chaque côté (k : taille des roues)
+  const axle = (x, k = 1) => {
     for (const sz of [-1, 1]) {
-      const wheel = { x: sx * (L / 2 - 7), z: sz * (Wd / 2 - 0.5), front: sx > 0, side: sz };
+      const wheel = { x, z: sz * (Wd / 2 - 0.5 * k), front: x > 0, side: sz, k };
       parts.push({ pool: 'cyl', color: color('#151515'), wheel });
       parts.push({ pool: 'box', color: color('#b9bec6'), wheel, hub: true });
     }
-  if (!c.wreck) {
-    for (const sz of [-1, 1]) {
-      add('light', '#fff6c2', L / 2 + 0.3, base + bh - 2.5, sz * (Wd / 2 - 3.5), 1, 2.5, 4);
-      add('light', null, -L / 2 - 0.3, base + bh - 2.5, sz * (Wd / 2 - 3.5), 1, 2.5, 4, 0, 0, {
-        dyn: 'tail',
-      });
-    }
-    if (m.police && !m.crs) {
-      add('box', '#1d3f8f', 0, base + 3, 0, L - 8, 2.2, Wd + 0.4);
-      add('box', '#d62828', 0, base + 4.6, 0, L - 8, 0.8, Wd + 0.5);
-    }
-    if (m.crs || m.poste)
-      add('box', m.poste ? '#1d3f8f' : '#ffffff', 0, base + bh * 0.55, 0, L - 4, 1.6, Wd + 0.4);
-    if (m.police) {
-      const rx = van ? L * 0.25 : -L * 0.06,
-        ry = van ? base + bh + 1.2 : base + bh + ch + 2.4;
-      add('light', null, rx, ry, -Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'blue' });
-      add('light', null, rx, ry, Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'red' });
-    }
-    if (m.spoiler) {
-      add('box', '#111', -L / 2 + 1, base + bh + 5, 0, 2, 1.2, Wd + 1);
-      for (const sz of [-1, 1])
-        add('box', '#111', -L / 2 + 1.5, base + bh + 2, sz * (Wd / 2 - 3), 1.5, 4, 1.5);
-    }
-    // détails : pare-chocs, plaques (avec la bande bleue européenne), rétroviseurs
+  };
+  // plaques (avec la bande bleue européenne) à l'avant et à l'arrière
+  const plates = (y) => {
     for (const sx of [-1, 1]) {
-      add('box', '#26282c', sx * (L / 2 + 0.4), base + 2, 0, 1.6, 2.6, Wd - 1);
-      add('box', '#f2f2f2', sx * (L / 2 + 1.25), base + 3.4, 0, 0.3, 1.8, 6.5);
-      add('box', '#1d3f8f', sx * (L / 2 + 1.35), base + 3.4, -2.6, 0.3, 1.8, 1.2);
+      add('box', '#f2f2f2', sx * (L / 2 + 1.25), y, 0, 0.3, 1.8, 6.5);
+      add('box', '#1d3f8f', sx * (L / 2 + 1.35), y, -2.6, 0.3, 1.8, 1.2);
     }
-    if (!van)
-      for (const sz of [-1, 1]) add('box', col, L * 0.12, base + bh + 2, sz * (Wd / 2 + 0.8), 2, 1.6, 1.6);
-    if (c.tuned) add('neon', '#00ffd0', 0, 0.5, 0, L + 6, 0.3, Wd + 6);
+  };
+  const tails = (y, h, w, z) => {
+    for (const sz of [-1, 1]) add('light', null, -L / 2 - 0.3, y, sz * z, 1, h, w, 0, 0, { dyn: 'tail' });
+  };
+  const heads = (y, h, w, z) => {
+    for (const sz of [-1, 1]) add('light', '#fff6c2', L / 2 + 0.3, y, sz * z, 1, h, w);
+  };
+  const build = HEAVY[m.body] || carBody;
+  build({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads });
+  if (!dead && m.police) {
+    const van = m.body === 'van',
+      rx = van ? L / 2 - L * (m.nose || 0.15) - 5 : -L * 0.06,
+      ry = van ? base + m.bh + 1.2 : base + (m.bh || 8) + (m.cabinH || 6.5) + 2.4;
+    add('light', null, rx, ry, -Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'blue' });
+    add('light', null, rx, ry, Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'red' });
   }
+  if (!dead && c.tuned) add('neon', '#00ffd0', 0, 0.5, 0, L + 6, 0.3, Wd + 6);
   return parts;
+}
+
+/** Voiture : caisse au nez arrondi, habitacle avec pare-brise et lunette inclinés, détails selon la gamme. */
+function carBody({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads }) {
+  const bh = m.bh || 8,
+    ch = m.cabinH || 6.5, // hauteur des vitres : basse pour les coupés et les hypercars
+    top = base + bh,
+    sport = m.tier >= 3,
+    dark = shade(col, -0.3),
+    rl = L * (m.cabin || 0.46),
+    rx = L * ((m.cabinX || 0) - 0.06),
+    [kf, kr] = m.rake || (m.tier >= 4 ? [1.9, 1.4] : [1.3, 0.4]),
+    gw = Wd - 2.4;
+  add('box', col, 0, base + (bh - 2) / 2, 0, L, bh - 2, Wd);
+  add('box', col, -0.5, top - 1, 0, L - 6, 2, Wd - 0.8); // haut de caisse en retrait : nez et coffre arrondis
+  add('box', sport ? dark : '#2a2c30', 0, base + 1, 0, L - 10, 2, Wd + 0.3); // bas de caisse
+  // habitacle
+  add('box', GLASS, rx, top + ch / 2, 0, rl, ch, gw);
+  slope(rx + rl / 2, top + ch, rx + rl / 2 + ch * kf, top, gw);
+  slope(rx - rl / 2, top + ch, rx - rl / 2 - ch * kr, top, gw);
+  add('box', dead ? '#1a1716' : shade(col, -0.12), rx, top + ch + 0.7, 0, rl + 1, 1.6, Wd - 3);
+  if (m.cv) add('box', '#3b3b3b', rx, top + ch + 1.7, 0, rl * 0.7, 0.6, Wd - 5);
+  add('box', col, rx + rl * 0.08, top + ch / 2, 0, 1.6, ch, gw + 0.3); // montant central
+  add('box', dark, rx + rl * 0.08, base + bh / 2, 0, 0.35, bh - 3, Wd + 0.1); // jointure des portières
+  axle(L / 2 - 7);
+  axle(-L / 2 + 7);
+  if (dead) return;
+  heads(top - 2.5, 2, Wd * 0.2, Wd / 2 - 3.5);
+  tails(top - 2.3, 2.2, 4, Wd / 2 - 3.5);
+  if (m.tier >= 4) add('light', null, -L / 2 - 0.3, top - 2.3, 0, 0.8, 0.8, Wd - 6, 0, 0, { dyn: 'tail' }); // bandeau arrière
+  add('box', '#15171a', L / 2 + 0.15, base + bh * 0.42, 0, 0.5, bh * 0.32, Wd * 0.42); // calandre
+  for (const sx of [-1, 1])
+    add('box', sport ? dark : '#26282c', sx * (L / 2 + 0.4), base + 2, 0, 1.6, 2.6, Wd - 1);
+  plates(base + 3.4);
+  for (const sz of [-1, 1]) {
+    add('box', col, rx + rl / 2 + ch * kf * 0.3, top + 1.6, sz * (Wd / 2 + 0.8), 2, 1.6, 1.6); // rétroviseurs
+    if (m.rails) add('box', '#2b2b2b', rx, top + ch + 2, sz * (Wd / 2 - 2), rl, 0.8, 0.8); // barres de toit
+    if (sport) {
+      add('box', '#111', L / 2 + 0.2, base + 2.4, sz * Wd * 0.3, 0.5, 2, Wd * 0.18); // prises d'air
+      add('cyl', '#9aa0a6', -L / 2 - 0.6, base + 1.4, sz * Wd * 0.22, 1, 2, 1, 0, PI / 2); // échappements
+      for (const sx of [-1, 1])
+        add('box', dark, sx * (L / 2 - 7), base + 6.4, sz * (Wd / 2 + 0.15), 12, 1.4, 1); // ailes élargies
+    }
+  }
+  if (m.police) {
+    add('box', '#1d3f8f', 0, base + 3, 0, L - 8, 2.2, Wd + 0.4);
+    add('box', '#d62828', 0, base + 4.6, 0, L - 8, 0.8, Wd + 0.5);
+  }
+  if (m.spoiler) {
+    add('box', '#111', -L / 2 + 1, top + 5, 0, 2, 1.2, Wd + 1);
+    for (const sz of [-1, 1]) add('box', '#111', -L / 2 + 1.5, top + 2, sz * (Wd / 2 - 3), 1.5, 4, 1.5);
+  } else if (m.tier === 3) add('box', dark, rx - rl / 2 - 0.5, top + ch + 0.3, 0, 3, 0.8, Wd - 4); // becquet de toit
+}
+
+/* utilitaires et poids lourds (+x = l'avant, +z = le côté droit, celui des portes du bus) */
+const HEAVY = {
+  /** Fourgon : capot court, pare-brise incliné, caisse haute (Kangoo, Trafic, Master, fourgon CRS). */
+  van({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads }) {
+    const bh = m.bh,
+      nose = L * (m.nose || 0.15),
+      front = L / 2 - nose, // pied de la caisse
+      hh = bh * 0.5,
+      dark = shade(col, -0.3);
+    add('box', col, -nose / 2, base + bh / 2, 0, L - nose, bh, Wd);
+    add('box', col, L / 2 - nose / 2, base + hh / 2, 0, nose, hh, Wd - 0.4); // capot
+    slope(L / 2 - nose * 0.3, base + hh, front, base + bh - 2, Wd - 2);
+    add('box', GLASS, front - 6, base + bh - 6, 0, 12, 7, Wd + 0.2); // vitres des portières
+    if (m.crs) add('box', GLASS, -nose / 2 - 4, base + bh - 6, 0, L - nose - 22, 6, Wd + 0.2);
+    add('box', dark, front - 13, base + bh / 2, 0, 0.35, bh - 2, Wd + 0.1); // porte latérale coulissante
+    add('box', dark, -L / 2 - 0.05, base + bh / 2, 0, 0.3, bh - 2, 0.4); // portes arrière
+    add('box', GLASS, -L / 2 - 0.1, base + bh - 6, 0, 0.3, 5, Wd - 6);
+    axle(L / 2 - 9, m.mass > 2 ? 1.15 : 1);
+    axle(-L / 2 + 9, m.mass > 2 ? 1.15 : 1);
+    if (dead) return;
+    if (m.crs || m.poste)
+      add('box', m.poste ? '#1d3f8f' : '#ffffff', 0, base + bh * 0.42, 0, L - 4, 1.6, Wd + 0.4);
+    if (m.rack) {
+      add('box', '#555', -nose / 2, base + bh + 1.2, 0, L - nose - 6, 0.8, Wd - 2);
+      for (const sz of [-1, 1])
+        add('box', '#b9bec6', -nose / 2, base + bh + 2.2, sz * 3, L - nose - 12, 0.8, 0.8);
+      for (let x = -L / 2 + 10; x < front - 8; x += 7)
+        add('box', '#b9bec6', x, base + bh + 2.2, 0, 0.8, 0.8, 6.5);
+    }
+    heads(base + hh - 1.5, 2.2, 4.5, Wd / 2 - 3.5);
+    tails(base + bh * 0.45, 6, 2, Wd / 2 - 1.5);
+    add('box', '#15171a', L / 2 + 0.2, base + hh * 0.5, 0, 0.4, hh * 0.45, Wd * 0.5); // calandre
+    for (const sx of [-1, 1]) add('box', '#26282c', sx * (L / 2 + 0.5), base + 2, 0, 1.8, 3, Wd);
+    plates(base + 3.6);
+    for (const sz of [-1, 1]) add('box', '#1b1b1b', front + 1, base + bh - 6, sz * (Wd / 2 + 1.5), 1.5, 4, 2);
+  },
+  /** Camion porteur : cabine avancée, caisse fourgon plus haute que la cabine. */
+  truck(o) {
+    const { c, m, L, Wd, base, dead, col, add } = o,
+      box = dead ? col : c.color2 || '#f2f2f2',
+      len = cab(o),
+      cx = -L / 2 + len / 2,
+      h = m.bh + 8,
+      y0 = base + 6;
+    add('box', box, cx, y0 + h / 2, 0, len, h, Wd + 1);
+    o.slope(L / 2 - 4, base + 3 + m.bh, L / 2 - 23, y0 + h - 1, Wd - 2, col, 10); // déflecteur au-dessus de la cabine
+    o.axle(L / 2 - 12, 1.5);
+    o.axle(-L / 2 + 20, 1.5);
+    if (dead) return;
+    add('box', col, cx, y0 + h * 0.2, 0, len - 2, 3, Wd + 1.2); // bande aux couleurs de la cabine
+    for (let i = 1; i < 6; i++)
+      add('box', shade(box, -0.15), -L / 2 - 0.15, y0 + (i * h) / 6, 0, 0.3, 0.5, Wd - 2); // rideau
+    add('box', '#9aa0a6', cx + 6, base + 4.5, 0, len * 0.45, 1.2, Wd + 0.6); // barres anti-encastrement
+    heavyRear(o, base + 5);
+  },
+  /** Camion benne de chantier : trois essieux, benne ouverte avec ses gravats. */
+  tipper(o) {
+    const { c, m, L, Wd, base, dead, col, add } = o,
+      bin = dead ? col : c.color2 || '#e07b1a',
+      len = cab(o),
+      cx = -L / 2 + len / 2,
+      h = m.bh * 0.55,
+      y0 = base + 7;
+    add('box', bin, cx, y0 + h / 2, 0, len, h, Wd);
+    add('box', '#4f463d', cx, y0 + h - 1.4, 0, len - 3, 3, Wd - 3); // fond de la benne, vu par-dessus
+    if (!dead) add('box', '#8a7a66', cx - 3, y0 + h, 0, len * 0.45, 2.4, Wd - 7); // gravats
+    for (const x of [cx - len * 0.3, cx, cx + len * 0.3])
+      add('box', shade(bin, -0.2), x, y0 + h / 2, 0, 1.2, h, Wd + 0.6);
+    o.axle(L / 2 - 12, 1.5);
+    o.axle(-L / 2 + 14, 1.5);
+    o.axle(-L / 2 + 28, 1.5);
+    if (!dead) heavyRear(o, base + 5);
+  },
+  /** Bus RATP : plancher bas, bandeau vitré, trois portes à droite, girouette. */
+  bus({ m, L, Wd, dead, col, add, axle, plates, tails, heads }) {
+    const H = m.bh,
+      y0 = 2,
+      jade = dead ? col : '#00a88f';
+    add('box', col, 0, y0 + H / 2, 0, L, H, Wd);
+    add('box', jade, 0, y0 + 3.5, 0, L + 0.2, 7, Wd + 0.2); // jupe verte
+    add('box', jade, 0, y0 + 14.5, 0, L + 0.2, 1.2, Wd + 0.2);
+    add('box', GLASS, -3, y0 + 22, 0, L - 20, 11, Wd + 0.25); // bandeau des fenêtres
+    add('box', GLASS, L / 2 + 0.15, y0 + H * 0.56, 0, 0.4, H * 0.66, Wd - 2); // pare-brise
+    add('box', GLASS, -L / 2 - 0.15, y0 + H * 0.72, 0, 0.4, H * 0.3, Wd - 5);
+    add('box', '#d0d4d8', L * 0.05, y0 + H + 2, 0, 34, 4, Wd - 8); // climatisation sur le toit
+    for (const x of [L / 2 - 11, L * 0.04, -L * 0.3]) {
+      add('box', '#2b3a44', x, y0 + 13, Wd / 2 + 0.2, 11, 24, 0.4); // portes
+      add('box', '#9aa0a6', x, y0 + 13, Wd / 2 + 0.45, 0.4, 24, 0.2);
+    }
+    axle(L / 2 - 28, 1.5);
+    axle(-L / 2 + 38, 1.5);
+    if (dead) return;
+    add('light', '#ffb000', L / 2 + 0.3, y0 + H - 3, 0, 0.4, 3, Wd * 0.6); // girouette
+    heads(y0 + 5, 2.2, 5, Wd / 2 - 4);
+    tails(y0 + 9, 8, 2, Wd / 2 - 2);
+    for (const sx of [-1, 1]) add('box', '#2a2c30', sx * (L / 2 + 0.4), y0 + 2, 0, 1.4, 3.5, Wd);
+    plates(y0 + 4.5);
+    for (const sz of [-1, 1]) {
+      add('box', '#1b1b1b', L / 2 + 1.5, y0 + H - 4, sz * (Wd / 2 - 1), 3, 6, 1); // rétroviseurs en oreilles de lapin
+      add('box', '#1b1b1b', L / 2 + 3, y0 + H - 8, sz * (Wd / 2 - 1), 1.5, 4, 1.4);
+    }
+  },
+};
+/** Cabine avancée et châssis des camions ; renvoie la longueur libre derrière la cabine. */
+function cab({ m, L, Wd, base, dead, col, add, slope, heads, plates }) {
+  const cl = 24,
+    h = m.bh,
+    y0 = base + 3;
+  add('box', '#1e1e1e', -4, base + 3, 0, L - 10, 4, Wd - 8); // châssis
+  add('box', col, L / 2 - cl / 2, y0 + h / 2, 0, cl, h, Wd);
+  slope(L / 2 + 0.2, y0 + h * 0.5, L / 2 - 3, y0 + h - 3, Wd - 3, GLASS, 2);
+  add('box', GLASS, L / 2 - 8, y0 + h * 0.72, 0, 11, h * 0.32, Wd + 0.2); // vitres des portières
+  add('box', shade(col, -0.3), L / 2 - 15, y0 + h * 0.45, 0, 0.35, h * 0.8, Wd + 0.1);
+  if (!dead) {
+    add('box', '#1b1d20', L / 2 + 0.2, y0 + h * 0.27, 0, 0.5, h * 0.3, Wd * 0.6); // calandre
+    for (const k of [0.2, 0.32]) add('box', '#9aa0a6', L / 2 + 0.5, y0 + h * k, 0, 0.3, 0.6, Wd * 0.6);
+    add('box', col, L / 2 + 1.5, y0 + h - 1, 0, 3, 1, Wd - 2); // pare-soleil
+    add('box', '#2a2c30', L / 2 + 0.6, base + 3.5, 0, 2, 4, Wd);
+    heads(base + 5, 2.5, 5, Wd / 2 - 4);
+    plates(base + 7);
+    for (const sz of [-1, 1]) add('box', '#1b1b1b', L / 2 + 1, y0 + h * 0.6, sz * (Wd / 2 + 2), 1.5, 7, 2);
+  }
+  return L - cl - 1;
+}
+function heavyRear({ L, Wd, add, tails }, y) {
+  add('box', '#2a2c30', -L / 2 - 0.4, y - 1.5, 0, 1.4, 2.5, Wd - 2);
+  tails(y, 2.5, 4, Wd / 2 - 3);
 }
 
 // arme en main : pièces [réserve, couleur, x, y, z, sx, sy, sz, rx, rz] autour de la main (x vers l'avant)
@@ -286,6 +469,16 @@ const signMat = (s) =>
 
 /* pétanque : boules et cochonnet au sol (rayon dans RADIUS) */
 const BOULE_COL = { boule: color('#b9bec6'), cochon: color('#e67e22') };
+/** Débris du mobilier renversé. */
+function drawDebris() {
+  for (const d of S.debris) {
+    _q.setFromEuler(_e.set(0, -d.a, d.tilt));
+    POOL.box.push(
+      _world.compose(_p.set(d.x, d.z, d.y), _q, _s.set(d.sx, d.sy, d.sz)),
+      (d.c ||= color(d.col)),
+    );
+  }
+}
 function drawBoules() {
   for (const b of S.boules) {
     const r = RADIUS[b.kind];
@@ -371,12 +564,13 @@ function wheelMatrix(c, part) {
     spin = -(c.wheelSpin || 0);
   _e.set(PI / 2, steer, spin, 'YZX');
   _q.setFromEuler(_e);
-  if (!part.hub) return _wheel.compose(_p.set(w.x, AXLE, w.z), _q, _s.set(3.6, 3, 3.6));
+  const k = w.k || 1;
+  if (!part.hub) return _wheel.compose(_p.set(w.x, AXLE * k, w.z), _q, _s.set(3.6 * k, 3, 3.6 * k));
   // barre d'enjoliveur sur la face extérieure : un rayon qui tourne avec la roue
   _e.set(0, steer, spin, 'YZX');
   _q.setFromEuler(_e);
   _off.set(0, 0, w.side * 1.6).applyQuaternion(_q);
-  return _wheel.compose(_p.set(w.x + _off.x, AXLE + _off.y, w.z + _off.z), _q, _s.set(4.6, 1, 0.4));
+  return _wheel.compose(_p.set(w.x + _off.x, AXLE * k + _off.y, w.z + _off.z), _q, _s.set(4.6 * k, 1, 0.4));
 }
 
 /** Place les pièces d'un piéton (ou du joueur), avec la marche et le coup de poing. */
@@ -546,6 +740,8 @@ function sync3D() {
   }
   drawPigeons();
   drawBoules();
+  drawDebris();
+  for (const p of S.broken.splice(0)) hideStatic(PROPS.indexOf(p));
   for (const pool of Object.values(POOL)) pool.end();
   for (const k of S.pickups) {
     const e = k.kind === 'cash' ? (k.v >= 100 ? '💰' : '💶') : k.kind === 'merguez' ? '🌭' : '📦';

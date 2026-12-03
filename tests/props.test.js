@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { METROS, PROPS } from '../src/world/props.js';
+import { METROS, PROPS, canBreak } from '../src/world/props.js';
 import { insideSolid } from '../src/world/city.js';
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../src/world/places.js';
 import { SIDEWALK } from '../src/world/layout.js';
@@ -85,5 +85,16 @@ describe('places de stationnement devant les boutiques', () => {
         const q = curbSpot(s, along);
         expect(insideSolid(q.x, q.y), s.name + ' ' + along).toBe(false);
       }
+  });
+});
+
+describe('mobilier cassable', () => {
+  it("le poids compte : un bus renverse ce qu'une citadine ne fait que heurter", () => {
+    expect(canBreak('wallace', 1.2, 6)).toBe(false); // Clio à fond
+    expect(canBreak('wallace', 19, 1.5)).toBe(true); // bus au pas
+    expect(canBreak('lamp', 1.2, 5)).toBe(true);
+    expect(canBreak('banc', 0.15, 4)).toBe(true); // même un scooter
+    expect(canBreak('metro', 19, 6)).toBe(false); // indestructible
+    expect(canBreak('banc', 19, 0.3)).toBe(false); // à l'arrêt, rien ne casse
   });
 });
