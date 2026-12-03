@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { withCtx } from '../../core/canvas.js';
 import { PI, TAU } from '../../core/utils.js';
-import { drawBlock, drawRoads, drawShopFront } from '../draw2d.js';
+import { drawBlock, drawRoads, drawShopFront, drawStreetDetails } from '../draw2d.js';
 import { box, ctex, mat, scene, worldUV } from './engine.js';
 import { seeThrough } from './seeThrough.js';
 import { mergeStatic } from './staticMerge.js';
@@ -10,13 +10,16 @@ import { blocks } from '../../world/city.js';
 import { HALF_ROAD, RC, WORLD } from '../../world/layout.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { buildProps } from './props3d.js';
+import { buildHaussmannFacades } from './facades.js';
 
 // tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
 const existing = new Set(scene.children);
 
 // Hauteurs (1 m ≈ 14 unités) : immeuble haussmannien ~16 m de façade + toit en zinc
 const HAUS_H = 225,
-  ROOF_H = 30;
+  ROOF_H = 30,
+  ROOF_INSET = 6, // le toit commence un peu en retrait de la façade
+  ROOF_SLOPE = 9; // retrait du haut des pans du toit mansardé
 
 /* textures */
 const texHaus = ctex(
@@ -59,11 +62,7 @@ const texZinc = ctex(
     g.fillStyle = '#6f7c8c';
     g.fillRect(0, 0, w, h);
     g.fillStyle = '#5f6b7a';
-    for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 1, h);
-    g.fillStyle = '#f2efe6';
-    g.fillRect(22, 18, 20, 30);
-    g.fillStyle = '#3d4752';
-    g.fillRect(25, 22, 14, 24);
+    for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 1, h); // joints debout du zinc
   },
   true,
 );
@@ -131,9 +130,24 @@ const mConc = new T.MeshLambertMaterial({ map: texConc }),
 const M6 = (s, t) => [s, s, t, t, s, s];
 /** Boîtes englobantes des bâtiments : collision de la caméra (la ville fusionnée n'a plus de maillage par bâtiment). */
 const occluders = [];
-function addBox(x0, z0, x1, z1, y0, h, mats, tu, tv, occ) {
+/**
+ * Boîte de décor. slope (optionnel) : retrait du haut de chaque face { x0, x1, z0, z1 } pour faire des pans
+ * inclinés (toit mansardé).
+ */
+function addBox(x0, z0, x1, z1, y0, h, mats, tu, tv, occ, slope) {
   const geo = new T.BoxGeometry(x1 - x0, h, z1 - z0);
   geo.translate(0, h / 2, 0);
+  if (slope) {
+    const p = geo.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) < h - 1e-3) continue; // seuls les sommets du haut rentrent vers l'intérieur
+      const x = p.getX(i),
+        z = p.getZ(i);
+      p.setX(i, x < 0 ? x + (slope.x0 || 0) : x - (slope.x1 || 0));
+      p.setZ(i, z < 0 ? z + (slope.z0 || 0) : z - (slope.z1 || 0));
+    }
+    geo.computeVertexNormals(); // une boîte a des sommets séparés par face : normales correctes par pan
+  }
   if (tu) worldUV(geo, tu, tv);
   if (occ) {
     occluders.push(new T.Box3(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y0 + h, z1)));
@@ -166,6 +180,7 @@ function blockRoofTex(b) {
     withCtx(g, () => {
       g.fillStyle = '#3c3d42';
       g.fillRect(0, 0, WORLD, WORLD);
+      drawStreetDetails(); // asphalte, caniveaux, bouches d'égout
       for (const row of blocks) for (const b of row) drawBlock(b);
       for (const s of SHOPS) drawShopFront(s);
       drawRoads(-200, -200, WORLD + 200, WORLD + 200);
@@ -192,18 +207,37 @@ for (const row of blocks)
     for (const t of b.trees) allTrees.push(t);
     for (const t of b.ptrees) allTrees.push(t);
     if (b.type === 'haus') {
-      const cI = 110;
-      for (const w of [
-        [I.x0, I.y0, I.x1, I.y0 + cI],
-        [I.x0, I.y1 - cI, I.x1, I.y1],
-        [I.x0, I.y0 + cI, I.x0 + cI, I.y1 - cI],
-        [I.x1 - cI, I.y0 + cI, I.x1, I.y1 - cI],
+      const cI = 110,
+        S = ROOF_SLOPE;
+      // anneau de 4 ailes autour de la cour ; toit mansardé : pentes côté rue et côté cour (et aux angles
+      // extérieurs pour les ailes nord et sud), pas aux jonctions entre ailes
+      for (const [w, slope] of [
+        [[I.x0, I.y0, I.x1, I.y0 + cI], { x0: S, x1: S, z0: S, z1: S }],
+        [[I.x0, I.y1 - cI, I.x1, I.y1], { x0: S, x1: S, z0: S, z1: S }],
+        [[I.x0, I.y0 + cI, I.x0 + cI, I.y1 - cI], { x0: S, x1: S }],
+        [[I.x1 - cI, I.y0 + cI, I.x1, I.y1 - cI], { x0: S, x1: S }],
       ]) {
         addBox(w[0], w[1], w[2], w[3], 0, HAUS_H, M6(mHausWall, mHausTop), 40, HAUS_H, true);
-        addBox(w[0] + 6, w[1] + 6, w[2] - 6, w[3] - 6, HAUS_H, ROOF_H, M6(mZinc, mZincTop), 40, ROOF_H, true);
+        addBox(
+          w[0] + ROOF_INSET,
+          w[1] + ROOF_INSET,
+          w[2] - ROOF_INSET,
+          w[3] - ROOF_INSET,
+          HAUS_H,
+          ROOF_H,
+          M6(mZinc, mZincTop),
+          40,
+          ROOF_H,
+          true,
+          slope,
+        );
       }
+      buildHaussmannFacades(scene, b, { wallH: HAUS_H, roofInset: ROOF_INSET, slope: S });
+      // cheminées : seulement sur le plat du toit (pas au bord, au-dessus des pentes du mansard)
+      const flat = ROOF_INSET + ROOF_SLOPE + 3;
       b.chim.forEach((c, i) => {
-        if (i % 2 === 0) chims.push(c);
+        const edge = Math.min(c[0] - I.x0, I.x1 - c[0], c[1] - I.y0, I.y1 - c[1]);
+        if (i % 2 === 0 && edge > flat) chims.push(c);
       });
     } else if (b.type === 'hopital') {
       addBox(
