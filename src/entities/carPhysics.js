@@ -27,6 +27,11 @@ const TUNE = {
   align: 0.05, // la voiture se remet dans l'axe de sa trajectoire quand on ne braque pas
 };
 
+/** Vrai sur les pavés des places (intérieur des blocs « place »). */
+function onCobbles(b, x, y) {
+  return !!b && b.type === 'place' && x > b.in.x0 && x < b.in.x1 && y > b.in.y0 && y < b.in.y1;
+}
+
 function carPhysics(c, thr, steer, hb, dt) {
   const m = c.m;
   const f0 = c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a);
@@ -65,6 +70,7 @@ function carPhysics(c, thr, steer, hb, dt) {
   fwd = clamp(fwd, -m.max * 0.38, m.max);
   let drag = thr === 0 ? TUNE.coast : 0.998;
   const b = blockAt(c.x, c.y);
+  c.cobbles = onCobbles(b, c.x, c.y);
   if (
     b &&
     (b.type === 'parc' || b.type === 'cite') &&

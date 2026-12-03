@@ -489,7 +489,7 @@ function sync3D() {
       scene.remove(g);
       dyn.delete(g);
     }
-  const bk = { fire: [], smoke: [], spark: [], gas: [] };
+  const bk = { fire: [], smoke: [], spark: [], gas: [], tire: [] };
   for (const p of S.parts) {
     const b = bk[p.type === 'muzzle' ? 'fire' : p.type];
     if (b) b.push(p);
@@ -509,9 +509,10 @@ function sync3D() {
     a[i + 1] = 7;
     a[i + 2] = p.y;
   });
-  fillPts(PT.gas, bk.gas, (p, a, i) => {
+  // gaz lacrymogène et fumée de pneus partagent la même réserve de points (même teinte claire)
+  fillPts(PT.gas, bk.gas.concat(bk.tire), (p, a, i) => {
     a[i] = p.x;
-    a[i + 1] = 14;
+    a[i + 1] = p.type === 'tire' ? 4 + (p.max - p.life) * 0.25 : 14;
     a[i + 2] = p.y;
   });
   fillPts(PT.bullet, S.bullets, (b, a, i) => {

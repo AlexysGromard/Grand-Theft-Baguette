@@ -145,6 +145,17 @@ function createEngine(AC, out, noise, pop) {
   const breathG = gain(0);
   loop().connect(breath).connect(breathG).connect(amp);
 
+  // grondement sur les pavés : bruit grave, haché au rythme des pavés qui défilent
+  const rumbleF = AC.createBiquadFilter();
+  rumbleF.type = 'lowpass';
+  rumbleF.frequency.value = 160;
+  const rumbleAm = gain(0.5),
+    rumbleLfo = osc('square'),
+    rumbleLfoG = gain(0.5),
+    rumbleG = gain(0);
+  rumbleLfo.connect(rumbleLfoG).connect(rumbleAm.gain);
+  loop().connect(rumbleF).connect(rumbleAm).connect(rumbleG).connect(out);
+
   const skidF = AC.createBiquadFilter();
   skidF.type = 'bandpass';
   skidF.Q.value = 3;
@@ -156,12 +167,16 @@ function createEngine(AC, out, noise, pop) {
     popCool = 0;
 
   return {
-    /** À chaque image : c = voiture du joueur (ou null pour couper). */
-    update(c, dt) {
+    /**
+     * À chaque image : c = voiture (ou null pour couper). vol : volume (distance), pitch : facteur Doppler,
+     * tyres : crissement et grondement des pneus (voiture du joueur seulement).
+     */
+    update(c, dt, { vol = 1, pitch = 1, tyres = true } = {}) {
       const t = AC.currentTime;
       if (!c) {
         master.gain.setTargetAtTime(0, t, 0.08);
         skidG.gain.setTargetAtTime(0, t, 0.05);
+        rumbleG.gain.setTargetAtTime(0, t, 0.05);
         return;
       }
       const p = PROFILES[c.m.sound] || PROFILES.city;
@@ -173,7 +188,7 @@ function createEngine(AC, out, noise, pop) {
       }
       const rpm = c.rpm || 0,
         load = c.load || 0;
-      const f = engineFreq(p, rpm);
+      const f = engineFreq(p, rpm) * pitch;
       main.frequency.setTargetAtTime(f, t, 0.03);
       main2.frequency.setTargetAtTime(f * 1.007, t, 0.03);
       sub.frequency.setTargetAtTime(f / 2, t, 0.03);
@@ -186,18 +201,25 @@ function createEngine(AC, out, noise, pop) {
       filter2.frequency.setTargetAtTime(cut * 1.6, t, 0.04);
       breath.frequency.setTargetAtTime(Math.min(f * 4, 900), t, 0.04);
       breathG.gain.setTargetAtTime(p.noise * (0.2 + 0.5 * load) * (0.5 + 0.5 * rpm) * 0.4, t, 0.05);
-      master.gain.setTargetAtTime((0.034 + 0.016 * load + 0.008 * rpm) * p.gain, t, 0.06);
+      master.gain.setTargetAtTime((0.034 + 0.016 * load + 0.008 * rpm) * p.gain * vol, t, 0.06);
 
       // pétarades quand on lève le pied à haut régime (voitures sportives)
       popCool -= dt;
-      if (p.pops && lastLoad > 0.6 && load < 0.3 && rpm > 0.6 && popCool <= 0) {
+      if (tyres && p.pops && lastLoad > 0.6 && load < 0.3 && rpm > 0.6 && popCool <= 0) {
         popCool = 40;
         pop();
       }
       lastLoad = load;
 
-      // crissement continu, proportionnel à la glisse
       const speed = Math.abs(c.fwd || 0);
+      // pavés : grondement qui s'accélère avec la vitesse
+      rumbleLfo.frequency.setTargetAtTime(4 + speed * 6, t, 0.05);
+      rumbleG.gain.setTargetAtTime(tyres && c.cobbles ? Math.min(0.09, speed * 0.014) : 0, t, 0.06);
+      if (!tyres) {
+        skidG.gain.setTargetAtTime(0, t, 0.05);
+        return;
+      }
+      // crissement continu, proportionnel à la glisse
       const slide = Math.min(1, Math.max(0, (Math.abs(c.lat || 0) - 1.1) / 2.5));
       const hb = c.brake && c.hb && speed > 2.5 ? 0.6 : 0;
       const sk = Math.max(slide, hb);
