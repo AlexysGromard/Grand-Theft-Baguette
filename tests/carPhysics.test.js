@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BODY, carPhysics, smoothInput, updBody, updEngine } from '../src/entities/carPhysics.js';
+import {
+  BODY,
+  carPhysics,
+  damageEffect,
+  smoothInput,
+  updBody,
+  updEngine,
+} from '../src/entities/carPhysics.js';
 import { RC } from '../src/world/layout.js';
 
 const makeTestCar = (m = {}) => ({
@@ -228,5 +235,42 @@ describe('mouvements de caisse', () => {
     const { c } = drive(1, 1, 20);
     expect(c.wheelSteer).toBeGreaterThan(0.3);
     expect(c.wheelSpin).not.toBe(0);
+  });
+});
+
+describe('dégâts', () => {
+  const topSpeed = (hp) => {
+    const c = makeTestCar();
+    c.hp = hp;
+    run(c, 1500, 1);
+    return c.fwd;
+  };
+
+  it('une voiture neuve ou peu abîmée garde toute sa vitesse', () => {
+    expect(topSpeed(100)).toBeCloseTo(topSpeed(70), 5);
+  });
+
+  it('une voiture très abîmée perd de la vitesse, sans être bloquée', () => {
+    const v = topSpeed(10);
+    expect(v).toBeLessThan(topSpeed(100) * 0.85);
+    expect(v).toBeGreaterThan(topSpeed(100) * 0.6);
+  });
+
+  it('sous 50 %, la voiture tire d’un côté ; une réparation corrige', () => {
+    const c = makeTestCar();
+    c.hp = 20;
+    run(c, 200, 1);
+    expect(Math.abs(c.a)).toBeGreaterThan(0.05);
+    c.hp = 100;
+    damageEffect(c);
+    expect(c.pull).toBe(0);
+  });
+
+  it('même abîmée, elle reste conduisible : un léger contre-braquage la garde droite', () => {
+    const c = makeTestCar();
+    c.hp = 5;
+    damageEffect(c); // tire le côté où la voiture part
+    run(c, 200, 1, -0.2 * c.pull);
+    expect(Math.abs(c.a)).toBeLessThan(0.15);
   });
 });
