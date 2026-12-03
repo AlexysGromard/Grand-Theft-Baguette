@@ -1,29 +1,310 @@
-// Fond de la minimap, précalculé une fois.
+// Minimap (centrée sur le joueur) et éléments partagés avec la grande carte :
+// plan précalculé, icônes des lieux, tracé du GPS, flèche du joueur.
+import { ctx } from '../core/canvas.js';
+import { M, S, player, pp } from '../core/state.js';
+import { PI, TAU, angDiff, clamp } from '../core/utils.js';
+import { gps, gpsHint } from '../game/gps.js';
 import { blocks } from '../world/city.js';
-import { WORLD } from '../world/layout.js';
+import { RC, WORLD } from '../world/layout.js';
+import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
+import { rrPath } from '../render/draw2d.js';
 
-/* minimap */
-const MM = document.createElement('canvas');
-MM.width = MM.height = 200;
+const COP_SIGHT = 650; // rayon de copsNear() dans updWanted : hors de ces cercles, la recherche retombe
+const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
+
+/* ---------- plan de la ville, dessiné une fois en haute définition ---------- */
+const MAP_PX = 1024;
+const MAPC = document.createElement('canvas');
+MAPC.width = MAPC.height = MAP_PX;
 {
-  const m = MM.getContext('2d'),
-    s = 200 / WORLD;
-  m.fillStyle = '#4b4e55';
-  m.fillRect(0, 0, 200, 200);
-  const col = {
-    haus: '#b8ac93',
+  const m = MAPC.getContext('2d'),
+    s = MAP_PX / WORLD;
+  m.scale(s, s);
+  m.fillStyle = '#3b3e45'; // chaussée
+  m.fillRect(0, 0, WORLD, WORLD);
+  const ground = {
+    haus: '#c4b796',
     parc: '#5f9e48',
     place: '#d8d0c0',
-    cite: '#9a968c',
-    hopital: '#eceff1',
+    cite: '#a8a59b',
+    hopital: '#eef1f3',
     police: '#5a6f96',
     garage: '#b04848',
   };
   for (const row of blocks)
     for (const b of row) {
-      m.fillStyle = col[b.type];
-      m.fillRect(b.x0 * s, b.y0 * s, (b.x1 - b.x0) * s, (b.y1 - b.y0) * s);
+      const I = b.in;
+      m.fillStyle = '#8f8b83'; // trottoir
+      m.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      m.fillStyle = ground[b.type];
+      m.fillRect(I.x0, I.y0, I.x1 - I.x0, I.y1 - I.y0);
+      if (b.type === 'haus') {
+        m.fillStyle = '#d6cbb0'; // cour intérieure
+        m.fillRect(I.x0 + 110, I.y0 + 110, I.x1 - I.x0 - 220, I.y1 - I.y0 - 220);
+      } else if (b.type === 'parc') {
+        const [cx, cy] = b.eif;
+        m.fillStyle = '#cdbf96';
+        m.fillRect(cx - 18, I.y0, 36, I.y1 - I.y0);
+        m.fillRect(I.x0, cy - 18, I.x1 - I.x0, 36);
+        m.fillStyle = '#6b4f36';
+        m.fillRect(cx - 50, cy - 50, 100, 100);
+      } else if (b.type === 'place') {
+        const [cx, cy] = b.statue;
+        m.fillStyle = '#bfb6a3';
+        m.beginPath();
+        m.arc(cx, cy, 64, 0, TAU);
+        m.fill();
+      } else if (b.type === 'hopital') {
+        const cx = (I.x0 + I.x1) / 2,
+          cy = (I.y0 + I.y1) / 2;
+        m.fillStyle = '#d63031';
+        m.fillRect(cx - 70, cy - 22, 140, 44);
+        m.fillRect(cx - 22, cy - 70, 44, 140);
+      } else if (b.type === 'cite') {
+        const L = b.cite;
+        m.fillStyle = '#7fa65a';
+        for (const g of L.grass || []) m.fillRect(g[0], g[1], g[2] - g[0], g[3] - g[1]);
+        for (const r of [L.stade, L.basket].filter(Boolean)) {
+          m.fillStyle = r === L.stade ? '#3f8f4a' : '#c0653a';
+          m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+        }
+        m.fillStyle = '#77726a'; // barres et tours
+        for (const r of L.bars) m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+        if (L.shop) m.fillRect(L.shop[0], L.shop[1], L.shop[2] - L.shop[0], L.shop[3] - L.shop[1]);
+      }
+    }
+  // axe des rues en pointillés
+  m.strokeStyle = 'rgba(255,255,255,.35)';
+  m.lineWidth = 4;
+  m.setLineDash([22, 22]);
+  m.beginPath();
+  for (let k = 0; k < 6; k++) {
+    m.moveTo(RC(0), RC(k));
+    m.lineTo(RC(5), RC(k));
+    m.moveTo(RC(k), RC(0));
+    m.lineTo(RC(k), RC(5));
+  }
+  m.stroke();
+  m.setLineDash([]);
+  m.fillStyle = '#5f9e48';
+  for (const [i, j] of ROUNDS) {
+    m.beginPath();
+    m.arc(RC(i), RC(j), 22, 0, TAU);
+    m.fill();
+  }
+}
+
+/* ---------- éléments partagés ---------- */
+/** Lieux affichés sur les cartes. `edge` : reste visible au bord de la minimap quand il est hors champ. */
+function pois() {
+  const list = SHOPS.map((s) => ({
+    x: s.dx,
+    y: s.dy,
+    icon: SHOPSTYLE[s.kind].ic,
+    bg: SHOPSTYLE[s.kind].c,
+    label: s.name,
+  }));
+  for (const r of RADARS)
+    list.push({ x: r.x, y: r.y, icon: '📸', bg: '#3a3d44', label: `Radar ${r.lim}`, small: true });
+  list.push({ x: POLICE_DOOR.x, y: POLICE_DOOR.y, icon: '🚔', bg: '#22305a', label: 'Commissariat central' });
+  list.push({ x: M.x, y: RC(2), icon: '✊', bg: '#ef4135', label: 'La manif' });
+  if (S.job)
+    list.push({
+      x: S.job.x,
+      y: S.job.y,
+      icon: '🥙',
+      bg: '#1f9e4f',
+      label: 'Livraison',
+      edge: true,
+      big: true,
+    });
+  if (gps.waypoint)
+    list.push({
+      x: gps.waypoint.x,
+      y: gps.waypoint.y,
+      icon: '📍',
+      bg: '#7a3fd1',
+      label: 'Repère',
+      edge: true,
+      big: true,
+    });
+  return list;
+}
+
+function icon(x, y, emoji, bg, r = 9) {
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.9)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.font = `${Math.round(r * 1.15)}px system-ui`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, x, y + 0.5);
+}
+
+function playerArrow(x, y, a, size = 7) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(size, 0);
+  ctx.lineTo(-size * 0.7, -size * 0.65);
+  ctx.lineTo(-size * 0.3, 0);
+  ctx.lineTo(-size * 0.7, size * 0.65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Trace l'itinéraire dans le repère courant (coordonnées du monde). `px` = épaisseur en unités du monde. */
+function drawRoute(px) {
+  if (!gps.route) return;
+  const P = pp(),
+    pts = [P, ...gps.route.road, gps.route.to];
+  ctx.lineJoin = ctx.lineCap = 'round';
+  for (const [w, c] of [
+    [px * 1.6, 'rgba(0,0,0,.55)'],
+    [px, ROUTE_COLOR[gps.route.kind]],
+  ]) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    pts.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+}
+
+/** Cercles de vision des forces de l'ordre qui te poursuivent (seulement quand tu es recherché). */
+function drawCopSight() {
+  if (S.wanted <= 0) return;
+  ctx.fillStyle = 'rgba(61,123,255,.13)';
+  ctx.beginPath();
+  for (const c of S.cars)
+    if (c.cop && !c.wreck) {
+      ctx.moveTo(c.x + COP_SIGHT, c.y);
+      ctx.arc(c.x, c.y, COP_SIGHT, 0, TAU);
+    }
+  for (const p of S.peds)
+    if ((p.type === 'cop' || (p.type === 'crs' && p.state === 'chase')) && p.state !== 'dead') {
+      ctx.moveTo(p.x + COP_SIGHT, p.y);
+      ctx.arc(p.x, p.y, COP_SIGHT, 0, TAU);
+    }
+  ctx.fill('nonzero');
+}
+
+function copDots(toScreen, r) {
+  const blink = Math.floor(S.time / 8) % 2;
+  ctx.fillStyle = blink ? '#3d7bff' : '#ff3b3b';
+  for (const c of S.cars)
+    if (c.cop && !c.wreck) {
+      const [x, y] = toScreen(c.x, c.y);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, TAU);
+      ctx.fill();
     }
 }
 
-export { MM };
+/* ---------- minimap ---------- */
+// La minimap suit la caméra : nord en haut en vue du dessus, cap de la voiture en haut en caméra poursuite.
+const view = { rot: 0, r: 420 };
+
+function drawMinimap(x, y, size) {
+  const P = pp(),
+    car = player.car;
+  const targetRot = S.camMode === 1 && car ? -(car.a + PI / 2) : 0;
+  view.rot += angDiff(view.rot, targetRot) * 0.12;
+  const targetR = car ? 480 + clamp(Math.abs(car.fwd) / 7, 0, 1) * 420 : 380; // dézoom avec la vitesse
+  view.r += (targetR - view.r) * 0.05;
+  const k = size / 2 / view.r,
+    cx = x + size / 2,
+    cy = y + size / 2,
+    cos = Math.cos(view.rot),
+    sin = Math.sin(view.rot);
+  const toScreen = (wx, wy) => {
+    const dx = (wx - P.x) * k,
+      dy = (wy - P.y) * k;
+    return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
+  };
+
+  ctx.fillStyle = 'rgba(0,0,0,.55)';
+  rrPath(x - 4, y - 4, size + 8, size + 8, 12);
+  ctx.fill();
+  ctx.save();
+  rrPath(x, y, size, size, 9);
+  ctx.clip();
+  ctx.fillStyle = '#56664a'; // campagne autour de la ville
+  ctx.fillRect(x, y, size, size);
+  ctx.translate(cx, cy);
+  ctx.rotate(view.rot);
+  ctx.scale(k, k);
+  ctx.translate(-P.x, -P.y);
+  ctx.drawImage(MAPC, 0, 0, WORLD, WORLD);
+  drawCopSight();
+  drawRoute(7 / k);
+  ctx.restore();
+
+  // icônes (toujours droites, quelle que soit la rotation)
+  const inner = size / 2 - 11;
+  for (const p of pois()) {
+    let [sx, sy] = toScreen(p.x, p.y);
+    const dx = sx - cx,
+      dy = sy - cy,
+      out = Math.max(Math.abs(dx), Math.abs(dy)) > inner;
+    if (out && !p.edge) continue;
+    if (out) {
+      const t = inner / Math.max(Math.abs(dx), Math.abs(dy));
+      sx = cx + dx * t;
+      sy = cy + dy * t;
+    }
+    icon(sx, sy, p.icon, p.bg, p.big ? 9 : p.small ? 6 : 7.5);
+  }
+  ctx.save();
+  rrPath(x, y, size, size, 9);
+  ctx.clip();
+  copDots(toScreen, 3);
+  ctx.restore();
+  playerArrow(cx, cy, (car ? car.a : player.a) + view.rot, 8);
+
+  // nord, quand la carte tourne
+  if (Math.abs(angDiff(view.rot, 0)) > 0.05) {
+    const nx = cx + Math.sin(view.rot) * inner,
+      ny = cy - Math.cos(view.rot) * inner;
+    ctx.fillStyle = 'rgba(0,0,0,.7)';
+    ctx.beginPath();
+    ctx.arc(nx, ny, 8, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', nx, ny + 0.5);
+  }
+
+  // prochaine consigne du GPS
+  if (gps.turn && gps.route) {
+    const txt = gpsHint();
+    ctx.font = 'bold 13px system-ui';
+    const w = ctx.measureText(txt).width + 16;
+    ctx.fillStyle = ROUTE_COLOR[gps.route.kind];
+    rrPath(x + 6, y + 6, w, 22, 6);
+    ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, x + 14, y + 17.5);
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.18)';
+  ctx.lineWidth = 1.5;
+  rrPath(x, y, size, size, 9);
+  ctx.stroke();
+}
+
+export { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawMinimap, drawRoute, icon, playerArrow, pois };

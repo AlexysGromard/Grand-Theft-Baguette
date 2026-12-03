@@ -224,6 +224,20 @@ function sfxJingle() {
   [72, 76, 79, 84].forEach((n, i) => voice('triangle', midi(n), t + i * 0.11, 0.25, 0.12, 3000));
 }
 
+/* ---------- voix du GPS ---------- */
+/** Consigne GPS : coupe le flash info en cours (il reprendra au bulletin suivant). */
+function gpsSay(text) {
+  if (!hasSpeech || S.muted || !settings.gpsVoice) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'fr-FR';
+  const v = frVoice();
+  if (v) u.voice = v;
+  u.rate = 1.05;
+  u.volume = Math.min(1, settings.volume * 2);
+  speechSynthesis.speak(u);
+}
+
 /* ---------- pilotage ---------- */
 function startStation() {
   const id = station().id;
@@ -278,4 +292,13 @@ function applyRadioVolume() {
   if (RG && active) RG.gain.setTargetAtTime(settings.radioVolume, AC.currentTime, 0.05);
 }
 
-export { STATIONS, applyRadioVolume, currentStation, cycleStation, setStation, stationName, updRadio };
+export {
+  STATIONS,
+  applyRadioVolume,
+  currentStation,
+  cycleStation,
+  gpsSay,
+  setStation,
+  stationName,
+  updRadio,
+};

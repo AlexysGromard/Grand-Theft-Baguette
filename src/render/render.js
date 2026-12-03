@@ -7,6 +7,8 @@ import { cam3D, occlude, project } from './three/camera.js';
 import { camLook, camera, renderer, scene } from './three/engine.js';
 import { sync3D } from './three/entities3d.js';
 import { drawWheel } from '../ui/wheel.js';
+import { syncGps3D } from './three/gps3d.js';
+import { drawBigMap } from '../ui/bigmap.js';
 
 function bubbleS(x, y, s, col) {
   ctx.font = 'bold 12px system-ui';
@@ -26,6 +28,7 @@ function bubbleS(x, y, s, col) {
 }
 function render() {
   sync3D();
+  syncGps3D();
   cam3D();
   occlude();
   renderer.render(scene, camera);
@@ -59,6 +62,7 @@ function render() {
   ctx.globalAlpha = 1;
   drawHUD();
   drawWheel();
+  drawBigMap();
 }
 
 export { render };

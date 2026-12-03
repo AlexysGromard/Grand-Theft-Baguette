@@ -20,13 +20,15 @@ npm run format    # Prettier
 
 ## Contrôles
 
-| Mode      | Touches                                                                                                                     |
-| --------- | --------------------------------------------------------------------------------------------------------------------------- |
-| À pied    | `ZQSD` / `WASD` bouger · `Maj` courir · souris viser · clic frapper / tirer                                                 |
-| Au volant | `Z` accélérer · `S` freiner / reculer · `Q` `D` tourner · `Espace` frein à main · `H` ou clic klaxon                        |
-| Radio     | `R` station suivante · `R` maintenu : roue des stations (Radio Musette, Paname Info, éteinte)                               |
-| Armes     | `Tab` maintenu : roue des armes · `1`–`4`, `F` ou molette : changer d'arme                                                  |
-| Partout   | `E` voler une caisse / sortir / entrer dans une boutique · `C` caméra poursuite · `P` / `Échap` pause et réglages · `M` son |
+| Mode      | Touches                                                                                                                                        |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| À pied    | `ZQSD` / `WASD` bouger · `Maj` courir · souris viser · clic frapper / tirer                                                                    |
+| Au volant | `Z` accélérer · `S` freiner / reculer · `Q` `D` tourner · `Espace` frein à main · `H` ou clic klaxon                                           |
+| Radio     | `R` station suivante · `R` maintenu : roue des stations (Radio Musette, Paname Info, éteinte)                                                  |
+| Armes     | `Tab` maintenu : roue des armes · `1`–`4`, `F` ou molette : changer d'arme                                                                     |
+| Partout   | `E` voler une caisse / sortir / entrer dans une boutique · `G` carte et GPS · `C` caméra poursuite · `P` / `Échap` pause et réglages · `M` son |
+
+**Carte et GPS** : la minimap suit le joueur (elle tourne avec la caméra poursuite et dézoome avec la vitesse) et montre en bleu la zone vue par les flics quand tu es recherché. `G` ouvre le plan de Paname : un clic pose un repère, le GPS trace l'itinéraire par les rues (minimap, carte et au sol) et annonce les virages en voiture. Les livraisons du grec utilisent le GPS automatiquement.
 
 Pendant qu'une roue est ouverte, le temps est ralenti : on vise un secteur à la souris puis on relâche la touche (ou on clique). Les touches affichées en jeu s'adaptent au clavier (AZERTY ou QWERTY, détecté automatiquement, modifiable dans le menu pause). La partie est sauvegardée automatiquement dans le navigateur.
 
@@ -43,9 +45,9 @@ src/
   entities/             véhicules, police, piétons, joueur
   systems/              projectiles, particules, objets à ramasser
   game/                 boucle de simulation, objectifs et messages, sauvegarde
-  ui/                   boutiques, minimap, écran titre / menu pause / bandeau d'erreur
+  ui/                   boutiques, minimap et grande carte, roues de sélection, écran titre / menu pause / bandeau d'erreur
   audio/                sons et radio synthétisés (Web Audio + synthèse vocale, aucun fichier)
-tests/                  tests unitaires des modules purs (ville, collisions, physique, navigation)
+tests/                  tests unitaires des modules purs (ville, collisions, physique, navigation, GPS)
   render/
     draw2d.js           plan 2D (texture du sol et des toits)
     hud.js, render.js   surcouche 2D par-dessus la 3D

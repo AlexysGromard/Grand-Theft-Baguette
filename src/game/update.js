@@ -25,6 +25,7 @@ import { nearestBlock } from '../world/city.js';
 import { KMH, RC, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
 import { updSave } from './save.js';
+import { updGps } from './gps.js';
 
 /* ================= BOUCLE ================= */
 function respawnWorld() {
@@ -285,6 +286,7 @@ function update(dt) {
     updRadars(dt);
     updZone();
     updJob(dt);
+    updGps(dt);
     updSave(dt);
   }
   population(dt);

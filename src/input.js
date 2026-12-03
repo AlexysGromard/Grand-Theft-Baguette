@@ -8,6 +8,7 @@ import { toast } from './game/objectives.js';
 import { setPaused } from './ui/menu.js';
 import { buy, closeShop } from './ui/shop.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel } from './ui/wheel.js';
+import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
@@ -21,6 +22,11 @@ addEventListener('keydown', (e) => {
     if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) setPaused(false);
     return;
   }
+  if (S.mapOpen) {
+    if ((e.code === 'KeyG' || e.code === 'Escape') && !e.repeat) closeMap();
+    if (e.code === 'Tab') e.preventDefault();
+    return;
+  }
   K[e.code] = true;
   const k = e.key.toLowerCase();
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code))
@@ -29,6 +35,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') interact();
   if (/^Digit[1-4]$/.test(e.code)) selectWeapon(WEAP[+e.code.slice(5) - 1]);
   if (e.code === 'KeyF') cycleWeapon(1);
+  if (e.code === 'KeyG') openMap();
   if (e.code === 'Tab' && S.running && !S.over) openWheel('weapon');
   if (e.code === 'KeyC' && S.running) {
     S.camMode = S.camMode ? 0 : 1;
@@ -59,9 +66,10 @@ cv.addEventListener('mousemove', (e) => {
   mouse.y = e.clientY;
 });
 cv.addEventListener('mousedown', (e) => {
-  if (e.button === 0 && !clickWheel()) mouse.down = true;
   mouse.x = e.clientX;
   mouse.y = e.clientY;
+  if (S.mapOpen) return mapClick(e.button);
+  if (e.button === 0 && !clickWheel()) mouse.down = true;
 });
 addEventListener('mouseup', () => {
   mouse.down = false;
@@ -71,7 +79,7 @@ cv.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
-    if (S.running) cycleWeapon(e.deltaY > 0 ? 1 : -1);
+    if (S.running && !S.mapOpen) cycleWeapon(e.deltaY > 0 ? 1 : -1);
   },
   { passive: false },
 );

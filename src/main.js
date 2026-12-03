@@ -16,7 +16,7 @@ function frame(now) {
   const dt = Math.min(3, (now - last) / 16.667);
   last = now;
   try {
-    if (!S.paused && !S.shop) update(dt * timeScale()); // ralenti pendant la roue de sélection
+    if (!S.paused && !S.shop && !S.mapOpen) update(dt * timeScale()); // ralenti pendant la roue de sélection
     render();
     updRadio();
   } catch (err) {

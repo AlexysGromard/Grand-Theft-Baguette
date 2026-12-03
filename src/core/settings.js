@@ -8,6 +8,7 @@ const DEFAULTS = {
   chaseCam: false, // caméra poursuite par défaut en voiture
   shake: true, // tremblements d'écran (chocs, explosions)
   station: 'musette', // station de l'autoradio
+  gpsVoice: true, // consignes vocales du GPS en voiture
 };
 
 const settings = { ...DEFAULTS };

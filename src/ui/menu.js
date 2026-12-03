@@ -25,7 +25,7 @@ function controlsHTML() {
     ],
     [
       'Partout',
-      `${kbd('E')} voler une caisse / sortir / entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('C')} caméra poursuite · ${kbd('P')} pause · ${kbd('M')} son`,
+      `${kbd('E')} voler une caisse / sortir / entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('C')} caméra poursuite · ${kbd('P')} pause · ${kbd('M')} son`,
     ],
   ];
   return rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');
@@ -77,6 +77,7 @@ function syncForm() {
   $('set-layout').value = settings.layout;
   $('set-cam').value = settings.chaseCam ? 'chase' : 'top';
   $('set-shake').checked = settings.shake;
+  $('set-gpsvoice').checked = settings.gpsVoice;
 }
 
 function setPaused(v) {
@@ -106,6 +107,7 @@ $('set-cam').onchange = (e) => {
   S.camMode = settings.chaseCam ? 1 : 0;
 };
 $('set-shake').onchange = (e) => setSetting('shake', e.target.checked);
+$('set-gpsvoice').onchange = (e) => setSetting('gpsVoice', e.target.checked);
 $('restart').onclick = () => {
   if (!confirm('Recommencer depuis le début ? Ta progression (argent, armes, objectifs) sera effacée.'))
     return;

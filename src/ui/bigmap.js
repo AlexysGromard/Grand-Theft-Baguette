@@ -1,0 +1,174 @@
+// Grande carte plein écran (touche G) : quartiers, légende, repère GPS posé au clic. Le jeu est en pause.
+import { H, W, ctx } from '../core/canvas.js';
+import { S, mouse, player, pp } from '../core/state.js';
+import { TAU } from '../core/utils.js';
+import { clearWaypoint, gps, setWaypoint } from '../game/gps.js';
+import { toast } from '../game/objectives.js';
+import { AF, otext, rrPath } from '../render/draw2d.js';
+import { blocks } from '../world/city.js';
+import { WORLD } from '../world/layout.js';
+import { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawRoute, icon, playerArrow, pois } from './minimap.js';
+import { closeWheel } from './wheel.js';
+
+// un nom par quartier, au centre de ses blocs (la Cité des Tilleuls couvre 4 blocs)
+const DISTRICTS = (() => {
+  const m = new Map();
+  for (const row of blocks)
+    for (const b of row) {
+      const e = m.get(b.name) || { x: 0, y: 0, n: 0 };
+      e.x += (b.x0 + b.x1) / 2;
+      e.y += (b.y0 + b.y1) / 2;
+      e.n++;
+      m.set(b.name, e);
+    }
+  return [...m].map(([name, e]) => ({ name, x: e.x / e.n, y: e.y / e.n }));
+})();
+
+const LEGEND = [
+  ['🥖', '#b5651d', 'Boulangerie'],
+  ['🚬', '#c0392b', 'Tabac-presse'],
+  ['🔫', '#2b2b2b', 'Armurerie'],
+  ['🔧', '#f1c40f', 'Garage'],
+  ['🥙', '#2a7a3b', 'Grec'],
+  ['🏥', '#d63031', 'Hôpital'],
+  ['🚔', '#22305a', 'Commissariat'],
+  ['✊', '#ef4135', 'Manif'],
+  ['📸', '#3a3d44', 'Radar'],
+  ['📍', '#7a3fd1', 'Ton repère'],
+];
+
+function layout() {
+  const size = Math.max(200, Math.min(H - 130, W - 40));
+  return { size, x: (W - size) / 2, y: (H - size) / 2 + 18, k: size / WORLD };
+}
+
+function openMap() {
+  if (!S.running || S.over || S.shop || S.paused) return;
+  closeWheel();
+  mouse.down = false;
+  S.mapOpen = true;
+}
+function closeMap() {
+  S.mapOpen = false;
+}
+
+/** Clic sur la grande carte : gauche = poser le repère (ou l'effacer si on clique dessus), droit = l'effacer. */
+function mapClick(button) {
+  const { x, y, k } = layout(),
+    wx = (mouse.x - x) / k,
+    wy = (mouse.y - y) / k;
+  const onWaypoint = gps.waypoint && Math.hypot(gps.waypoint.x - wx, gps.waypoint.y - wy) * k < 14;
+  if (button === 2 || onWaypoint) {
+    if (gps.waypoint) {
+      clearWaypoint();
+      toast('📍 Repère effacé');
+    }
+    return;
+  }
+  if (button !== 0 || wx < 0 || wy < 0 || wx > WORLD || wy > WORLD) return;
+  setWaypoint(wx, wy);
+  toast('📍 Repère placé : suis le GPS');
+}
+
+function drawLegend(lx, ly, inside) {
+  const rowH = 24,
+    w = 178,
+    h = LEGEND.length * rowH + 50;
+  ctx.fillStyle = inside ? 'rgba(12,13,19,.82)' : 'rgba(22,24,33,.92)';
+  rrPath(lx, ly, w, h, 10);
+  ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  otext('LÉGENDE', lx + 12, ly + 16, `15px ${AF}`, '#ffd23f');
+  LEGEND.forEach(([e, bg, label], i) => {
+    const ry = ly + 38 + i * rowH;
+    icon(lx + 22, ry, e, bg, 8.5);
+    ctx.textAlign = 'left'; // icon() recentre le texte
+    otext(label, lx + 40, ry, '600 13px system-ui', '#e8e8e8');
+  });
+  const ry = ly + 38 + LEGEND.length * rowH;
+  ctx.fillStyle = 'rgba(61,123,255,.35)';
+  ctx.beginPath();
+  ctx.arc(lx + 22, ry, 8.5, 0, TAU);
+  ctx.fill();
+  ctx.textAlign = 'left';
+  otext('Vue des flics', lx + 40, ry, '600 13px system-ui', '#e8e8e8');
+}
+
+function drawBigMap() {
+  if (!S.mapOpen) return;
+  const { x, y, size, k } = layout();
+  ctx.fillStyle = 'rgba(8,9,14,.9)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  otext('PLAN DE PANAME', W / 2, y - 26, `30px ${AF}`, '#fff', '#000', 5);
+
+  ctx.save();
+  rrPath(x, y, size, size, 12);
+  ctx.clip();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.drawImage(MAPC, 0, 0, WORLD, WORLD);
+  drawCopSight();
+  drawRoute(5 / k);
+  ctx.restore();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const fs = Math.max(11, Math.round(size * 0.021));
+  for (const d of DISTRICTS)
+    otext(
+      d.name.toUpperCase(),
+      x + d.x * k,
+      y + d.y * k - size * 0.045,
+      `${fs}px ${AF}`,
+      'rgba(255,255,255,.9)',
+      'rgba(0,0,0,.75)',
+      4,
+    );
+
+  const toScreen = (wx, wy) => [x + wx * k, y + wy * k];
+  for (const p of pois()) icon(...toScreen(p.x, p.y), p.icon, p.bg, p.big ? 12 : p.small ? 7 : 10);
+  copDots(toScreen, 4.5);
+  const P = pp();
+  playerArrow(x + P.x * k, y + P.y * k, player.car ? player.car.a : player.a, 11);
+
+  // viseur sous la souris
+  if (mouse.x > x && mouse.x < x + size && mouse.y > y && mouse.y < y + size) {
+    ctx.strokeStyle = ROUTE_COLOR.waypoint;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(mouse.x, mouse.y, 11, 0, TAU);
+    ctx.moveTo(mouse.x - 17, mouse.y);
+    ctx.lineTo(mouse.x - 6, mouse.y);
+    ctx.moveTo(mouse.x + 6, mouse.y);
+    ctx.lineTo(mouse.x + 17, mouse.y);
+    ctx.moveTo(mouse.x, mouse.y - 17);
+    ctx.lineTo(mouse.x, mouse.y - 6);
+    ctx.moveTo(mouse.x, mouse.y + 6);
+    ctx.lineTo(mouse.x, mouse.y + 17);
+    ctx.stroke();
+  }
+
+  const room = W - (x + size);
+  if (room >= 200) drawLegend(x + size + 16, y, false);
+  else drawLegend(x + 10, y + 10, true);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const info = gps.route
+    ? `GPS : ${Math.round(gps.route.len / 2.2)} m jusqu'${gps.route.kind === 'job' ? 'à la livraison' : 'au repère'} · `
+    : '';
+  otext(
+    `${info}Clic : placer un repère · clic droit : l'effacer · G ou Échap : fermer`,
+    W / 2,
+    y + size + 20,
+    '600 14px system-ui',
+    '#ddd',
+    '#000',
+    3,
+  );
+}
+
+export { closeMap, drawBigMap, mapClick, openMap };

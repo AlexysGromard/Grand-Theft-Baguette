@@ -243,7 +243,7 @@ const ITEMS = {
       f: () => {
         if (S.job) return "!T'as déjà une livraison en cours.";
         startJob();
-        return 'Commande en main ! Suis la flèche verte. 🛵';
+        return 'Commande en main ! Suis le GPS. 🛵';
       },
     },
   ],

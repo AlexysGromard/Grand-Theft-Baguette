@@ -1,14 +1,14 @@
 // HUD : argent, vie, gyrophares, objectifs, minimap, compteur, messages.
 import { DPR, H, W, ctx } from '../core/canvas.js';
-import { M, S, player, pp } from '../core/state.js';
+import { S, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
 import { WLABEL, nearCar, nearDoor } from '../entities/player.js';
 import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
-import { MM } from '../ui/minimap.js';
-import { KMH, RC, WORLD } from '../world/layout.js';
-import { RADARS, SHOPS } from '../world/places.js';
+import { drawMinimap } from '../ui/minimap.js';
+import { KMH } from '../world/layout.js';
+import { RADARS } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
 
 function bar(x, y, w, h, v, c) {
@@ -101,57 +101,15 @@ function drawHUD() {
     });
   }
   // minimap
-  const ms = sm ? 130 : 190,
+  const ms = sm ? 150 : 200,
     mx = pad,
-    my = H - ms - pad,
-    s = ms / WORLD;
-  ctx.fillStyle = 'rgba(0,0,0,.55)';
-  rrPath(mx - 4, my - 4, ms + 8, ms + 8, 10);
-  ctx.fill();
-  ctx.drawImage(MM, mx, my, ms, ms);
-  ctx.fillStyle = 'rgba(239,65,53,.75)';
-  circ(mx + M.x * s, my + RC(2) * s, 4);
-  ctx.font = 'bold 9px system-ui';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const sh of SHOPS) {
-    ctx.fillStyle = '#111';
-    circ(mx + sh.dx * s, my + sh.dy * s, 5);
-    ctx.fillStyle = '#ffd23f';
-    ctx.fillText(sh.kind[0].toUpperCase(), mx + sh.dx * s, my + sh.dy * s + 0.5);
-  }
-  for (const r of RADARS) {
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(mx + r.x * s - 1.5, my + r.y * s - 1.5, 3, 3);
-  }
-  for (const c of S.cars)
-    if (c.cop && !c.wreck) {
-      ctx.fillStyle = Math.floor(S.time / 8) % 2 ? '#3d7bff' : '#ff3b3b';
-      circ(mx + c.x * s, my + c.y * s, 2.6);
-    }
-  const P = pp();
-  ctx.save();
-  ctx.translate(mx + P.x * s, my + P.y * s);
-  ctx.rotate(player.car ? player.car.a : player.a);
-  ctx.fillStyle = '#fff';
-  ctx.strokeStyle = '#000';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(6, 0);
-  ctx.lineTo(-4, -4);
-  ctx.lineTo(-2, 0);
-  ctx.lineTo(-4, 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
+    my = H - ms - pad;
+  drawMinimap(mx, my, ms);
   if (S.job) {
     const j = S.job,
       P2 = pp(),
       d = hyp(j.x - P2.x, j.y - P2.y),
       sec = Math.max(0, Math.ceil(j.t / 60));
-    ctx.fillStyle = '#2ee86b';
-    circ(mx + j.x * s, my + j.y * s, 4);
     const pj = project(j.x, 10, j.y);
     if (!pj.ok) {
       let ax = pj.x - W / 2,
