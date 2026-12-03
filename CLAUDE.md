@@ -18,7 +18,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `core/` : état global (`state.js`), réglages, utilitaires (`mulberry` pour l'aléatoire déterministe)
 - `world/` : la ville. **Modules purs** (ni DOM ni three.js) donc testables : `layout.js` (dimensions),
   `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`
-- `entities/` : joueur, piétons, véhicules, police, physique des voitures
+- `entities/` : joueur, piétons, véhicules, police. Conduite : réglages communs dans `TUNE`
+  (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`
 - `systems/` : effets, ramassables, pigeons
 - `game/` : boucle de mise à jour, vues et caméra, sauvegarde, objectifs
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock

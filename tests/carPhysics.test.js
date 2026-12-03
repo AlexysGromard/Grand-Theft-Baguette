@@ -1,35 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { carPhysics } from '../src/entities/carPhysics.js';
+import { carPhysics, smoothInput, updEngine } from '../src/entities/carPhysics.js';
 import { RC } from '../src/world/layout.js';
 
-const makeTestCar = () => ({
+const makeTestCar = (m = {}) => ({
   x: RC(1),
   y: RC(2),
   a: 0,
   vx: 0,
   vy: 0,
-  m: { acc: 0.12, max: 6, turn: 0.05, grip: 0.2 },
+  m: { acc: 0.12, max: 6, turn: 0.05, grip: 0.2, ...m },
 });
+const run = (c, n, thr, steer = 0, hb = false) => {
+  for (let i = 0; i < n; i++) carPhysics(c, thr, steer, hb, 1);
+};
 
 describe('carPhysics', () => {
   it("accélère jusqu'à la vitesse max sans la dépasser", () => {
     const c = makeTestCar();
-    for (let i = 0; i < 600; i++) carPhysics(c, 1, 0, false, 1);
+    run(c, 600, 1);
     expect(c.fwd).toBeLessThanOrEqual(c.m.max);
     expect(c.fwd).toBeGreaterThan(c.m.max * 0.95);
     expect(c.x).toBeGreaterThan(RC(1));
   });
 
+  it('pousse fort au démarrage et s’essouffle près de la vitesse max', () => {
+    const c = makeTestCar();
+    run(c, 1, 1);
+    const start = c.fwd;
+    run(c, 300, 1);
+    const before = c.fwd;
+    run(c, 1, 1);
+    expect(start).toBeGreaterThan(0);
+    expect(c.fwd - before).toBeLessThan(start / 2);
+  });
+
   it('la marche arrière est limitée à 38 % de la vitesse max', () => {
     const c = makeTestCar();
-    for (let i = 0; i < 600; i++) carPhysics(c, -1, 0, false, 1);
+    run(c, 600, -1);
     expect(c.fwd).toBeGreaterThanOrEqual(-c.m.max * 0.38);
     expect(c.fwd).toBeLessThan(0);
   });
 
   it('freiner en roulant allume les feux stop', () => {
     const c = makeTestCar();
-    for (let i = 0; i < 60; i++) carPhysics(c, 1, 0, false, 1);
+    run(c, 60, 1);
     carPhysics(c, -1, 0, false, 1);
     expect(c.brake).toBe(true);
   });
@@ -40,11 +54,33 @@ describe('carPhysics', () => {
     expect(c.a).toBe(0);
   });
 
-  it('le glissement latéral est amorti par le grip', () => {
+  it('on braque moins à pleine vitesse qu’en ville', () => {
+    const turnAt = (v) => {
+      const c = makeTestCar();
+      c.vx = v;
+      carPhysics(c, 0, 1, false, 1);
+      return c.a;
+    };
+    const city = turnAt(2.5),
+      top = turnAt(6);
+    expect(top).toBeLessThan(city * 0.7);
+    expect(top).toBeGreaterThan(city * 0.4);
+  });
+
+  it('un petit glissement est effacé par le grip', () => {
+    const c = makeTestCar();
+    c.vx = 0.01;
+    c.vy = 0.8;
+    carPhysics(c, 0, 0, false, 1);
+    expect(Math.abs(c.lat)).toBeCloseTo(0.8 * (1 - c.m.grip), 1);
+  });
+
+  it('au-delà de la limite, les pneus décrochent et la voiture glisse', () => {
     const c = makeTestCar();
     c.vy = 4; // dérapage pur
     carPhysics(c, 0, 0, false, 1);
-    expect(Math.abs(c.lat)).toBeCloseTo(4 * (1 - c.m.grip));
+    expect(Math.abs(c.lat)).toBeGreaterThan(4 * (1 - c.m.grip));
+    expect(Math.abs(c.lat)).toBeLessThan(4);
   });
 
   it('le frein à main réduit le grip (dérapage)', () => {
@@ -55,5 +91,98 @@ describe('carPhysics', () => {
     carPhysics(b, 0, 0, true, 1);
     expect(Math.abs(b.lat)).toBeGreaterThan(Math.abs(a.lat));
     expect(b.brake).toBe(true);
+  });
+
+  it('sans commande, une voiture qui glisse se remet droite sans tête-à-queue', () => {
+    const c = makeTestCar();
+    c.a = 0.6; // nez tourné de 35 degrés par rapport à la trajectoire
+    c.vx = 5;
+    run(c, 90, 0);
+    expect(Math.abs(c.lat)).toBeLessThan(0.1);
+    expect(Math.abs(c.a)).toBeLessThan(0.6); // le nez est revenu vers la trajectoire
+    expect(c.fwd).toBeGreaterThan(0);
+  });
+
+  it('un virage serré à pleine vitesse fait glisser un peu, sans perdre le contrôle', () => {
+    const c = makeTestCar({ max: 8.6, acc: 0.17, turn: 0.052 });
+    run(c, 300, 1);
+    run(c, 60, 1, 1);
+    expect(Math.abs(c.lat)).toBeGreaterThan(0.3);
+    expect(Math.abs(c.lat)).toBeLessThan(c.fwd);
+  });
+
+  it('au pas et sans commande, la voiture finit par s’arrêter', () => {
+    const c = makeTestCar();
+    c.vx = 0.2;
+    run(c, 60, 0);
+    expect(Math.abs(c.fwd)).toBeLessThan(0.01);
+  });
+});
+
+describe('commandes progressives', () => {
+  it('la direction monte en quelques images au lieu de sauter', () => {
+    const c = {};
+    const [, s1] = smoothInput(c, 0, 1, 1);
+    expect(s1).toBeLessThan(0.2);
+    for (let i = 0; i < 15; i++) smoothInput(c, 0, 1, 1);
+    expect(c.inSteer).toBe(1);
+  });
+
+  it('le volant revient au centre plus vite qu’il ne braque', () => {
+    const c = { inSteer: 1 };
+    let n = 0;
+    while (c.inSteer > 0 && n < 50) {
+      smoothInput(c, 0, 0, 1);
+      n++;
+    }
+    expect(n).toBeLessThan(10);
+  });
+
+  it('le contre-braquage repart immédiatement du centre', () => {
+    const c = { inSteer: 1 };
+    const [, s] = smoothInput(c, 0, -1, 1);
+    expect(s).toBeLessThanOrEqual(0);
+  });
+
+  it('le frein répond tout de suite, l’accélérateur progressivement', () => {
+    const c = {};
+    expect(smoothInput(c, 1, 0, 1)[0]).toBeLessThan(0.2);
+    expect(smoothInput(c, -1, 0, 1)[0]).toBe(-1);
+  });
+});
+
+describe('régime moteur', () => {
+  it('ralenti à l’arrêt, rapports qui montent avec la vitesse', () => {
+    const c = makeTestCar();
+    for (let i = 0; i < 30; i++) updEngine(c, 1);
+    expect(c.rpm).toBeLessThan(0.05);
+    expect(c.gear).toBe(1);
+    const gears = new Set();
+    for (let i = 0; i < 600; i++) {
+      carPhysics(c, 1, 0, false, 1);
+      updEngine(c, 1);
+      gears.add(c.gear);
+    }
+    expect(gears.size).toBeGreaterThanOrEqual(4);
+    expect(c.rpm).toBeGreaterThan(0.6);
+  });
+
+  it('le régime chute au passage du rapport supérieur', () => {
+    const c = makeTestCar();
+    let prev = { gear: 1, rpm: 0 },
+      drops = 0;
+    for (let i = 0; i < 600; i++) {
+      carPhysics(c, 1, 0, false, 1);
+      updEngine(c, 1);
+      if (c.gear > prev.gear) {
+        for (let k = 0; k < 10; k++) {
+          carPhysics(c, 1, 0, false, 1);
+          updEngine(c, 1);
+        }
+        if (c.rpm < prev.rpm) drops++;
+      }
+      prev = { gear: c.gear, rpm: c.rpm };
+    }
+    expect(drops).toBeGreaterThanOrEqual(2);
   });
 });

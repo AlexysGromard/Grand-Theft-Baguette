@@ -2,14 +2,14 @@
 import { S, cam, player } from '../core/state.js';
 import { settings } from '../core/settings.js';
 import { hyp } from '../core/utils.js';
+import { createEngine } from './engineSound.js';
 
 /* ================= AUDIO ================= */
 let AC = null,
   MG = null,
   sirenO,
   sirenG,
-  engO,
-  engG,
+  engine,
   NBUF;
 function initAudio() {
   try {
@@ -31,17 +31,10 @@ function initAudio() {
     f.connect(sirenG);
     sirenG.connect(MG);
     sirenO.start();
-    engO = AC.createOscillator();
-    engO.type = 'sawtooth';
-    engG = AC.createGain();
-    engG.gain.value = 0;
-    const f2 = AC.createBiquadFilter();
-    f2.type = 'lowpass';
-    f2.frequency.value = 420;
-    engO.connect(f2);
-    f2.connect(engG);
-    engG.connect(MG);
-    engO.start();
+    engine = createEngine(AC, MG, NBUF, () => {
+      sfxNoise(0.07, 0.16, 700);
+      sfxBeep(70, 0.06, 'square', 0.06, 40);
+    });
   } catch {
     AC = null;
   }
@@ -105,7 +98,6 @@ const sfxAlert = () => {
   sfxBeep(660, 0.1, 'square', 0.08);
   setTimeout(() => sfxBeep(880, 0.14, 'square', 0.08), 110);
 };
-const sfxScreech = () => sfxNoise(0.12, 0.05, 2500, 'bandpass');
 function sfxHonk(v) {
   v = v || 1;
   sfxBeep(370, 0.17, 'square', 0.09 * v);
@@ -116,7 +108,7 @@ function sfxHonk(v) {
   }, 220);
 }
 
-function updAudio() {
+function updAudio(dt = 1) {
   if (!AC) return;
   const t = AC.currentTime;
   let sd = 1e9;
@@ -128,10 +120,7 @@ function updAudio() {
       }
   sirenG.gain.setTargetAtTime(sd < 1000 ? 0.06 * (1 - sd / 1000) : 0, t, 0.1);
   sirenO.frequency.setValueAtTime(Math.floor(S.time / 34) % 2 ? 435 : 580, t);
-  if (player.car && !S.over) {
-    engO.frequency.setTargetAtTime(38 + Math.abs(player.car.fwd) * 15, t, 0.05);
-    engG.gain.setTargetAtTime(0.045, t, 0.1);
-  } else engG.gain.setTargetAtTime(0, t, 0.1);
+  engine.update(player.car && !S.over && !player.car.wreck ? player.car : null, dt);
 }
 
 /** Applique le volume général et la coupure du son (touche M). */
@@ -154,7 +143,6 @@ export {
   sfxHit,
   sfxHonk,
   sfxNoise,
-  sfxScreech,
   sfxShotgun,
   sfxThump,
   updAudio,
