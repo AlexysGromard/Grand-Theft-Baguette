@@ -2,7 +2,7 @@
 import { sfxAlert, sfxBeep, sfxGun, sfxHonk, sfxNoise, sfxShotgun } from '../audio/audio.js';
 import { K, S, mouse, player, pp } from '../core/state.js';
 import { angDiff, hyp, pick, rand } from '../core/utils.js';
-import { isThirdPerson, onVehicleChange, view, viewYaw } from '../game/view.js';
+import { isThirdPerson, moveYaw, onVehicleChange, view, viewYaw } from '../game/view.js';
 import { copsNear, hitPed, makePed, say } from './peds.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
@@ -157,7 +157,7 @@ function updatePlayer(dt) {
     let mx, my;
     if (tps) {
       // 3e personne : avancer = vers où regarde la caméra
-      const yaw = viewYaw(),
+      const yaw = moveYaw(fwd, strafe),
         fx = Math.cos(yaw),
         fy = Math.sin(yaw);
       mx = fx * fwd - fy * strafe;

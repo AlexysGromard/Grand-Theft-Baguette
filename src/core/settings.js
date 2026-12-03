@@ -9,6 +9,7 @@ const DEFAULTS = {
   carView: 'chase', // vue en voiture (touche V) : 'top' | 'chase' | 'chaseFar' | 'hood'
   mouseSens: 0.5, // sensibilité de la souris en vue 3e personne (0..1)
   invertY: false, // inverser l'axe vertical de la souris
+  autoCam: true, // à pied, la caméra repasse dans le dos du personnage quand on joue au clavier
   shake: true, // tremblements d'écran (chocs, explosions)
   station: 'musette', // station de l'autoradio
   gpsVoice: true, // consignes vocales du GPS en voiture

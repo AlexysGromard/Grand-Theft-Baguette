@@ -2,8 +2,9 @@
 // La simulation reste en 2D (x, y) ; la caméra 3D est placée à partir de `yaw` (cap, même convention que
 // player.a : atan2(dy, dx)) et `pitch` (inclinaison vers le bas, en radians).
 import { setSetting, settings } from '../core/settings.js';
-import { S, player } from '../core/state.js';
+import { S, mouse, player } from '../core/state.js';
 import { PI, angDiff, clamp } from '../core/utils.js';
+import { FOLLOW_AFTER, MOUSE_ACTIVE, followStep, movementYaw } from './cameraFollow.js';
 import { toast } from './objectives.js';
 
 /**
@@ -37,6 +38,8 @@ const view = {
   carYaw: 0, // décalage du regard par rapport au cap de la voiture
   carPitch: 0,
   idle: RECENTER_AFTER,
+  footIdle: FOLLOW_AFTER, // frames depuis le dernier mouvement de souris, à pied
+  move: { yaw: 0, keys: '' }, // repère figé des déplacements (voir cameraFollow.js)
   aiming: false, // clic droit maintenu
   lookBack: false, // C maintenu en voiture
 };
@@ -77,6 +80,7 @@ function mouseLook(dx, dy) {
   } else {
     view.yaw += dx * k;
     view.pitch = clamp(view.pitch + dy * k * sy, PITCH_MIN, PITCH_MAX);
+    view.footIdle = 0;
   }
 }
 
@@ -87,10 +91,31 @@ function viewYaw() {
   return c.a + view.carYaw + (view.lookBack ? PI : 0);
 }
 
-/** Appelée à chaque frame : recentrage auto en voiture. */
+const isAiming = () => view.aiming || mouse.down;
+
+/**
+ * Cap de référence des déplacements à pied, pour les touches enfoncées (fwd, strafe).
+ * Suit la caméra en direct quand on vise ou qu'on bouge la souris ; sinon il reste figé tant que la
+ * combinaison de touches ne change pas, pour que l'auto-suivi de la caméra ne fasse pas tourner en rond.
+ */
+function moveYaw(fwd, strafe) {
+  const live = isAiming() || view.footIdle < MOUSE_ACTIVE || !settings.autoCam;
+  return movementYaw(view.move, `${fwd},${strafe}`, view.yaw, live);
+}
+
+/** Appelée à chaque frame : auto-suivi à pied, recentrage en voiture. */
 function updView(dt) {
   const c = player.car;
-  if (!c) return;
+  if (!c) {
+    view.footIdle += dt;
+    // au clavier : la caméra repasse progressivement dans le dos du personnage quand il marche
+    if (settings.autoCam && isThirdPerson() && player.moving && !isAiming() && view.footIdle > FOLLOW_AFTER) {
+      view.yaw = followStep(view.yaw, player.a, dt);
+      const def = currentView().pitch ?? view.pitch;
+      view.pitch += (def - view.pitch) * (1 - Math.pow(0.99, dt));
+    }
+    return;
+  }
   view.idle += dt;
   // la caméra revient derrière la voiture si on ne touche plus la souris, ou plus vite quand on roule
   if (view.idle > RECENTER_AFTER || Math.abs(c.fwd) > 3) {
@@ -114,4 +139,15 @@ function onVehicleChange(fromYaw) {
   }
 }
 
-export { AIM, currentView, cycleView, isThirdPerson, mouseLook, onVehicleChange, updView, view, viewYaw };
+export {
+  AIM,
+  currentView,
+  cycleView,
+  isThirdPerson,
+  mouseLook,
+  moveYaw,
+  onVehicleChange,
+  updView,
+  view,
+  viewYaw,
+};
