@@ -675,45 +675,62 @@ for (const s of SHOPS) {
   }
   const th = Math.atan2(nx, nz),
     st = SHOPSTYLE[s.kind];
-  const sign = new T.Mesh(
-    new T.PlaneGeometry(64, 15),
-    new T.MeshBasicMaterial({
-      map: ctex(256, 60, (g, w, h) => {
-        g.fillStyle = st.c;
-        g.fillRect(0, 0, w, h);
-        g.strokeStyle = st.c2;
-        g.lineWidth = 6;
-        g.strokeRect(3, 3, w - 6, h - 6);
-        g.fillStyle = s.kind === 'garage' ? '#222' : '#fff';
-        g.font = '38px Anton, Impact, sans-serif';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText(st.t, w / 2, h / 2 + 2);
+  if (s.kind === 'bonneteau') {
+    // table en carton du bonneteur, trois cartes posées dessus
+    const tx = s.dx + nx * 14,
+      tz = s.dy + nz * 14;
+    const table = new T.Mesh(box(16, 9, 10), mat('#b08850'));
+    table.position.set(tx, 4.5, tz);
+    table.rotation.y = th;
+    table.castShadow = true;
+    scene.add(table);
+    for (const k of [-1, 0, 1]) {
+      const card = new T.Mesh(box(3, 0.3, 4.4), mat(k ? '#1d3f8f' : '#f5f5f5'));
+      card.position.set(tx + nz * k * 4.5, 9.2, tz - nx * k * 4.5);
+      card.rotation.y = th;
+      scene.add(card);
+    }
+  } else {
+    const sign = new T.Mesh(
+      new T.PlaneGeometry(64, 15),
+      new T.MeshBasicMaterial({
+        map: ctex(256, 60, (g, w, h) => {
+          g.fillStyle = st.c;
+          g.fillRect(0, 0, w, h);
+          g.strokeStyle = st.c2;
+          g.lineWidth = 6;
+          g.strokeRect(3, 3, w - 6, h - 6);
+          g.fillStyle = s.kind === 'garage' ? '#222' : '#fff';
+          g.font = '38px Anton, Impact, sans-serif';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(st.t, w / 2, h / 2 + 2);
+        }),
       }),
-    }),
-  );
-  sign.position.set(x + nx * 0.8, 31, z + nz * 0.8);
-  sign.rotation.y = th;
-  scene.add(sign);
-  const aw = new T.Mesh(
-    box(52, 2.5, 12),
-    new T.MeshLambertMaterial({
-      map: ctex(64, 16, (g, w, h) => {
-        for (let i = 0; i < 8; i++) {
-          g.fillStyle = i % 2 ? st.c2 : st.c;
-          g.fillRect(i * 8, 0, 8, h);
-        }
+    );
+    sign.position.set(x + nx * 0.8, 31, z + nz * 0.8);
+    sign.rotation.y = th;
+    scene.add(sign);
+    const aw = new T.Mesh(
+      box(52, 2.5, 12),
+      new T.MeshLambertMaterial({
+        map: ctex(64, 16, (g, w, h) => {
+          for (let i = 0; i < 8; i++) {
+            g.fillStyle = i % 2 ? st.c2 : st.c;
+            g.fillRect(i * 8, 0, 8, h);
+          }
+        }),
       }),
-    }),
-  );
-  aw.position.set(x + nx * 6, 19, z + nz * 6);
-  aw.rotation.y = th;
-  aw.castShadow = true;
-  scene.add(aw);
-  const door = new T.Mesh(new T.PlaneGeometry(13, 18), mat('#2a2f36'));
-  door.position.set(x + nx * 0.6, 9, z + nz * 0.6);
-  door.rotation.y = th;
-  scene.add(door);
+    );
+    aw.position.set(x + nx * 6, 19, z + nz * 6);
+    aw.rotation.y = th;
+    aw.castShadow = true;
+    scene.add(aw);
+    const door = new T.Mesh(new T.PlaneGeometry(13, 18), mat('#2a2f36'));
+    door.position.set(x + nx * 0.6, 9, z + nz * 0.6);
+    door.rotation.y = th;
+    scene.add(door);
+  }
   if (s.kind === 'tabac') {
     const d = new T.Mesh(
       new T.PlaneGeometry(12, 12).rotateZ(PI / 4).scale(1, 1.6, 1),

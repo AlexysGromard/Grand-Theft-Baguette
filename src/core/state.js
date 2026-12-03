@@ -12,6 +12,7 @@ const S = {
   nades: [],
   boules: [], // pétanque : boules et cochonnet posés au sol
   debris: [], // morceaux de mobilier renversé
+  bonnClosed: 0, // le bonneteur a fui : temps avant son retour
   broken: [], // mobilier cassé à effacer du décor fusionné (rendu)
   skids: [],
   toasts: [],

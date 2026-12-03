@@ -16,6 +16,7 @@ import { isLocked, lockUnavailable, onUnexpectedUnlock, releaseLock, requestLock
 import { toast } from './game/objectives.js';
 import { setPaused } from './ui/menu.js';
 import { buy, closeShop, shopTab } from './ui/shop.js';
+import { casinoKey, casinoOpen, closeCasino } from './ui/casino.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 import { togglePerfOverlay } from './render/quality.js';
@@ -25,6 +26,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'F3') {
     e.preventDefault(); // F3 = « rechercher » dans le navigateur
     if (!e.repeat) togglePerfOverlay();
+    return;
+  }
+  if (casinoOpen()) {
+    if (e.code === 'Escape') {
+      closeCasino();
+      relockAfter(e);
+    } else casinoKey(e);
     return;
   }
   if (S.shop) {

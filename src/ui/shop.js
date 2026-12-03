@@ -7,6 +7,7 @@ import { MODELS, makeCar } from '../entities/vehicles.js';
 import { obj, toast } from '../game/objectives.js';
 import { popText } from '../systems/effects.js';
 import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
+import { openCasino } from './casino.js';
 import { blocks, perimPos } from '../world/city.js';
 import { KMH, NB } from '../world/layout.js';
 import { curbSpot } from '../world/places.js';
@@ -424,6 +425,7 @@ const shopEl = document.getElementById('shop'),
 const isOwned = (it) =>
   (!!it.own && !!player.owned[it.own]) || (!!it.ownCar && player.cars.includes(it.ownCar));
 function openShop(sh) {
+  if (sh.kind === 'casino' || sh.kind === 'bonneteau') return openCasino(sh);
   S.shop = sh;
   S.shopTab = null;
   mouse.down = false;

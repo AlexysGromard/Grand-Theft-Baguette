@@ -44,6 +44,35 @@
       </div>
     </div>
 
+    <div id="casino" class="ov hidden">
+      <div class="card casino">
+        <div class="shead">
+          <h2 id="cname"></h2>
+          <div id="cmoney"></div>
+        </div>
+        <div id="ctabs"></div>
+        <div class="cgame">
+          <canvas id="ccanvas" width="560" height="300"></canvas>
+          <div id="cside"></div>
+        </div>
+        <div class="cbet">
+          <label>Mise <input id="cstake" type="number" min="1" step="1" value="10" /> €</label>
+          <button id="c10" class="chip">+10</button>
+          <button id="c100" class="chip">+100</button>
+          <button id="c1000" class="chip">+1 000</button>
+          <button id="cx2" class="chip">x2</button>
+          <button id="chalf" class="chip">÷2</button>
+          <button id="callin" class="chip allin">TAPIS</button>
+          <button id="cplay">Jouer (Espace)</button>
+        </div>
+        <div id="cmsg"></div>
+        <div class="sfoot">
+          <span class="fine">La maison gagne toujours. Ou presque.</span>
+          <button id="cclose" class="ghost">Sortir (Échap)</button>
+        </div>
+      </div>
+    </div>
+
     <div id="pause" class="ov hidden">
       <div class="card pause">
         <div class="shead">

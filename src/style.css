@@ -185,7 +185,8 @@ button {
   gap: 12px;
   flex-wrap: wrap;
 }
-#smoney {
+#smoney,
+#cmoney {
   font:
     400 24px Anton,
     Impact,
@@ -492,4 +493,164 @@ button.danger:hover {
 #err .ghost {
   min-height: 34px;
   flex-shrink: 0;
+}
+
+/* casino : table de jeu dessinée à gauche, options du pari à droite */
+.card.casino {
+  max-width: 980px;
+}
+#ctabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.cgame {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) 1fr;
+  gap: 14px;
+  align-items: start;
+}
+#ccanvas {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid #2f3446;
+  cursor: pointer;
+}
+#cside h3 {
+  margin: 0 0 8px;
+}
+#cside p {
+  margin: 8px 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  background: #1f2330;
+  border: 1px solid #2f3446;
+  color: #e6e8ee;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: 600 13px system-ui;
+}
+.chip:hover {
+  border-color: #ffd23f;
+}
+.chip.on {
+  background: #ffd23f;
+  border-color: #ffd23f;
+  color: #16181f;
+}
+.chip.allin {
+  background: #c8102e;
+  border-color: #c8102e;
+  color: #fff;
+}
+#cside .row input,
+.cbet input {
+  width: 110px;
+  background: #0f1117;
+  color: #fff;
+  border: 1px solid #2f3446;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: 600 15px system-ui;
+}
+.pays {
+  border-collapse: collapse;
+  margin-top: 10px;
+  font: 600 13px system-ui;
+}
+.pays th,
+.pays td {
+  padding: 3px 9px;
+  text-align: right;
+  color: #cfd3de;
+}
+.pays th {
+  color: #9aa1b2;
+  font-size: 11px;
+}
+.pays .sym {
+  font-size: 20px;
+  text-align: center;
+}
+.horses {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.horse {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  background: #1f2330;
+  border: 1px solid #2f3446;
+  border-radius: 8px;
+  color: #fff;
+  padding: 4px 8px;
+  font: 600 13px system-ui;
+  text-align: left;
+}
+.horse.on {
+  border-color: #ffd23f;
+}
+.horse .num {
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: #fff;
+  text-shadow: 0 0 2px #000;
+}
+.horse .odds {
+  color: #7fe08a;
+}
+.cbet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.cbet label {
+  font-weight: 600;
+  margin-right: 4px;
+}
+#cplay {
+  margin-left: auto;
+  border: 0;
+  border-radius: 10px;
+  background: #ef4135;
+  color: #fff;
+  padding: 8px 18px;
+  font:
+    400 20px Anton,
+    Impact,
+    sans-serif;
+  box-shadow: 0 3px 0 #a5261d;
+}
+#cmsg {
+  min-height: 24px;
+  margin: 12px 0 4px;
+  font-weight: 600;
+  color: #ffd23f;
+}
+#cmsg.win {
+  color: #7fe08a;
+}
+#cmsg.lose {
+  color: #ff8a80;
+}
+@media (max-width: 820px) {
+  .cgame {
+    grid-template-columns: 1fr;
+  }
 }

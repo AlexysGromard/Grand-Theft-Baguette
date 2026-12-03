@@ -204,6 +204,7 @@ function hitPed(p, dmg, kx, ky, src, kt) {
   if (Math.random() < 0.5)
     popText(p.x, p.y - 14, pick(['AÏE !', 'OUILLE !', 'PAF !', 'BOUM !', 'AÏEUH !']), '#ffd93b');
   sfxHit();
+  if (p.bonneteur) bonneteurHit(p, src);
   if (alive && p.hp <= 0) {
     if (p.type === 'civ') spawnPickup(p.x, p.y, 'cash', ri(15, 60));
     else if (p.type === 'manif') spawnPickup(p.x, p.y, Math.random() < 0.5 ? 'merguez' : 'cash', ri(3, 12));
@@ -267,10 +268,39 @@ function updPed(p, dt) {
     }
     return;
   }
-  if (p.type === 'civ') updCiv(p, dt);
+  if (p.bonneteur) updBonneteur(p);
+  else if (p.type === 'civ') updCiv(p, dt);
   else if (p.type === 'manif') updManif(p, dt);
   else if (p.type === 'crs') updCrs(p, dt);
   else updCop(p, dt);
+}
+const BONN_SAY = [
+  'Où elle est, la dame ?',
+  'Facile, facile !',
+  'Regarde bien, regarde bien...',
+  'Allez, on tente sa chance !',
+];
+/** Le bonneteur reste derrière sa table, face à la rue, et racole les passants. */
+function updBonneteur(p) {
+  p.x = p.hx;
+  p.y = p.hy;
+  p.a = p.ha;
+  p.moving = false;
+  if (p.sayT <= 0 && Math.random() < 0.004 && hyp(player.x - p.x, player.y - p.y) < 260)
+    say(p, pick(BONN_SAY));
+}
+/** Frappé : il lâche sa caisse et file ; un témoin (agent ou passant proche) appelle la police. */
+function bonneteurHit(p, src) {
+  p.bonneteur = false;
+  p.blk = nearestBlock(p.x, p.y);
+  S.bonnClosed = 60 * 120;
+  spawnPickup(p.x, p.y, 'cash', ri(150, 400));
+  say(p, 'Ma caisse !');
+  if (src !== 'player') return;
+  const seen =
+    copsNear(p, 600) ||
+    S.peds.some((q) => q.type === 'civ' && q !== p && q.state !== 'dead' && hyp(q.x - p.x, q.y - p.y) < 300);
+  if (seen) addWanted(1, 'Un passant a vu tabasser le bonneteur : il appelle le 17 !');
 }
 function updCiv(p, dt) {
   if (p.state === 'return') {

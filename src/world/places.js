@@ -17,6 +17,9 @@ const SHOPS = [
   { kind: 'grec', name: 'Le Grec « Sandwich-Frites »', bx: 2, by: 3, side: 'S', off: 0.4 },
   { kind: 'hopital', name: 'Hôpital Sainte-Baguette', bx: 0, by: 2, side: 'E', off: 0.5 },
   { kind: 'concession', name: "Concession « Prestige de l'Étoile »", bx: 5, by: 2, side: 'S', off: 0.5 },
+  { kind: 'casino', name: 'Casino « Le Grand Baccara »', bx: 6, by: 2, side: 'S', off: 0.5 },
+  // pas une boutique : une table en carton sur le trottoir, tenue par le bonneteur (game/update.js)
+  { kind: 'bonneteau', name: 'Bonneteau de Barbès', bx: 7, by: 3, side: 'N', off: 0.4 },
 ];
 for (const s of SHOPS) {
   const b = blocks[s.by][s.bx];
@@ -43,6 +46,8 @@ const SHOPSTYLE = {
   grec: { c: '#2a7a3b', c2: '#fff', t: 'GREC', ic: '🥙' },
   hopital: { c: '#d63031', c2: '#fff', t: 'URGENCES', ic: '🏥' },
   concession: { c: '#151515', c2: '#d4af37', t: 'CONCESSION', ic: '🏎️' },
+  casino: { c: '#5b0f1a', c2: '#d4af37', t: 'CASINO', ic: '🎰' },
+  bonneteau: { c: '#3b2a1a', c2: '#f2f2f2', t: 'BONNETEAU', ic: '🃏' },
 };
 // sens de circulation à droite : place de stationnement devant la porte, dans le sens des voitures garées
 const CURB = { S: [0, 1, PI], N: [0, -1, 0], E: [1, 0, PI / 2], W: [-1, 0, -PI / 2] };

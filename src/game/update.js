@@ -7,6 +7,7 @@ import {
   CRS_SAY,
   copsNear,
   freeSlot,
+  makePed,
   say,
   spawnCiv,
   spawnCrs,
@@ -169,6 +170,20 @@ function cleanup() {
   });
   S.bullets = S.bullets.filter((b) => b.life > 0);
 }
+/** Le bonneteur de Barbès tient sa table quand le joueur passe dans le coin (sauf s'il a été chassé). */
+function updBonneteur(dt) {
+  if (S.bonnClosed > 0) {
+    S.bonnClosed -= dt;
+    return;
+  }
+  const s = SHOPS.find((s) => s.kind === 'bonneteau');
+  if (hyp(s.dx - player.x, s.dy - player.y) > 900 || S.peds.some((p) => p.bonneteur)) return;
+  const q = curbSpot(s),
+    p = makePed('civ', s.dx, s.dy);
+  Object.assign(p, { bonneteur: true, hx: s.dx, hy: s.dy, ha: Math.atan2(q.y - s.dy, q.x - s.dx) });
+  Object.assign(p, { hat: 'beret', shirt: '#3b3b3b', stripes: false, baguette: false, acc: null });
+  S.peds.push(p);
+}
 function updWanted(dt) {
   if (S.wanted <= 0) return;
   const P = pp();
@@ -327,6 +342,7 @@ function update(dt) {
   updBullets(dt);
   updNades(dt);
   updBoules(dt);
+  updBonneteur(dt);
   updDebris(dt);
   updGas(dt);
   updParts(dt);
