@@ -108,7 +108,7 @@ Secrets à définir dans l'environnement GitHub **VPS** (Settings → Environmen
 - **CSP stricte** injectée dans `index.html` au build (`vite.config.js`) : seuls les scripts, styles et polices du site sont autorisés ; un script injecté est bloqué.
 - **Données du `localStorage` validées** (`src/game/saveFormat.js`, `sanitizeSettings` dans `src/core/settings.js`) : une sauvegarde ou des réglages trafiqués ou corrompus sont nettoyés au lieu de faire planter le jeu.
 - **Pas d'injection HTML** : les textes affichés passent par `textContent`.
-- **Dépendances** : `npm audit` à 0 vulnérabilité, Dependabot propose les mises à jour sur `dev`.
+- **Dépendances** : `npm audit` à 0 vulnérabilité ; les mises à jour se font à la main (`npm outdated`).
 
 ### En-têtes HTTP à configurer sur le serveur
 
