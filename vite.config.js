@@ -38,7 +38,7 @@ export default defineConfig({
   base: './',
   plugins: [cspMeta()],
   build: {
-    // three.js pèse à lui seul ~600 Ko minifié (~160 Ko gzip) : c'est attendu.
-    chunkSizeWarningLimit: 800,
+    // three.js (~600 Ko) + postprocessing : un peu moins de 800 Ko minifié. C'est attendu.
+    chunkSizeWarningLimit: 900,
   },
 });

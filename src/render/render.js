@@ -4,12 +4,14 @@ import { S } from '../core/state.js';
 import { AF, otext, rrPath } from './draw2d.js';
 import { drawHUD } from './hud.js';
 import { cam3D, occlude, project } from './three/camera.js';
-import { camLook, camera, renderer, scene } from './three/engine.js';
+import { camLook, renderer } from './three/engine.js';
 import { sync3D } from './three/entities3d.js';
 import { drawWheel } from '../ui/wheel.js';
 import { syncGps3D } from './three/gps3d.js';
 import { drawBigMap } from '../ui/bigmap.js';
 import { recordRenderInfo, qualityLabel, stats } from './quality.js';
+import { renderPost } from './three/postfx.js';
+import { updateSky } from './three/sky.js';
 
 function bubbleS(x, y, s, col) {
   ctx.font = 'bold 12px system-ui';
@@ -32,7 +34,9 @@ function render() {
   syncGps3D();
   cam3D();
   occlude();
-  renderer.render(scene, camera);
+  updateSky();
+  renderer.info.reset();
+  renderPost();
   recordRenderInfo();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);

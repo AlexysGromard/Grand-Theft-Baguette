@@ -3,6 +3,7 @@ import { setSetting, settings } from '../core/settings.js';
 import { S } from '../core/state.js';
 import { toast } from '../game/objectives.js';
 import { renderer, scene, setMaxPixelRatio, sun } from './three/engine.js';
+import { resizePost, setPostQuality } from './three/postfx.js';
 
 const LEVELS = {
   high: { label: 'Haute', pixelRatio: 1.5, shadows: 2048 },
@@ -30,6 +31,8 @@ function apply(name) {
     shadowsChanged = !!q.shadows !== renderer.shadowMap.enabled;
   level = name;
   setMaxPixelRatio(q.pixelRatio);
+  resizePost();
+  setPostQuality(name);
   renderer.shadowMap.enabled = q.shadows > 0;
   if (q.shadows && sun.shadow.mapSize.x !== q.shadows) {
     sun.shadow.mapSize.set(q.shadows, q.shadows);
