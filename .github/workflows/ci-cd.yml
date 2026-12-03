@@ -1,0 +1,105 @@
+name: CI/CD Grand Theft Baguette
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  # Sous-dossier du site sur le VPS : ${PROJECT_PATH}/grand-theft-baguette
+  SITE_DIR: grand-theft-baguette
+
+jobs:
+  build:
+    name: Lint, tests et build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: build-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        # Les noms de fichiers JS/CSS contiennent un hash : le navigateur et Cloudflare ne servent jamais un vieux build.
+        run: |
+          npm run build
+          test -f dist/index.html
+          grep -q 'Content-Security-Policy' dist/index.html
+
+      - name: Upload site
+        uses: actions/upload-artifact@v4
+        with:
+          name: gtb-site
+          path: dist/
+          retention-days: 7
+
+  deploy:
+    name: Deploy to VPS
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: VPS
+    concurrency:
+      group: deploy-vps-gtb
+      cancel-in-progress: false
+    steps:
+      - name: Download site
+        uses: actions/download-artifact@v4
+        with:
+          name: gtb-site
+          path: dist
+
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+
+      - name: Trust VPS host key
+        # Avec le secret VPS_KNOWN_HOSTS (sortie de `ssh-keyscan -p PORT HOTE`), la clé du serveur est vérifiée
+        # et une attaque de l'homme du milieu est impossible. Sans lui, on accepte la clé à la première connexion.
+        env:
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            echo "SSH_OPTS=-o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Secret VPS_KNOWN_HOSTS absent : la clé du serveur n'est pas vérifiée."
+            echo "SSH_OPTS=-o StrictHostKeyChecking=accept-new" >> "$GITHUB_ENV"
+          fi
+
+      - name: Sync files with rsync
+        env:
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          PROJECT_PATH: ${{ secrets.PROJECT_PATH }}
+        run: |
+          SSH="ssh ${SSH_OPTS} -p ${VPS_PORT}"
+          $SSH "${VPS_USER}@${VPS_HOST}" "mkdir -p '${PROJECT_PATH}/${SITE_DIR}'"
+          rsync -rtz --delete --chmod=D755,F644 -e "$SSH" \
+            dist/ "${VPS_USER}@${VPS_HOST}:${PROJECT_PATH}/${SITE_DIR}/"

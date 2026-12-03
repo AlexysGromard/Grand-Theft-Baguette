@@ -14,3 +14,10 @@ updates:
       # three.js : montée de version manuelle (le rendu doit être revérifié à chaque fois)
       - dependency-name: three
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
+
+  # Versions des actions utilisées par le workflow CI/CD
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    target-branch: dev

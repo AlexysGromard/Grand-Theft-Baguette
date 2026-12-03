@@ -1,5 +1,7 @@
 # Grand Theft Baguette 🥖
 
+[![CI/CD](https://github.com/AlexysGromard/Grand-Theft-Baguette/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/AlexysGromard/Grand-Theft-Baguette/actions/workflows/ci-cd.yml)
+
 Jeu d'action en vue de dessus façon parodie, version Hexagone : radars à chaque coin de rue, manif place de la République, CRS, armurerie dans la cité et Clio garée en double file.
 
 ## Lancer le jeu
@@ -64,6 +66,15 @@ La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu
 - Qualité : ESLint, Prettier, Vitest
 
 Le rendu a été calé à l'origine sur three.js r128. Pour garder exactement le même look, `src/render/three/engine.js` désactive la gestion des couleurs introduite en r152 et compense les intensités lumineuses physiques de r155 (× π).
+
+## Déploiement
+
+Le workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) :
+
+- sur chaque push (`main`, `dev`) et chaque pull request : lint, formatage, tests unitaires et build ;
+- sur `main` uniquement : envoi du dossier `dist/` sur le VPS en `rsync` (SSH), dans `${PROJECT_PATH}/grand-theft-baguette/`.
+
+Secrets à définir dans l'environnement GitHub **VPS** (Settings → Environments) : `VPS_SSH_KEY`, `VPS_USER`, `VPS_HOST`, `VPS_PORT`, `PROJECT_PATH`, et de préférence `VPS_KNOWN_HOSTS` (sortie de `ssh-keyscan -p <port> <hôte>`) pour que la clé du serveur soit vérifiée.
 
 ## Sécurité
 
