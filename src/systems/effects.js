@@ -1,10 +1,10 @@
 // Projectiles, lacrymos, particules et textes flottants.
 import { sfxNoise } from '../audio/audio.js';
 import { S, cam, player, pp } from '../core/state.js';
-import { hyp, rand } from '../core/utils.js';
+import { hyp, pick, rand } from '../core/utils.js';
 import { hitPed } from '../entities/peds.js';
 import { addWanted, hurtPlayer } from '../entities/player.js';
-import { carCircles, carDamage, wake } from '../entities/vehicles.js';
+import { blast, carCircles, carDamage, wake } from '../entities/vehicles.js';
 import { insideSolid } from '../world/city.js';
 
 /* projectiles & effets */
@@ -16,6 +16,8 @@ function updBullets(dt) {
     for (let st = 0; st < 2 && b.life > 0; st++) {
       b.x += (b.vx * dt) / 2;
       b.y += (b.vy * dt) / 2;
+      if (b.boom && Math.random() < 0.5)
+        S.parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 25, max: 25, size: 5, type: 'smoke' });
       if (insideSolid(b.x, b.y)) {
         b.life = 0;
         sparks(b.x, b.y, 2);
@@ -62,16 +64,53 @@ function updBullets(dt) {
       }
     }
     b.life -= dt;
+    // roquette : explose à l'impact ou en bout de course
+    if (b.boom && b.life <= 0 && !b.done) {
+      b.done = true;
+      blast(b.x, b.y, b.boom, 'player');
+    }
   }
 }
-function throwNade(x, y, tx, ty) {
-  S.nades.push({ x0: x, y0: y, x1: tx, y1: ty, t: 0, dur: 50 });
+const FIREWORKS = ['#ff4d6d', '#ffd23f', '#3fa7d6', '#7fe08a', '#c77dff', '#ffffff'];
+/** kind : absent = lacrymo des CRS ; sinon boule, grenade ou mortier, lancés par le joueur. */
+function throwNade(x, y, tx, ty, kind) {
+  S.nades.push({ x0: x, y0: y, x1: tx, y1: ty, t: 0, dur: kind === 'mortier' ? 80 : 50, kind });
+}
+function landNade(n) {
+  if (n.kind === 'grenade') blast(n.x1, n.y1, 110, 'player');
+  else if (n.kind === 'mortier') {
+    blast(n.x1, n.y1, 90, 'player');
+    for (let i = 0; i < 5; i++)
+      popText(
+        n.x1 + rand(-50, 50),
+        n.y1 + rand(-50, 10),
+        pick(['🎆', '✨', '💥', 'VIVE LA FRANCE !']),
+        pick(FIREWORKS),
+        24,
+      );
+  } else {
+    let best = null,
+      bd = 20;
+    for (const p of S.peds) {
+      const d = hyp(p.x - n.x1, p.y - n.y1);
+      if (p.state !== 'dead' && d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    if (best) hitPed(best, 45, (n.x1 - n.x0) * 0.01, (n.y1 - n.y0) * 0.01, 'player');
+    popText(n.x1, n.y1 - 12, best ? 'CARREAU !' : 'PLOC.', '#ffd93b', 18);
+  }
 }
 function updNades(dt) {
   for (const n of S.nades) {
     n.t += dt;
     if (n.t >= n.dur) {
       n.done = true;
+      if (n.kind) {
+        landNade(n);
+        continue;
+      }
       S.gas.push({ x: n.x1, y: n.y1, r: 10, max: rand(60, 80), life: 420 });
       if (hyp(n.x1 - cam.x, n.y1 - cam.y) < 600) sfxNoise(0.6, 0.18, 1200);
     }

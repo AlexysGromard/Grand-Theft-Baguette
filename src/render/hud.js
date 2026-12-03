@@ -2,7 +2,7 @@
 import { DPR, H, W, ctx } from '../core/canvas.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
-import { WLABEL, nearCar, nearDoor } from '../entities/player.js';
+import { WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
 import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
@@ -27,7 +27,7 @@ function drawCrosshair() {
   const x = W / 2,
     y = H / 2,
     aim = view.aiming || mouse.down,
-    melee = player.weapon === 'fists' || player.weapon === 'baguette';
+    melee = !!WDEF[player.weapon].melee;
   ctx.lineCap = 'round';
   for (const [w, c] of [
     [4, 'rgba(0,0,0,.6)'],
@@ -107,9 +107,7 @@ function drawHUD() {
       ctx.stroke();
     }
   }
-  const wl =
-    WLABEL[player.weapon] +
-    (player.weapon === 'pistol' || player.weapon === 'shotgun' ? '  ' + player.ammo[player.weapon] : '');
+  const wl = WLABEL[player.weapon] + (WDEF[player.weapon].melee ? '' : '  ' + player.ammo[player.weapon]);
   ctx.textAlign = 'right';
   otext(wl, W - pad, pad + 104, `600 15px system-ui`, '#fff', '#000', 4);
   otext(

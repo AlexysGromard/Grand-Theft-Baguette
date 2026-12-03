@@ -4,6 +4,7 @@ import { sanitizeSettings } from '../src/core/settings.js';
 
 const known = {
   weapons: ['fists', 'baguette', 'pistol', 'shotgun'],
+  ammo: ['pistol', 'shotgun'],
   objectives: ['vol', 'grec', 'w3'],
   cars: ['clio', 'chiron'],
 };
@@ -28,6 +29,11 @@ const valid = {
 describe('sanitizeSave', () => {
   it('garde une sauvegarde valide telle quelle', () => {
     expect(sanitizeSave(valid, known)).toEqual(valid);
+  });
+
+  it('ne garde que les munitions des armes connues', () => {
+    const s = sanitizeSave({ ...valid, ammo: { pistol: 5, lrac: 3, shotgun: -2 } }, known);
+    expect(s.ammo).toEqual({ pistol: 5, shotgun: 0 });
   });
 
   it('ne garde que les voitures achetables, sans doublon', () => {

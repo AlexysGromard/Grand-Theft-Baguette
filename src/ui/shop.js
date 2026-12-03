@@ -2,7 +2,7 @@
 import { sfxCoin } from '../audio/audio.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
-import { exitCar, heal } from '../entities/player.js';
+import { WDEF, exitCar, heal } from '../entities/player.js';
 import { MODELS, makeCar } from '../entities/vehicles.js';
 import { obj, toast } from '../game/objectives.js';
 import { popText } from '../systems/effects.js';
@@ -46,6 +46,35 @@ function scratch() {
     : w === SCRATCH_PRICE
       ? 'Remboursé : 5 € !'
       : `Gagné : ${w} € !`;
+}
+/** Une arme et, si elle tire, sa recharge. */
+function gun(w, l, d, p, n, ammoL, ammoP) {
+  const it = [
+    {
+      l,
+      d,
+      p,
+      own: w,
+      f: () => {
+        player.owned[w] = true;
+        if (n) player.ammo[w] += n;
+        player.weapon = w;
+        obj('arme');
+        return `Équipé : touche ${WDEF[w].cat}.`;
+      },
+    },
+  ];
+  if (ammoL)
+    it.push({
+      l: ammoL,
+      d: 'Recharge.',
+      p: ammoP,
+      f: () => {
+        if (!player.owned[w]) return "!Il te faut l'arme d'abord.";
+        player.ammo[w] += n;
+      },
+    });
+  return it;
 }
 const ITEMS = {
   boulangerie: [
@@ -107,7 +136,7 @@ const ITEMS = {
         player.ammo.pistol += 24;
         player.weapon = 'pistol';
         obj('arme');
-        return 'Pistolet équipé (touche 3).';
+        return 'Pistolet équipé (touche 2).';
       },
     },
     {
@@ -129,7 +158,7 @@ const ITEMS = {
         player.ammo.shotgun += 12;
         player.weapon = 'shotgun';
         obj('arme');
-        return 'Fusil équipé (touche 4).';
+        return 'Fusil équipé (touche 3).';
       },
     },
     {
@@ -141,6 +170,62 @@ const ITEMS = {
         player.ammo.shotgun += 12;
       },
     },
+    ...gun('opinel', '🔪 Opinel n°8', 'Le couteau de pique-nique. Rapide et silencieux.', 120, 0),
+    ...gun(
+      'petanque',
+      '⚪ Triplette de pétanque',
+      '+6 boules. Tu tires ou tu pointes ?',
+      200,
+      6,
+      '⚪ 6 boules',
+      60,
+    ),
+    ...gun(
+      'famas',
+      '🪖 FAMAS',
+      "+90 balles. Le clairon de l'armée française.",
+      2000,
+      90,
+      '📦 Chargeurs FAMAS × 90',
+      150,
+    ),
+    ...gun('frf2', '🎯 FR-F2', '+10 balles. Un tir, un client.', 4000, 10, '📦 Balles FR-F2 × 10', 200),
+    ...gun(
+      'aa52',
+      '🔥 AA-52',
+      '+200 balles. La mitrailleuse de papa.',
+      6000,
+      200,
+      '📦 Bande AA-52 × 200',
+      300,
+    ),
+    ...gun(
+      'grenade',
+      '💣 Grenades × 3',
+      'Ça part en cloche, ça finit en boum.',
+      300,
+      3,
+      '💣 Encore 3 grenades',
+      300,
+    ),
+    ...gun(
+      'lrac',
+      '🚀 LRAC 89 mm',
+      '+3 roquettes. Pour les livraisons urgentes.',
+      12000,
+      3,
+      '🚀 Roquettes × 3',
+      1500,
+    ),
+    ...gun(
+      'mortier',
+      '🎆 Mortier du 14 juillet',
+      '+5 fusées. Bal des pompiers garanti.',
+      2500,
+      5,
+      '🎆 Fusées × 5',
+      400,
+    ),
     {
       l: '🦺 Gilet pare-balles',
       d: 'Armure à 100.',

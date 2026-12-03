@@ -1,25 +1,67 @@
 // Joueur : armes, tir, déplacements, voitures et interactions.
 import { sfxAlert, sfxBeep, sfxGun, sfxHonk, sfxNoise, sfxShotgun } from '../audio/audio.js';
 import { K, S, mouse, player, pp } from '../core/state.js';
-import { angDiff, hyp, pick, rand } from '../core/utils.js';
+import { angDiff, clamp, hyp, pick, rand } from '../core/utils.js';
 import { isThirdPerson, moveYaw, onVehicleChange, view, viewYaw } from '../game/view.js';
 import { copsNear, hitPed, makePed, say } from './peds.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
 import { aimTarget, mouseGround } from '../render/three/camera.js';
-import { popText, spawnBullet } from '../systems/effects.js';
+import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { openShop } from '../ui/shop.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { SHOPS } from '../world/places.js';
 
 /* ================= JOUEUR ================= */
-const WEAP = ['fists', 'baguette', 'pistol', 'shotgun'];
+const WEAP = [
+  'fists',
+  'baguette',
+  'opinel',
+  'pistol',
+  'shotgun',
+  'frf2',
+  'famas',
+  'aa52',
+  'petanque',
+  'grenade',
+  'lrac',
+  'mortier',
+];
 const WLABEL = {
   fists: '👊 Poings',
   baguette: '🥖 Baguette',
+  opinel: '🔪 Opinel',
   pistol: '🔫 Pistolet',
   shotgun: '💥 Fusil à pompe',
+  frf2: '🎯 FR-F2',
+  famas: '🪖 FAMAS',
+  aa52: '🔥 AA-52',
+  petanque: '⚪ Pétanque',
+  grenade: '💣 Grenades',
+  lrac: '🚀 LRAC',
+  mortier: '🎆 Mortier du 14 juillet',
 };
+// cat : touche de sélection (1 mêlée, 2 pistolet, 3 fusils, 4 automatiques, 5 lancers et explosifs)
+const WDEF = {
+  fists: { cat: 1, melee: 14, reach: 28, cd: 20 },
+  baguette: { cat: 1, melee: 28, reach: 38, cd: 26 },
+  opinel: { cat: 1, melee: 34, reach: 30, cd: 14 },
+  pistol: { cat: 2, cd: 13, dmg: 26, sp: 15, spread: 0.04, unit: 'balles' },
+  shotgun: { cat: 3, cd: 48, dmg: 15, sp: 13.5, spread: 0.22, n: 7, life: 22, unit: 'cartouches', shake: 4 },
+  frf2: { cat: 3, cd: 75, dmg: 130, sp: 28, spread: 0, life: 60, unit: 'balles', shake: 3 },
+  famas: { cat: 4, cd: 5, dmg: 18, sp: 17, spread: 0.07, unit: 'balles', shake: 1 },
+  aa52: { cat: 4, cd: 4, dmg: 24, sp: 17, spread: 0.12, unit: 'balles', shake: 1.5 },
+  petanque: { cat: 5, cd: 30, toss: 'boule', range: 240, unit: 'boules' },
+  grenade: { cat: 5, cd: 50, toss: 'grenade', range: 320, unit: 'grenades' },
+  lrac: { cat: 5, cd: 90, dmg: 60, sp: 11, spread: 0, life: 90, boom: 130, unit: 'roquettes', shake: 8 },
+  mortier: { cat: 5, cd: 60, toss: 'mortier', range: 560, unit: 'fusées' },
+};
+const AMMO = WEAP.filter((w) => !WDEF[w].melee);
+/** Touches 1 à 5 : une catégorie, appuyer encore passe à l'arme suivante de la catégorie. */
+function selectCategory(n) {
+  const own = WEAP.filter((w) => WDEF[w].cat === n && player.owned[w]);
+  if (own.length) player.weapon = own[(own.indexOf(player.weapon) + 1) % own.length];
+}
 function selectWeapon(w) {
   if (player.owned[w]) {
     player.weapon = w;
@@ -59,32 +101,38 @@ function addWanted(n, why) {
   }
   if (S.wanted >= 3) obj('w3');
 }
+const MELEE_WORDS = {
+  fists: ['PAF !', 'POW !', 'BIM !'],
+  baguette: ['CRAC !', 'CROUSTI !', 'SHBLAM !'],
+  opinel: ['TCHAK !', 'SCHLIC !', 'ZIP !'],
+};
+const groundPoint = () => {
+  const hp = mouseGround();
+  return hp
+    ? { x: hp.x, y: hp.z }
+    : { x: player.x + Math.cos(player.a) * 200, y: player.y + Math.sin(player.a) * 200 };
+};
 function tryFire() {
   const w = player.weapon;
   if (player.cd > 0) return;
   const a = player.a,
     fx = Math.cos(a),
     fy = Math.sin(a);
-  if (w === 'fists' || w === 'baguette') {
-    player.cd = w === 'baguette' ? 26 : 20;
+  const def = WDEF[w];
+  if (def.melee) {
+    player.cd = def.cd;
     player.swing = 10;
     let hit = false;
-    const reach = w === 'baguette' ? 38 : 28;
+    const reach = def.reach;
     for (const p of S.peds) {
       if (p.state === 'dead') continue;
       const dx = p.x - player.x,
         dy = p.y - player.y,
         d = hyp(dx, dy);
       if (d < reach && d > 0 && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
-        hitPed(p, w === 'baguette' ? 28 : 14, (dx / d) * 3, (dy / d) * 3, 'player');
+        hitPed(p, def.melee, (dx / d) * 3, (dy / d) * 3, 'player');
         hit = true;
-        popText(
-          p.x,
-          p.y - 16,
-          w === 'baguette' ? pick(['CRAC !', 'CROUSTI !', 'SHBLAM !']) : pick(['PAF !', 'POW !', 'BIM !']),
-          '#ffd93b',
-          18,
-        );
+        popText(p.x, p.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
     }
     sfxNoise(0.08, hit ? 0.3 : 0.08, hit ? 700 : 2500);
@@ -105,25 +153,29 @@ function tryFire() {
     return;
   }
   player.ammo[w]--;
-  if (w === 'pistol') {
-    player.cd = 13;
-    spawnBullet(player.x + fx * 12, player.y + fy * 12, a + rand(-0.04, 0.04), 15, 'player', 26);
-    sfxGun(1);
-  } else {
-    player.cd = 48;
-    for (let i = 0; i < 7; i++)
-      spawnBullet(
-        player.x + fx * 12,
-        player.y + fy * 12,
-        a + rand(-0.22, 0.22),
-        rand(12, 15),
-        'player',
-        15,
-        22,
-      );
-    sfxShotgun();
-    S.shake = Math.max(S.shake, 4);
+  player.cd = def.cd;
+  if (def.toss) {
+    // lancer en cloche vers le viseur, à portée limitée
+    const t = isThirdPerson() ? aimTarget() : groundPoint(),
+      d = clamp(hyp(t.x - player.x, t.y - player.y), 60, def.range);
+    throwNade(player.x + fx * 10, player.y + fy * 10, player.x + fx * d, player.y + fy * d, def.toss);
+    sfxNoise(0.12, 0.12, 900);
+    return;
   }
+  for (let i = 0; i < (def.n || 1); i++)
+    spawnBullet(
+      player.x + fx * 12,
+      player.y + fy * 12,
+      a + rand(-def.spread, def.spread),
+      def.n ? rand(def.sp - 1.5, def.sp + 1.5) : def.sp,
+      'player',
+      def.dmg,
+      def.life,
+    );
+  if (def.boom) S.bullets[S.bullets.length - 1].boom = def.boom;
+  if (def.n || def.boom || w === 'frf2') sfxShotgun();
+  else sfxGun(w === 'pistol' ? 1 : 0.7);
+  if (def.shake) S.shake = Math.max(S.shake, def.shake);
   S.parts.push({
     x: player.x + fx * 16,
     y: player.y + fy * 16,
@@ -317,9 +369,8 @@ function honkPlayer() {
 }
 
 export {
-  WEAP,
-  WLABEL,
   addWanted,
+  AMMO,
   cycleWeapon,
   exitCar,
   heal,
@@ -328,7 +379,11 @@ export {
   interact,
   nearCar,
   nearDoor,
+  selectCategory,
   selectWeapon,
   updatePlayer,
   vehicleAction,
+  WDEF,
+  WEAP,
+  WLABEL,
 };

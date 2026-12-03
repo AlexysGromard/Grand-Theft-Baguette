@@ -3,7 +3,7 @@ import { applyVolume } from './audio/audio.js';
 import { H, W, cv } from './core/canvas.js';
 import { K, S, mouse, player } from './core/state.js';
 import { clamp } from './core/utils.js';
-import { WEAP, cycleWeapon, honkPlayer, interact, selectWeapon, vehicleAction } from './entities/player.js';
+import { cycleWeapon, honkPlayer, interact, selectCategory, vehicleAction } from './entities/player.js';
 import { cycleView, isThirdPerson, mouseLook, view } from './game/view.js';
 import { isLocked, lockUnavailable, onUnexpectedUnlock, releaseLock, requestLock } from './ui/pointer.js';
 import { toast } from './game/objectives.js';
@@ -50,7 +50,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'KeyE') interact();
-  if (/^Digit[1-4]$/.test(e.code)) selectWeapon(WEAP[+e.code.slice(5) - 1]);
+  if (/^Digit[1-5]$/.test(e.code)) selectCategory(+e.code.slice(5));
   if (e.code === 'KeyF') vehicleAction();
   if (e.code === 'KeyG') openMap();
   if (e.code === 'Tab' && S.running && !S.over) openWheel('weapon');

@@ -11,6 +11,7 @@ import {
   spawnCiv,
   spawnCrs,
   spawnManif,
+  updCall,
   updPed,
 } from '../entities/peds.js';
 import { exitCar, updatePlayer } from '../entities/player.js';
@@ -258,17 +259,16 @@ function respawn() {
     player.x = s.dx;
     player.y = s.dy;
     player.money = Math.max(0, player.money - 100);
-    toast("🏥 Remis sur pied à l'hôpital Sainte-Baguette. Facture : 100 €.");
+    toast("🏥 Remis sur pied à l'hôpital Sainte-Baguette. Facture : 100 €, munitions perdues.");
   } else {
     player.x = POLICE_DOOR.x;
     player.y = POLICE_DOOR.y;
     player.money = Math.max(0, player.money - 100);
-    const bag = player.owned.baguette;
-    player.owned = { fists: true, baguette: bag };
-    player.ammo = { pistol: 0, shotgun: 0 };
-    if (player.weapon !== 'baguette') player.weapon = 'fists';
-    toast('🚔 Sorti de garde à vue. Armes confisquées, amende : 100 €.');
+    toast('🚔 Sorti de garde à vue. Munitions confisquées, amende : 100 €.');
   }
+  // on garde ses armes (elles coûtent cher), pas ses munitions
+  for (const w in player.ammo) player.ammo[w] = 0;
+  S.call = null;
   player.hp = 100;
   player.armor = 0;
   player.arrest = 0;
@@ -300,6 +300,7 @@ function update(dt) {
   updPigeons(dt);
   if (S.running) {
     updWanted(dt);
+    updCall(dt);
     updRadars(dt);
     updZone();
     updJob(dt);

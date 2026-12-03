@@ -4,7 +4,7 @@ import { K, S, cam, player, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
 import { settings } from '../core/settings.js';
-import { hitPed, makePed, say } from './peds.js';
+import { hitPed, makePed, say, witnessBlast } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
 import { toast } from '../game/objectives.js';
@@ -595,10 +595,18 @@ function explode(c) {
   c.burning = 0;
   c.siren = false;
   c.ai = false;
+  blast(c.x, c.y, 115, c.lastHitBy === 'player' || c.player ? 'player' : 'boom', c, c.lastHitBy === 'player');
+  if (player.car === c) hurtPlayer(999);
+  c.vx *= 0.2;
+  c.vy *= 0.2;
+  c.driver = false;
+}
+/** Explosion : feu, souffle sur les passants, les voitures et le joueur à pied. */
+function blast(x, y, R0, src, skip = null, report = src === 'player') {
   for (let i = 0; i < 34; i++)
     S.parts.push({
-      x: c.x,
-      y: c.y,
+      x,
+      y,
       vx: rand(-4, 4),
       vy: rand(-4, 4),
       life: rand(30, 60),
@@ -606,42 +614,37 @@ function explode(c) {
       size: rand(8, 20),
       type: i % 3 ? 'fire' : 'smoke',
     });
-  const dc = hyp(c.x - cam.x, c.y - cam.y);
+  const dc = hyp(x - cam.x, y - cam.y);
   if (dc < 900) {
     S.shake = Math.max(S.shake, 14 * (1 - dc / 900));
     sfxBoom(1 - dc / 900);
   }
-  popText(c.x, c.y - 20, 'BOUM !', '#ff9f1a', 26);
-  const R0 = 115,
-    src = c.lastHitBy === 'player' || c.player ? 'player' : 'boom';
+  popText(x, y - 20, 'BOUM !', '#ff9f1a', 26);
   for (const p of S.peds) {
     if (p.state === 'dead') continue;
-    const d = hyp(p.x - c.x, p.y - c.y);
+    const d = hyp(p.x - x, p.y - y);
     if (d < R0) {
       const f = 1 - d / R0;
-      hitPed(p, 120 * f, ((p.x - c.x) / (d || 1)) * 8 * f, ((p.y - c.y) / (d || 1)) * 8 * f, src);
+      hitPed(p, 120 * f, ((p.x - x) / (d || 1)) * 8 * f, ((p.y - y) / (d || 1)) * 8 * f, src);
     }
   }
   for (const o of S.cars) {
-    if (o === c || o.wreck) continue;
-    const d = hyp(o.x - c.x, o.y - c.y);
+    if (o === skip || o.wreck) continue;
+    const d = hyp(o.x - x, o.y - y);
     if (d < R0) {
       const f = 1 - d / R0;
       if (o.ai) wake(o);
       o.lastHitBy = src;
       carDamage(o, 75 * f);
-      o.vx += ((o.x - c.x) / (d || 1)) * 5 * f;
-      o.vy += ((o.y - c.y) / (d || 1)) * 5 * f;
+      o.vx += ((o.x - x) / (d || 1)) * 5 * f;
+      o.vy += ((o.y - y) / (d || 1)) * 5 * f;
     }
   }
-  if (player.car === c) hurtPlayer(999);
-  else if (!player.car) {
-    const d = hyp(player.x - c.x, player.y - c.y);
+  if (!player.car) {
+    const d = hyp(player.x - x, player.y - y);
     if (d < R0) hurtPlayer(85 * (1 - d / R0));
   }
-  c.vx *= 0.2;
-  c.vy *= 0.2;
-  c.driver = false;
+  if (report) witnessBlast(x, y);
 }
 function carCircles(c) {
   const fx = Math.cos(c.a),
@@ -1046,4 +1049,16 @@ function addSkid(c) {
   c.skid = pts;
 }
 
-export { MODELS, TRAFFIC, carCircles, carDamage, carPairs, carPeds, makeCar, spawnTraffic, updCar, wake };
+export {
+  MODELS,
+  TRAFFIC,
+  blast,
+  carCircles,
+  carDamage,
+  carPairs,
+  carPeds,
+  makeCar,
+  spawnTraffic,
+  updCar,
+  wake,
+};

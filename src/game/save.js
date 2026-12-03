@@ -3,7 +3,7 @@ import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
-import { WEAP } from '../entities/player.js';
+import { AMMO, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
 
 const KEY = 'gtb.save.v1';
@@ -63,6 +63,7 @@ function readSave() {
     const raw = JSON.parse(localStorage.getItem(KEY));
     return sanitizeSave(raw, {
       weapons: WEAP,
+      ammo: AMMO,
       objectives: OBJ.map((o) => o.id),
       cars: Object.keys(MODELS).filter((k) => MODELS[k].tier),
     });

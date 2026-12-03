@@ -152,6 +152,19 @@ function carParts(c, col) {
   return parts;
 }
 
+// arme en main : longueur, couleur, épaisseur (boule ou grenade : une sphère)
+const HELD = {
+  opinel: [5, '#c9c9c9', 1.2],
+  pistol: [7, '#222', 2],
+  shotgun: [14, '#2a2a2a', 2.2],
+  frf2: [18, '#3b3f2a', 2],
+  famas: [12, '#2f3a2a', 2.6],
+  aa52: [16, '#1d1d1d', 2.8],
+  lrac: [20, '#4a5a3a', 3.6],
+  mortier: [10, '#c0392b', 3.2],
+  petanque: [3, '#b9bec6', 3, true],
+  grenade: [3, '#3b4a2a', 3, true],
+};
 function pedParts(p, weapon) {
   const parts = [],
     shirtPool = p.stripes ? 'stripe' : 'box',
@@ -203,8 +216,8 @@ function pedParts(p, weapon) {
       add('box', ac, x, 2, z, 1.2, 4, 1.2);
   }
   if (p.baguette || weapon === 'baguette') add('cyl', '#d39b4a', 4, 11, 6.6, 1.1, 18, 1.1, 0, PI / 2);
-  if (weapon === 'pistol') add('box', '#222', 5, 12, 6.6, 7, 2, 2);
-  if (weapon === 'shotgun') add('box', '#2a2a2a', 5, 12, 6.6, 14, 2.2, 2.2);
+  const g = HELD[weapon];
+  if (g) add(g[3] ? 'sphere' : 'box', g[1], 5, 12, 6.6, g[0], g[2], g[2]);
   if (p.sign) add('cyl', '#6b4a2a', 1, 27, 0, 0.6, 16, 0.6);
   return parts;
 }
@@ -570,7 +583,8 @@ function sync3D() {
     const t = n.t / n.dur;
     m.visible = true;
     m.position.set(n.x0 + (n.x1 - n.x0) * t, 8 + Math.sin(t * PI) * 60, n.y0 + (n.y1 - n.y0) * t);
-    if (Math.random() < 0.5)
+    // traînée : lacrymo blanche pour les CRS, fumée pour grenades et fusées, rien pour une boule
+    if (n.kind !== 'boule' && Math.random() < 0.5)
       S.parts.push({
         x: m.position.x,
         y: m.position.z,
@@ -579,7 +593,7 @@ function sync3D() {
         life: 20,
         max: 20,
         size: 4,
-        type: 'gas',
+        type: n.kind ? 'smoke' : 'gas',
       });
   });
   for (let i = S.nades.length; i < nadePool.length; i++) nadePool[i].visible = false;
