@@ -143,4 +143,40 @@ function updEngine(c, dt) {
   c.load = (c.load || 0) + (load - (c.load || 0)) * Math.min(1, 0.2 * dt);
 }
 
-export { GEARS, TUNE, carPhysics, smoothInput, updEngine };
+/**
+ * Mouvements de caisse pour le rendu : roulis en virage (penche vers l'extérieur), tangage au freinage
+ * (le nez plonge) et à l'accélération (il se relève), braquage visible des roues avant et rotation des roues.
+ * Ressorts amortis : un léger rebond, sans balancement interminable. Angles en radians.
+ */
+const BODY = {
+  roll: 0.022,
+  maxRoll: 0.085,
+  pitch: 0.5,
+  maxPitch: 0.045,
+  spring: 0.09,
+  damp: 0.72,
+  wheelR: 3.6,
+};
+function updBody(c, dt) {
+  const fwd = c.fwd || 0;
+  const yawRate = c.prevA === undefined ? 0 : (c.a - c.prevA) / Math.max(dt, 0.001);
+  const accel = c.prevFwd === undefined ? 0 : (fwd - c.prevFwd) / Math.max(dt, 0.001);
+  c.prevA = c.a;
+  c.prevFwd = fwd;
+  const k = c.m.roll || 1;
+  // accélération centripète = vitesse x vitesse de rotation ; la caisse penche à l'opposé
+  const rollT = clamp(-fwd * yawRate * 60 * BODY.roll * k, -BODY.maxRoll * k, BODY.maxRoll * k);
+  const pitchT = clamp(accel * BODY.pitch * k, -BODY.maxPitch * k, BODY.maxPitch * k);
+  const spring = (v, x, t) => {
+    v = (v + (t - x) * BODY.spring * dt) * Math.pow(BODY.damp, dt);
+    return [v, x + v * dt];
+  };
+  [c.rollV, c.roll] = spring(c.rollV || 0, c.roll || 0, rollT);
+  [c.pitchV, c.pitch] = spring(c.pitchV || 0, c.pitch || 0, pitchT);
+  // braquage des roues avant : la commande du joueur, ou déduit de la rotation pour les autres voitures
+  const steer = c.player ? c.inSteer || 0 : clamp(yawRate * 12, -1, 1);
+  c.wheelSteer = steer * 0.5;
+  c.wheelSpin = ((c.wheelSpin || 0) + (fwd * dt) / BODY.wheelR) % (Math.PI * 2);
+}
+
+export { BODY, GEARS, TUNE, carPhysics, smoothInput, updBody, updEngine };
