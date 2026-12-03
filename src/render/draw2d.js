@@ -138,7 +138,7 @@ function drawBlock(b) {
     ctx.textBaseline = 'middle';
     otext('COMMISSARIAT', cx, cy - 20, '52px ' + AF, '#fff');
     otext('POLICE NATIONALE', cx, cy + 34, '26px ' + AF, '#cfd8ea');
-    ctx.fillStyle = '#0055a4';
+    ctx.fillStyle = '#000091'; // Bleu France (Marque État)
     ctx.fillRect(I.x1 - 120, I.y0 + 40, 26, 54);
     ctx.fillStyle = '#fff';
     ctx.fillRect(I.x1 - 94, I.y0 + 40, 26, 54);

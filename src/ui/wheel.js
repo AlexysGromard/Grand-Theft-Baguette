@@ -156,7 +156,7 @@ function drawWheel() {
   ctx.arc(cx, cy, r0 - 8, 0, TAU);
   ctx.fill();
   ctx.lineWidth = 5;
-  ['#0055a4', '#ffffff', '#ef4135'].forEach((c, k) => {
+  ['#000091', '#ffffff', '#ef4135'].forEach((c, k) => {
     ctx.strokeStyle = c;
     ctx.beginPath();
     ctx.arc(cx, cy, r0 - 8, -PI / 2 + (k * TAU) / 3, -PI / 2 + ((k + 1) * TAU) / 3);
