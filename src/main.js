@@ -7,6 +7,7 @@ import { respawnWorld, update } from './game/update.js';
 import { initTitle, showError } from './ui/menu.js';
 import { render } from './render/render.js';
 import './input.js';
+import { timeScale } from './ui/wheel.js';
 
 initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
 respawnWorld();
@@ -15,7 +16,7 @@ function frame(now) {
   const dt = Math.min(3, (now - last) / 16.667);
   last = now;
   try {
-    if (!S.paused && !S.shop) update(dt);
+    if (!S.paused && !S.shop) update(dt * timeScale()); // ralenti pendant la roue de sélection
     render();
     updRadio();
   } catch (err) {

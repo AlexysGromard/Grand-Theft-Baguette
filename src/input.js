@@ -1,6 +1,5 @@
 // Clavier, souris et bouton de démarrage.
 import { applyVolume } from './audio/audio.js';
-import { cycleStation } from './audio/radio.js';
 import { cv } from './core/canvas.js';
 import { setSetting } from './core/settings.js';
 import { K, S, mouse, player } from './core/state.js';
@@ -8,6 +7,7 @@ import { WEAP, cycleWeapon, honkPlayer, interact, selectWeapon } from './entitie
 import { toast } from './game/objectives.js';
 import { setPaused } from './ui/menu.js';
 import { buy, closeShop } from './ui/shop.js';
+import { clickWheel, closeWheel, openWheel, releaseWheel } from './ui/wheel.js';
 
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
@@ -28,14 +28,15 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyE') interact();
   if (/^Digit[1-4]$/.test(e.code)) selectWeapon(WEAP[+e.code.slice(5) - 1]);
-  if (e.code === 'KeyF' || e.code === 'Tab') cycleWeapon(1);
+  if (e.code === 'KeyF') cycleWeapon(1);
+  if (e.code === 'Tab' && S.running && !S.over) openWheel('weapon');
   if (e.code === 'KeyC' && S.running) {
     S.camMode = S.camMode ? 0 : 1;
     setSetting('chaseCam', S.camMode === 1);
     toast(S.camMode ? '🎥 Caméra poursuite (en voiture)' : '🎥 Caméra du dessus');
   }
   if (e.code === 'KeyH' && player.car && S.running) honkPlayer();
-  if (e.code === 'KeyR' && player.car && S.running && !S.over) cycleStation();
+  if (e.code === 'KeyR' && player.car && S.running && !S.over) openWheel('radio');
   if ((e.code === 'KeyP' || e.code === 'Escape') && S.running && !S.over) setPaused(true);
   if (k === 'm' && S.running) {
     S.muted = !S.muted;
@@ -45,8 +46,11 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => {
   K[e.code] = false;
+  if (e.code === 'Tab') releaseWheel('weapon');
+  if (e.code === 'KeyR') releaseWheel('radio');
 });
 addEventListener('blur', () => {
+  closeWheel();
   for (const k in K) K[k] = false;
   mouse.down = false;
 });
@@ -55,7 +59,7 @@ cv.addEventListener('mousemove', (e) => {
   mouse.y = e.clientY;
 });
 cv.addEventListener('mousedown', (e) => {
-  if (e.button === 0) mouse.down = true;
+  if (e.button === 0 && !clickWheel()) mouse.down = true;
   mouse.x = e.clientX;
   mouse.y = e.clientY;
 });

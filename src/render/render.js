@@ -6,6 +6,7 @@ import { drawHUD } from './hud.js';
 import { cam3D, occlude, project } from './three/camera.js';
 import { camLook, camera, renderer, scene } from './three/engine.js';
 import { sync3D } from './three/entities3d.js';
+import { drawWheel } from '../ui/wheel.js';
 
 function bubbleS(x, y, s, col) {
   ctx.font = 'bold 12px system-ui';
@@ -57,6 +58,7 @@ function render() {
   }
   ctx.globalAlpha = 1;
   drawHUD();
+  drawWheel();
 }
 
 export { render };

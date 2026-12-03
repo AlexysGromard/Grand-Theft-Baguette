@@ -6,6 +6,7 @@ import { K, S, cam, mouse, player } from '../core/state.js';
 import { fmt } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
 import { disableSave, resetGame } from '../game/save.js';
+import { closeWheel } from './wheel.js';
 
 const $ = (id) => document.getElementById(id);
 const kbd = (k) => `<kbd>${k}</kbd>`;
@@ -20,11 +21,11 @@ function controlsHTML() {
     ],
     [
       'Au volant',
-      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio`,
+      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations)`,
     ],
     [
       'Partout',
-      `${kbd('E')} voler une caisse / sortir / entrer dans une boutique · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('C')} caméra poursuite · ${kbd('P')} pause · ${kbd('M')} son`,
+      `${kbd('E')} voler une caisse / sortir / entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('C')} caméra poursuite · ${kbd('P')} pause · ${kbd('M')} son`,
     ],
   ];
   return rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');
@@ -82,6 +83,7 @@ function setPaused(v) {
   S.paused = v;
   $('pause').classList.toggle('hidden', !v);
   if (v) {
+    closeWheel();
     // on relâche tout : sinon une touche enfoncée au moment de la pause resterait « collée »
     for (const k in K) K[k] = false;
     mouse.down = false;

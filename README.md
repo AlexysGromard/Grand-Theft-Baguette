@@ -20,11 +20,15 @@ npm run format    # Prettier
 
 ## Contrôles
 
-| Mode      | Touches                                                                                                                          |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| À pied    | `ZQSD` / `WASD` bouger · `Maj` courir · souris viser · clic frapper / tirer                                                      |
-| Au volant | `Z` accélérer · `S` freiner / reculer · `Q` `D` tourner · `Espace` frein à main · `H` ou clic klaxon                             |
-| Partout   | `E` voler une caisse / sortir / entrer dans une boutique · `1`–`4` ou molette armes · `C` caméra poursuite · `P` pause · `M` son |
+| Mode      | Touches                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| À pied    | `ZQSD` / `WASD` bouger · `Maj` courir · souris viser · clic frapper / tirer                                                 |
+| Au volant | `Z` accélérer · `S` freiner / reculer · `Q` `D` tourner · `Espace` frein à main · `H` ou clic klaxon                        |
+| Radio     | `R` station suivante · `R` maintenu : roue des stations (Radio Musette, Paname Info, éteinte)                               |
+| Armes     | `Tab` maintenu : roue des armes · `1`–`4`, `F` ou molette : changer d'arme                                                  |
+| Partout   | `E` voler une caisse / sortir / entrer dans une boutique · `C` caméra poursuite · `P` / `Échap` pause et réglages · `M` son |
+
+Pendant qu'une roue est ouverte, le temps est ralenti : on vise un secteur à la souris puis on relâche la touche (ou on clique). Les touches affichées en jeu s'adaptent au clavier (AZERTY ou QWERTY, détecté automatiquement, modifiable dans le menu pause). La partie est sauvegardée automatiquement dans le navigateur.
 
 ## Structure
 

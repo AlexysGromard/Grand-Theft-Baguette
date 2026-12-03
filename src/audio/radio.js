@@ -10,9 +10,25 @@ import { ZN } from '../world/layout.js';
 
 const hasSpeech = typeof window.speechSynthesis !== 'undefined';
 const STATIONS = [
-  { id: 'off', name: 'Radio éteinte' },
-  { id: 'musette', name: 'Radio Musette 🪗' },
-  ...(hasSpeech ? [{ id: 'info', name: 'Paname Info 🎙️' }] : []),
+  { id: 'off', name: 'Radio éteinte', label: 'Éteinte', icon: '📴', desc: 'Le silence, enfin.' },
+  {
+    id: 'musette',
+    name: 'Radio Musette 🪗',
+    label: 'Radio Musette',
+    icon: '🪗',
+    desc: 'Valses et guinguettes',
+  },
+  ...(hasSpeech
+    ? [
+        {
+          id: 'info',
+          name: 'Paname Info 🎙️',
+          label: 'Paname Info',
+          icon: '🎙️',
+          desc: 'Actu, trafic, avis de recherche',
+        },
+      ]
+    : []),
 ];
 
 let RG = null; // gain de la radio, branché sur le gain maître
@@ -24,13 +40,18 @@ function stationName() {
   return active && station().id !== 'off' ? station().name : '';
 }
 
-function cycleStation() {
-  const i = STATIONS.indexOf(station());
-  setSetting('station', STATIONS[(i + 1) % STATIONS.length].id);
+function setStation(id) {
+  if (id === station().id) return;
+  setSetting('station', id);
   stopAll();
   if (active) startStation();
   toast('📻 ' + station().name);
 }
+function cycleStation() {
+  const i = STATIONS.indexOf(station());
+  setStation(STATIONS[(i + 1) % STATIONS.length].id);
+}
+const currentStation = () => station().id;
 
 /* ---------- Radio Musette : séquenceur ---------- */
 const BPM = 176,
@@ -257,4 +278,4 @@ function applyRadioVolume() {
   if (RG && active) RG.gain.setTargetAtTime(settings.radioVolume, AC.currentTime, 0.05);
 }
 
-export { applyRadioVolume, cycleStation, stationName, updRadio };
+export { STATIONS, applyRadioVolume, currentStation, cycleStation, setStation, stationName, updRadio };
