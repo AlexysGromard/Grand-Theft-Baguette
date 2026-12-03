@@ -8,69 +8,69 @@
 const PROFILES = {
   small: {
     idle: 30,
-    max: 160,
-    sub: 0.35,
-    harm: 0.15,
-    am: 0.55,
+    max: 135,
+    sub: 0.4,
+    harm: 0.12,
+    am: 0.5,
     amRate: 0.5,
-    drive: 1.6,
-    lo: 500,
-    hi: 1900,
-    noise: 0.25,
+    drive: 1.3,
+    lo: 420,
+    hi: 1100,
+    noise: 0.2,
     gain: 0.9,
   },
   scooter: {
-    idle: 48,
-    max: 270,
-    sub: 0.1,
-    harm: 0.4,
-    am: 0.3,
+    idle: 45,
+    max: 210,
+    sub: 0.15,
+    harm: 0.25,
+    am: 0.25,
     amRate: 1,
-    drive: 2.6,
-    lo: 900,
-    hi: 3400,
-    noise: 0.3,
+    drive: 1.6,
+    lo: 650,
+    hi: 1700,
+    noise: 0.22,
     gain: 0.7,
   },
   city: {
     idle: 26,
-    max: 175,
-    sub: 0.5,
-    harm: 0.2,
-    am: 0.25,
+    max: 150,
+    sub: 0.55,
+    harm: 0.15,
+    am: 0.22,
     amRate: 0.5,
-    drive: 1.8,
-    lo: 380,
-    hi: 1600,
-    noise: 0.2,
+    drive: 1.4,
+    lo: 320,
+    hi: 950,
+    noise: 0.15,
     gain: 1,
   },
   sport: {
     idle: 28,
-    max: 225,
-    sub: 0.6,
-    harm: 0.32,
-    am: 0.2,
+    max: 180,
+    sub: 0.65,
+    harm: 0.2,
+    am: 0.18,
     amRate: 0.5,
-    drive: 3,
-    lo: 450,
-    hi: 2300,
-    noise: 0.25,
-    gain: 1.05,
+    drive: 1.8,
+    lo: 380,
+    hi: 1250,
+    noise: 0.18,
+    gain: 1,
     pops: true,
   },
   diesel: {
     idle: 20,
-    max: 115,
+    max: 105,
     sub: 0.75,
-    harm: 0.15,
-    am: 0.45,
+    harm: 0.12,
+    am: 0.4,
     amRate: 0.5,
-    drive: 2.2,
-    lo: 260,
-    hi: 950,
-    noise: 0.45,
-    gain: 1.1,
+    drive: 1.6,
+    lo: 240,
+    hi: 700,
+    noise: 0.3,
+    gain: 1.05,
   },
 };
 
@@ -103,27 +103,34 @@ function createEngine(AC, out, noise, pop) {
     g.gain.value = v;
     return g;
   };
+  // deux dents de scie légèrement désaccordées : un son plus rond qu'un oscillateur seul
   const main = osc('sawtooth'),
+    main2 = osc('sawtooth'),
     sub = osc('sine'),
-    harm = osc('square');
+    harm = osc('triangle');
   const subG = gain(0),
     harmG = gain(0),
     mix = gain(1);
+  const main2G = gain(0.6);
   main.connect(mix);
+  main2.connect(main2G).connect(mix);
   sub.connect(subG).connect(mix);
   harm.connect(harmG).connect(mix);
 
   const shaper = AC.createWaveShaper();
-  const filter = AC.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.Q.value = 1.2;
+  // deux passe-bas en série : coupe franche des aigus qui fatiguent l'oreille
+  const filter = AC.createBiquadFilter(),
+    filter2 = AC.createBiquadFilter();
+  filter.type = filter2.type = 'lowpass';
+  filter.Q.value = 0.7;
+  filter2.Q.value = 0.5;
   // modulation d'amplitude : un oscillateur lent ajouté au gain de base
   const amp = gain(1),
     lfo = osc('sine'),
     lfoG = gain(0);
   lfo.connect(lfoG).connect(amp.gain);
   const master = gain(0);
-  mix.connect(shaper).connect(filter).connect(amp).connect(master).connect(out);
+  mix.connect(shaper).connect(filter).connect(filter2).connect(amp).connect(master).connect(out);
 
   const loop = () => {
     const s = AC.createBufferSource();
@@ -168,15 +175,18 @@ function createEngine(AC, out, noise, pop) {
         load = c.load || 0;
       const f = engineFreq(p, rpm);
       main.frequency.setTargetAtTime(f, t, 0.03);
+      main2.frequency.setTargetAtTime(f * 1.007, t, 0.03);
       sub.frequency.setTargetAtTime(f / 2, t, 0.03);
       harm.frequency.setTargetAtTime(f * 2, t, 0.03);
       lfo.frequency.setTargetAtTime(f * p.amRate, t, 0.03);
       lfoG.gain.setTargetAtTime(p.am * (1 - 0.5 * rpm), t, 0.05);
       amp.gain.setTargetAtTime(1 - p.am * 0.5, t, 0.05);
-      filter.frequency.setTargetAtTime(p.lo + (p.hi - p.lo) * (0.35 * rpm + 0.65 * load), t, 0.04);
-      breath.frequency.setTargetAtTime(f * 6, t, 0.04);
-      breathG.gain.setTargetAtTime(p.noise * (0.15 + 0.85 * load) * (0.4 + 0.6 * rpm) * 0.5, t, 0.05);
-      master.gain.setTargetAtTime((0.032 + 0.028 * load + 0.014 * rpm) * p.gain, t, 0.06);
+      const cut = p.lo + (p.hi - p.lo) * (0.35 * rpm + 0.65 * load);
+      filter.frequency.setTargetAtTime(cut, t, 0.04);
+      filter2.frequency.setTargetAtTime(cut * 1.6, t, 0.04);
+      breath.frequency.setTargetAtTime(Math.min(f * 4, 900), t, 0.04);
+      breathG.gain.setTargetAtTime(p.noise * (0.2 + 0.5 * load) * (0.5 + 0.5 * rpm) * 0.4, t, 0.05);
+      master.gain.setTargetAtTime((0.034 + 0.016 * load + 0.008 * rpm) * p.gain, t, 0.06);
 
       // pétarades quand on lève le pied à haut régime (voitures sportives)
       popCool -= dt;

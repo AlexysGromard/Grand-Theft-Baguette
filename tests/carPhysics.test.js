@@ -164,7 +164,9 @@ describe('régime moteur', () => {
       gears.add(c.gear);
     }
     expect(gears.size).toBeGreaterThanOrEqual(4);
-    expect(c.rpm).toBeGreaterThan(0.6);
+    // dernier rapport long : à vitesse max, le moteur reste à mi-régime au lieu de hurler
+    expect(c.rpm).toBeGreaterThan(0.4);
+    expect(c.rpm).toBeLessThan(0.8);
   });
 
   it('le régime chute au passage du rapport supérieur', () => {

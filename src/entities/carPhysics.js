@@ -132,7 +132,7 @@ function updEngine(c, dt) {
   if (g !== (c.gear || 1)) c.shift = 8;
   c.gear = g;
   const lo = GEARS[g - 1],
-    hi = g < n ? GEARS[g] : 1.05;
+    hi = g < n ? GEARS[g] : 1.45; // dernier rapport long : à vitesse max, le moteur reste à mi-régime
   const inGear = clamp((s - lo) / (hi - lo), 0, 1);
   const target = s < 0.02 ? 0 : 0.25 + 0.75 * inGear;
   // le moteur monte vite en régime et redescend un peu plus lentement
