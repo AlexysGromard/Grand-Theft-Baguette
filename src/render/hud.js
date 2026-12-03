@@ -187,7 +187,9 @@ function drawHUD() {
     ctx.globalAlpha = Math.min(1, S.zoneT / 40);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
-    otext(S.zone, W - pad, H - pad, `italic ${sm ? 22 : 30}px ${AF}`, '#fff', '#000', 5);
+    // en voiture, le nom du quartier passe au-dessus du compte-tours
+    const zy = player.car && !S.over ? H - pad - 2 * tachoR() - 40 : H - pad;
+    otext(S.zone, W - pad, zy, `italic ${sm ? 22 : 30}px ${AF}`, '#fff', '#000', 5);
     ctx.globalAlpha = 1;
   }
   // compteur
@@ -206,31 +208,16 @@ function drawHUD() {
         lim = r.lim;
       }
     }
-    otext(
-      String(kmh),
-      W / 2,
-      H - 34,
-      `${sm ? 36 : 46}px ${AF}`,
-      lim && kmh > lim ? '#ff5a4f' : '#fff',
-      '#000',
-      6,
-    );
-    // rapport engagé et régime, à côté du compteur
-    const gear = c.fwd < -0.2 ? 'R' : Math.abs(c.fwd) < 0.2 && !c.thr ? 'N' : String(c.gear || 1);
-    ctx.textAlign = 'left';
-    otext(gear, W / 2 + (sm ? 34 : 44), H - 40, `${sm ? 18 : 22}px ${AF}`, '#ffd23f', '#000', 4);
-    ctx.textAlign = 'center';
-    const bw = sm ? 70 : 90,
-      rpm = Math.max(0, Math.min(1, c.rpm || 0));
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(W / 2 - bw / 2 - 1, H - 33, bw + 2, 5);
-    ctx.fillStyle = rpm > 0.85 ? '#ff5a4f' : rpm > 0.65 ? '#ffd23f' : '#2ee86b';
-    ctx.fillRect(W / 2 - bw / 2, H - 32, bw * rpm, 3);
+    // compte-tours en bas à droite, nom du véhicule et radio dessous
+    const R = tachoR(),
+      tx = W - pad - R - 6;
+    drawTacho(c, tx, H - pad - R - 24, R, kmh, lim && kmh > lim);
+    ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
     otext(
-      `km/h · ${c.m.name}${c.hp < 40 ? ' · 💨 fumante' : ''}${stationName() ? ' · 📻 ' + stationName() : ''}`,
-      W / 2,
-      H - 14,
+      `${c.m.name}${c.hp < 40 ? ' · 💨 fumante' : ''}${stationName() ? ' · 📻 ' + stationName() : ''}`,
+      W - pad,
+      H - pad + 2,
       '600 13px system-ui',
       '#ddd',
       '#000',
@@ -240,7 +227,7 @@ function drawHUD() {
       otext(
         `🐺 Coyote : radar ${lim} à ${Math.round(dr / UNITS_PER_METER)} m`,
         W / 2,
-        H - 92,
+        H - 24,
         '700 14px system-ui',
         '#ffd23f',
         '#000',
@@ -328,6 +315,90 @@ function drawHUD() {
     );
     ctx.globalAlpha = 1;
   }
+}
+
+/*
+ * Compte-tours : cadran à aiguille (en milliers de tours par minute) avec zone rouge, vitesse au centre
+ * et rapport engagé. Le régime affiché suit le régime simulé (c.rpm, 0 = ralenti, 1 = rupteur).
+ */
+const REDLINE = { small: 5500, scooter: 9000, city: 6500, sport: 7500, diesel: 4500 };
+const IDLE = { small: 900, scooter: 1500, city: 800, sport: 900, diesel: 750 };
+const DIAL_FROM = Math.PI * 0.75, // aiguille au repos : en bas à gauche
+  DIAL_SWEEP = Math.PI * 1.5; // 270 degrés, ouvert vers le bas
+let needle = 0;
+const tachoR = () => (W < 640 ? 46 : 62);
+function drawTacho(c, x, y, R, kmh, overLimit) {
+  const red = REDLINE[c.m.sound] || 6500,
+    idle = IDLE[c.m.sound] || 800,
+    top = Math.ceil(red / 1000) + 1, // graduation max en milliers
+    rpm = idle + Math.max(0, Math.min(1.05, c.rpm || 0)) * (red - idle);
+  needle += (rpm - needle) * 0.35; // aiguille lissée
+  const ang = (v) => DIAL_FROM + (Math.min(v, top * 1000) / (top * 1000)) * DIAL_SWEEP;
+
+  ctx.save();
+  // fond
+  ctx.fillStyle = 'rgba(10,12,16,0.88)';
+  ctx.beginPath();
+  ctx.arc(x, y, R + 6, 0, PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.stroke();
+  // zone rouge
+  ctx.lineWidth = R * 0.09;
+  ctx.strokeStyle = '#d63a30';
+  ctx.beginPath();
+  ctx.arc(x, y, R * 0.9, ang(red), ang(top * 1000));
+  ctx.stroke();
+  // graduations
+  ctx.strokeStyle = '#e8e8e8';
+  ctx.fillStyle = '#e8e8e8';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${Math.round(R * 0.2)}px system-ui`;
+  for (let k = 0; k <= top * 2; k++) {
+    const a = ang(k * 500),
+      major = k % 2 === 0,
+      r0 = R * (major ? 0.74 : 0.8);
+    ctx.lineWidth = major ? 2.2 : 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+    ctx.lineTo(x + Math.cos(a) * R * 0.92, y + Math.sin(a) * R * 0.92);
+    ctx.stroke();
+    if (major) ctx.fillText(String(k / 2), x + Math.cos(a) * R * 0.57, y + Math.sin(a) * R * 0.57);
+  }
+  // vitesse dans l'ouverture du bas du cadran (là où l'aiguille ne va jamais)
+  ctx.textBaseline = 'middle';
+  ctx.font = `600 ${Math.round(R * 0.12)}px system-ui`;
+  ctx.fillStyle = '#889';
+  ctx.fillText('tr/min x1000', x, y - R * 0.32);
+  const speedColor = overLimit ? '#ff5a4f' : '#fff';
+  otext(String(kmh), x, y + R * 0.5, `${Math.round(R * 0.42)}px ${AF}`, speedColor, '#000', 4);
+  ctx.font = `600 ${Math.round(R * 0.14)}px system-ui`;
+  ctx.fillStyle = '#aab';
+  ctx.fillText('km/h', x, y + R * 0.82);
+  // aiguille
+  const a = ang(needle);
+  ctx.strokeStyle = needle > red ? '#ff3b30' : '#ff7a1a';
+  ctx.lineWidth = Math.max(2, R * 0.05);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - Math.cos(a) * R * 0.12, y - Math.sin(a) * R * 0.12);
+  ctx.lineTo(x + Math.cos(a) * R * 0.86, y + Math.sin(a) * R * 0.86);
+  ctx.stroke();
+  // moyeu de l'aiguille avec le rapport engagé
+  ctx.fillStyle = '#16181d';
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(x, y, R * 0.17, 0, PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  const gear = c.fwd < -0.2 ? 'R' : Math.abs(c.fwd) < 0.2 && !c.thr ? 'N' : String(c.gear || 1);
+  ctx.fillStyle = '#ffd23f';
+  ctx.font = `${Math.round(R * 0.24)}px ${AF}`;
+  ctx.fillText(gear, x, y + 1);
+  ctx.restore();
 }
 
 export { drawHUD };

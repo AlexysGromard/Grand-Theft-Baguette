@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BODY, STEERING, carPhysics, smoothInput, updBody, updEngine } from '../src/entities/carPhysics.js';
+import {
+  BODY,
+  STEERING,
+  carPhysics,
+  damageEffect,
+  smoothInput,
+  updBody,
+  updEngine,
+} from '../src/entities/carPhysics.js';
 import { RC } from '../src/world/layout.js';
 
 const makeTestCar = (m = {}) => ({
@@ -246,5 +254,69 @@ describe('réglage de la direction', () => {
     expect(framesToFull(STEERING.normal)).toBe(framesToFull(1));
     expect(framesToFull(STEERING.soft)).toBeGreaterThan(framesToFull(STEERING.normal) * 1.4);
     expect(framesToFull(STEERING.sharp)).toBeLessThan(framesToFull(STEERING.normal) * 0.75);
+  });
+});
+
+describe('comportements propres aux véhicules', () => {
+  const corner = (m) => {
+    const c = makeTestCar({ max: 8, acc: 0.17, turn: 0.06, ...m });
+    c.player = true;
+    run(c, 200, 1);
+    let maxRoll = 0;
+    for (let i = 0; i < 60; i++) {
+      const [t, s] = smoothInput(c, 1, 1, 1);
+      carPhysics(c, t, s, false, 1);
+      updBody(c, 1);
+      if (Math.abs(c.roll) > Math.abs(maxRoll)) maxRoll = c.roll;
+    }
+    return maxRoll;
+  };
+
+  it('le scooter se couche vers l’intérieur du virage, nettement plus qu’une voiture ne penche', () => {
+    const lean = corner({ scooter: true });
+    expect(lean).toBeGreaterThan(0.15); // vers l'intérieur : signe opposé au roulis d'une voiture
+    expect(lean).toBeLessThanOrEqual(BODY.maxLean * 1.2);
+    expect(corner({})).toBeLessThan(0);
+  });
+
+  it('la 2CV prend beaucoup plus de roulis qu’une voiture normale', () => {
+    expect(Math.abs(corner({ roll: 2.2 }))).toBeGreaterThan(Math.abs(corner({})) * 1.6);
+  });
+});
+
+describe('dégâts', () => {
+  const topSpeed = (hp) => {
+    const c = makeTestCar();
+    c.hp = hp;
+    run(c, 1500, 1);
+    return c.fwd;
+  };
+
+  it('une voiture neuve ou peu abîmée garde toute sa vitesse', () => {
+    expect(topSpeed(100)).toBeCloseTo(topSpeed(70), 5);
+  });
+
+  it('une voiture très abîmée perd de la vitesse, sans être bloquée', () => {
+    const v = topSpeed(10);
+    expect(v).toBeLessThan(topSpeed(100) * 0.85);
+    expect(v).toBeGreaterThan(topSpeed(100) * 0.6);
+  });
+
+  it('sous 50 %, la voiture tire d’un côté ; une réparation corrige', () => {
+    const c = makeTestCar();
+    c.hp = 20;
+    run(c, 200, 1);
+    expect(Math.abs(c.a)).toBeGreaterThan(0.05);
+    c.hp = 100;
+    damageEffect(c);
+    expect(c.pull).toBe(0);
+  });
+
+  it('même abîmée, elle reste conduisible : un léger contre-braquage la garde droite', () => {
+    const c = makeTestCar();
+    c.hp = 5;
+    damageEffect(c); // tire le côté où la voiture part
+    run(c, 200, 1, -0.2 * c.pull);
+    expect(Math.abs(c.a)).toBeLessThan(0.15);
   });
 });

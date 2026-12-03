@@ -203,6 +203,14 @@ function createEngine(AC, out, noise, pop) {
       breathG.gain.setTargetAtTime(p.noise * (0.2 + 0.5 * load) * (0.5 + 0.5 * rpm) * 0.4, t, 0.05);
       master.gain.setTargetAtTime((0.034 + 0.016 * load + 0.008 * rpm) * p.gain * vol, t, 0.06);
 
+      // moteur malade : ratés (coupures brèves) d'autant plus fréquents que la voiture est abîmée
+      const hp = c.hp ?? 100;
+      if (tyres && hp < 40 && Math.random() < ((40 - hp) / 40) * 0.06 * dt) {
+        amp.gain.cancelScheduledValues(t);
+        amp.gain.setValueAtTime(0.15, t);
+        amp.gain.setTargetAtTime(1 - p.am * 0.5, t + 0.06, 0.03);
+        if (Math.random() < 0.4) pop();
+      }
       // pétarades quand on lève le pied à haut régime (voitures sportives)
       popCool -= dt;
       if (tyres && p.pops && lastLoad > 0.6 && load < 0.3 && rpm > 0.6 && popCool <= 0) {
