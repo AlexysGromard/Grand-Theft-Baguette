@@ -1,42 +1,87 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Grand Theft Baguette</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap">
-</head>
-<body>
-<canvas id="gl"></canvas>
-<canvas id="game"></canvas>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Grand Theft Baguette</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap" />
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <canvas id="game"></canvas>
 
-<div id="start" class="ov">
- <div class="card">
-  <div class="flag"><span></span><span></span><span></span></div>
-  <h1>Grand Theft<br><span class="bag">Baguette</span></h1>
-  <p class="sub">Édition Hexagone. Bienvenue à Paname-sur-Seine : radars à chaque coin de rue, manif place de la République, CRS en ligne, armurerie dans la cité et Clio de ta tante garée en double file.</p>
-  <div class="ctrl">
-   <div><b>À pied</b><span><kbd>Z Q S D</kbd> ou <kbd>W A S D</kbd> bouger · <kbd>Maj</kbd> courir · souris viser · clic frapper / tirer</span></div>
-   <div><b>Au volant</b><span><kbd>Z</kbd> accélérer · <kbd>S</kbd> freiner / reculer · <kbd>Q</kbd> <kbd>D</kbd> tourner · <kbd>Espace</kbd> frein à main · <kbd>H</kbd> ou clic klaxon</span></div>
-   <div><b>Partout</b><span><kbd>E</kbd> voler une caisse / sortir / entrer dans une boutique · <kbd>1</kbd>–<kbd>4</kbd> ou molette armes · <kbd>C</kbd> caméra poursuite · <kbd>P</kbd> pause · <kbd>M</kbd> son</span></div>
-  </div>
-  <button id="play">C'est parti, mon kiki ▶</button>
-  <p class="fine">Parodie, tout est fictif. Se joue au clavier et à la souris.</p>
- </div>
-</div>
+    <div id="start" class="ov">
+      <div class="card">
+        <div class="flag"><span></span><span></span><span></span></div>
+        <h1>Grand Theft<br /><span class="bag">Baguette</span></h1>
+        <p class="sub">
+          Édition Hexagone. Bienvenue à Paname-sur-Seine : radars à chaque coin de rue, manif place de la
+          République, CRS en ligne, armurerie dans la cité et Clio de ta tante garée en double file.
+        </p>
+        <div class="ctrl" id="ctrl-title"></div>
+        <button id="play">C'est parti, mon kiki ▶</button>
+        <div id="saveinfo" class="saveinfo hidden">
+          <span id="savetext"></span>
+          <button id="newgame" class="link">Nouvelle partie</button>
+        </div>
+        <p class="fine">Parodie, tout est fictif. Se joue au clavier et à la souris.</p>
+      </div>
+    </div>
 
-<div id="shop" class="ov hidden">
- <div class="card shop">
-  <div class="shead"><h2 id="sname"></h2><div id="smoney"></div></div>
-  <p id="sdesc"></p>
-  <div id="slist"></div>
-  <div id="smsg"></div>
-  <button id="sclose" class="ghost">Sortir (Échap)</button>
- </div>
-</div>
+    <div id="shop" class="ov hidden">
+      <div class="card shop">
+        <div class="shead">
+          <h2 id="sname"></h2>
+          <div id="smoney"></div>
+        </div>
+        <p id="sdesc"></p>
+        <div id="slist"></div>
+        <div id="smsg"></div>
+        <button id="sclose" class="ghost">Sortir (Échap)</button>
+      </div>
+    </div>
 
-<script type="module" src="/src/main.js"></script>
-</body>
+    <div id="pause" class="ov hidden">
+      <div class="card pause">
+        <div class="shead">
+          <h2>Pause</h2>
+          <button id="resume" class="ghost">Reprendre (P / Échap)</button>
+        </div>
+        <h3>Contrôles</h3>
+        <div class="ctrl" id="ctrl-pause"></div>
+        <h3>Réglages</h3>
+        <div class="settings">
+          <label>Volume général <input id="set-volume" type="range" min="0" max="100" step="5" /></label>
+          <label>Volume de la radio <input id="set-radio" type="range" min="0" max="100" step="5" /></label>
+          <label
+            >Clavier
+            <select id="set-layout">
+              <option value="auto">Détection automatique</option>
+              <option value="azerty">AZERTY (Z Q S D)</option>
+              <option value="qwerty">QWERTY (W A S D)</option>
+            </select>
+          </label>
+          <label
+            >Caméra en voiture
+            <select id="set-cam">
+              <option value="top">Vue du dessus</option>
+              <option value="chase">Poursuite</option>
+            </select>
+          </label>
+          <label class="check"><input id="set-shake" type="checkbox" /> Tremblements d'écran</label>
+        </div>
+        <p class="fine">La partie est sauvegardée automatiquement sur ce navigateur.</p>
+        <button id="restart" class="danger">Recommencer la partie</button>
+      </div>
+    </div>
+
+    <div id="err" class="hidden" role="alert">
+      <b>Oups, le jeu a planté.</b> <span id="errmsg"></span>
+      <button id="errreload" class="ghost">Recharger</button>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
 </html>

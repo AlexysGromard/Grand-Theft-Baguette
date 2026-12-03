@@ -3,7 +3,17 @@ import { sfxAlert, sfxBeep, updAudio } from '../audio/audio.js';
 import { H } from '../core/canvas.js';
 import { M, S, cam, mouse, player, pp, viewR } from '../core/state.js';
 import { PI, clamp, hyp, mulberry, pick, rand } from '../core/utils.js';
-import { CHANTS, CRS_SAY, copsNear, freeSlot, say, spawnCiv, spawnCrs, spawnManif, updPed } from '../entities/peds.js';
+import {
+  CHANTS,
+  CRS_SAY,
+  copsNear,
+  freeSlot,
+  say,
+  spawnCiv,
+  spawnCrs,
+  spawnManif,
+  updPed,
+} from '../entities/peds.js';
 import { exitCar, updatePlayer } from '../entities/player.js';
 import { spawnCopCar } from '../entities/police.js';
 import { TRAFFIC, carPairs, carPeds, makeCar, spawnTraffic, updCar } from '../entities/vehicles.js';
@@ -14,90 +24,289 @@ import { updJob } from '../ui/shop.js';
 import { nearestBlock } from '../world/city.js';
 import { KMH, RC, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
+import { updSave } from './save.js';
 
 /* ================= BOUCLE ================= */
-function respawnWorld(){
- const Rp=mulberry(77);
- for(let n=0;n<60;n++){const h=Rp()<.5,k=Math.floor(Rp()*6),seg=Math.floor(Rp()*5),al=seg*SEG+128+30+Rp()*580,side=Rp()<.5?-1:1,off=side*56;
-  if(h&&k===2&&seg===2)continue;if((k===0&&side<0)||(k===5&&side>0))continue;
-  const x=h?al:RC(k)+off,y=h?RC(k)+off:al,a=h?(side>0?0:PI):(side>0?-PI/2:PI/2);
-  if(S.cars.some(c=>hyp(c.x-x,c.y-y)<60))continue;const c=makeCar(TRAFFIC[Math.floor(Rp()*TRAFFIC.length)],x,y,a);c.parked=true;S.cars.push(c);}
- for(const x of[2580,2660,2900])S.cars.push(Object.assign(makeCar('police',x,RC(2)-56,PI),{parked:true}));
- S.cars.push(Object.assign(makeCar('crs',2200,1712,0),{parked:true}));
- S.cars.push(Object.assign(makeCar('clio',1420,RC(2)-56,PI,'#c8102e'),{parked:true}));
- for(let i=0;i<30;i++){const r=Math.floor(i/5),c=i%5;spawnManif(i,M.x-r*24,RC(2)+(c-2)*18);}
- for(let i=0;i<8;i++)spawnCrs(i,2288,1548+i*15);
- for(let i=0;i<50;i++)spawnWorldCash();
- for(let i=0;i<22;i++)spawnTraffic(player,true);
- for(let i=0;i<40;i++)spawnCiv(player,true);
+function respawnWorld() {
+  const Rp = mulberry(77);
+  for (let n = 0; n < 60; n++) {
+    const h = Rp() < 0.5,
+      k = Math.floor(Rp() * 6),
+      seg = Math.floor(Rp() * 5),
+      al = seg * SEG + 128 + 30 + Rp() * 580,
+      side = Rp() < 0.5 ? -1 : 1,
+      off = side * 56;
+    if (h && k === 2 && seg === 2) continue;
+    if ((k === 0 && side < 0) || (k === 5 && side > 0)) continue;
+    const x = h ? al : RC(k) + off,
+      y = h ? RC(k) + off : al,
+      a = h ? (side > 0 ? 0 : PI) : side > 0 ? -PI / 2 : PI / 2;
+    if (S.cars.some((c) => hyp(c.x - x, c.y - y) < 60)) continue;
+    const c = makeCar(TRAFFIC[Math.floor(Rp() * TRAFFIC.length)], x, y, a);
+    c.parked = true;
+    S.cars.push(c);
+  }
+  for (const x of [2580, 2660, 2900])
+    S.cars.push(Object.assign(makeCar('police', x, RC(2) - 56, PI), { parked: true }));
+  S.cars.push(Object.assign(makeCar('crs', 2200, 1712, 0), { parked: true }));
+  S.cars.push(Object.assign(makeCar('clio', 1420, RC(2) - 56, PI, '#c8102e'), { parked: true }));
+  for (let i = 0; i < 30; i++) {
+    const r = Math.floor(i / 5),
+      c = i % 5;
+    spawnManif(i, M.x - r * 24, RC(2) + (c - 2) * 18);
+  }
+  for (let i = 0; i < 8; i++) spawnCrs(i, 2288, 1548 + i * 15);
+  for (let i = 0; i < 50; i++) spawnWorldCash();
+  for (let i = 0; i < 22; i++) spawnTraffic(player, true);
+  for (let i = 0; i < 40; i++) spawnCiv(player, true);
 }
-function population(dt){
- const P=pp();
- let nT=0,nC=0,nM=0,nH=0,nW=0;
- for(const c of S.cars)if(c.ai)nT++;
- for(const p of S.peds){if(p.state==='dead')continue;if(p.type==='civ')nC++;else if(p.type==='manif')nM++;else if(p.type==='crs'&&!p.van)nH++;}
- for(const k of S.pickups)if(k.world)nW++;
- if(nT<24&&Math.random()<.2)spawnTraffic(P,false);
- if(nC<42&&Math.random()<.3)spawnCiv(P,false);
- if(nW<50&&Math.random()<.03)spawnWorldCash();
- if(nM<30&&Math.random()<.008){const s=freeSlot('manif',30);if(s>=0){const q=hyp(P.x-1650,P.y-RC(2))>viewR()?[1650,RC(2)]:[1680,RC(2)+rand(-40,40)];spawnManif(s,q[0],q[1]);}}
- if(nH<8&&S.crsAngry<=0&&S.wanted<3&&Math.random()<.004){const s=freeSlot('crs',8);if(s>=0)spawnCrs(s,2200,1690);}
- if(S.wanted>0){S.copT-=dt;if(S.copT<=0){S.copT=150;
-  const nc=S.cars.filter(c=>c.cop&&!c.wreck&&!c.m.crs).length,nv=S.cars.filter(c=>c.cop&&!c.wreck&&c.m.crs).length;
-  if(nc<S.wanted)spawnCopCar('police');else if(S.wanted>=3&&nv<S.wanted-2)spawnCopCar('crs');}}
+function population(dt) {
+  const P = pp();
+  let nT = 0,
+    nC = 0,
+    nM = 0,
+    nH = 0,
+    nW = 0;
+  for (const c of S.cars) if (c.ai) nT++;
+  for (const p of S.peds) {
+    if (p.state === 'dead') continue;
+    if (p.type === 'civ') nC++;
+    else if (p.type === 'manif') nM++;
+    else if (p.type === 'crs' && !p.van) nH++;
+  }
+  for (const k of S.pickups) if (k.world) nW++;
+  if (nT < 24 && Math.random() < 0.2) spawnTraffic(P, false);
+  if (nC < 42 && Math.random() < 0.3) spawnCiv(P, false);
+  if (nW < 50 && Math.random() < 0.03) spawnWorldCash();
+  if (nM < 30 && Math.random() < 0.008) {
+    const s = freeSlot('manif', 30);
+    if (s >= 0) {
+      const q = hyp(P.x - 1650, P.y - RC(2)) > viewR() ? [1650, RC(2)] : [1680, RC(2) + rand(-40, 40)];
+      spawnManif(s, q[0], q[1]);
+    }
+  }
+  if (nH < 8 && S.crsAngry <= 0 && S.wanted < 3 && Math.random() < 0.004) {
+    const s = freeSlot('crs', 8);
+    if (s >= 0) spawnCrs(s, 2200, 1690);
+  }
+  if (S.wanted > 0) {
+    S.copT -= dt;
+    if (S.copT <= 0) {
+      S.copT = 150;
+      const nc = S.cars.filter((c) => c.cop && !c.wreck && !c.m.crs).length,
+        nv = S.cars.filter((c) => c.cop && !c.wreck && c.m.crs).length;
+      if (nc < S.wanted) spawnCopCar('police');
+      else if (S.wanted >= 3 && nv < S.wanted - 2) spawnCopCar('crs');
+    }
+  }
 }
-function cleanup(){
- const P=pp();
- S.cars=S.cars.filter(c=>{if(c===player.car)return true;if(c.remove)return false;const d=hyp(c.x-P.x,c.y-P.y);
-  if(c.ai&&(d>1900||(c.stuck>200&&d>viewR()+50)))return false;if(c.wreck&&d>1600)return false;return true;});
- S.peds=S.peds.filter(p=>{if(p.remove)return false;if(p.state==='dead'&&p.deadT<=0)return false;if(p.type==='civ'&&p.state==='walk'&&hyp(p.x-P.x,p.y-P.y)>1700)return false;return true;});
- S.bullets=S.bullets.filter(b=>b.life>0);
+function cleanup() {
+  const P = pp();
+  S.cars = S.cars.filter((c) => {
+    if (c === player.car) return true;
+    if (c.remove) return false;
+    const d = hyp(c.x - P.x, c.y - P.y);
+    if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;
+    if (c.wreck && d > 1600) return false;
+    return true;
+  });
+  S.peds = S.peds.filter((p) => {
+    if (p.remove) return false;
+    if (p.state === 'dead' && p.deadT <= 0) return false;
+    if (p.type === 'civ' && p.state === 'walk' && hyp(p.x - P.x, p.y - P.y) > 1700) return false;
+    return true;
+  });
+  S.bullets = S.bullets.filter((b) => b.life > 0);
 }
-function updWanted(dt){
- if(S.wanted<=0)return;const P=pp();
- if(copsNear(P,650))S.calm=0;else{S.calm+=dt;if(S.calm>60*(6+S.wanted*2.5)){S.wanted--;S.calm=0;if(S.wanted===0){toast('😎 Les flics ont lâché l\'affaire.');obj('seme');}else toast('Gyrophares : '+S.wanted);}}
+function updWanted(dt) {
+  if (S.wanted <= 0) return;
+  const P = pp();
+  if (copsNear(P, 650)) S.calm = 0;
+  else {
+    S.calm += dt;
+    if (S.calm > 60 * (6 + S.wanted * 2.5)) {
+      S.wanted--;
+      S.calm = 0;
+      if (S.wanted === 0) {
+        toast("😎 Les flics ont lâché l'affaire.");
+        obj('seme');
+      } else toast('Gyrophares : ' + S.wanted);
+    }
+  }
 }
-function updRadars(dt){for(const r of RADARS){r.cd=Math.max(0,r.cd-dt);if(!player.car||r.cd>0||S.over)continue;const c=player.car,al=r.ax==='h'?c.x-r.x:c.y-r.y,cr=r.ax==='h'?c.y-r.y:c.x-r.x;
- if(Math.abs(al)<20&&Math.abs(cr)<64){const kmh=Math.abs(c.fwd)*KMH;if(kmh>r.lim+.5){flashed(kmh,r.lim);r.cd=90;}}}}
-function updZone(){const P=pp(),b=nearestBlock(P.x,P.y);if(b.name!==S.zone){S.zone=b.name;S.zoneT=220;}if(S.zoneT>0)S.zoneT--;}
-function updManifLeader(dt){
- if(M.pause>0)M.pause-=dt;else{M.x+=M.dir*.35*dt;if(M.x>2120){M.x=2120;M.dir=-1;M.pause=220;}if(M.x<1800){M.x=1800;M.dir=1;M.pause=160;}}
- M.chantT-=dt;if(M.chantT<=0){M.chantT=rand(90,170);const ms=S.peds.filter(p=>p.type==='manif'&&p.state==='march');if(ms.length)say(pick(ms),pick(CHANTS));}
- M.nadeT-=dt;if(M.nadeT<=0){M.nadeT=rand(420,720);const cr=S.peds.filter(p=>p.type==='crs'&&p.state==='hold');if(cr.length&&M.x>1900){const c=pick(cr);throwNade(c.x,c.y,M.x-M.dir*rand(0,40),RC(2)+rand(-40,40));say(c,pick(CRS_SAY));}}
- if(S.running&&hyp(pp().x-M.x,pp().y-RC(2))<380)obj('manif');
+function updRadars(dt) {
+  for (const r of RADARS) {
+    r.cd = Math.max(0, r.cd - dt);
+    if (!player.car || r.cd > 0 || S.over) continue;
+    const c = player.car,
+      al = r.ax === 'h' ? c.x - r.x : c.y - r.y,
+      cr = r.ax === 'h' ? c.y - r.y : c.x - r.x;
+    if (Math.abs(al) < 20 && Math.abs(cr) < 64) {
+      const kmh = Math.abs(c.fwd) * KMH;
+      if (kmh > r.lim + 0.5) {
+        flashed(kmh, r.lim);
+        r.cd = 90;
+      }
+    }
+  }
 }
-function updCamera(dt){
- const P=pp();let tx=P.x,ty=P.y,tz=1;
- if(player.car){const c=player.car;tx+=c.vx*14;ty+=c.vy*14;tz=1-clamp(Math.abs(c.fwd)/10,0,1)*.32;}
- if(!S.running){const t=S.time*.004;tx=1900+Math.cos(t)*260;ty=1700+Math.sin(t*.8)*200;tz=.9;}
- const k=1-Math.pow(.9,dt);cam.x+=(tx-cam.x)*k;cam.y+=(ty-cam.y)*k;cam.z+=(tz-cam.z)*(1-Math.pow(.96,dt));
- S.Z=cam.z*clamp(H/820,.72,1.3);
+function updZone() {
+  const P = pp(),
+    b = nearestBlock(P.x, P.y);
+  if (b.name !== S.zone) {
+    S.zone = b.name;
+    S.zoneT = 220;
+  }
+  if (S.zoneT > 0) S.zoneT--;
 }
-function wasted(){if(S.over)return;if(player.car){const c=player.car;player.x=c.x;player.y=c.y;c.player=false;c.driver=false;player.car=null;}S.over={type:'dead',t:220};mouse.down=false;sfxBeep(300,.6,'sawtooth',.15,80);}
-function busted(){if(S.over)return;if(player.car)exitCar();S.over={type:'busted',t:220};mouse.down=false;sfxAlert();}
-function respawn(){
- const t=S.over.type;S.over=null;
- if(t==='dead'){const s=SHOPS.find(s=>s.kind==='hopital');player.x=s.dx;player.y=s.dy;player.money=Math.max(0,player.money-100);toast('🏥 Remis sur pied à l\'hôpital Sainte-Baguette. Facture : 100 €.');}
- else{player.x=POLICE_DOOR.x;player.y=POLICE_DOOR.y;player.money=Math.max(0,player.money-100);const bag=player.owned.baguette;player.owned={fists:true,baguette:bag};player.ammo={pistol:0,shotgun:0};if(player.weapon!=='baguette')player.weapon='fists';toast('🚔 Sorti de garde à vue. Armes confisquées, amende : 100 €.');}
- player.hp=100;player.armor=0;player.arrest=0;player.kx=player.ky=0;S.wanted=0;S.calm=0;S.crsAngry=0;
- for(const c of S.cars)if(c.cop)c.remove=true;
- for(const p of S.peds)if(p.type==='cop'||(p.type==='crs'&&p.van))p.remove=true;
- cam.x=player.x;cam.y=player.y;
+function updManifLeader(dt) {
+  if (M.pause > 0) M.pause -= dt;
+  else {
+    M.x += M.dir * 0.35 * dt;
+    if (M.x > 2120) {
+      M.x = 2120;
+      M.dir = -1;
+      M.pause = 220;
+    }
+    if (M.x < 1800) {
+      M.x = 1800;
+      M.dir = 1;
+      M.pause = 160;
+    }
+  }
+  M.chantT -= dt;
+  if (M.chantT <= 0) {
+    M.chantT = rand(90, 170);
+    const ms = S.peds.filter((p) => p.type === 'manif' && p.state === 'march');
+    if (ms.length) say(pick(ms), pick(CHANTS));
+  }
+  M.nadeT -= dt;
+  if (M.nadeT <= 0) {
+    M.nadeT = rand(420, 720);
+    const cr = S.peds.filter((p) => p.type === 'crs' && p.state === 'hold');
+    if (cr.length && M.x > 1900) {
+      const c = pick(cr);
+      throwNade(c.x, c.y, M.x - M.dir * rand(0, 40), RC(2) + rand(-40, 40));
+      say(c, pick(CRS_SAY));
+    }
+  }
+  if (S.running && hyp(pp().x - M.x, pp().y - RC(2)) < 380) obj('manif');
 }
-function update(dt){
- S.time+=dt;
- if(S.running&&!S.over)updatePlayer(dt);
- for(const c of S.cars)updCar(c,dt);
- carPairs();carPeds();
- for(const p of S.peds)updPed(p,dt);
- updManifLeader(dt);updBullets(dt);updNades(dt);updGas(dt);updParts(dt);updPickups(dt);
- if(S.running){updWanted(dt);updRadars(dt);updZone();updJob(dt);}
- population(dt);cleanup();updCamera(dt);updAudio();
- if(S.over){S.over.t-=dt;if(S.over.t<=0)respawn();}
- S.flash=Math.max(0,S.flash-.03*dt);S.shake=Math.max(0,S.shake-.5*dt);S.hurtT=Math.max(0,S.hurtT-dt);
- S.crsAngry=Math.max(0,S.crsAngry-dt);S.lawHitCd=Math.max(0,S.lawHitCd-dt);S.ramCd=Math.max(0,S.ramCd-dt);
- for(const t of S.toasts)t.t-=dt;S.toasts=S.toasts.filter(t=>t.t>0);
- if(S.big){S.big.life-=dt;if(S.big.life<=0)S.big=null;}
+function updCamera(dt) {
+  const P = pp();
+  let tx = P.x,
+    ty = P.y,
+    tz = 1;
+  if (player.car) {
+    const c = player.car;
+    tx += c.vx * 14;
+    ty += c.vy * 14;
+    tz = 1 - clamp(Math.abs(c.fwd) / 10, 0, 1) * 0.32;
+  }
+  if (!S.running) {
+    const t = S.time * 0.004;
+    tx = 1900 + Math.cos(t) * 260;
+    ty = 1700 + Math.sin(t * 0.8) * 200;
+    tz = 0.9;
+  }
+  const k = 1 - Math.pow(0.9, dt);
+  cam.x += (tx - cam.x) * k;
+  cam.y += (ty - cam.y) * k;
+  cam.z += (tz - cam.z) * (1 - Math.pow(0.96, dt));
+  S.Z = cam.z * clamp(H / 820, 0.72, 1.3);
+}
+function wasted() {
+  if (S.over) return;
+  if (player.car) {
+    const c = player.car;
+    player.x = c.x;
+    player.y = c.y;
+    c.player = false;
+    c.driver = false;
+    player.car = null;
+  }
+  S.over = { type: 'dead', t: 220 };
+  mouse.down = false;
+  sfxBeep(300, 0.6, 'sawtooth', 0.15, 80);
+}
+function busted() {
+  if (S.over) return;
+  if (player.car) exitCar();
+  S.over = { type: 'busted', t: 220 };
+  mouse.down = false;
+  sfxAlert();
+}
+function respawn() {
+  const t = S.over.type;
+  S.over = null;
+  if (t === 'dead') {
+    const s = SHOPS.find((s) => s.kind === 'hopital');
+    player.x = s.dx;
+    player.y = s.dy;
+    player.money = Math.max(0, player.money - 100);
+    toast("🏥 Remis sur pied à l'hôpital Sainte-Baguette. Facture : 100 €.");
+  } else {
+    player.x = POLICE_DOOR.x;
+    player.y = POLICE_DOOR.y;
+    player.money = Math.max(0, player.money - 100);
+    const bag = player.owned.baguette;
+    player.owned = { fists: true, baguette: bag };
+    player.ammo = { pistol: 0, shotgun: 0 };
+    if (player.weapon !== 'baguette') player.weapon = 'fists';
+    toast('🚔 Sorti de garde à vue. Armes confisquées, amende : 100 €.');
+  }
+  player.hp = 100;
+  player.armor = 0;
+  player.arrest = 0;
+  player.kx = player.ky = 0;
+  S.wanted = 0;
+  S.calm = 0;
+  S.crsAngry = 0;
+  for (const c of S.cars) if (c.cop) c.remove = true;
+  for (const p of S.peds) if (p.type === 'cop' || (p.type === 'crs' && p.van)) p.remove = true;
+  cam.x = player.x;
+  cam.y = player.y;
+}
+function update(dt) {
+  S.time += dt;
+  if (S.running && !S.over) updatePlayer(dt);
+  for (const c of S.cars) updCar(c, dt);
+  carPairs();
+  carPeds();
+  for (const p of S.peds) updPed(p, dt);
+  updManifLeader(dt);
+  updBullets(dt);
+  updNades(dt);
+  updGas(dt);
+  updParts(dt);
+  updPickups(dt);
+  if (S.running) {
+    updWanted(dt);
+    updRadars(dt);
+    updZone();
+    updJob(dt);
+    updSave(dt);
+  }
+  population(dt);
+  cleanup();
+  updCamera(dt);
+  updAudio();
+  if (S.over) {
+    S.over.t -= dt;
+    if (S.over.t <= 0) respawn();
+  }
+  S.flash = Math.max(0, S.flash - 0.03 * dt);
+  S.shake = Math.max(0, S.shake - 0.5 * dt);
+  S.hurtT = Math.max(0, S.hurtT - dt);
+  S.crsAngry = Math.max(0, S.crsAngry - dt);
+  S.lawHitCd = Math.max(0, S.lawHitCd - dt);
+  S.ramCd = Math.max(0, S.ramCd - dt);
+  for (const t of S.toasts) t.t -= dt;
+  S.toasts = S.toasts.filter((t) => t.t > 0);
+  if (S.big) {
+    S.big.life -= dt;
+    if (S.big.life <= 0) S.big = null;
+  }
 }
 
 export { busted, respawnWorld, update, wasted };

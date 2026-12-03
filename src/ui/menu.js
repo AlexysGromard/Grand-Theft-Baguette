@@ -1,0 +1,128 @@
+// Écran titre (continuer / nouvelle partie), menu pause avec réglages, bandeau d'erreur.
+import { applyVolume, initAudio } from '../audio/audio.js';
+import { applyRadioVolume } from '../audio/radio.js';
+import { moveKeys, onSettingsChange, setSetting, settings } from '../core/settings.js';
+import { K, S, cam, mouse, player } from '../core/state.js';
+import { fmt } from '../core/utils.js';
+import { toast } from '../game/objectives.js';
+import { disableSave, resetGame } from '../game/save.js';
+
+const $ = (id) => document.getElementById(id);
+const kbd = (k) => `<kbd>${k}</kbd>`;
+
+/* ---------- contrôles (dépendent de la disposition du clavier) ---------- */
+function controlsHTML() {
+  const m = moveKeys();
+  const rows = [
+    [
+      'À pied',
+      `${kbd(`${m.up} ${m.left} ${m.down} ${m.right}`)} bouger · ${kbd('Maj')} courir · souris viser · clic frapper / tirer`,
+    ],
+    [
+      'Au volant',
+      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio`,
+    ],
+    [
+      'Partout',
+      `${kbd('E')} voler une caisse / sortir / entrer dans une boutique · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('C')} caméra poursuite · ${kbd('P')} pause · ${kbd('M')} son`,
+    ],
+  ];
+  return rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');
+}
+function renderControls() {
+  $('ctrl-title').innerHTML = controlsHTML();
+  $('ctrl-pause').innerHTML = controlsHTML();
+}
+onSettingsChange((key) => {
+  if (key === 'layout') renderControls();
+});
+
+/* ---------- écran titre ---------- */
+function initTitle(save) {
+  renderControls();
+  S.camMode = settings.chaseCam ? 1 : 0;
+  if (save) {
+    $('play').textContent = 'Continuer la partie ▶';
+    $('savetext').textContent =
+      `Partie en cours : ${fmt(save.money)} € · ${save.objectives}/${save.total} objectifs`;
+    $('saveinfo').classList.remove('hidden');
+  }
+  $('newgame').onclick = () => {
+    resetGame();
+    $('play').textContent = "C'est parti, mon kiki ▶";
+    $('saveinfo').classList.add('hidden');
+  };
+  $('play').onclick = startGame;
+}
+
+function startGame() {
+  initAudio();
+  $('start').classList.add('hidden');
+  S.running = true;
+  cam.x = player.x;
+  cam.y = player.y;
+  toast(
+    $('play').textContent.startsWith('Continuer')
+      ? 'Bon retour à Paname !'
+      : `Bienvenue à Paname ! Vole une caisse avec E.`,
+  );
+  S.zone = '';
+}
+
+/* ---------- menu pause ---------- */
+function syncForm() {
+  $('set-volume').value = Math.round(settings.volume * 100);
+  $('set-radio').value = Math.round(settings.radioVolume * 100);
+  $('set-layout').value = settings.layout;
+  $('set-cam').value = settings.chaseCam ? 'chase' : 'top';
+  $('set-shake').checked = settings.shake;
+}
+
+function setPaused(v) {
+  S.paused = v;
+  $('pause').classList.toggle('hidden', !v);
+  if (v) {
+    // on relâche tout : sinon une touche enfoncée au moment de la pause resterait « collée »
+    for (const k in K) K[k] = false;
+    mouse.down = false;
+    syncForm();
+  } else document.activeElement?.blur?.();
+}
+
+$('resume').onclick = () => setPaused(false);
+$('set-volume').oninput = (e) => {
+  setSetting('volume', e.target.value / 100);
+  applyVolume();
+};
+$('set-radio').oninput = (e) => {
+  setSetting('radioVolume', e.target.value / 100);
+  applyRadioVolume();
+};
+$('set-layout').onchange = (e) => setSetting('layout', e.target.value);
+$('set-cam').onchange = (e) => {
+  setSetting('chaseCam', e.target.value === 'chase');
+  S.camMode = settings.chaseCam ? 1 : 0;
+};
+$('set-shake').onchange = (e) => setSetting('shake', e.target.checked);
+$('restart').onclick = () => {
+  if (!confirm('Recommencer depuis le début ? Ta progression (argent, armes, objectifs) sera effacée.'))
+    return;
+  disableSave(); // pour que la sauvegarde de sortie de page ne réécrive pas la partie
+  resetGame();
+  location.reload();
+};
+
+/* ---------- erreurs ---------- */
+let errShown = false;
+function showError(err) {
+  console.error(err);
+  if (errShown) return;
+  errShown = true;
+  $('errmsg').textContent = err?.message || String(err);
+  $('err').classList.remove('hidden');
+}
+$('errreload').onclick = () => location.reload();
+addEventListener('error', (e) => showError(e.error || e.message));
+addEventListener('unhandledrejection', (e) => showError(e.reason));
+
+export { initTitle, setPaused, showError };

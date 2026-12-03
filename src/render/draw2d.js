@@ -5,99 +5,484 @@ import { RC } from '../world/layout.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
 
 /* ================= RENDU ================= */
-function rrPath(x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
-function circ(x,y,r){ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();}
-function ell(x,y,rx,ry){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,TAU);ctx.fill();}
-function otext(s,x,y,font,fill,stroke,lw){ctx.font=font;ctx.lineJoin='round';if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||4;ctx.strokeText(s,x,y);}ctx.fillStyle=fill;ctx.fillText(s,x,y);}
-const AF='"Anton",Impact,"Arial Black",sans-serif';
-function drawTree(x,y,r){ctx.fillStyle='rgba(0,0,0,.22)';circ(x+5,y+6,r);ctx.fillStyle='#3f7a35';circ(x,y,r);ctx.fillStyle='#57963f';circ(x-r*.25,y-r*.25,r*.65);ctx.fillStyle='#6fae4f';circ(x-r*.35,y-r*.4,r*.3);}
-function drawHausRoof(b,roof){
- const I=b.in,w=I.x1-I.x0,h=I.y1-I.y0,cI=110;
- ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(I.x0+9,I.y0+9,w,h);
- ctx.fillStyle='#d9c8a5';ctx.fillRect(I.x0,I.y0,w,h);
- ctx.fillStyle=roof;ctx.fillRect(I.x0+6,I.y0+6,w-12,h-12);
- ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=3;ctx.strokeRect(I.x0+58,I.y0+58,w-116,h-116);
- ctx.fillStyle='#d9c8a5';ctx.fillRect(I.x0+cI-6,I.y0+cI-6,w-2*cI+12,h-2*cI+12);
- ctx.fillStyle='#c4b596';ctx.fillRect(I.x0+cI,I.y0+cI,w-2*cI,h-2*cI);
- ctx.strokeStyle='rgba(0,0,0,.08)';ctx.lineWidth=1;for(let x=I.x0+cI+20;x<I.x1-cI;x+=20){ctx.beginPath();ctx.moveTo(x,I.y0+cI);ctx.lineTo(x,I.y1-cI);ctx.stroke();}
- drawTree((I.x0+I.x1)/2,(I.y0+I.y1)/2,30);
- ctx.strokeStyle='rgba(0,0,0,.28)';ctx.lineWidth=2;ctx.beginPath();
- for(const[x,y]of b.cuts){ctx.moveTo(x,I.y0+6);ctx.lineTo(x,I.y0+cI-6);ctx.moveTo(x,I.y1-cI+6);ctx.lineTo(x,I.y1-6);ctx.moveTo(I.x0+6,y);ctx.lineTo(I.x0+cI-6,y);ctx.moveTo(I.x1-cI+6,y);ctx.lineTo(I.x1-6,y);}ctx.stroke();
- for(const[x,y,big]of b.chim){ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(x-2,y,big?12:9,7);ctx.fillStyle='#a5553b';ctx.fillRect(x-4,y-3,big?12:9,7);ctx.fillStyle='#5b2c1e';ctx.fillRect(x-2,y-1,2,2);ctx.fillRect(x+2,y-1,2,2);if(big)ctx.fillRect(x+5,y-1,2,2);}
+function rrPath(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
-function drawBlock(b){
- ctx.fillStyle='#bab5aa';ctx.fillRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);
- ctx.strokeStyle='#8c877d';ctx.lineWidth=3;ctx.strokeRect(b.x0+1.5,b.y0+1.5,b.x1-b.x0-3,b.y1-b.y0-3);
- const I=b.in,w=I.x1-I.x0,h=I.y1-I.y0,cx=(I.x0+I.x1)/2,cy=(I.y0+I.y1)/2;
- if(b.type==='haus')drawHausRoof(b,b.roof);
- else if(b.type==='hopital'){ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(I.x0+9,I.y0+9,w,h);ctx.fillStyle='#e9ecef';ctx.fillRect(I.x0,I.y0,w,h);ctx.fillStyle='#d3d8dc';ctx.fillRect(I.x0+14,I.y0+14,w-28,h-28);
-  ctx.fillStyle='#d63031';ctx.fillRect(cx-70,cy-22,140,44);ctx.fillRect(cx-22,cy-70,44,140);
-  ctx.fillStyle='#9aa3aa';circ(I.x0+110,I.y0+110,48);ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.beginPath();ctx.arc(I.x0+110,I.y0+110,40,0,TAU);ctx.stroke();ctx.textAlign='center';ctx.textBaseline='middle';otext('H',I.x0+110,I.y0+112,'50px '+AF,'#fff');
-  otext('HÔPITAL SAINTE-BAGUETTE',cx,I.y1-50,'30px '+AF,'#d63031');}
- else if(b.type==='police'){ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(I.x0+9,I.y0+9,w,h);ctx.fillStyle='#4b5d82';ctx.fillRect(I.x0,I.y0,w,h);ctx.fillStyle='#56698f';ctx.fillRect(I.x0+16,I.y0+16,w-32,h-32);
-  ctx.textAlign='center';ctx.textBaseline='middle';otext('COMMISSARIAT',cx,cy-20,'52px '+AF,'#fff');otext('POLICE NATIONALE',cx,cy+34,'26px '+AF,'#cfd8ea');
-  ctx.fillStyle='#0055a4';ctx.fillRect(I.x1-120,I.y0+40,26,54);ctx.fillStyle='#fff';ctx.fillRect(I.x1-94,I.y0+40,26,54);ctx.fillStyle='#ef4135';ctx.fillRect(I.x1-68,I.y0+40,26,54);
-  for(let i=0;i<6;i++){ctx.fillStyle='#8ea0c4';ctx.fillRect(I.x0+50+i*30,I.y1-80,18,18);}}
- else if(b.type==='garage'){ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(I.x0+9,I.y0+9,w,h);ctx.fillStyle='#9b3434';ctx.fillRect(I.x0,I.y0,w,h);ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=2;ctx.beginPath();for(let y=I.y0+8;y<I.y1;y+=12){ctx.moveTo(I.x0,y);ctx.lineTo(I.x1,y);}ctx.stroke();
-  ctx.textAlign='center';ctx.textBaseline='middle';otext('GARAGE',cx,cy-30,'64px '+AF,'#f1c40f','#3a1010',6);otext('DU ROND-POINT',cx,cy+34,'36px '+AF,'#f1c40f','#3a1010',5);
-  ctx.fillStyle='#2b2b2b';for(let i=0;i<4;i++)circ(I.x0+80+i*36,I.y0+80,12);}
- else if(b.type==='parc'){ctx.fillStyle='#6aa84f';ctx.fillRect(I.x0,I.y0,w,h);ctx.fillStyle='#d9caa2';ctx.fillRect(cx-18,I.y0,36,h);ctx.fillRect(I.x0,cy-18,w,36);
-  ctx.fillStyle='#78b65a';ctx.fillRect(cx-150,cy-150,300,300);drawEiffel(cx,cy);}
- else if(b.type==='place'){ctx.fillStyle='#d6cfbf';ctx.fillRect(I.x0,I.y0,w,h);ctx.strokeStyle='rgba(0,0,0,.07)';ctx.lineWidth=1;ctx.beginPath();for(let x=I.x0;x<I.x1;x+=30){ctx.moveTo(x,I.y0);ctx.lineTo(x,I.y1);}for(let y=I.y0;y<I.y1;y+=30){ctx.moveTo(I.x0,y);ctx.lineTo(I.x1,y);}ctx.stroke();
-  ctx.fillStyle='#bfb6a3';circ(cx,cy,64);ctx.fillStyle='#a89f8a';circ(cx,cy,40);ctx.fillStyle='#4f7a6a';circ(cx,cy,16);ctx.fillStyle='#6a9a87';circ(cx-4,cy-4,8);
-  ctx.fillStyle='#7a5b3a';for(const sx of[-1,1])for(const sy of[-1,1]){ctx.fillRect(cx+sx*110-20,cy+sy*110-5,40,10);}
-  ctx.textAlign='center';ctx.textBaseline='middle';otext('PLACE DE LA RÉPUBLIQUE',cx,I.y1-40,'26px '+AF,'rgba(90,80,60,.5)');}
- else if(b.type==='cite'){const L=b.cite;ctx.fillStyle='#a8a59b';ctx.fillRect(I.x0,I.y0,w,h);
-  ctx.fillStyle='#7fa65a';for(const g of L.grass||[])ctx.fillRect(g[0],g[1],g[2]-g[0],g[3]-g[1]);
-  if(L.stade){const s=L.stade;ctx.fillStyle='#3f8f4a';ctx.fillRect(s[0],s[1],s[2]-s[0],s[3]-s[1]);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(s[0]+8,s[1]+8,s[2]-s[0]-16,s[3]-s[1]-16);ctx.beginPath();ctx.moveTo((s[0]+s[2])/2,s[1]+8);ctx.lineTo((s[0]+s[2])/2,s[3]-8);ctx.stroke();ctx.beginPath();ctx.arc((s[0]+s[2])/2,(s[1]+s[3])/2,22,0,TAU);ctx.stroke();ctx.strokeStyle='#666';ctx.lineWidth=3;ctx.setLineDash([6,4]);ctx.strokeRect(s[0],s[1],s[2]-s[0],s[3]-s[1]);ctx.setLineDash([]);
-   ctx.textAlign='center';ctx.textBaseline='middle';otext('CITY STADE',(s[0]+s[2])/2,s[1]-12,'16px '+AF,'#444');}
-  if(L.basket){const s=L.basket;ctx.fillStyle='#c0653a';ctx.fillRect(s[0],s[1],s[2]-s[0],s[3]-s[1]);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(s[0]+5,s[1]+5,s[2]-s[0]-10,s[3]-s[1]-10);ctx.beginPath();ctx.arc((s[0]+s[2])/2,(s[1]+s[3])/2,14,0,TAU);ctx.stroke();}
-  for(const g of b.graf){ctx.strokeStyle=g[2];ctx.globalAlpha=.75;ctx.lineWidth=3;ctx.beginPath();const horiz=g[3]===0||g[3]===2;for(let k=0;k<6;k++){const px=g[0]+(horiz?k*5-12:Math.sin(k)*3),py=g[1]+(horiz?Math.sin(k*1.7)*3:k*5-12);k?ctx.lineTo(px,py):ctx.moveTo(px,py);}ctx.stroke();ctx.globalAlpha=1;}
-  for(const r of L.bars){ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(r[0]+12,r[1]+12,r[2]-r[0],r[3]-r[1]);ctx.fillStyle='#cdc7bb';ctx.fillRect(r[0],r[1],r[2]-r[0],r[3]-r[1]);ctx.strokeStyle='#958e80';ctx.lineWidth=3;ctx.strokeRect(r[0]+1.5,r[1]+1.5,r[2]-r[0]-3,r[3]-r[1]-3);
-   ctx.fillStyle='#8f887b';const mx=(r[0]+r[2])/2,my=(r[1]+r[3])/2;ctx.fillRect(mx-14,my-10,28,20);}
-  for(const[x,y]of b.dishes){ctx.fillStyle='rgba(0,0,0,.2)';circ(x+2,y+2,4.5);ctx.fillStyle='#f4f4f4';circ(x,y,4.5);ctx.fillStyle='#bbb';circ(x+1,y+1,1.6);}
-  if(L.shop){const s=L.shop;ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(s[0]+8,s[1]+8,s[2]-s[0],s[3]-s[1]);ctx.fillStyle='#3a3a3a';ctx.fillRect(s[0],s[1],s[2]-s[0],s[3]-s[1]);ctx.fillStyle='#4a4a4a';ctx.fillRect(s[0]+8,s[1]+8,s[2]-s[0]-16,s[3]-s[1]-16);}
- }
- for(const t of b.ptrees)drawTree(t[0],t[1],t[2]);
+function circ(x, y, r) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
 }
-function drawEiffel(cx,cy){
- ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.moveTo(cx-110,cy+110);ctx.lineTo(cx+110,cy-110);ctx.lineTo(cx+330,cy+150);ctx.closePath();ctx.fill();
- ctx.strokeStyle='#6b4f36';ctx.lineCap='round';
- for(const sx of[-1,1])for(const sy of[-1,1]){ctx.lineWidth=18;ctx.beginPath();ctx.moveTo(cx+sx*104,cy+sy*104);ctx.lineTo(cx+sx*44,cy+sy*44);ctx.stroke();}
- ctx.lineWidth=2;ctx.strokeStyle='#8a6a4a';ctx.beginPath();for(const sx of[-1,1])for(const sy of[-1,1]){ctx.moveTo(cx+sx*100,cy+sy*100);ctx.lineTo(cx-sx*48,cy+sy*48);}ctx.stroke();
- ctx.fillStyle='#7a5a3e';ctx.fillRect(cx-50,cy-50,100,100);ctx.fillStyle='#8c6b4b';ctx.fillRect(cx-32,cy-32,64,64);ctx.fillStyle='#9d7c5a';ctx.fillRect(cx-18,cy-18,36,36);ctx.fillStyle='#b18f6b';ctx.fillRect(cx-9,cy-9,18,18);
- ctx.strokeStyle='rgba(60,40,20,.5)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(cx-50,cy-50);ctx.lineTo(cx+50,cy+50);ctx.moveTo(cx+50,cy-50);ctx.lineTo(cx-50,cy+50);ctx.stroke();
- ctx.fillStyle='#d9c27a';circ(cx,cy,4);ctx.lineCap='butt';
+function otext(s, x, y, font, fill, stroke, lw) {
+  ctx.font = font;
+  ctx.lineJoin = 'round';
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw || 4;
+    ctx.strokeText(s, x, y);
+  }
+  ctx.fillStyle = fill;
+  ctx.fillText(s, x, y);
 }
-function drawShopFront(s){
- const st=SHOPSTYLE[s.kind],I=s.b.in;let ax,ay,aw,ah,tx,ty;
- if(s.kind==='armurerie'){const L=s.b.cite.shop;ax=L[0];ay=s.dy-36;aw=12;ah=72;tx=(L[0]+L[2])/2;ty=s.dy;}
- else if(s.side==='S'){ax=s.dx-38;ay=I.y1-12;aw=76;ah=12;tx=s.dx;ty=I.y1-30;}else if(s.side==='N'){ax=s.dx-38;ay=I.y0;aw=76;ah=12;tx=s.dx;ty=I.y0+30;}
- else if(s.side==='W'){ax=I.x0;ay=s.dy-38;aw=12;ah=76;tx=I.x0+70;ty=s.dy;}else{ax=I.x1-12;ay=s.dy-38;aw=12;ah=76;tx=I.x1-70;ty=s.dy;}
- ctx.fillStyle=st.c;ctx.fillRect(ax,ay,aw,ah);ctx.fillStyle=st.c2;const n=6;
- for(let i=0;i<n;i+=2){if(aw>ah)ctx.fillRect(ax+i*aw/n,ay,aw/n,ah);else ctx.fillRect(ax,ay+i*ah/n,aw,ah/n);}
- if(s.kind==='tabac'){ctx.save();ctx.translate(tx,ty-24);ctx.fillStyle='#d62828';ctx.beginPath();ctx.moveTo(0,-14);ctx.lineTo(26,0);ctx.lineTo(0,14);ctx.lineTo(-26,0);ctx.closePath();ctx.fill();ctx.restore();}
- ctx.textAlign='center';ctx.textBaseline='middle';
- if(s.kind==='armurerie'){otext('ARMURERIE',tx,ty,'15px '+AF,'#ff5a4f','#000',4);}
- else if(s.kind!=='hopital'&&s.kind!=='garage')otext(st.t,tx,ty,'20px '+AF,'#fff','#000',5);
+const AF = '"Anton",Impact,"Arial Black",sans-serif';
+function drawTree(x, y, r) {
+  ctx.fillStyle = 'rgba(0,0,0,.22)';
+  circ(x + 5, y + 6, r);
+  ctx.fillStyle = '#3f7a35';
+  circ(x, y, r);
+  ctx.fillStyle = '#57963f';
+  circ(x - r * 0.25, y - r * 0.25, r * 0.65);
+  ctx.fillStyle = '#6fae4f';
+  circ(x - r * 0.35, y - r * 0.4, r * 0.3);
 }
-function drawRoads(vx0,vy0,vx1,vy1){
- ctx.fillStyle='rgba(255,255,255,.78)';
- for(let k=0;k<6;k++){const y=RC(k);if(y<vy0-80||y>vy1+80)continue;
-  for(let sg=0;sg<5;sg++){const xa=RC(sg)+64,xb=RC(sg+1)-64;if(xb<vx0||xa>vx1)continue;
-   for(let x=xa+34;x<xb-34;x+=38)ctx.fillRect(x,y-1.5,20,3);
-   for(let yy=y-56;yy<y+50;yy+=13){ctx.fillRect(xa+5,yy,17,8);ctx.fillRect(xb-22,yy,17,8);}}}
- for(let k=0;k<6;k++){const x=RC(k);if(x<vx0-80||x>vx1+80)continue;
-  for(let sg=0;sg<5;sg++){const ya=RC(sg)+64,yb=RC(sg+1)-64;if(yb<vy0||ya>vy1)continue;
-   for(let y=ya+34;y<yb-34;y+=38)ctx.fillRect(x-1.5,y,3,20);
-   for(let xx=x-56;xx<x+50;xx+=13){ctx.fillRect(xx,ya+5,8,17);ctx.fillRect(xx,yb-22,8,17);}}}
- for(const[i,j]of ROUNDS){const x=RC(i),y=RC(j);if(x<vx0-80||x>vx1+80||y<vy0-80||y>vy1+80)continue;
-  ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,24,0,TAU);ctx.stroke();ctx.fillStyle='#6aa84f';circ(x,y,19);
-  ctx.fillStyle='#e84393';circ(x-6,y-5,3);ctx.fillStyle='#fdcb6e';circ(x+6,y+3,3);ctx.fillStyle='#fff';circ(x+1,y-8,2.5);ctx.fillStyle='#e17055';circ(x-3,y+8,3);}
- for(const r of RADARS){const bx=r.ax==='h'?r.x:r.x+74,by=r.ax==='h'?r.y+74:r.y;if(bx<vx0-60||bx>vx1+60||by<vy0-60||by>vy1+60)continue;
-  ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(bx-5,by-5,14,14);ctx.fillStyle='#4b4f57';ctx.fillRect(bx-7,by-7,14,14);ctx.fillStyle=r.cd>0?'#fff':'#111';circ(bx,by,3.5);
-  const sx=r.ax==='h'?bx-24:bx,sy=r.ax==='h'?by:by-24;ctx.fillStyle='#fff';circ(sx,sy,10);ctx.strokeStyle='#d62828';ctx.lineWidth=3;ctx.beginPath();ctx.arc(sx,sy,9,0,TAU);ctx.stroke();
-  ctx.textAlign='center';ctx.textBaseline='middle';otext(String(r.lim),sx,sy+.5,'bold 10px system-ui','#111');}
+function drawHausRoof(b, roof) {
+  const I = b.in,
+    w = I.x1 - I.x0,
+    h = I.y1 - I.y0,
+    cI = 110;
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  ctx.fillRect(I.x0 + 9, I.y0 + 9, w, h);
+  ctx.fillStyle = '#d9c8a5';
+  ctx.fillRect(I.x0, I.y0, w, h);
+  ctx.fillStyle = roof;
+  ctx.fillRect(I.x0 + 6, I.y0 + 6, w - 12, h - 12);
+  ctx.strokeStyle = 'rgba(255,255,255,.18)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(I.x0 + 58, I.y0 + 58, w - 116, h - 116);
+  ctx.fillStyle = '#d9c8a5';
+  ctx.fillRect(I.x0 + cI - 6, I.y0 + cI - 6, w - 2 * cI + 12, h - 2 * cI + 12);
+  ctx.fillStyle = '#c4b596';
+  ctx.fillRect(I.x0 + cI, I.y0 + cI, w - 2 * cI, h - 2 * cI);
+  ctx.strokeStyle = 'rgba(0,0,0,.08)';
+  ctx.lineWidth = 1;
+  for (let x = I.x0 + cI + 20; x < I.x1 - cI; x += 20) {
+    ctx.beginPath();
+    ctx.moveTo(x, I.y0 + cI);
+    ctx.lineTo(x, I.y1 - cI);
+    ctx.stroke();
+  }
+  drawTree((I.x0 + I.x1) / 2, (I.y0 + I.y1) / 2, 30);
+  ctx.strokeStyle = 'rgba(0,0,0,.28)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const [x, y] of b.cuts) {
+    ctx.moveTo(x, I.y0 + 6);
+    ctx.lineTo(x, I.y0 + cI - 6);
+    ctx.moveTo(x, I.y1 - cI + 6);
+    ctx.lineTo(x, I.y1 - 6);
+    ctx.moveTo(I.x0 + 6, y);
+    ctx.lineTo(I.x0 + cI - 6, y);
+    ctx.moveTo(I.x1 - cI + 6, y);
+    ctx.lineTo(I.x1 - 6, y);
+  }
+  ctx.stroke();
+  for (const [x, y, big] of b.chim) {
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    ctx.fillRect(x - 2, y, big ? 12 : 9, 7);
+    ctx.fillStyle = '#a5553b';
+    ctx.fillRect(x - 4, y - 3, big ? 12 : 9, 7);
+    ctx.fillStyle = '#5b2c1e';
+    ctx.fillRect(x - 2, y - 1, 2, 2);
+    ctx.fillRect(x + 2, y - 1, 2, 2);
+    if (big) ctx.fillRect(x + 5, y - 1, 2, 2);
+  }
+}
+function drawBlock(b) {
+  ctx.fillStyle = '#bab5aa';
+  ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  ctx.strokeStyle = '#8c877d';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(b.x0 + 1.5, b.y0 + 1.5, b.x1 - b.x0 - 3, b.y1 - b.y0 - 3);
+  const I = b.in,
+    w = I.x1 - I.x0,
+    h = I.y1 - I.y0,
+    cx = (I.x0 + I.x1) / 2,
+    cy = (I.y0 + I.y1) / 2;
+  if (b.type === 'haus') drawHausRoof(b, b.roof);
+  else if (b.type === 'hopital') {
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.fillRect(I.x0 + 9, I.y0 + 9, w, h);
+    ctx.fillStyle = '#e9ecef';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#d3d8dc';
+    ctx.fillRect(I.x0 + 14, I.y0 + 14, w - 28, h - 28);
+    ctx.fillStyle = '#d63031';
+    ctx.fillRect(cx - 70, cy - 22, 140, 44);
+    ctx.fillRect(cx - 22, cy - 70, 44, 140);
+    ctx.fillStyle = '#9aa3aa';
+    circ(I.x0 + 110, I.y0 + 110, 48);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(I.x0 + 110, I.y0 + 110, 40, 0, TAU);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    otext('H', I.x0 + 110, I.y0 + 112, '50px ' + AF, '#fff');
+    otext('HÔPITAL SAINTE-BAGUETTE', cx, I.y1 - 50, '30px ' + AF, '#d63031');
+  } else if (b.type === 'police') {
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.fillRect(I.x0 + 9, I.y0 + 9, w, h);
+    ctx.fillStyle = '#4b5d82';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#56698f';
+    ctx.fillRect(I.x0 + 16, I.y0 + 16, w - 32, h - 32);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    otext('COMMISSARIAT', cx, cy - 20, '52px ' + AF, '#fff');
+    otext('POLICE NATIONALE', cx, cy + 34, '26px ' + AF, '#cfd8ea');
+    ctx.fillStyle = '#0055a4';
+    ctx.fillRect(I.x1 - 120, I.y0 + 40, 26, 54);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(I.x1 - 94, I.y0 + 40, 26, 54);
+    ctx.fillStyle = '#ef4135';
+    ctx.fillRect(I.x1 - 68, I.y0 + 40, 26, 54);
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = '#8ea0c4';
+      ctx.fillRect(I.x0 + 50 + i * 30, I.y1 - 80, 18, 18);
+    }
+  } else if (b.type === 'garage') {
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.fillRect(I.x0 + 9, I.y0 + 9, w, h);
+    ctx.fillStyle = '#9b3434';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.strokeStyle = 'rgba(0,0,0,.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let y = I.y0 + 8; y < I.y1; y += 12) {
+      ctx.moveTo(I.x0, y);
+      ctx.lineTo(I.x1, y);
+    }
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    otext('GARAGE', cx, cy - 30, '64px ' + AF, '#f1c40f', '#3a1010', 6);
+    otext('DU ROND-POINT', cx, cy + 34, '36px ' + AF, '#f1c40f', '#3a1010', 5);
+    ctx.fillStyle = '#2b2b2b';
+    for (let i = 0; i < 4; i++) circ(I.x0 + 80 + i * 36, I.y0 + 80, 12);
+  } else if (b.type === 'parc') {
+    ctx.fillStyle = '#6aa84f';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#d9caa2';
+    ctx.fillRect(cx - 18, I.y0, 36, h);
+    ctx.fillRect(I.x0, cy - 18, w, 36);
+    ctx.fillStyle = '#78b65a';
+    ctx.fillRect(cx - 150, cy - 150, 300, 300);
+    drawEiffel(cx, cy);
+  } else if (b.type === 'place') {
+    ctx.fillStyle = '#d6cfbf';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.strokeStyle = 'rgba(0,0,0,.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = I.x0; x < I.x1; x += 30) {
+      ctx.moveTo(x, I.y0);
+      ctx.lineTo(x, I.y1);
+    }
+    for (let y = I.y0; y < I.y1; y += 30) {
+      ctx.moveTo(I.x0, y);
+      ctx.lineTo(I.x1, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#bfb6a3';
+    circ(cx, cy, 64);
+    ctx.fillStyle = '#a89f8a';
+    circ(cx, cy, 40);
+    ctx.fillStyle = '#4f7a6a';
+    circ(cx, cy, 16);
+    ctx.fillStyle = '#6a9a87';
+    circ(cx - 4, cy - 4, 8);
+    ctx.fillStyle = '#7a5b3a';
+    for (const sx of [-1, 1])
+      for (const sy of [-1, 1]) {
+        ctx.fillRect(cx + sx * 110 - 20, cy + sy * 110 - 5, 40, 10);
+      }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    otext('PLACE DE LA RÉPUBLIQUE', cx, I.y1 - 40, '26px ' + AF, 'rgba(90,80,60,.5)');
+  } else if (b.type === 'cite') {
+    const L = b.cite;
+    ctx.fillStyle = '#a8a59b';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#7fa65a';
+    for (const g of L.grass || []) ctx.fillRect(g[0], g[1], g[2] - g[0], g[3] - g[1]);
+    if (L.stade) {
+      const s = L.stade;
+      ctx.fillStyle = '#3f8f4a';
+      ctx.fillRect(s[0], s[1], s[2] - s[0], s[3] - s[1]);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(s[0] + 8, s[1] + 8, s[2] - s[0] - 16, s[3] - s[1] - 16);
+      ctx.beginPath();
+      ctx.moveTo((s[0] + s[2]) / 2, s[1] + 8);
+      ctx.lineTo((s[0] + s[2]) / 2, s[3] - 8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc((s[0] + s[2]) / 2, (s[1] + s[3]) / 2, 22, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = '#666';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(s[0], s[1], s[2] - s[0], s[3] - s[1]);
+      ctx.setLineDash([]);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      otext('CITY STADE', (s[0] + s[2]) / 2, s[1] - 12, '16px ' + AF, '#444');
+    }
+    if (L.basket) {
+      const s = L.basket;
+      ctx.fillStyle = '#c0653a';
+      ctx.fillRect(s[0], s[1], s[2] - s[0], s[3] - s[1]);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(s[0] + 5, s[1] + 5, s[2] - s[0] - 10, s[3] - s[1] - 10);
+      ctx.beginPath();
+      ctx.arc((s[0] + s[2]) / 2, (s[1] + s[3]) / 2, 14, 0, TAU);
+      ctx.stroke();
+    }
+    for (const g of b.graf) {
+      ctx.strokeStyle = g[2];
+      ctx.globalAlpha = 0.75;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      const horiz = g[3] === 0 || g[3] === 2;
+      for (let k = 0; k < 6; k++) {
+        const px = g[0] + (horiz ? k * 5 - 12 : Math.sin(k) * 3),
+          py = g[1] + (horiz ? Math.sin(k * 1.7) * 3 : k * 5 - 12);
+        k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    for (const r of L.bars) {
+      ctx.fillStyle = 'rgba(0,0,0,.3)';
+      ctx.fillRect(r[0] + 12, r[1] + 12, r[2] - r[0], r[3] - r[1]);
+      ctx.fillStyle = '#cdc7bb';
+      ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      ctx.strokeStyle = '#958e80';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(r[0] + 1.5, r[1] + 1.5, r[2] - r[0] - 3, r[3] - r[1] - 3);
+      ctx.fillStyle = '#8f887b';
+      const mx = (r[0] + r[2]) / 2,
+        my = (r[1] + r[3]) / 2;
+      ctx.fillRect(mx - 14, my - 10, 28, 20);
+    }
+    for (const [x, y] of b.dishes) {
+      ctx.fillStyle = 'rgba(0,0,0,.2)';
+      circ(x + 2, y + 2, 4.5);
+      ctx.fillStyle = '#f4f4f4';
+      circ(x, y, 4.5);
+      ctx.fillStyle = '#bbb';
+      circ(x + 1, y + 1, 1.6);
+    }
+    if (L.shop) {
+      const s = L.shop;
+      ctx.fillStyle = 'rgba(0,0,0,.3)';
+      ctx.fillRect(s[0] + 8, s[1] + 8, s[2] - s[0], s[3] - s[1]);
+      ctx.fillStyle = '#3a3a3a';
+      ctx.fillRect(s[0], s[1], s[2] - s[0], s[3] - s[1]);
+      ctx.fillStyle = '#4a4a4a';
+      ctx.fillRect(s[0] + 8, s[1] + 8, s[2] - s[0] - 16, s[3] - s[1] - 16);
+    }
+  }
+  for (const t of b.ptrees) drawTree(t[0], t[1], t[2]);
+}
+function drawEiffel(cx, cy) {
+  ctx.fillStyle = 'rgba(0,0,0,.18)';
+  ctx.beginPath();
+  ctx.moveTo(cx - 110, cy + 110);
+  ctx.lineTo(cx + 110, cy - 110);
+  ctx.lineTo(cx + 330, cy + 150);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#6b4f36';
+  ctx.lineCap = 'round';
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1]) {
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * 104, cy + sy * 104);
+      ctx.lineTo(cx + sx * 44, cy + sy * 44);
+      ctx.stroke();
+    }
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#8a6a4a';
+  ctx.beginPath();
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1]) {
+      ctx.moveTo(cx + sx * 100, cy + sy * 100);
+      ctx.lineTo(cx - sx * 48, cy + sy * 48);
+    }
+  ctx.stroke();
+  ctx.fillStyle = '#7a5a3e';
+  ctx.fillRect(cx - 50, cy - 50, 100, 100);
+  ctx.fillStyle = '#8c6b4b';
+  ctx.fillRect(cx - 32, cy - 32, 64, 64);
+  ctx.fillStyle = '#9d7c5a';
+  ctx.fillRect(cx - 18, cy - 18, 36, 36);
+  ctx.fillStyle = '#b18f6b';
+  ctx.fillRect(cx - 9, cy - 9, 18, 18);
+  ctx.strokeStyle = 'rgba(60,40,20,.5)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - 50, cy - 50);
+  ctx.lineTo(cx + 50, cy + 50);
+  ctx.moveTo(cx + 50, cy - 50);
+  ctx.lineTo(cx - 50, cy + 50);
+  ctx.stroke();
+  ctx.fillStyle = '#d9c27a';
+  circ(cx, cy, 4);
+  ctx.lineCap = 'butt';
+}
+function drawShopFront(s) {
+  const st = SHOPSTYLE[s.kind],
+    I = s.b.in;
+  let ax, ay, aw, ah, tx, ty;
+  if (s.kind === 'armurerie') {
+    const L = s.b.cite.shop;
+    ax = L[0];
+    ay = s.dy - 36;
+    aw = 12;
+    ah = 72;
+    tx = (L[0] + L[2]) / 2;
+    ty = s.dy;
+  } else if (s.side === 'S') {
+    ax = s.dx - 38;
+    ay = I.y1 - 12;
+    aw = 76;
+    ah = 12;
+    tx = s.dx;
+    ty = I.y1 - 30;
+  } else if (s.side === 'N') {
+    ax = s.dx - 38;
+    ay = I.y0;
+    aw = 76;
+    ah = 12;
+    tx = s.dx;
+    ty = I.y0 + 30;
+  } else if (s.side === 'W') {
+    ax = I.x0;
+    ay = s.dy - 38;
+    aw = 12;
+    ah = 76;
+    tx = I.x0 + 70;
+    ty = s.dy;
+  } else {
+    ax = I.x1 - 12;
+    ay = s.dy - 38;
+    aw = 12;
+    ah = 76;
+    tx = I.x1 - 70;
+    ty = s.dy;
+  }
+  ctx.fillStyle = st.c;
+  ctx.fillRect(ax, ay, aw, ah);
+  ctx.fillStyle = st.c2;
+  const n = 6;
+  for (let i = 0; i < n; i += 2) {
+    if (aw > ah) ctx.fillRect(ax + (i * aw) / n, ay, aw / n, ah);
+    else ctx.fillRect(ax, ay + (i * ah) / n, aw, ah / n);
+  }
+  if (s.kind === 'tabac') {
+    ctx.save();
+    ctx.translate(tx, ty - 24);
+    ctx.fillStyle = '#d62828';
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(26, 0);
+    ctx.lineTo(0, 14);
+    ctx.lineTo(-26, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (s.kind === 'armurerie') {
+    otext('ARMURERIE', tx, ty, '15px ' + AF, '#ff5a4f', '#000', 4);
+  } else if (s.kind !== 'hopital' && s.kind !== 'garage')
+    otext(st.t, tx, ty, '20px ' + AF, '#fff', '#000', 5);
+}
+function drawRoads(vx0, vy0, vx1, vy1) {
+  ctx.fillStyle = 'rgba(255,255,255,.78)';
+  for (let k = 0; k < 6; k++) {
+    const y = RC(k);
+    if (y < vy0 - 80 || y > vy1 + 80) continue;
+    for (let sg = 0; sg < 5; sg++) {
+      const xa = RC(sg) + 64,
+        xb = RC(sg + 1) - 64;
+      if (xb < vx0 || xa > vx1) continue;
+      for (let x = xa + 34; x < xb - 34; x += 38) ctx.fillRect(x, y - 1.5, 20, 3);
+      for (let yy = y - 56; yy < y + 50; yy += 13) {
+        ctx.fillRect(xa + 5, yy, 17, 8);
+        ctx.fillRect(xb - 22, yy, 17, 8);
+      }
+    }
+  }
+  for (let k = 0; k < 6; k++) {
+    const x = RC(k);
+    if (x < vx0 - 80 || x > vx1 + 80) continue;
+    for (let sg = 0; sg < 5; sg++) {
+      const ya = RC(sg) + 64,
+        yb = RC(sg + 1) - 64;
+      if (yb < vy0 || ya > vy1) continue;
+      for (let y = ya + 34; y < yb - 34; y += 38) ctx.fillRect(x - 1.5, y, 3, 20);
+      for (let xx = x - 56; xx < x + 50; xx += 13) {
+        ctx.fillRect(xx, ya + 5, 8, 17);
+        ctx.fillRect(xx, yb - 22, 8, 17);
+      }
+    }
+  }
+  for (const [i, j] of ROUNDS) {
+    const x = RC(i),
+      y = RC(j);
+    if (x < vx0 - 80 || x > vx1 + 80 || y < vy0 - 80 || y > vy1 + 80) continue;
+    ctx.strokeStyle = 'rgba(255,255,255,.7)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 24, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = '#6aa84f';
+    circ(x, y, 19);
+    ctx.fillStyle = '#e84393';
+    circ(x - 6, y - 5, 3);
+    ctx.fillStyle = '#fdcb6e';
+    circ(x + 6, y + 3, 3);
+    ctx.fillStyle = '#fff';
+    circ(x + 1, y - 8, 2.5);
+    ctx.fillStyle = '#e17055';
+    circ(x - 3, y + 8, 3);
+  }
+  for (const r of RADARS) {
+    const bx = r.ax === 'h' ? r.x : r.x + 74,
+      by = r.ax === 'h' ? r.y + 74 : r.y;
+    if (bx < vx0 - 60 || bx > vx1 + 60 || by < vy0 - 60 || by > vy1 + 60) continue;
+    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    ctx.fillRect(bx - 5, by - 5, 14, 14);
+    ctx.fillStyle = '#4b4f57';
+    ctx.fillRect(bx - 7, by - 7, 14, 14);
+    ctx.fillStyle = r.cd > 0 ? '#fff' : '#111';
+    circ(bx, by, 3.5);
+    const sx = r.ax === 'h' ? bx - 24 : bx,
+      sy = r.ax === 'h' ? by : by - 24;
+    ctx.fillStyle = '#fff';
+    circ(sx, sy, 10);
+    ctx.strokeStyle = '#d62828';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 9, 0, TAU);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    otext(String(r.lim), sx, sy + 0.5, 'bold 10px system-ui', '#111');
+  }
 }
 
 export { AF, circ, drawBlock, drawRoads, drawShopFront, otext, rrPath };

@@ -1,0 +1,124 @@
+// Sauvegarde de la progression dans le localStorage (argent, armes, objectifs, permis, position).
+import { S, cam, player } from '../core/state.js';
+import { insideSolid } from '../world/city.js';
+import { OBJ } from './objectives.js';
+
+const KEY = 'gtb.save.v1';
+const AUTOSAVE_FRAMES = 300; // ~5 s à 60 i/s
+
+// Valeurs de départ, pour pouvoir recommencer sans recharger la page.
+const FRESH = structuredClone({
+  x: player.x,
+  y: player.y,
+  hp: player.hp,
+  armor: player.armor,
+  money: player.money,
+  weapon: player.weapon,
+  owned: player.owned,
+  ammo: player.ammo,
+  permis: player.permis,
+  bagDur: player.bagDur,
+});
+
+let disabled = false;
+let timer = AUTOSAVE_FRAMES;
+
+function snapshot() {
+  const onFoot = !player.car;
+  return {
+    v: 1,
+    savedAt: Date.now(),
+    // en voiture, on sauvegarde la position de la voiture (le joueur réapparaîtra à pied à côté)
+    x: onFoot ? player.x : player.car.x,
+    y: onFoot ? player.y : player.car.y,
+    hp: Math.max(1, Math.round(player.hp)),
+    armor: Math.round(player.armor),
+    money: player.money,
+    weapon: player.weapon,
+    owned: player.owned,
+    ammo: player.ammo,
+    permis: player.permis,
+    bagDur: player.bagDur,
+    objectives: OBJ.filter((o) => o.done).map((o) => o.id),
+    jobs: S.jobs || 0,
+  };
+}
+
+function saveGame() {
+  if (disabled || !S.running || S.over) return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(snapshot()));
+  } catch {
+    /* stockage indisponible : on joue sans sauvegarde */
+  }
+}
+
+function readSave() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    return d && d.v === 1 ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+function applyState(d) {
+  Object.assign(player, {
+    hp: d.hp,
+    armor: d.armor,
+    money: d.money,
+    weapon: d.weapon,
+    owned: structuredClone(d.owned),
+    ammo: structuredClone(d.ammo),
+    permis: d.permis,
+    bagDur: d.bagDur,
+  });
+  // une position dans un mur (carte modifiée entre deux versions) → point de départ
+  const ok = Number.isFinite(d.x) && Number.isFinite(d.y) && !insideSolid(d.x, d.y);
+  player.x = ok ? d.x : FRESH.x;
+  player.y = ok ? d.y : FRESH.y;
+  cam.x = player.x;
+  cam.y = player.y;
+  const done = new Set(d.objectives || []);
+  for (const o of OBJ) o.done = done.has(o.id);
+  S.allDone = OBJ.every((o) => o.done);
+  S.jobs = d.jobs || 0;
+}
+
+/** Charge la sauvegarde si elle existe. Renvoie ses infos (pour l'écran titre) ou null. */
+function loadGame() {
+  const d = readSave();
+  if (!d) return null;
+  applyState(d);
+  return { money: d.money, objectives: (d.objectives || []).length, total: OBJ.length, savedAt: d.savedAt };
+}
+
+/** Efface la sauvegarde et remet le joueur à zéro. */
+function resetGame() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* rien à effacer */
+  }
+  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0 });
+}
+
+/** Sauvegarde automatique, appelée à chaque frame de simulation. */
+function updSave(dt) {
+  timer -= dt;
+  if (timer <= 0) {
+    timer = AUTOSAVE_FRAMES;
+    saveGame();
+  }
+}
+
+function disableSave() {
+  disabled = true;
+}
+
+addEventListener('pagehide', saveGame);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveGame();
+});
+
+export { disableSave, loadGame, resetGame, saveGame, updSave };

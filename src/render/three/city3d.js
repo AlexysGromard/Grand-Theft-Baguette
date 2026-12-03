@@ -9,87 +9,533 @@ import { RC, WORLD } from '../../world/layout.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 
 /* textures */
-const texHaus=ctex(64,256,(g,w,h)=>{g.fillStyle='#e6d6b4';g.fillRect(0,0,w,h);g.fillStyle='rgba(0,0,0,.05)';for(let y=0;y<h;y+=8)g.fillRect(0,y,w,1);
- const fl=h/6;for(let i=0;i<5;i++){const y0=i*fl;g.fillStyle='#fff8ea';g.fillRect(18,y0+7,28,fl-12);g.fillStyle='#4d5b6a';g.fillRect(21,y0+10,22,fl-16);g.fillStyle='#e6d6b4';g.fillRect(31,y0+10,2,fl-16);
-  if(i===1||i===4){g.fillStyle='#1d1d1d';g.fillRect(0,y0+fl-7,w,3);for(let x=0;x<w;x+=4)g.fillRect(x,y0+fl-13,1,6);}}
- const y0=5*fl;g.fillStyle='#cdb890';g.fillRect(0,y0,w,fl);g.fillStyle='#2f353b';g.fillRect(8,y0+9,48,fl-9);g.fillStyle='#b8a47e';g.fillRect(0,y0,w,4);},true);
-const texZinc=ctex(64,64,(g,w,h)=>{g.fillStyle='#6f7c8c';g.fillRect(0,0,w,h);g.fillStyle='#5f6b7a';for(let x=0;x<w;x+=8)g.fillRect(x,0,1,h);g.fillStyle='#f2efe6';g.fillRect(22,18,20,30);g.fillStyle='#3d4752';g.fillRect(25,22,14,24);},true);
-const officeTex=(bg,win,fr)=>ctex(64,64,(g,w,h)=>{g.fillStyle=bg;g.fillRect(0,0,w,h);for(const x of[6,38])for(const y of[8,40]){g.fillStyle=fr;g.fillRect(x-2,y-2,24,20);g.fillStyle=win;g.fillRect(x,y,20,16);}},true);
-const texConc=ctex(64,64,(g,w,h)=>{g.fillStyle='#d2cbbd';g.fillRect(0,0,w,h);g.fillStyle='rgba(0,0,0,.06)';g.fillRect(0,0,w,2);g.fillRect(31,0,2,h);
- for(const x of[8,40]){g.fillStyle='#3e454d';g.fillRect(x,14,16,20);g.fillStyle='#ecebe6';g.fillRect(x-3,36,22,3);}g.fillStyle='#bdb5a6';g.fillRect(0,50,w,3);},true);
-const texLat=ctex(64,64,g=>{g.strokeStyle='#4f3823';g.lineWidth=6;g.strokeRect(3,3,58,58);g.lineWidth=3;g.beginPath();g.moveTo(0,0);g.lineTo(64,64);g.moveTo(64,0);g.lineTo(0,64);g.stroke();},true);texLat.repeat.set(4,8);
-const mHausWall=new T.MeshLambertMaterial({map:texHaus}),mHausTop=mat('#8a929d'),mZinc=new T.MeshLambertMaterial({map:texZinc}),mZincTop=mat('#66717f');
-const mConc=new T.MeshLambertMaterial({map:texConc}),mConcTop=mat('#9d978b');
-const M6=(s,t)=>[s,s,t,t,s,s];
-const occluders=[];
-function addBox(x0,z0,x1,z1,y0,h,mats,tu,tv,occ){const geo=new T.BoxGeometry(x1-x0,h,z1-z0);geo.translate(0,h/2,0);if(tu)worldUV(geo,tu,tv);
- const ms=occ?mats.map(m=>m.clone()):mats;const me=new T.Mesh(geo,ms);me.position.set((x0+x1)/2,y0,(z0+z1)/2);me.castShadow=true;me.receiveShadow=true;scene.add(me);if(occ)occluders.push(me);return me;}
-function blockRoofTex(b){const I=b.in,w=I.x1-I.x0,h=I.y1-I.y0;return ctex(512,512,g=>{g.scale(512/w,512/h);g.translate(-I.x0,-I.y0);withCtx(g,()=>drawBlock(b));});}
+const texHaus = ctex(
+  64,
+  256,
+  (g, w, h) => {
+    g.fillStyle = '#e6d6b4';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,.05)';
+    for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 1);
+    const fl = h / 6;
+    for (let i = 0; i < 5; i++) {
+      const y0 = i * fl;
+      g.fillStyle = '#fff8ea';
+      g.fillRect(18, y0 + 7, 28, fl - 12);
+      g.fillStyle = '#4d5b6a';
+      g.fillRect(21, y0 + 10, 22, fl - 16);
+      g.fillStyle = '#e6d6b4';
+      g.fillRect(31, y0 + 10, 2, fl - 16);
+      if (i === 1 || i === 4) {
+        g.fillStyle = '#1d1d1d';
+        g.fillRect(0, y0 + fl - 7, w, 3);
+        for (let x = 0; x < w; x += 4) g.fillRect(x, y0 + fl - 13, 1, 6);
+      }
+    }
+    const y0 = 5 * fl;
+    g.fillStyle = '#cdb890';
+    g.fillRect(0, y0, w, fl);
+    g.fillStyle = '#2f353b';
+    g.fillRect(8, y0 + 9, 48, fl - 9);
+    g.fillStyle = '#b8a47e';
+    g.fillRect(0, y0, w, 4);
+  },
+  true,
+);
+const texZinc = ctex(
+  64,
+  64,
+  (g, w, h) => {
+    g.fillStyle = '#6f7c8c';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#5f6b7a';
+    for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 1, h);
+    g.fillStyle = '#f2efe6';
+    g.fillRect(22, 18, 20, 30);
+    g.fillStyle = '#3d4752';
+    g.fillRect(25, 22, 14, 24);
+  },
+  true,
+);
+const officeTex = (bg, win, fr) =>
+  ctex(
+    64,
+    64,
+    (g, w, h) => {
+      g.fillStyle = bg;
+      g.fillRect(0, 0, w, h);
+      for (const x of [6, 38])
+        for (const y of [8, 40]) {
+          g.fillStyle = fr;
+          g.fillRect(x - 2, y - 2, 24, 20);
+          g.fillStyle = win;
+          g.fillRect(x, y, 20, 16);
+        }
+    },
+    true,
+  );
+const texConc = ctex(
+  64,
+  64,
+  (g, w, h) => {
+    g.fillStyle = '#d2cbbd';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,.06)';
+    g.fillRect(0, 0, w, 2);
+    g.fillRect(31, 0, 2, h);
+    for (const x of [8, 40]) {
+      g.fillStyle = '#3e454d';
+      g.fillRect(x, 14, 16, 20);
+      g.fillStyle = '#ecebe6';
+      g.fillRect(x - 3, 36, 22, 3);
+    }
+    g.fillStyle = '#bdb5a6';
+    g.fillRect(0, 50, w, 3);
+  },
+  true,
+);
+const texLat = ctex(
+  64,
+  64,
+  (g) => {
+    g.strokeStyle = '#4f3823';
+    g.lineWidth = 6;
+    g.strokeRect(3, 3, 58, 58);
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(64, 64);
+    g.moveTo(64, 0);
+    g.lineTo(0, 64);
+    g.stroke();
+  },
+  true,
+);
+texLat.repeat.set(4, 8);
+const mHausWall = new T.MeshLambertMaterial({ map: texHaus }),
+  mHausTop = mat('#8a929d'),
+  mZinc = new T.MeshLambertMaterial({ map: texZinc }),
+  mZincTop = mat('#66717f');
+const mConc = new T.MeshLambertMaterial({ map: texConc }),
+  mConcTop = mat('#9d978b');
+const M6 = (s, t) => [s, s, t, t, s, s];
+const occluders = [];
+function addBox(x0, z0, x1, z1, y0, h, mats, tu, tv, occ) {
+  const geo = new T.BoxGeometry(x1 - x0, h, z1 - z0);
+  geo.translate(0, h / 2, 0);
+  if (tu) worldUV(geo, tu, tv);
+  const ms = occ ? mats.map((m) => m.clone()) : mats;
+  const me = new T.Mesh(geo, ms);
+  me.position.set((x0 + x1) / 2, y0, (z0 + z1) / 2);
+  me.castShadow = true;
+  me.receiveShadow = true;
+  scene.add(me);
+  if (occ) occluders.push(me);
+  return me;
+}
+function blockRoofTex(b) {
+  const I = b.in,
+    w = I.x1 - I.x0,
+    h = I.y1 - I.y0;
+  return ctex(512, 512, (g) => {
+    g.scale(512 / w, 512 / h);
+    g.translate(-I.x0, -I.y0);
+    withCtx(g, () => drawBlock(b));
+  });
+}
 
 /* sol : on réutilise le plan 2D comme texture */
-{const GS=4096,gk=GS/WORLD;const gtex=ctex(GS,GS,g=>{g.scale(gk,gk);withCtx(g,()=>{g.fillStyle='#3c3d42';g.fillRect(0,0,WORLD,WORLD);for(const row of blocks)for(const b of row)drawBlock(b);for(const s of SHOPS)drawShopFront(s);drawRoads(-200,-200,WORLD+200,WORLD+200);});});
- const ground=new T.Mesh(new T.PlaneGeometry(WORLD,WORLD),new T.MeshLambertMaterial({map:gtex}));ground.rotation.x=-PI/2;ground.position.set(WORLD/2,0,WORLD/2);ground.receiveShadow=true;scene.add(ground);
- const outer=new T.Mesh(new T.PlaneGeometry(30000,30000),mat('#56664a'));outer.rotation.x=-PI/2;outer.position.set(WORLD/2,-1,WORLD/2);scene.add(outer);}
+{
+  const GS = 4096,
+    gk = GS / WORLD;
+  const gtex = ctex(GS, GS, (g) => {
+    g.scale(gk, gk);
+    withCtx(g, () => {
+      g.fillStyle = '#3c3d42';
+      g.fillRect(0, 0, WORLD, WORLD);
+      for (const row of blocks) for (const b of row) drawBlock(b);
+      for (const s of SHOPS) drawShopFront(s);
+      drawRoads(-200, -200, WORLD + 200, WORLD + 200);
+    });
+  });
+  const ground = new T.Mesh(new T.PlaneGeometry(WORLD, WORLD), new T.MeshLambertMaterial({ map: gtex }));
+  ground.rotation.x = -PI / 2;
+  ground.position.set(WORLD / 2, 0, WORLD / 2);
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const outer = new T.Mesh(new T.PlaneGeometry(30000, 30000), mat('#56664a'));
+  outer.rotation.x = -PI / 2;
+  outer.position.set(WORLD / 2, -1, WORLD / 2);
+  scene.add(outer);
+}
 
 /* ville */
-const chims=[],dishes=[],allTrees=[];
-for(const row of blocks)for(const b of row){
- const I=b.in;for(const t of b.trees)allTrees.push(t);for(const t of b.ptrees)allTrees.push(t);
- if(b.type==='haus'){const cI=110;
-  for(const w of[[I.x0,I.y0,I.x1,I.y0+cI],[I.x0,I.y1-cI,I.x1,I.y1],[I.x0,I.y0+cI,I.x0+cI,I.y1-cI],[I.x1-cI,I.y0+cI,I.x1,I.y1-cI]]){
-   addBox(w[0],w[1],w[2],w[3],0,150,M6(mHausWall,mHausTop),40,150,true);addBox(w[0]+6,w[1]+6,w[2]-6,w[3]-6,150,24,M6(mZinc,mZincTop),40,24,true);}
-  b.chim.forEach((c,i)=>{if(i%2===0)chims.push(c);});
- }else if(b.type==='hopital'){addBox(I.x0,I.y0,I.x1,I.y1,0,110,[...M6(new T.MeshLambertMaterial({map:officeTex('#eef0f2','#7fa7c9','#ffffff')}),null)].map((m,i)=>i===2?new T.MeshLambertMaterial({map:blockRoofTex(b)}):i===3?mat('#ccc'):m),32,32,true);}
- else if(b.type==='police'){addBox(I.x0,I.y0,I.x1,I.y1,0,100,M6(new T.MeshLambertMaterial({map:officeTex('#8f9fbd','#2c3a55','#dfe5f0')}),null).map((m,i)=>i===2?new T.MeshLambertMaterial({map:blockRoofTex(b)}):i===3?mat('#555'):m),32,32,true);}
- else if(b.type==='garage'){addBox(I.x0,I.y0,I.x1,I.y1,0,58,M6(new T.MeshLambertMaterial({map:officeTex('#9b3434','#2a2a2a','#d8b04a')}),null).map((m,i)=>i===2?new T.MeshLambertMaterial({map:blockRoofTex(b)}):i===3?mat('#555'):m),32,32,true);}
- else if(b.type==='cite'){const L=b.cite;
-  for(const r of L.bars){const tower=r[2]-r[0]<150&&r[3]-r[1]<150,h=tower?330:230;addBox(r[0],r[1],r[2],r[3],0,h,M6(mConc,mConcTop),32,32,true);
-   const mx=(r[0]+r[2])/2,mz=(r[1]+r[3])/2;addBox(mx-14,mz-10,mx+14,mz+10,h,14,M6(mat('#8f887b'),mat('#8f887b')));
-   for(const d of b.dishes)if(d[0]>r[0]&&d[0]<r[2]&&d[1]>r[1]&&d[1]<r[3])dishes.push([d[0],h,d[1]]);}
-  if(L.shop)addBox(L.shop[0],L.shop[1],L.shop[2],L.shop[3],0,42,M6(mat('#3a3a3a'),mat('#4a4a4a')),0,0,true);
-  if(L.stade){const s=L.stade;for(const z of[s[1],s[3]])addBox(s[0],z-1,s[2],z+1,0,14,M6(mat('#777'),mat('#777')));for(const x of[s[0],s[2]])addBox(x-1,s[1],x+1,s[3],0,14,M6(mat('#777'),mat('#777')));
-   for(const x of[s[0]+10,s[2]-14]){addBox(x,(s[1]+s[3])/2-14,x+4,(s[1]+s[3])/2+14,0,10,M6(mat('#fff'),mat('#fff')));}}
- }else if(b.type==='place'){const[cx,cz]=b.statue;addBox(cx-22,cz-22,cx+22,cz+22,0,18,M6(mat('#bfb6a3'),mat('#cfc6b3')));
-  const col=new T.Mesh(new T.CylinderGeometry(6,7,70,12),mat('#d8d0bf'));col.position.set(cx,53,cz);col.castShadow=true;scene.add(col);
-  const fig=new T.Mesh(new T.ConeGeometry(7,22,10),mat('#4f7a6a'));fig.position.set(cx,99,cz);fig.castShadow=true;scene.add(fig);
-  const hd=new T.Mesh(new T.SphereGeometry(4,10,8),mat('#4f7a6a'));hd.position.set(cx,113,cz);scene.add(hd);
-  const fl=new T.Mesh(box(1,10,14),mat('#4f7a6a'));fl.position.set(cx+6,118,cz);scene.add(fl);}
- else if(b.type==='parc'){const[cx,cz]=b.eif;const lat=new T.MeshLambertMaterial({map:texLat,transparent:true,alphaTest:.4,side:T.DoubleSide,color:0xb08a62});
-  const up=new T.Vector3(0,1,0);
-  for(const sx of[-1,1])for(const sz of[-1,1]){const A=new T.Vector3(cx+sx*100,0,cz+sz*100),B=new T.Vector3(cx+sx*44,178,cz+sz*44),d=B.clone().sub(A),len=d.length();
-   const leg=new T.Mesh(new T.CylinderGeometry(10,22,len,4,1,true),lat);leg.position.copy(A).add(B).multiplyScalar(.5);leg.quaternion.setFromUnitVectors(up,d.normalize());leg.castShadow=true;scene.add(leg);}
-  const pl1=new T.Mesh(box(116,10,116),mat('#6b4f36'));pl1.position.set(cx,182,cz);pl1.castShadow=true;scene.add(pl1);
-  const f2=new T.Mesh(new T.CylinderGeometry(27*1.414,52*1.414,170,4,1,true),lat);f2.rotation.y=PI/4;f2.position.set(cx,272,cz);f2.castShadow=true;scene.add(f2);
-  const pl2=new T.Mesh(box(62,8,62),mat('#6b4f36'));pl2.position.set(cx,358,cz);scene.add(pl2);
-  const f3=new T.Mesh(new T.CylinderGeometry(7*1.414,27*1.414,230,4,1,true),lat);f3.rotation.y=PI/4;f3.position.set(cx,477,cz);f3.castShadow=true;scene.add(f3);
-  const tp=new T.Mesh(box(16,14,16),mat('#6b4f36'));tp.position.set(cx,598,cz);scene.add(tp);
-  const sp=new T.Mesh(new T.CylinderGeometry(1.2,2.4,50,6),mat('#555'));sp.position.set(cx,630,cz);scene.add(sp);}
+const chims = [],
+  dishes = [],
+  allTrees = [];
+for (const row of blocks)
+  for (const b of row) {
+    const I = b.in;
+    for (const t of b.trees) allTrees.push(t);
+    for (const t of b.ptrees) allTrees.push(t);
+    if (b.type === 'haus') {
+      const cI = 110;
+      for (const w of [
+        [I.x0, I.y0, I.x1, I.y0 + cI],
+        [I.x0, I.y1 - cI, I.x1, I.y1],
+        [I.x0, I.y0 + cI, I.x0 + cI, I.y1 - cI],
+        [I.x1 - cI, I.y0 + cI, I.x1, I.y1 - cI],
+      ]) {
+        addBox(w[0], w[1], w[2], w[3], 0, 150, M6(mHausWall, mHausTop), 40, 150, true);
+        addBox(w[0] + 6, w[1] + 6, w[2] - 6, w[3] - 6, 150, 24, M6(mZinc, mZincTop), 40, 24, true);
+      }
+      b.chim.forEach((c, i) => {
+        if (i % 2 === 0) chims.push(c);
+      });
+    } else if (b.type === 'hopital') {
+      addBox(
+        I.x0,
+        I.y0,
+        I.x1,
+        I.y1,
+        0,
+        110,
+        [...M6(new T.MeshLambertMaterial({ map: officeTex('#eef0f2', '#7fa7c9', '#ffffff') }), null)].map(
+          (m, i) =>
+            i === 2 ? new T.MeshLambertMaterial({ map: blockRoofTex(b) }) : i === 3 ? mat('#ccc') : m,
+        ),
+        32,
+        32,
+        true,
+      );
+    } else if (b.type === 'police') {
+      addBox(
+        I.x0,
+        I.y0,
+        I.x1,
+        I.y1,
+        0,
+        100,
+        M6(new T.MeshLambertMaterial({ map: officeTex('#8f9fbd', '#2c3a55', '#dfe5f0') }), null).map(
+          (m, i) =>
+            i === 2 ? new T.MeshLambertMaterial({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
+        ),
+        32,
+        32,
+        true,
+      );
+    } else if (b.type === 'garage') {
+      addBox(
+        I.x0,
+        I.y0,
+        I.x1,
+        I.y1,
+        0,
+        58,
+        M6(new T.MeshLambertMaterial({ map: officeTex('#9b3434', '#2a2a2a', '#d8b04a') }), null).map(
+          (m, i) =>
+            i === 2 ? new T.MeshLambertMaterial({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
+        ),
+        32,
+        32,
+        true,
+      );
+    } else if (b.type === 'cite') {
+      const L = b.cite;
+      for (const r of L.bars) {
+        const tower = r[2] - r[0] < 150 && r[3] - r[1] < 150,
+          h = tower ? 330 : 230;
+        addBox(r[0], r[1], r[2], r[3], 0, h, M6(mConc, mConcTop), 32, 32, true);
+        const mx = (r[0] + r[2]) / 2,
+          mz = (r[1] + r[3]) / 2;
+        addBox(mx - 14, mz - 10, mx + 14, mz + 10, h, 14, M6(mat('#8f887b'), mat('#8f887b')));
+        for (const d of b.dishes)
+          if (d[0] > r[0] && d[0] < r[2] && d[1] > r[1] && d[1] < r[3]) dishes.push([d[0], h, d[1]]);
+      }
+      if (L.shop)
+        addBox(
+          L.shop[0],
+          L.shop[1],
+          L.shop[2],
+          L.shop[3],
+          0,
+          42,
+          M6(mat('#3a3a3a'), mat('#4a4a4a')),
+          0,
+          0,
+          true,
+        );
+      if (L.stade) {
+        const s = L.stade;
+        for (const z of [s[1], s[3]]) addBox(s[0], z - 1, s[2], z + 1, 0, 14, M6(mat('#777'), mat('#777')));
+        for (const x of [s[0], s[2]]) addBox(x - 1, s[1], x + 1, s[3], 0, 14, M6(mat('#777'), mat('#777')));
+        for (const x of [s[0] + 10, s[2] - 14]) {
+          addBox(
+            x,
+            (s[1] + s[3]) / 2 - 14,
+            x + 4,
+            (s[1] + s[3]) / 2 + 14,
+            0,
+            10,
+            M6(mat('#fff'), mat('#fff')),
+          );
+        }
+      }
+    } else if (b.type === 'place') {
+      const [cx, cz] = b.statue;
+      addBox(cx - 22, cz - 22, cx + 22, cz + 22, 0, 18, M6(mat('#bfb6a3'), mat('#cfc6b3')));
+      const col = new T.Mesh(new T.CylinderGeometry(6, 7, 70, 12), mat('#d8d0bf'));
+      col.position.set(cx, 53, cz);
+      col.castShadow = true;
+      scene.add(col);
+      const fig = new T.Mesh(new T.ConeGeometry(7, 22, 10), mat('#4f7a6a'));
+      fig.position.set(cx, 99, cz);
+      fig.castShadow = true;
+      scene.add(fig);
+      const hd = new T.Mesh(new T.SphereGeometry(4, 10, 8), mat('#4f7a6a'));
+      hd.position.set(cx, 113, cz);
+      scene.add(hd);
+      const fl = new T.Mesh(box(1, 10, 14), mat('#4f7a6a'));
+      fl.position.set(cx + 6, 118, cz);
+      scene.add(fl);
+    } else if (b.type === 'parc') {
+      const [cx, cz] = b.eif;
+      const lat = new T.MeshLambertMaterial({
+        map: texLat,
+        transparent: true,
+        alphaTest: 0.4,
+        side: T.DoubleSide,
+        color: 0xb08a62,
+      });
+      const up = new T.Vector3(0, 1, 0);
+      for (const sx of [-1, 1])
+        for (const sz of [-1, 1]) {
+          const A = new T.Vector3(cx + sx * 100, 0, cz + sz * 100),
+            B = new T.Vector3(cx + sx * 44, 178, cz + sz * 44),
+            d = B.clone().sub(A),
+            len = d.length();
+          const leg = new T.Mesh(new T.CylinderGeometry(10, 22, len, 4, 1, true), lat);
+          leg.position.copy(A).add(B).multiplyScalar(0.5);
+          leg.quaternion.setFromUnitVectors(up, d.normalize());
+          leg.castShadow = true;
+          scene.add(leg);
+        }
+      const pl1 = new T.Mesh(box(116, 10, 116), mat('#6b4f36'));
+      pl1.position.set(cx, 182, cz);
+      pl1.castShadow = true;
+      scene.add(pl1);
+      const f2 = new T.Mesh(new T.CylinderGeometry(27 * 1.414, 52 * 1.414, 170, 4, 1, true), lat);
+      f2.rotation.y = PI / 4;
+      f2.position.set(cx, 272, cz);
+      f2.castShadow = true;
+      scene.add(f2);
+      const pl2 = new T.Mesh(box(62, 8, 62), mat('#6b4f36'));
+      pl2.position.set(cx, 358, cz);
+      scene.add(pl2);
+      const f3 = new T.Mesh(new T.CylinderGeometry(7 * 1.414, 27 * 1.414, 230, 4, 1, true), lat);
+      f3.rotation.y = PI / 4;
+      f3.position.set(cx, 477, cz);
+      f3.castShadow = true;
+      scene.add(f3);
+      const tp = new T.Mesh(box(16, 14, 16), mat('#6b4f36'));
+      tp.position.set(cx, 598, cz);
+      scene.add(tp);
+      const sp = new T.Mesh(new T.CylinderGeometry(1.2, 2.4, 50, 6), mat('#555'));
+      sp.position.set(cx, 630, cz);
+      scene.add(sp);
+    }
+  }
+for (const [i, j] of ROUNDS) {
+  const m = new T.Mesh(new T.CylinderGeometry(19, 20, 3, 24), mat('#5f9e48'));
+  m.position.set(RC(i), 1.5, RC(j));
+  m.receiveShadow = true;
+  scene.add(m);
+  const f = new T.Mesh(new T.SphereGeometry(5, 8, 6), mat('#e84393'));
+  f.position.set(RC(i), 5, RC(j));
+  scene.add(f);
 }
-for(const[i,j]of ROUNDS){const m=new T.Mesh(new T.CylinderGeometry(19,20,3,24),mat('#5f9e48'));m.position.set(RC(i),1.5,RC(j));m.receiveShadow=true;scene.add(m);
- const f=new T.Mesh(new T.SphereGeometry(5,8,6),mat('#e84393'));f.position.set(RC(i),5,RC(j));scene.add(f);}
-{const M4=new T.Matrix4(),Q=new T.Quaternion(),Sv=new T.Vector3(),Pv=new T.Vector3(),Cc=new T.Color();
- const trunk=new T.InstancedMesh(new T.CylinderGeometry(1.6,2.2,16,6).translate(0,8,0),mat('#6b4a2e'),allTrees.length);
- const crown=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshLambertMaterial({color:0xffffff}),allTrees.length);
- allTrees.forEach((t,i)=>{M4.makeTranslation(t[0],0,t[1]);trunk.setMatrixAt(i,M4);const r=t[2]*1.15;Pv.set(t[0],15+r*.75,t[1]);Sv.set(r,r*.85,r);M4.compose(Pv,Q,Sv);crown.setMatrixAt(i,M4);Cc.setHSL(.27+Math.random()*.06,.45,.3+Math.random()*.1);crown.setColorAt(i,Cc);});
- trunk.castShadow=crown.castShadow=true;crown.receiveShadow=true;scene.add(trunk,crown);
- const ch=new T.InstancedMesh(new T.BoxGeometry(9,14,6).translate(0,7,0),mat('#a5553b'),chims.length);chims.forEach((c,i)=>{M4.makeTranslation(c[0],174,c[1]);ch.setMatrixAt(i,M4);});ch.castShadow=true;scene.add(ch);
- const di=new T.InstancedMesh(new T.CylinderGeometry(4.5,4.5,1,10).rotateZ(.5).translate(0,4,0),mat('#f2f2f2'),dishes.length);dishes.forEach((d,i)=>{M4.makeTranslation(d[0],d[1],d[2]);di.setMatrixAt(i,M4);});scene.add(di);}
+{
+  const M4 = new T.Matrix4(),
+    Q = new T.Quaternion(),
+    Sv = new T.Vector3(),
+    Pv = new T.Vector3(),
+    Cc = new T.Color();
+  const trunk = new T.InstancedMesh(
+    new T.CylinderGeometry(1.6, 2.2, 16, 6).translate(0, 8, 0),
+    mat('#6b4a2e'),
+    allTrees.length,
+  );
+  const crown = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 1),
+    new T.MeshLambertMaterial({ color: 0xffffff }),
+    allTrees.length,
+  );
+  allTrees.forEach((t, i) => {
+    M4.makeTranslation(t[0], 0, t[1]);
+    trunk.setMatrixAt(i, M4);
+    const r = t[2] * 1.15;
+    Pv.set(t[0], 15 + r * 0.75, t[1]);
+    Sv.set(r, r * 0.85, r);
+    M4.compose(Pv, Q, Sv);
+    crown.setMatrixAt(i, M4);
+    Cc.setHSL(0.27 + Math.random() * 0.06, 0.45, 0.3 + Math.random() * 0.1);
+    crown.setColorAt(i, Cc);
+  });
+  trunk.castShadow = crown.castShadow = true;
+  crown.receiveShadow = true;
+  scene.add(trunk, crown);
+  const ch = new T.InstancedMesh(
+    new T.BoxGeometry(9, 14, 6).translate(0, 7, 0),
+    mat('#a5553b'),
+    chims.length,
+  );
+  chims.forEach((c, i) => {
+    M4.makeTranslation(c[0], 174, c[1]);
+    ch.setMatrixAt(i, M4);
+  });
+  ch.castShadow = true;
+  scene.add(ch);
+  const di = new T.InstancedMesh(
+    new T.CylinderGeometry(4.5, 4.5, 1, 10).rotateZ(0.5).translate(0, 4, 0),
+    mat('#f2f2f2'),
+    dishes.length,
+  );
+  dishes.forEach((d, i) => {
+    M4.makeTranslation(d[0], d[1], d[2]);
+    di.setMatrixAt(i, M4);
+  });
+  scene.add(di);
+}
 /* radars */
-const LIMTEX={};const limMat=l=>LIMTEX[l]||(LIMTEX[l]=new T.SpriteMaterial({map:ctex(64,64,g=>{g.fillStyle='#fff';g.beginPath();g.arc(32,32,30,0,TAU);g.fill();g.strokeStyle='#d62828';g.lineWidth=8;g.beginPath();g.arc(32,32,26,0,TAU);g.stroke();g.fillStyle='#111';g.font='bold 26px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(l,32,34);})}));
-for(const r of RADARS){const bx=r.ax==='h'?r.x:r.x+74,bz=r.ax==='h'?r.y+74:r.y;
- const pole=new T.Mesh(new T.CylinderGeometry(1.2,1.2,24,6),mat('#777'));pole.position.set(bx,12,bz);scene.add(pole);
- const bx3=new T.Mesh(box(11,12,11),mat('#4b4f57'));bx3.position.set(bx,28,bz);bx3.castShadow=true;scene.add(bx3);
- const sp=new T.Sprite(limMat(r.lim));sp.scale.set(14,14,1);sp.position.set(r.ax==='h'?bx-26:bx,32,r.ax==='h'?bz:bz-26);scene.add(sp);}
+const LIMTEX = {};
+const limMat = (l) =>
+  LIMTEX[l] ||
+  (LIMTEX[l] = new T.SpriteMaterial({
+    map: ctex(64, 64, (g) => {
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.arc(32, 32, 30, 0, TAU);
+      g.fill();
+      g.strokeStyle = '#d62828';
+      g.lineWidth = 8;
+      g.beginPath();
+      g.arc(32, 32, 26, 0, TAU);
+      g.stroke();
+      g.fillStyle = '#111';
+      g.font = 'bold 26px system-ui';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(l, 32, 34);
+    }),
+  }));
+for (const r of RADARS) {
+  const bx = r.ax === 'h' ? r.x : r.x + 74,
+    bz = r.ax === 'h' ? r.y + 74 : r.y;
+  const pole = new T.Mesh(new T.CylinderGeometry(1.2, 1.2, 24, 6), mat('#777'));
+  pole.position.set(bx, 12, bz);
+  scene.add(pole);
+  const bx3 = new T.Mesh(box(11, 12, 11), mat('#4b4f57'));
+  bx3.position.set(bx, 28, bz);
+  bx3.castShadow = true;
+  scene.add(bx3);
+  const sp = new T.Sprite(limMat(r.lim));
+  sp.scale.set(14, 14, 1);
+  sp.position.set(r.ax === 'h' ? bx - 26 : bx, 32, r.ax === 'h' ? bz : bz - 26);
+  scene.add(sp);
+}
 /* devantures */
-const shopRings=[];
-for(const s of SHOPS){const I=s.b.in;let x,z,nx=0,nz=0;
- if(s.kind==='armurerie'){x=s.b.cite.shop[0];z=s.dy;nx=-1;}else if(s.side==='S'){x=s.dx;z=I.y1;nz=1;}else if(s.side==='N'){x=s.dx;z=I.y0;nz=-1;}else if(s.side==='W'){x=I.x0;z=s.dy;nx=-1;}else{x=I.x1;z=s.dy;nx=1;}
- const th=Math.atan2(nx,nz),st=SHOPSTYLE[s.kind];
- const sign=new T.Mesh(new T.PlaneGeometry(64,15),new T.MeshBasicMaterial({map:ctex(256,60,(g,w,h)=>{g.fillStyle=st.c;g.fillRect(0,0,w,h);g.strokeStyle=st.c2;g.lineWidth=6;g.strokeRect(3,3,w-6,h-6);g.fillStyle=s.kind==='garage'?'#222':'#fff';g.font='38px Anton, Impact, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(st.t,w/2,h/2+2);})}));
- sign.position.set(x+nx*.8,31,z+nz*.8);sign.rotation.y=th;scene.add(sign);
- const aw=new T.Mesh(box(52,2.5,12),new T.MeshLambertMaterial({map:ctex(64,16,(g,w,h)=>{for(let i=0;i<8;i++){g.fillStyle=i%2?st.c2:st.c;g.fillRect(i*8,0,8,h);}})}));aw.position.set(x+nx*6,19,z+nz*6);aw.rotation.y=th;aw.castShadow=true;scene.add(aw);
- const door=new T.Mesh(new T.PlaneGeometry(13,18),mat('#2a2f36'));door.position.set(x+nx*.6,9,z+nz*.6);door.rotation.y=th;scene.add(door);
- if(s.kind==='tabac'){const d=new T.Mesh(new T.PlaneGeometry(12,12).rotateZ(PI/4).scale(1,1.6,1),new T.MeshBasicMaterial({color:0xd62828,side:T.DoubleSide}));d.position.set(x+nx*11,46,z+nz*11);d.rotation.y=th+PI/2;scene.add(d);}
- const ring=new T.Mesh(new T.RingGeometry(7,10.5,28),new T.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.75,side:T.DoubleSide,depthWrite:false}));ring.rotation.x=-PI/2;ring.position.set(s.dx,.8,s.dy);scene.add(ring);shopRings.push([s,ring]);}
+const shopRings = [];
+for (const s of SHOPS) {
+  const I = s.b.in;
+  let x,
+    z,
+    nx = 0,
+    nz = 0;
+  if (s.kind === 'armurerie') {
+    x = s.b.cite.shop[0];
+    z = s.dy;
+    nx = -1;
+  } else if (s.side === 'S') {
+    x = s.dx;
+    z = I.y1;
+    nz = 1;
+  } else if (s.side === 'N') {
+    x = s.dx;
+    z = I.y0;
+    nz = -1;
+  } else if (s.side === 'W') {
+    x = I.x0;
+    z = s.dy;
+    nx = -1;
+  } else {
+    x = I.x1;
+    z = s.dy;
+    nx = 1;
+  }
+  const th = Math.atan2(nx, nz),
+    st = SHOPSTYLE[s.kind];
+  const sign = new T.Mesh(
+    new T.PlaneGeometry(64, 15),
+    new T.MeshBasicMaterial({
+      map: ctex(256, 60, (g, w, h) => {
+        g.fillStyle = st.c;
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = st.c2;
+        g.lineWidth = 6;
+        g.strokeRect(3, 3, w - 6, h - 6);
+        g.fillStyle = s.kind === 'garage' ? '#222' : '#fff';
+        g.font = '38px Anton, Impact, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(st.t, w / 2, h / 2 + 2);
+      }),
+    }),
+  );
+  sign.position.set(x + nx * 0.8, 31, z + nz * 0.8);
+  sign.rotation.y = th;
+  scene.add(sign);
+  const aw = new T.Mesh(
+    box(52, 2.5, 12),
+    new T.MeshLambertMaterial({
+      map: ctex(64, 16, (g, w, h) => {
+        for (let i = 0; i < 8; i++) {
+          g.fillStyle = i % 2 ? st.c2 : st.c;
+          g.fillRect(i * 8, 0, 8, h);
+        }
+      }),
+    }),
+  );
+  aw.position.set(x + nx * 6, 19, z + nz * 6);
+  aw.rotation.y = th;
+  aw.castShadow = true;
+  scene.add(aw);
+  const door = new T.Mesh(new T.PlaneGeometry(13, 18), mat('#2a2f36'));
+  door.position.set(x + nx * 0.6, 9, z + nz * 0.6);
+  door.rotation.y = th;
+  scene.add(door);
+  if (s.kind === 'tabac') {
+    const d = new T.Mesh(
+      new T.PlaneGeometry(12, 12).rotateZ(PI / 4).scale(1, 1.6, 1),
+      new T.MeshBasicMaterial({ color: 0xd62828, side: T.DoubleSide }),
+    );
+    d.position.set(x + nx * 11, 46, z + nz * 11);
+    d.rotation.y = th + PI / 2;
+    scene.add(d);
+  }
+  const ring = new T.Mesh(
+    new T.RingGeometry(7, 10.5, 28),
+    new T.MeshBasicMaterial({
+      color: 0xffd23f,
+      transparent: true,
+      opacity: 0.75,
+      side: T.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = -PI / 2;
+  ring.position.set(s.dx, 0.8, s.dy);
+  scene.add(ring);
+  shopRings.push([s, ring]);
+}
 
 export { occluders, shopRings };

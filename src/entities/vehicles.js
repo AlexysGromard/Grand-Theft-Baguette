@@ -2,185 +2,694 @@
 import { sfxBoom, sfxCrash, sfxHonk, sfxScreech, sfxThump } from '../audio/audio.js';
 import { K, S, cam, player, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
+import { carPhysics } from './carPhysics.js';
 import { hitPed, makePed, say } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
 import { toast } from '../game/objectives.js';
 import { popText, sparks } from '../systems/effects.js';
-import { blockAt, closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
+import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { ANG, DX, DY, LANE, RC } from '../world/layout.js';
 
 /* ================= VÉHICULES ================= */
-const MODELS={
- clio:{name:'Renault Clio',nick:'la Clio de ta tante',l:36,w:19,acc:.17,max:8.6,turn:.052,grip:.2,colors:['#c8102e','#f2f2f2','#1d3c78','#7a7f87','#2b2b2b','#e3a21a']},
- twingo:{name:'Renault Twingo',nick:'petite mais vaillante',l:31,w:18,acc:.15,max:7.6,turn:.06,grip:.22,round:8,colors:['#3fa7d6','#f4d35e','#ee6c4d','#6ab04c','#c44569']},
- r5:{name:'Renault 5',nick:'le retour de la légende',l:34,w:19,acc:.19,max:8.8,turn:.055,grip:.21,colors:['#f2c14e','#5b8c5a','#e0e0e0','#2d6cdf']},
- p206:{name:'Peugeot 206',nick:'avec le spoiler tuning',l:36,w:19,acc:.17,max:8.8,turn:.053,grip:.19,spoiler:true,colors:['#151515','#c0c0c0','#0a5bd3','#b30000']},
- p308:{name:'Peugeot 308',nick:'la caisse du commercial',l:40,w:20,acc:.18,max:9.4,turn:.05,grip:.2,colors:['#5d6670','#e8e8e8','#24324a','#7b1e1e']},
- espace:{name:'Renault Espace',nick:'direction La Baule',l:46,w:23,acc:.14,max:8,turn:.042,grip:.17,colors:['#4a5a3a','#3b4b6b','#9a9a9a']},
- deuxcv:{name:'Citroën 2CV',nick:'ça passe… doucement',l:34,w:18,acc:.09,max:5.6,turn:.06,grip:.15,round:9,cv:true,colors:['#b8a07a','#8c2f39','#3d5a80']},
- kangoo:{name:'Renault Kangoo La Poste',nick:'le facteur est pressé',l:38,w:21,acc:.14,max:7.5,turn:.05,grip:.2,poste:true,colors:['#f6c500']},
- police:{name:'Peugeot 5008 Police',nick:'pin-pon pin-pon',l:42,w:21,acc:.2,max:9.6,turn:.055,grip:.22,police:true,colors:['#f5f5f5']},
- crs:{name:'Renault Master CRS',nick:'le fourgon',l:54,w:25,acc:.15,max:8.4,turn:.04,grip:.2,police:true,crs:true,colors:['#1b2a4a']}};
-for(const k in MODELS){const m=MODELS[k];m.max*=.72;m.acc*=.8;m.turn*=1.08;}
-const TRAFFIC=['clio','clio','clio','twingo','twingo','p206','p206','p308','espace','deuxcv','kangoo','r5'];
+const MODELS = {
+  clio: {
+    name: 'Renault Clio',
+    nick: 'la Clio de ta tante',
+    l: 36,
+    w: 19,
+    acc: 0.17,
+    max: 8.6,
+    turn: 0.052,
+    grip: 0.2,
+    colors: ['#c8102e', '#f2f2f2', '#1d3c78', '#7a7f87', '#2b2b2b', '#e3a21a'],
+  },
+  twingo: {
+    name: 'Renault Twingo',
+    nick: 'petite mais vaillante',
+    l: 31,
+    w: 18,
+    acc: 0.15,
+    max: 7.6,
+    turn: 0.06,
+    grip: 0.22,
+    round: 8,
+    colors: ['#3fa7d6', '#f4d35e', '#ee6c4d', '#6ab04c', '#c44569'],
+  },
+  r5: {
+    name: 'Renault 5',
+    nick: 'le retour de la légende',
+    l: 34,
+    w: 19,
+    acc: 0.19,
+    max: 8.8,
+    turn: 0.055,
+    grip: 0.21,
+    colors: ['#f2c14e', '#5b8c5a', '#e0e0e0', '#2d6cdf'],
+  },
+  p206: {
+    name: 'Peugeot 206',
+    nick: 'avec le spoiler tuning',
+    l: 36,
+    w: 19,
+    acc: 0.17,
+    max: 8.8,
+    turn: 0.053,
+    grip: 0.19,
+    spoiler: true,
+    colors: ['#151515', '#c0c0c0', '#0a5bd3', '#b30000'],
+  },
+  p308: {
+    name: 'Peugeot 308',
+    nick: 'la caisse du commercial',
+    l: 40,
+    w: 20,
+    acc: 0.18,
+    max: 9.4,
+    turn: 0.05,
+    grip: 0.2,
+    colors: ['#5d6670', '#e8e8e8', '#24324a', '#7b1e1e'],
+  },
+  espace: {
+    name: 'Renault Espace',
+    nick: 'direction La Baule',
+    l: 46,
+    w: 23,
+    acc: 0.14,
+    max: 8,
+    turn: 0.042,
+    grip: 0.17,
+    colors: ['#4a5a3a', '#3b4b6b', '#9a9a9a'],
+  },
+  deuxcv: {
+    name: 'Citroën 2CV',
+    nick: 'ça passe… doucement',
+    l: 34,
+    w: 18,
+    acc: 0.09,
+    max: 5.6,
+    turn: 0.06,
+    grip: 0.15,
+    round: 9,
+    cv: true,
+    colors: ['#b8a07a', '#8c2f39', '#3d5a80'],
+  },
+  kangoo: {
+    name: 'Renault Kangoo La Poste',
+    nick: 'le facteur est pressé',
+    l: 38,
+    w: 21,
+    acc: 0.14,
+    max: 7.5,
+    turn: 0.05,
+    grip: 0.2,
+    poste: true,
+    colors: ['#f6c500'],
+  },
+  police: {
+    name: 'Peugeot 5008 Police',
+    nick: 'pin-pon pin-pon',
+    l: 42,
+    w: 21,
+    acc: 0.2,
+    max: 9.6,
+    turn: 0.055,
+    grip: 0.22,
+    police: true,
+    colors: ['#f5f5f5'],
+  },
+  crs: {
+    name: 'Renault Master CRS',
+    nick: 'le fourgon',
+    l: 54,
+    w: 25,
+    acc: 0.15,
+    max: 8.4,
+    turn: 0.04,
+    grip: 0.2,
+    police: true,
+    crs: true,
+    colors: ['#1b2a4a'],
+  },
+};
+for (const k in MODELS) {
+  const m = MODELS[k];
+  m.max *= 0.72;
+  m.acc *= 0.8;
+  m.turn *= 1.08;
+}
+const TRAFFIC = [
+  'clio',
+  'clio',
+  'clio',
+  'twingo',
+  'twingo',
+  'p206',
+  'p206',
+  'p308',
+  'espace',
+  'deuxcv',
+  'kangoo',
+  'r5',
+];
 
-function makeCar(model,x,y,a,color){const m=MODELS[model];const col=color||pick(m.colors);
- return{m,model,x,y,a,vx:0,vy:0,fwd:0,lat:0,hp:100,color:col,roofCol:shade(col,-.12),ai:false,driver:false,player:false,cop:false,siren:false,dir:0,ti:0,tj:0,turn:0,trig:0,spd:0,cur:0,stuck:0,ghost:0,burning:0,wreck:false,deployed:false,nav:null,navT:0,rev:0,angry:0,say:'',sayT:0,skid:null,lastHitBy:null,brake:false};}
-function carPhysics(c,thr,steer,hb,dt){
- const f0=c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a);
- c.a+=steer*c.m.turn*clamp(f0/2.5,-1,1)*dt*(hb?1.5:1);
- const fx=Math.cos(c.a),fy=Math.sin(c.a);
- let fwd=c.vx*fx+c.vy*fy,lat=-c.vx*fy+c.vy*fx;
- c.brake=false;
- if(thr>0)fwd+=c.m.acc*thr*dt;
- else if(thr<0){if(fwd>.2){fwd-=c.m.acc*2.4*dt;c.brake=true;}else fwd-=c.m.acc*.6*dt;}
- fwd=clamp(fwd,-c.m.max*.38,c.m.max);
- let drag=thr===0?.986:.996;
- const b=blockAt(c.x,c.y);if(b&&(b.type==='parc'||b.type==='cite')&&c.x>b.x0+20&&c.x<b.x1-20&&c.y>b.y0+20&&c.y<b.y1-20)drag*=.975;
- fwd*=Math.pow(drag,dt);if(hb){fwd*=Math.pow(.985,dt);c.brake=true;}
- lat*=Math.pow(1-(hb?.03:c.m.grip),dt);
- c.vx=fx*fwd-fy*lat;c.vy=fy*fwd+fx*lat;c.x+=c.vx*dt;c.y+=c.vy*dt;c.fwd=fwd;c.lat=lat;
+function makeCar(model, x, y, a, color) {
+  const m = MODELS[model];
+  const col = color || pick(m.colors);
+  return {
+    m,
+    model,
+    x,
+    y,
+    a,
+    vx: 0,
+    vy: 0,
+    fwd: 0,
+    lat: 0,
+    hp: 100,
+    color: col,
+    roofCol: shade(col, -0.12),
+    ai: false,
+    driver: false,
+    player: false,
+    cop: false,
+    siren: false,
+    dir: 0,
+    ti: 0,
+    tj: 0,
+    turn: 0,
+    trig: 0,
+    spd: 0,
+    cur: 0,
+    stuck: 0,
+    ghost: 0,
+    burning: 0,
+    wreck: false,
+    deployed: false,
+    nav: null,
+    navT: 0,
+    rev: 0,
+    angry: 0,
+    say: '',
+    sayT: 0,
+    skid: null,
+    lastHitBy: null,
+    brake: false,
+  };
 }
-function carWalls(c){
- const fx=Math.cos(c.a),fy=Math.sin(c.a),off=c.m.l/2-c.m.w/2,r=c.m.w/2+1;
- for(const s of[off,-off]){const n=collideCircle(c,fx*s,fy*s,r);
-  if(n){const vn=c.vx*n.nx+c.vy*n.ny;if(vn<0){c.vx-=n.nx*vn*1.35;c.vy-=n.ny*vn*1.35;const imp=-vn;if(imp>2.5){carDamage(c,(imp-2.5)*6);sparks(c.x+fx*s-n.nx*r,c.y+fy*s-n.ny*r,imp);if(c.player){sfxCrash(imp);S.shake=Math.max(S.shake,imp*1.4);}}}}}
-}
-function carDamage(c,d){if(c.wreck||d<=0)return;c.hp-=d;if(c.player&&d>6)hurtPlayer(d*.25);
- if(c.hp<=0&&!c.burning){c.hp=0;c.burning=150;if(c.ai)wake(c);if(c.player)toast('🔥 Ça sent le cramé ! Sors de là (E) !');}}
-function wake(c){if(!c.ai)return;c.ai=false;c.driver=true;c.angry=rand(90,170);c.say=pick(['EH OH !','MAIS T\'ES MALADE ?!','MA CAISSE !','RHOOO !']);c.sayT=90;}
-function driverExit(c){if(!c.driver||c.player)return;c.driver=false;
- const lx=Math.sin(c.a),ly=-Math.cos(c.a);
- if(c.cop){c.cop=false;c.siren=false;deploy(c);return;}
- const p=makePed('civ',c.x+lx*(c.m.w/2+10),c.y+ly*(c.m.w/2+10));p.blk=nearestBlock(p.x,p.y);p.state='return';p.fleeT=200;collideCircle(p,0,0,7);say(p,pick(['Ma voiture !','Au voleur !','Mais c\'est pas vrai !','J\'appelle mon assurance !']));S.peds.push(p);}
-function explode(c){
- c.wreck=true;c.burning=0;c.siren=false;c.ai=false;
- for(let i=0;i<34;i++)S.parts.push({x:c.x,y:c.y,vx:rand(-4,4),vy:rand(-4,4),life:rand(30,60),max:60,size:rand(8,20),type:i%3?'fire':'smoke'});
- const dc=hyp(c.x-cam.x,c.y-cam.y);if(dc<900){S.shake=Math.max(S.shake,14*(1-dc/900));sfxBoom(1-dc/900);}
- popText(c.x,c.y-20,'BOUM !','#ff9f1a',26);
- const R0=115,src=c.lastHitBy==='player'||c.player?'player':'boom';
- for(const p of S.peds){if(p.state==='dead')continue;const d=hyp(p.x-c.x,p.y-c.y);if(d<R0){const f=1-d/R0;hitPed(p,120*f,(p.x-c.x)/(d||1)*8*f,(p.y-c.y)/(d||1)*8*f,src);}}
- for(const o of S.cars){if(o===c||o.wreck)continue;const d=hyp(o.x-c.x,o.y-c.y);if(d<R0){const f=1-d/R0;if(o.ai)wake(o);o.lastHitBy=src;carDamage(o,75*f);o.vx+=(o.x-c.x)/(d||1)*5*f;o.vy+=(o.y-c.y)/(d||1)*5*f;}}
- if(player.car===c)hurtPlayer(999);else if(!player.car){const d=hyp(player.x-c.x,player.y-c.y);if(d<R0)hurtPlayer(85*(1-d/R0));}
- c.vx*=.2;c.vy*=.2;c.driver=false;
-}
-function carCircles(c){const fx=Math.cos(c.a),fy=Math.sin(c.a),o=c.m.l/2-c.m.w/2;return[[c.x+fx*o,c.y+fy*o],[c.x-fx*o,c.y-fy*o]];}
-function carPairs(){
- const cs=S.cars,n=cs.length;
- for(let i=0;i<n;i++){const a=cs[i];for(let j=i+1;j<n;j++){const b=cs[j];
-  if(a.ai&&b.ai)continue;
-  if(Math.abs(a.x-b.x)>64||Math.abs(a.y-b.y)>64)continue;
-  const ca=carCircles(a),cb=carCircles(b),ra=a.m.w/2+1,rb=b.m.w/2+1;let best=null;
-  for(const p of ca)for(const q of cb){const dx=q[0]-p[0],dy=q[1]-p[1],d=hyp(dx,dy);if(d<ra+rb&&(!best||d<best.d))best={d,dx,dy};}
-  if(!best)continue;
-  const d=best.d||.01,nx=best.dx/d,ny=best.dy/d,pen=ra+rb-d;
-  const vn=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
-  if(vn<-3.5){if(a.ai)wake(a);if(b.ai)wake(b);}
-  const ma=a.ai?0:1/(a.m.l*a.m.w),mb=b.ai?0:1/(b.m.l*b.m.w),mt=ma+mb;if(mt===0)continue;
-  a.x-=nx*pen*ma/mt;a.y-=ny*pen*ma/mt;b.x+=nx*pen*mb/mt;b.y+=ny*pen*mb/mt;
-  if(vn<0){const J=-1.3*vn/mt;a.vx-=nx*J*ma;a.vy-=ny*J*ma;b.vx+=nx*J*mb;b.vy+=ny*J*mb;
-   const imp=-vn;
-   if(a.player)b.lastHitBy='player';if(b.player)a.lastHitBy='player';
-   if(imp>2.2){carDamage(a,(imp-2.2)*5);carDamage(b,(imp-2.2)*5);sparks((a.x+b.x)/2,(a.y+b.y)/2,imp);if(a.player||b.player){sfxCrash(imp);S.shake=Math.max(S.shake,imp*1.5);}}
-   if(imp>1.5&&(a.player||b.player)){const o=a.player?b:a;if(o.cop&&S.ramCd<=0){addWanted(1,'Refus d\'obtempérer !');S.ramCd=120;}}
+function carWalls(c) {
+  const fx = Math.cos(c.a),
+    fy = Math.sin(c.a),
+    off = c.m.l / 2 - c.m.w / 2,
+    r = c.m.w / 2 + 1;
+  for (const s of [off, -off]) {
+    const n = collideCircle(c, fx * s, fy * s, r);
+    if (n) {
+      const vn = c.vx * n.nx + c.vy * n.ny;
+      if (vn < 0) {
+        c.vx -= n.nx * vn * 1.35;
+        c.vy -= n.ny * vn * 1.35;
+        const imp = -vn;
+        if (imp > 2.5) {
+          carDamage(c, (imp - 2.5) * 6);
+          sparks(c.x + fx * s - n.nx * r, c.y + fy * s - n.ny * r, imp);
+          if (c.player) {
+            sfxCrash(imp);
+            S.shake = Math.max(S.shake, imp * 1.4);
+          }
+        }
+      }
+    }
   }
- }}
 }
-function carPeds(){
- for(const c of S.cars){
-  if(c.wreck)continue;
-  const sp=hyp(c.vx,c.vy),fx=Math.cos(c.a),fy=Math.sin(c.a),off=c.m.l/2-c.m.w/2;
-  const ax=c.x+fx*off,ay=c.y+fy*off,bx=c.x-fx*off,by=c.y-fy*off,rad=c.m.w/2+6;
-  const lethal=sp>1.6&&!c.ai&&!c.cop;
-  for(const p of S.peds){
-   if(p.state==='dead')continue;
-   if(Math.abs(p.x-c.x)>50||Math.abs(p.y-c.y)>50)continue;
-   const q=closestOnSeg(p.x,p.y,ax,ay,bx,by),dx=p.x-q[0],dy=p.y-q[1],d=hyp(dx,dy);
-   if(d<rad){
-    if(lethal&&p.state!=='knock'){
-     hitPed(p,sp*15,c.vx*1.15+dx/(d||1)*1.5,c.vy*1.15+dy/(d||1)*1.5,c.player||c.lastHitBy==='player'?'player':'car');
-     const slow=p.type==='crs'?.8:.93;c.vx*=slow;c.vy*=slow;
-     if(c.player){S.shake=Math.max(S.shake,3);sfxThump();}
-    }else{const n=d||1;p.x=q[0]+dx/n*rad;p.y=q[1]+dy/n*rad;}
-   }
+function carDamage(c, d) {
+  if (c.wreck || d <= 0) return;
+  c.hp -= d;
+  if (c.player && d > 6) hurtPlayer(d * 0.25);
+  if (c.hp <= 0 && !c.burning) {
+    c.hp = 0;
+    c.burning = 150;
+    if (c.ai) wake(c);
+    if (c.player) toast('🔥 Ça sent le cramé ! Sors de là (E) !');
   }
-  if(!player.car&&!S.over&&c!==player.car){
-   if(Math.abs(player.x-c.x)>50||Math.abs(player.y-c.y)>50)continue;
-   const q=closestOnSeg(player.x,player.y,ax,ay,bx,by),dx=player.x-q[0],dy=player.y-q[1],d=hyp(dx,dy);
-   if(d<rad+1){
-    if(sp>2.2&&!c.ai&&player.hitCd<=0){hurtPlayer(sp*5);player.kx=c.vx*1.2;player.ky=c.vy*1.2;player.hitCd=30;popText(player.x,player.y-16,'OUCH !','#ff6b6b');}
-    const n=d||1;player.x=q[0]+dx/n*(rad+1);player.y=q[1]+dy/n*(rad+1);
-   }
+}
+function wake(c) {
+  if (!c.ai) return;
+  c.ai = false;
+  c.driver = true;
+  c.angry = rand(90, 170);
+  c.say = pick(['EH OH !', "MAIS T'ES MALADE ?!", 'MA CAISSE !', 'RHOOO !']);
+  c.sayT = 90;
+}
+function driverExit(c) {
+  if (!c.driver || c.player) return;
+  c.driver = false;
+  const lx = Math.sin(c.a),
+    ly = -Math.cos(c.a);
+  if (c.cop) {
+    c.cop = false;
+    c.siren = false;
+    deploy(c);
+    return;
   }
- }
+  const p = makePed('civ', c.x + lx * (c.m.w / 2 + 10), c.y + ly * (c.m.w / 2 + 10));
+  p.blk = nearestBlock(p.x, p.y);
+  p.state = 'return';
+  p.fleeT = 200;
+  collideCircle(p, 0, 0, 7);
+  say(p, pick(['Ma voiture !', 'Au voleur !', "Mais c'est pas vrai !", "J'appelle mon assurance !"]));
+  S.peds.push(p);
+}
+function explode(c) {
+  c.wreck = true;
+  c.burning = 0;
+  c.siren = false;
+  c.ai = false;
+  for (let i = 0; i < 34; i++)
+    S.parts.push({
+      x: c.x,
+      y: c.y,
+      vx: rand(-4, 4),
+      vy: rand(-4, 4),
+      life: rand(30, 60),
+      max: 60,
+      size: rand(8, 20),
+      type: i % 3 ? 'fire' : 'smoke',
+    });
+  const dc = hyp(c.x - cam.x, c.y - cam.y);
+  if (dc < 900) {
+    S.shake = Math.max(S.shake, 14 * (1 - dc / 900));
+    sfxBoom(1 - dc / 900);
+  }
+  popText(c.x, c.y - 20, 'BOUM !', '#ff9f1a', 26);
+  const R0 = 115,
+    src = c.lastHitBy === 'player' || c.player ? 'player' : 'boom';
+  for (const p of S.peds) {
+    if (p.state === 'dead') continue;
+    const d = hyp(p.x - c.x, p.y - c.y);
+    if (d < R0) {
+      const f = 1 - d / R0;
+      hitPed(p, 120 * f, ((p.x - c.x) / (d || 1)) * 8 * f, ((p.y - c.y) / (d || 1)) * 8 * f, src);
+    }
+  }
+  for (const o of S.cars) {
+    if (o === c || o.wreck) continue;
+    const d = hyp(o.x - c.x, o.y - c.y);
+    if (d < R0) {
+      const f = 1 - d / R0;
+      if (o.ai) wake(o);
+      o.lastHitBy = src;
+      carDamage(o, 75 * f);
+      o.vx += ((o.x - c.x) / (d || 1)) * 5 * f;
+      o.vy += ((o.y - c.y) / (d || 1)) * 5 * f;
+    }
+  }
+  if (player.car === c) hurtPlayer(999);
+  else if (!player.car) {
+    const d = hyp(player.x - c.x, player.y - c.y);
+    if (d < R0) hurtPlayer(85 * (1 - d / R0));
+  }
+  c.vx *= 0.2;
+  c.vy *= 0.2;
+  c.driver = false;
+}
+function carCircles(c) {
+  const fx = Math.cos(c.a),
+    fy = Math.sin(c.a),
+    o = c.m.l / 2 - c.m.w / 2;
+  return [
+    [c.x + fx * o, c.y + fy * o],
+    [c.x - fx * o, c.y - fy * o],
+  ];
+}
+function carPairs() {
+  const cs = S.cars,
+    n = cs.length;
+  for (let i = 0; i < n; i++) {
+    const a = cs[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = cs[j];
+      if (a.ai && b.ai) continue;
+      if (Math.abs(a.x - b.x) > 64 || Math.abs(a.y - b.y) > 64) continue;
+      const ca = carCircles(a),
+        cb = carCircles(b),
+        ra = a.m.w / 2 + 1,
+        rb = b.m.w / 2 + 1;
+      let best = null;
+      for (const p of ca)
+        for (const q of cb) {
+          const dx = q[0] - p[0],
+            dy = q[1] - p[1],
+            d = hyp(dx, dy);
+          if (d < ra + rb && (!best || d < best.d)) best = { d, dx, dy };
+        }
+      if (!best) continue;
+      const d = best.d || 0.01,
+        nx = best.dx / d,
+        ny = best.dy / d,
+        pen = ra + rb - d;
+      const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (vn < -3.5) {
+        if (a.ai) wake(a);
+        if (b.ai) wake(b);
+      }
+      const ma = a.ai ? 0 : 1 / (a.m.l * a.m.w),
+        mb = b.ai ? 0 : 1 / (b.m.l * b.m.w),
+        mt = ma + mb;
+      if (mt === 0) continue;
+      a.x -= (nx * pen * ma) / mt;
+      a.y -= (ny * pen * ma) / mt;
+      b.x += (nx * pen * mb) / mt;
+      b.y += (ny * pen * mb) / mt;
+      if (vn < 0) {
+        const J = (-1.3 * vn) / mt;
+        a.vx -= nx * J * ma;
+        a.vy -= ny * J * ma;
+        b.vx += nx * J * mb;
+        b.vy += ny * J * mb;
+        const imp = -vn;
+        if (a.player) b.lastHitBy = 'player';
+        if (b.player) a.lastHitBy = 'player';
+        if (imp > 2.2) {
+          carDamage(a, (imp - 2.2) * 5);
+          carDamage(b, (imp - 2.2) * 5);
+          sparks((a.x + b.x) / 2, (a.y + b.y) / 2, imp);
+          if (a.player || b.player) {
+            sfxCrash(imp);
+            S.shake = Math.max(S.shake, imp * 1.5);
+          }
+        }
+        if (imp > 1.5 && (a.player || b.player)) {
+          const o = a.player ? b : a;
+          if (o.cop && S.ramCd <= 0) {
+            addWanted(1, "Refus d'obtempérer !");
+            S.ramCd = 120;
+          }
+        }
+      }
+    }
+  }
+}
+function carPeds() {
+  for (const c of S.cars) {
+    if (c.wreck) continue;
+    const sp = hyp(c.vx, c.vy),
+      fx = Math.cos(c.a),
+      fy = Math.sin(c.a),
+      off = c.m.l / 2 - c.m.w / 2;
+    const ax = c.x + fx * off,
+      ay = c.y + fy * off,
+      bx = c.x - fx * off,
+      by = c.y - fy * off,
+      rad = c.m.w / 2 + 6;
+    const lethal = sp > 1.6 && !c.ai && !c.cop;
+    for (const p of S.peds) {
+      if (p.state === 'dead') continue;
+      if (Math.abs(p.x - c.x) > 50 || Math.abs(p.y - c.y) > 50) continue;
+      const q = closestOnSeg(p.x, p.y, ax, ay, bx, by),
+        dx = p.x - q[0],
+        dy = p.y - q[1],
+        d = hyp(dx, dy);
+      if (d < rad) {
+        if (lethal && p.state !== 'knock') {
+          hitPed(
+            p,
+            sp * 15,
+            c.vx * 1.15 + (dx / (d || 1)) * 1.5,
+            c.vy * 1.15 + (dy / (d || 1)) * 1.5,
+            c.player || c.lastHitBy === 'player' ? 'player' : 'car',
+          );
+          const slow = p.type === 'crs' ? 0.8 : 0.93;
+          c.vx *= slow;
+          c.vy *= slow;
+          if (c.player) {
+            S.shake = Math.max(S.shake, 3);
+            sfxThump();
+          }
+        } else {
+          const n = d || 1;
+          p.x = q[0] + (dx / n) * rad;
+          p.y = q[1] + (dy / n) * rad;
+        }
+      }
+    }
+    if (!player.car && !S.over && c !== player.car) {
+      if (Math.abs(player.x - c.x) > 50 || Math.abs(player.y - c.y) > 50) continue;
+      const q = closestOnSeg(player.x, player.y, ax, ay, bx, by),
+        dx = player.x - q[0],
+        dy = player.y - q[1],
+        d = hyp(dx, dy);
+      if (d < rad + 1) {
+        if (sp > 2.2 && !c.ai && player.hitCd <= 0) {
+          hurtPlayer(sp * 5);
+          player.kx = c.vx * 1.2;
+          player.ky = c.vy * 1.2;
+          player.hitCd = 30;
+          popText(player.x, player.y - 16, 'OUCH !', '#ff6b6b');
+        }
+        const n = d || 1;
+        player.x = q[0] + (dx / n) * (rad + 1);
+        player.y = q[1] + (dy / n) * (rad + 1);
+      }
+    }
+  }
 }
 
 /* trafic */
-const segBlocked=(i,j,d)=>j===2&&((i===2&&d===0)||(i===3&&d===2));
-function planTurn(c){
- const i=c.ti,j=c.tj,d=c.dir,opts=[];
- for(let nd=0;nd<4;nd++){if(nd===(d+2)%4)continue;const ni=i+DX[nd],nj=j+DY[nd];if(ni<0||ni>5||nj<0||nj>5)continue;if(segBlocked(i,j,nd))continue;opts.push(nd);if(nd===d)opts.push(nd,nd);}
- const nd=opts.length?pick(opts):(d+2)%4;c.turn=nd;
- if(nd===d||nd===(d+2)%4)c.trig=(d===0||d===2)?RC(i):RC(j);
- else c.trig=(d===0||d===2)?RC(i)-DY[nd]*LANE:RC(j)+DX[nd]*LANE;
+const segBlocked = (i, j, d) => j === 2 && ((i === 2 && d === 0) || (i === 3 && d === 2));
+function planTurn(c) {
+  const i = c.ti,
+    j = c.tj,
+    d = c.dir,
+    opts = [];
+  for (let nd = 0; nd < 4; nd++) {
+    if (nd === (d + 2) % 4) continue;
+    const ni = i + DX[nd],
+      nj = j + DY[nd];
+    if (ni < 0 || ni > 5 || nj < 0 || nj > 5) continue;
+    if (segBlocked(i, j, nd)) continue;
+    opts.push(nd);
+    if (nd === d) opts.push(nd, nd);
+  }
+  const nd = opts.length ? pick(opts) : (d + 2) % 4;
+  c.turn = nd;
+  if (nd === d || nd === (d + 2) % 4) c.trig = d === 0 || d === 2 ? RC(i) : RC(j);
+  else c.trig = d === 0 || d === 2 ? RC(i) - DY[nd] * LANE : RC(j) + DX[nd] * LANE;
 }
-function spawnTraffic(P,init){
- for(let t=0;t<20;t++){
-  const i=ri(0,5),j=ri(0,5),d=ri(0,3),ni=i+DX[d],nj=j+DY[d];
-  if(ni<0||ni>5||nj<0||nj>5||segBlocked(i,j,d))continue;
-  const tt=rand(90,678),x=RC(i)+DX[d]*tt-DY[d]*LANE,y=RC(j)+DY[d]*tt+DX[d]*LANE;
-  const dd=hyp(x-P.x,y-P.y);if((!init&&dd<viewR()+60)||dd>1500)continue;
-  if(S.cars.some(c=>Math.abs(c.x-x)<70&&Math.abs(c.y-y)<70))continue;
-  const c=makeCar(pick(TRAFFIC),x,y,ANG[d]);c.ai=true;c.driver=true;c.dir=d;c.ti=ni;c.tj=nj;c.spd=rand(2.2,3);c.cur=c.spd;planTurn(c);S.cars.push(c);return;
- }
+function spawnTraffic(P, init) {
+  for (let t = 0; t < 20; t++) {
+    const i = ri(0, 5),
+      j = ri(0, 5),
+      d = ri(0, 3),
+      ni = i + DX[d],
+      nj = j + DY[d];
+    if (ni < 0 || ni > 5 || nj < 0 || nj > 5 || segBlocked(i, j, d)) continue;
+    const tt = rand(90, 678),
+      x = RC(i) + DX[d] * tt - DY[d] * LANE,
+      y = RC(j) + DY[d] * tt + DX[d] * LANE;
+    const dd = hyp(x - P.x, y - P.y);
+    if ((!init && dd < viewR() + 60) || dd > 1500) continue;
+    if (S.cars.some((c) => Math.abs(c.x - x) < 70 && Math.abs(c.y - y) < 70)) continue;
+    const c = makeCar(pick(TRAFFIC), x, y, ANG[d]);
+    c.ai = true;
+    c.driver = true;
+    c.dir = d;
+    c.ti = ni;
+    c.tj = nj;
+    c.spd = rand(2.2, 3);
+    c.cur = c.spd;
+    planTurn(c);
+    S.cars.push(c);
+    return;
+  }
 }
-function updTraffic(c,dt){
- const d=c.dir,fx=DX[d],fy=DY[d];let block=0,who=null;
- if(c.ghost>0)c.ghost-=dt;
- else{
-  const reach=c.m.l/2+30;
-  for(const o of S.cars){if(o===c)continue;const rx=o.x-c.x,ry=o.y-c.y;if(Math.abs(rx)>120||Math.abs(ry)>120)continue;const ah=rx*fx+ry*fy;if(ah<=0)continue;if(ah<reach+o.m.l/2&&Math.abs(-rx*fy+ry*fx)<20){block=1;who=o;break;}}
-  if(!block)for(const p of S.peds){if(p.state==='dead')continue;const rx=p.x-c.x,ry=p.y-c.y;if(Math.abs(rx)>90||Math.abs(ry)>90)continue;const ah=rx*fx+ry*fy;if(ah>0&&ah<c.m.l/2+26&&Math.abs(-rx*fy+ry*fx)<18){block=2;break;}}
-  if(!block&&!player.car){const rx=player.x-c.x,ry=player.y-c.y,ah=rx*fx+ry*fy;if(ah>0&&ah<c.m.l/2+26&&Math.abs(-rx*fy+ry*fx)<18)block=3;}
- }
- c.cur+=clamp((block?0:c.spd)-c.cur,-.22*dt,.06*dt);
- if(block&&c.cur<.15){c.stuck+=dt;
-  if((block>1||who===player.car)&&c.stuck>60&&c.sayT<=0&&Math.random()<.03)honkAt(c);
-  if(c.stuck>240&&block===1&&who!==player.car){c.ghost=90;c.stuck=0;}}
- else c.stuck=Math.max(0,c.stuck-dt);
- const st=c.cur*dt;c.x+=fx*st;c.y+=fy*st;c.vx=fx*c.cur;c.vy=fy*c.cur;c.fwd=c.cur;c.lat=0;c.brake=block>0;
- c.a+=angDiff(c.a,ANG[d])*Math.min(1,.3*dt);
- const pos=(d===0||d===2)?c.x:c.y;
- if((d===0&&pos>=c.trig)||(d===2&&pos<=c.trig)||(d===1&&pos>=c.trig)||(d===3&&pos<=c.trig)){
-  const nd=c.turn;
-  if(nd!==d){if(d===0||d===2)c.x=c.trig;else c.y=c.trig;if(nd===0||nd===2)c.y=RC(c.tj)+DX[nd]*LANE;else c.x=RC(c.ti)-DY[nd]*LANE;c.dir=nd;}
-  c.ti+=DX[c.dir];c.tj+=DY[c.dir];
-  if(c.ti<0||c.ti>5||c.tj<0||c.tj>5){c.remove=true;return;}
-  planTurn(c);
- }
+function updTraffic(c, dt) {
+  const d = c.dir,
+    fx = DX[d],
+    fy = DY[d];
+  let block = 0,
+    who = null;
+  if (c.ghost > 0) c.ghost -= dt;
+  else {
+    const reach = c.m.l / 2 + 30;
+    for (const o of S.cars) {
+      if (o === c) continue;
+      const rx = o.x - c.x,
+        ry = o.y - c.y;
+      if (Math.abs(rx) > 120 || Math.abs(ry) > 120) continue;
+      const ah = rx * fx + ry * fy;
+      if (ah <= 0) continue;
+      if (ah < reach + o.m.l / 2 && Math.abs(-rx * fy + ry * fx) < 20) {
+        block = 1;
+        who = o;
+        break;
+      }
+    }
+    if (!block)
+      for (const p of S.peds) {
+        if (p.state === 'dead') continue;
+        const rx = p.x - c.x,
+          ry = p.y - c.y;
+        if (Math.abs(rx) > 90 || Math.abs(ry) > 90) continue;
+        const ah = rx * fx + ry * fy;
+        if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < 18) {
+          block = 2;
+          break;
+        }
+      }
+    if (!block && !player.car) {
+      const rx = player.x - c.x,
+        ry = player.y - c.y,
+        ah = rx * fx + ry * fy;
+      if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < 18) block = 3;
+    }
+  }
+  c.cur += clamp((block ? 0 : c.spd) - c.cur, -0.22 * dt, 0.06 * dt);
+  if (block && c.cur < 0.15) {
+    c.stuck += dt;
+    if ((block > 1 || who === player.car) && c.stuck > 60 && c.sayT <= 0 && Math.random() < 0.03) honkAt(c);
+    if (c.stuck > 240 && block === 1 && who !== player.car) {
+      c.ghost = 90;
+      c.stuck = 0;
+    }
+  } else c.stuck = Math.max(0, c.stuck - dt);
+  const st = c.cur * dt;
+  c.x += fx * st;
+  c.y += fy * st;
+  c.vx = fx * c.cur;
+  c.vy = fy * c.cur;
+  c.fwd = c.cur;
+  c.lat = 0;
+  c.brake = block > 0;
+  c.a += angDiff(c.a, ANG[d]) * Math.min(1, 0.3 * dt);
+  const pos = d === 0 || d === 2 ? c.x : c.y;
+  if (
+    (d === 0 && pos >= c.trig) ||
+    (d === 2 && pos <= c.trig) ||
+    (d === 1 && pos >= c.trig) ||
+    (d === 3 && pos <= c.trig)
+  ) {
+    const nd = c.turn;
+    if (nd !== d) {
+      if (d === 0 || d === 2) c.x = c.trig;
+      else c.y = c.trig;
+      if (nd === 0 || nd === 2) c.y = RC(c.tj) + DX[nd] * LANE;
+      else c.x = RC(c.ti) - DY[nd] * LANE;
+      c.dir = nd;
+    }
+    c.ti += DX[c.dir];
+    c.tj += DY[c.dir];
+    if (c.ti < 0 || c.ti > 5 || c.tj < 0 || c.tj > 5) {
+      c.remove = true;
+      return;
+    }
+    planTurn(c);
+  }
 }
-function honkAt(c){c.say='POUET POUET !';c.sayT=70;if(hyp(c.x-cam.x,c.y-cam.y)<500)sfxHonk(.5);}
+function honkAt(c) {
+  c.say = 'POUET POUET !';
+  c.sayT = 70;
+  if (hyp(c.x - cam.x, c.y - cam.y) < 500) sfxHonk(0.5);
+}
 
-function updCar(c,dt){
- if(c.sayT>0)c.sayT-=dt;
- if(c.wreck){const f=Math.pow(.92,dt);c.vx*=f;c.vy*=f;c.x+=c.vx*dt;c.y+=c.vy*dt;if(Math.random()<.08*dt)S.parts.push({x:c.x+rand(-8,8),y:c.y+rand(-8,8),vx:rand(-.3,.3),vy:rand(-.8,-.2),life:70,max:70,size:rand(6,12),type:'smoke'});carWalls(c);return;}
- if(c.burning>0){c.burning-=dt;if(Math.random()<.6*dt)S.parts.push({x:c.x+rand(-10,10),y:c.y+rand(-6,6),vx:rand(-.4,.4),vy:rand(-1.2,-.3),life:30,max:30,size:rand(5,11),type:'fire'});
-  if(c.driver&&!c.player&&c.burning<135)driverExit(c);if(c.burning<=0){explode(c);return;}}
- else if(c.hp<45&&Math.random()<(45-c.hp)/120*dt)S.parts.push({x:c.x+Math.cos(c.a)*c.m.l*.4,y:c.y+Math.sin(c.a)*c.m.l*.4,vx:rand(-.3,.3),vy:rand(-.8,-.2),life:50,max:50,size:rand(5,10),type:'smoke'});
- if(c.ai){updTraffic(c,dt);return;}
- if(c.player){
-  const up=K.KeyW||K.ArrowUp,dn=K.KeyS||K.ArrowDown,lf=K.KeyA||K.ArrowLeft,rt=K.KeyD||K.ArrowRight;
-  carPhysics(c,S.over?0:(up?1:0)-(dn?1:0),S.over?0:(rt?1:0)-(lf?1:0),!!K.Space,dt);
- }else if(c.cop)updCopCar(c,dt);
- else{carPhysics(c,0,0,false,dt);if(c.driver&&c.angry>0){c.angry-=dt;if(c.angry<=0)driverExit(c);}}
- carWalls(c);
- if(Math.abs(c.lat)>1.5||(c.player&&K.Space&&Math.abs(c.fwd)>2.5))addSkid(c);else c.skid=null;
- if(c.player){player.x=c.x;player.y=c.y;}
+function updCar(c, dt) {
+  if (c.sayT > 0) c.sayT -= dt;
+  if (c.wreck) {
+    const f = Math.pow(0.92, dt);
+    c.vx *= f;
+    c.vy *= f;
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    if (Math.random() < 0.08 * dt)
+      S.parts.push({
+        x: c.x + rand(-8, 8),
+        y: c.y + rand(-8, 8),
+        vx: rand(-0.3, 0.3),
+        vy: rand(-0.8, -0.2),
+        life: 70,
+        max: 70,
+        size: rand(6, 12),
+        type: 'smoke',
+      });
+    carWalls(c);
+    return;
+  }
+  if (c.burning > 0) {
+    c.burning -= dt;
+    if (Math.random() < 0.6 * dt)
+      S.parts.push({
+        x: c.x + rand(-10, 10),
+        y: c.y + rand(-6, 6),
+        vx: rand(-0.4, 0.4),
+        vy: rand(-1.2, -0.3),
+        life: 30,
+        max: 30,
+        size: rand(5, 11),
+        type: 'fire',
+      });
+    if (c.driver && !c.player && c.burning < 135) driverExit(c);
+    if (c.burning <= 0) {
+      explode(c);
+      return;
+    }
+  } else if (c.hp < 45 && Math.random() < ((45 - c.hp) / 120) * dt)
+    S.parts.push({
+      x: c.x + Math.cos(c.a) * c.m.l * 0.4,
+      y: c.y + Math.sin(c.a) * c.m.l * 0.4,
+      vx: rand(-0.3, 0.3),
+      vy: rand(-0.8, -0.2),
+      life: 50,
+      max: 50,
+      size: rand(5, 10),
+      type: 'smoke',
+    });
+  if (c.ai) {
+    updTraffic(c, dt);
+    return;
+  }
+  if (c.player) {
+    const up = K.KeyW || K.ArrowUp,
+      dn = K.KeyS || K.ArrowDown,
+      lf = K.KeyA || K.ArrowLeft,
+      rt = K.KeyD || K.ArrowRight;
+    carPhysics(
+      c,
+      S.over ? 0 : (up ? 1 : 0) - (dn ? 1 : 0),
+      S.over ? 0 : (rt ? 1 : 0) - (lf ? 1 : 0),
+      !!K.Space,
+      dt,
+    );
+  } else if (c.cop) updCopCar(c, dt);
+  else {
+    carPhysics(c, 0, 0, false, dt);
+    if (c.driver && c.angry > 0) {
+      c.angry -= dt;
+      if (c.angry <= 0) driverExit(c);
+    }
+  }
+  carWalls(c);
+  if (Math.abs(c.lat) > 1.5 || (c.player && K.Space && Math.abs(c.fwd) > 2.5)) addSkid(c);
+  else c.skid = null;
+  if (c.player) {
+    player.x = c.x;
+    player.y = c.y;
+  }
 }
-function addSkid(c){const fx=Math.cos(c.a),fy=Math.sin(c.a),lx=-fy,ly=fx,bx=c.x-fx*c.m.l*.32,by=c.y-fy*c.m.l*.32,w=c.m.w*.38;
- const pts=[bx+lx*w,by+ly*w,bx-lx*w,by-ly*w];
- if(c.skid){S.skids.push([c.skid[0],c.skid[1],pts[0],pts[1]],[c.skid[2],c.skid[3],pts[2],pts[3]]);if(S.skids.length>700)S.skids.splice(0,S.skids.length-700);if(c.player&&Math.random()<.15)sfxScreech();}
- c.skid=pts;}
+function addSkid(c) {
+  const fx = Math.cos(c.a),
+    fy = Math.sin(c.a),
+    lx = -fy,
+    ly = fx,
+    bx = c.x - fx * c.m.l * 0.32,
+    by = c.y - fy * c.m.l * 0.32,
+    w = c.m.w * 0.38;
+  const pts = [bx + lx * w, by + ly * w, bx - lx * w, by - ly * w];
+  if (c.skid) {
+    S.skids.push([c.skid[0], c.skid[1], pts[0], pts[1]], [c.skid[2], c.skid[3], pts[2], pts[3]]);
+    if (S.skids.length > 700) S.skids.splice(0, S.skids.length - 700);
+    if (c.player && Math.random() < 0.15) sfxScreech();
+  }
+  c.skid = pts;
+}
 
-export { TRAFFIC, carCircles, carDamage, carPairs, carPeds, carPhysics, makeCar, spawnTraffic, updCar, wake };
+export { TRAFFIC, carCircles, carDamage, carPairs, carPeds, makeCar, spawnTraffic, updCar, wake };
