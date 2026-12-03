@@ -46,7 +46,7 @@ src/
   input.js              clavier, souris, bouton « C'est parti »
   style.css
   core/                 état global (S, player, cam…), réglages, canvas HUD, utilitaires
-  world/                plan de la ville, collisions, boutiques / radars
+  world/                plan de la ville, collisions, boutiques / radars, mobilier urbain (props.js)
   entities/             véhicules, police, piétons, joueur
   systems/              projectiles, particules, objets à ramasser
   game/                 boucle de simulation, objectifs et messages, sauvegarde
@@ -77,6 +77,7 @@ Le rendu a été calé à l'origine sur three.js r128. Pour garder exactement le
 Le rendu est pensé pour rester léger quand on ajoutera des décors :
 
 - **Voitures et piétons instanciés** (`src/render/three/instancing.js`) : chaque forme (boîte, cylindre, sphère…) est dessinée en un seul appel GPU pour tous les véhicules et passants. Un nouveau modèle se décrit comme une liste de pièces (`carParts`, `pedParts` dans `entities3d.js`).
+- **Mobilier urbain** (`world/props.js` pour le placement, `render/three/props3d.js` pour les modèles) : lampadaires, colonnes Morris, fontaines Wallace, kiosques, bancs, poubelles, bouches de métro Guimard, terrasses de café. Placé automatiquement sur les trottoirs (coins, portes, radars et chemin des passants dégagés) ; les objets imposants bloquent le joueur et les voitures. ~460 objets pour une poignée d'appels de dessin grâce à la fusion.
 - **Ville statique fusionnée** (`staticMerge.js`) : à la fin de `city3d.js`, tout le décor fixe est regroupé en un maillage par matériau. Un nouveau décor statique ajouté dans `city3d.js` est fusionné automatiquement.
 - **Murs ajourés dans le shader** (`seeThrough.js`) quand ils cachent le joueur ; la caméra évite les bâtiments grâce à leurs boîtes englobantes (`occluders`).
 - **Qualité graphique** (menu pause) : Haute, Moyenne, Basse (sans ombres ni anticrénelage) ou Auto, qui baisse d'un cran si le jeu passe sous 40 i/s.

@@ -34,6 +34,7 @@ const LEGEND = [
   ['🚔', '#22305a', 'Commissariat'],
   ['✊', '#ef4135', 'Manif'],
   ['📸', '#3a3d44', 'Radar'],
+  ['🚇', '#1f4a33', 'Métro'],
   ['📍', '#7a3fd1', 'Ton repère'],
 ];
 

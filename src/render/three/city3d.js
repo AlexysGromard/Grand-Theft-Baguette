@@ -9,6 +9,7 @@ import { mergeStatic } from './staticMerge.js';
 import { blocks } from '../../world/city.js';
 import { HALF_ROAD, RC, WORLD } from '../../world/layout.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
+import { buildProps } from './props3d.js';
 
 // tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
 const existing = new Set(scene.children);
@@ -550,6 +551,9 @@ for (const s of SHOPS) {
   scene.add(ring);
   shopRings.push([s, ring]);
 }
+
+/* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro…) */
+buildProps(scene);
 
 /* fusion de tout le décor statique (un maillage par matériau) */
 const cityStats = mergeStatic(
