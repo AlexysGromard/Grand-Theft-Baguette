@@ -107,6 +107,16 @@ function cam3D() {
     camera.fov = cur.fov;
     camera.updateProjectionMatrix();
   }
+  // léger tremblement près de la vitesse max (sensation de vitesse), lisse pour ne pas fatiguer
+  const c = player.car;
+  if (c && settings.shake && isThirdPerson() && !currentView().hood) {
+    const v = clamp((Math.abs(c.fwd) / c.m.max - 0.8) / 0.2, 0, 1);
+    if (v > 0) {
+      const t = S.time;
+      camera.position.y += Math.sin(t * 0.9) * Math.sin(t * 0.37) * 0.5 * v;
+      camera.position.x += Math.sin(t * 0.71 + 1) * 0.3 * v;
+    }
+  }
   if (S.shake && settings.shake) {
     camera.position.x += rand(-S.shake, S.shake) * (isThirdPerson() ? 0.3 : 1);
     camera.position.y += rand(-S.shake, S.shake) * (isThirdPerson() ? 0.3 : 1);
