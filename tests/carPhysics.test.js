@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BODY, carPhysics, smoothInput, updBody, updEngine } from '../src/entities/carPhysics.js';
+import { BODY, STEERING, carPhysics, smoothInput, updBody, updEngine } from '../src/entities/carPhysics.js';
 import { RC } from '../src/world/layout.js';
 
 const makeTestCar = (m = {}) => ({
@@ -228,5 +228,23 @@ describe('mouvements de caisse', () => {
     const { c } = drive(1, 1, 20);
     expect(c.wheelSteer).toBeGreaterThan(0.3);
     expect(c.wheelSpin).not.toBe(0);
+  });
+});
+
+describe('réglage de la direction', () => {
+  const framesToFull = (k) => {
+    const c = {};
+    let n = 0;
+    while ((c.inSteer || 0) < 1 && n < 100) {
+      smoothInput(c, 0, 1, 1, k);
+      n++;
+    }
+    return n;
+  };
+
+  it('douce braque plus lentement, vive plus vite, normale ne change rien', () => {
+    expect(framesToFull(STEERING.normal)).toBe(framesToFull(1));
+    expect(framesToFull(STEERING.soft)).toBeGreaterThan(framesToFull(STEERING.normal) * 1.4);
+    expect(framesToFull(STEERING.sharp)).toBeLessThan(framesToFull(STEERING.normal) * 0.75);
   });
 });

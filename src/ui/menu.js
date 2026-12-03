@@ -84,6 +84,7 @@ function syncForm() {
   $('set-invert').checked = settings.invertY;
   $('set-autocam').checked = settings.autoCam;
   $('set-quality').value = settings.quality;
+  $('set-steering').value = settings.steering;
   $('set-shake').checked = settings.shake;
   $('set-gpsvoice').checked = settings.gpsVoice;
 }
@@ -119,6 +120,7 @@ $('set-sens').oninput = (e) => setSetting('mouseSens', e.target.value / 100);
 $('set-invert').onchange = (e) => setSetting('invertY', e.target.checked);
 $('set-autocam').onchange = (e) => setSetting('autoCam', e.target.checked);
 $('set-quality').onchange = (e) => setQuality(e.target.value);
+$('set-steering').onchange = (e) => setSetting('steering', e.target.value);
 $('set-shake').onchange = (e) => setSetting('shake', e.target.checked);
 $('set-gpsvoice').onchange = (e) => setSetting('gpsVoice', e.target.checked);
 $('restart').onclick = () => {

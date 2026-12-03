@@ -2,7 +2,8 @@
 import { sfxBoom, sfxCrash, sfxHonk, sfxScrape, sfxThump } from '../audio/audio.js';
 import { K, S, cam, player, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
-import { carPhysics, smoothInput, updEngine } from './carPhysics.js';
+import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
+import { settings } from '../core/settings.js';
 import { hitPed, makePed, say } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
@@ -726,6 +727,7 @@ function updCar(c, dt) {
       S.over ? 0 : (up ? 1 : 0) - (dn ? 1 : 0),
       S.over ? 0 : (rt ? 1 : 0) - (lf ? 1 : 0),
       dt,
+      STEERING[settings.steering] || 1,
     );
     carPhysics(c, thr, steer, !!K.Space, dt);
     updEngine(c, dt);
