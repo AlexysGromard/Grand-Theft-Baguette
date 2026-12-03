@@ -754,6 +754,20 @@ function addSkid(c) {
     by = c.y - fy * c.m.l * 0.32,
     w = c.m.w * 0.38;
   const pts = [bx + lx * w, by + ly * w, bx - lx * w, by - ly * w];
+  // fumée de pneus, d'autant plus dense que la voiture glisse (seulement près de la caméra)
+  const slide = Math.min(1, (Math.abs(c.lat) - 1) / 2.5 + (c.hb ? 0.4 : 0));
+  if (slide > 0 && hyp(c.x - cam.x, c.y - cam.y) < 900 && Math.random() < slide * 0.7)
+    for (const k of [1, -1])
+      S.parts.push({
+        x: bx + lx * w * k + rand(-2, 2),
+        y: by + ly * w * k + rand(-2, 2),
+        vx: rand(-0.3, 0.3) - c.vx * 0.1,
+        vy: rand(-0.3, 0.3) - c.vy * 0.1,
+        life: 45,
+        max: 45,
+        size: rand(6, 10),
+        type: 'tire',
+      });
   if (c.skid) {
     S.skids.push([c.skid[0], c.skid[1], pts[0], pts[1]], [c.skid[2], c.skid[3], pts[2], pts[3]]);
     if (S.skids.length > 700) S.skids.splice(0, S.skids.length - 700);

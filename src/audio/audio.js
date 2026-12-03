@@ -3,6 +3,7 @@ import { S, cam, player } from '../core/state.js';
 import { settings } from '../core/settings.js';
 import { hyp } from '../core/utils.js';
 import { createEngine } from './engineSound.js';
+import { updEngine } from '../entities/carPhysics.js';
 
 /* ================= AUDIO ================= */
 let AC = null,
@@ -10,6 +11,7 @@ let AC = null,
   sirenO,
   sirenG,
   engine,
+  voices = [],
   NBUF;
 function initAudio() {
   try {
@@ -34,6 +36,12 @@ function initAudio() {
     engine = createEngine(AC, MG, NBUF, () => {
       sfxNoise(0.07, 0.16, 700);
       sfxBeep(70, 0.06, 'square', 0.06, 40);
+    });
+    // quelques voix pour les moteurs des voitures proches, chacune spatialisée gauche-droite
+    voices = Array.from({ length: VOICES }, () => {
+      const pan = AC.createStereoPanner();
+      pan.connect(MG);
+      return { pan, eng: createEngine(AC, pan, NBUF, () => {}), car: null };
     });
   } catch {
     AC = null;
@@ -113,18 +121,73 @@ function sfxHonk(v) {
   }, 220);
 }
 
+const VOICES = 3, // moteurs d'autres voitures entendus en même temps
+  HEAR = 650, // distance d'écoute des autres moteurs
+  SOUND_SPEED = 80; // vitesse du son en unités par image (343 m/s)
+
+/** Position et vitesse de l'auditeur (le joueur, ou sa voiture). */
+function listener() {
+  const c = player.car;
+  return { x: cam.x, y: cam.y, vx: c ? c.vx : 0, vy: c ? c.vy : 0, a: c ? c.a : player.a };
+}
+/** Effet Doppler : plus aigu quand la source approche, plus grave quand elle s'éloigne. */
+function doppler(src, L) {
+  const dx = src.x - L.x,
+    dy = src.y - L.y,
+    d = Math.max(1, Math.hypot(dx, dy));
+  const closing = ((src.vx - L.vx) * dx + (src.vy - L.vy) * dy) / d; // > 0 : s'éloigne
+  return Math.min(1.25, Math.max(0.8, SOUND_SPEED / (SOUND_SPEED + closing)));
+}
+/** Gauche-droite selon la direction de la source par rapport au regard de l'auditeur. */
+function panOf(src, L) {
+  const ang = Math.atan2(src.y - L.y, src.x - L.x) - L.a;
+  return Math.max(-0.8, Math.min(0.8, Math.sin(ang)));
+}
+
+function updVoices(L, dt) {
+  const near = S.cars
+    .filter((c) => !c.player && !c.wreck && !c.parked && Math.hypot(c.vx || 0, c.vy || 0) > 0.3)
+    .map((c) => ({ c, d: hyp(c.x - L.x, c.y - L.y) }))
+    .filter((o) => o.d < HEAR)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, VOICES);
+  const t = AC.currentTime;
+  voices.forEach((v, i) => {
+    const o = near[i];
+    if (!o) return v.eng.update(null, dt);
+    const c = o.c,
+      speed = Math.hypot(c.vx, c.vy);
+    // régime estimé pour les voitures qui n'ont pas de commandes (trafic) : charge selon qu'elles accélèrent
+    const e = c.__eng || (c.__eng = { m: c.m, fwd: 0 });
+    e.thr = c.cop && c.siren ? 1 : speed > e.fwd + 0.01 ? 0.7 : 0.15;
+    e.fwd = speed;
+    updEngine(e, dt);
+    const vol = Math.pow(1 - o.d / HEAR, 2) * 0.6;
+    v.eng.update(e, dt, { vol, pitch: doppler(c, L), tyres: false });
+    v.pan.pan.setTargetAtTime(panOf(c, L), t, 0.05);
+  });
+}
+
 function updAudio(dt = 1) {
   if (!AC) return;
   const t = AC.currentTime;
-  let sd = 1e9;
+  const L = listener();
+  let sd = 1e9,
+    siren = null;
   if (S.wanted > 0)
     for (const c of S.cars)
       if (c.cop && c.siren && !c.wreck) {
-        const d = hyp(c.x - cam.x, c.y - cam.y);
-        if (d < sd) sd = d;
+        const d = hyp(c.x - L.x, c.y - L.y);
+        if (d < sd) {
+          sd = d;
+          siren = c;
+        }
       }
   sirenG.gain.setTargetAtTime(sd < 1000 ? 0.06 * (1 - sd / 1000) : 0, t, 0.1);
-  sirenO.frequency.setValueAtTime(Math.floor(S.time / 34) % 2 ? 435 : 580, t);
+  // deux tons du pin-pon, décalés par l'effet Doppler de la voiture la plus proche
+  const dop = siren ? doppler(siren, L) : 1;
+  sirenO.frequency.setTargetAtTime((Math.floor(S.time / 34) % 2 ? 435 : 580) * dop, t, 0.02);
+  updVoices(L, dt);
   engine.update(player.car && !S.over && !player.car.wreck ? player.car : null, dt);
 }
 

@@ -215,6 +215,17 @@ function drawHUD() {
       '#000',
       6,
     );
+    // rapport engagé et régime, à côté du compteur
+    const gear = c.fwd < -0.2 ? 'R' : Math.abs(c.fwd) < 0.2 && !c.thr ? 'N' : String(c.gear || 1);
+    ctx.textAlign = 'left';
+    otext(gear, W / 2 + (sm ? 34 : 44), H - 40, `${sm ? 18 : 22}px ${AF}`, '#ffd23f', '#000', 4);
+    ctx.textAlign = 'center';
+    const bw = sm ? 70 : 90,
+      rpm = Math.max(0, Math.min(1, c.rpm || 0));
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(W / 2 - bw / 2 - 1, H - 33, bw + 2, 5);
+    ctx.fillStyle = rpm > 0.85 ? '#ff5a4f' : rpm > 0.65 ? '#ffd23f' : '#2ee86b';
+    ctx.fillRect(W / 2 - bw / 2, H - 32, bw * rpm, 3);
     ctx.textBaseline = 'bottom';
     otext(
       `km/h · ${c.m.name}${c.hp < 40 ? ' · 💨 fumante' : ''}${stationName() ? ' · 📻 ' + stationName() : ''}`,
