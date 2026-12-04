@@ -30,6 +30,7 @@ import { throwNade, updBullets, updGas, updNades, updParts } from '../systems/ef
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../ui/shop.js';
 import { insideSolid, nearestBlock } from '../world/city.js';
+import { landmarkAt } from '../world/etoile.js';
 import { porteAt } from '../world/periph.js';
 import { bridgeAt } from '../world/seine.js';
 import { CELL, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../world/layout.js';
@@ -173,7 +174,7 @@ function updRadars(dt) {
 function updZone() {
   const P = pp(),
     spot = porteAt(P.x, P.y) || bridgeAt(P.x, P.y),
-    name = spot ? spot.name : nearestBlock(P.x, P.y).name;
+    name = landmarkAt(P.x, P.y) || (spot ? spot.name : nearestBlock(P.x, P.y).name);
   if (name !== S.zone) {
     S.zone = name;
     S.zoneT = 220;

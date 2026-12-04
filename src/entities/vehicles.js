@@ -11,6 +11,7 @@ import { toast } from '../game/objectives.js';
 import { popText, sparks } from '../systems/effects.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { ANG, DX, DY, LANE, NB, RC, RING } from '../world/layout.js';
+import { ETOILE, ETOILE_C, RING_R, RO, circleEntry, exitPoint, ringPos } from '../world/etoile.js';
 import { LANES, ringNearest, ringPoint } from '../world/periph.js';
 import { roadOpen } from '../world/roads.js';
 
@@ -591,7 +592,83 @@ function spawnTraffic(P, init) {
     return;
   }
 }
+/** Devant la voiture (cap fx, fy) : 1 voiture, 2 passant, 3 joueur à pied, 0 rien. */
+function aheadBlock(c, fx, fy) {
+  const reach = c.m.l / 2 + 30;
+  for (const o of S.cars) {
+    if (o === c) continue;
+    const rx = o.x - c.x,
+      ry = o.y - c.y;
+    if (Math.abs(rx) > 120 || Math.abs(ry) > 120) continue;
+    const ah = rx * fx + ry * fy;
+    if (ah > 0 && ah < reach + o.m.l / 2 && Math.abs(-rx * fy + ry * fx) < (c.m.w + o.m.w) / 2) return 1;
+  }
+  for (const p of S.peds) {
+    if (p.state === 'dead') continue;
+    const rx = p.x - c.x,
+      ry = p.y - c.y,
+      ah = rx * fx + ry * fy;
+    if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < c.m.w / 2 + 6) return 2;
+  }
+  return 0;
+}
+
+/* place de l'Étoile : on tourne autour de l'Arc avant de ressortir vers la rue prévue */
+const ETOILE_SAY = ['PRIORITÉ À DROITE !', 'AVANCE !', 'POUET POUET !', "C'EST MOI QUI PASSE !"];
+function updCircle(c, dt) {
+  const k = c.circ,
+    a = k.th - PI / 2,
+    block = c.ghost > 0 ? 0 : aheadBlock(c, Math.cos(a), Math.sin(a));
+  if (c.ghost > 0) c.ghost -= dt;
+  c.cur += clamp((block ? 0 : c.spd * 0.85) - c.cur, -0.22 * dt, 0.06 * dt);
+  if (block && c.cur < 0.15) {
+    c.stuck += dt;
+    if (c.stuck > 240 && block === 1) {
+      c.ghost = 90;
+      c.stuck = 0;
+    }
+  } else c.stuck = Math.max(0, c.stuck - dt);
+  if (c.sayT <= 0 && Math.random() < 0.004 * dt) {
+    c.say = pick(ETOILE_SAY);
+    c.sayT = 70;
+    if (hyp(c.x - cam.x, c.y - cam.y) < 500) sfxHonk(0.4);
+  }
+  const step = (c.cur * dt) / RING_R;
+  k.th -= step;
+  k.left -= step;
+  k.r += (RING_R - k.r) * Math.min(1, 0.08 * dt); // on rejoint le milieu de l'anneau en douceur
+  const q = ringPos(k.th, k.r);
+  c.x = q.x;
+  c.y = q.y;
+  c.vx = Math.cos(q.a) * c.cur;
+  c.vy = Math.sin(q.a) * c.cur;
+  c.fwd = c.cur;
+  c.lat = 0;
+  c.brake = block > 0;
+  c.a += angDiff(c.a, q.a) * Math.min(1, 0.3 * dt);
+  if (k.left > 0) return;
+  // sortie : sur la voie de droite de la rue choisie, vers le carrefour suivant
+  const nd = k.nd,
+    e = exitPoint(nd);
+  c.circ = null;
+  c.x = e.x;
+  c.y = e.y;
+  c.dir = nd;
+  c.ti = ETOILE.i + DX[nd];
+  c.tj = ETOILE.j + DY[nd];
+  planTurn(c);
+}
+
 function updTraffic(c, dt) {
+  if (c.circ) {
+    updCircle(c, dt);
+    return;
+  }
+  if (c.ti === ETOILE.i && c.tj === ETOILE.j && hyp(c.x - ETOILE_C.x, c.y - ETOILE_C.y) < RO - 10) {
+    const e = circleEntry(c.x, c.y, c.turn);
+    c.circ = { ...e, nd: c.turn, r: hyp(c.x - ETOILE_C.x, c.y - ETOILE_C.y) };
+    return;
+  }
   const d = c.dir,
     fx = DX[d],
     fy = DY[d];

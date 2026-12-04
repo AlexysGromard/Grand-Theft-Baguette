@@ -5,6 +5,7 @@ import { PI, TAU } from '../../core/utils.js';
 import {
   cutRiver,
   drawBlock,
+  drawEtoile,
   drawPeriph,
   drawQuays,
   drawRoads,
@@ -30,6 +31,7 @@ import {
   ringPoint,
 } from '../../world/periph.js';
 import { BRIDGES, RIVER, RIVER_MID, WATER_DEPTH } from '../../world/seine.js';
+import { ARC, ARC_PIERS, AVENUE, ETOILE_C } from '../../world/etoile.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { buildProps } from './props3d.js';
 import { buildHaussmannFacades } from './facades.js';
@@ -217,6 +219,7 @@ function blockRoofTex(b) {
           drawQuays();
           drawPeriph();
           drawRoads(-200, -200, WORLD + 200, WORLD + 200);
+          drawEtoile();
           cutRiver();
         });
       });
@@ -452,6 +455,61 @@ function buildBridge(br, stone) {
       scene.add(panel);
     }
   });
+}
+
+/* l'Arc de Triomphe, et les vitrines de luxe des Champs-Élysées */
+{
+  const { x, y } = ETOILE_C,
+    stone = M6(mat('#d8d0bf'), mat('#cfc6b3')),
+    OPEN_H = 170, // haut de la grande arche
+    TOP = 210,
+    H = 300;
+  for (const r of ARC_PIERS) addBox(r.x0, r.y0, r.x1, r.y1, 0, TOP, stone);
+  // linteaux au-dessus des arches, puis l'attique sur toute l'emprise
+  addBox(x - ARC.hx, y - ARC.open, x + ARC.hx, y + ARC.open, OPEN_H, TOP - OPEN_H, stone);
+  addBox(x - ARC.side, y - ARC.hz, x + ARC.side, y + ARC.hz, OPEN_H - 50, TOP - OPEN_H + 50, stone);
+  addBox(x - ARC.hx - 3, y - ARC.hz - 3, x + ARC.hx + 3, y + ARC.hz + 3, TOP, 14, stone);
+  addBox(x - ARC.hx, y - ARC.hz, x + ARC.hx, y + ARC.hz, TOP + 14, H - TOP - 20, stone);
+  addBox(x - ARC.hx - 4, y - ARC.hz - 4, x + ARC.hx + 4, y + ARC.hz + 4, H - 6, 6, stone);
+  // enseignes sur les façades qui donnent sur l'avenue (une seule texture pour toutes)
+  const SIGNS = [
+      'LOUIS BAGUETTON',
+      'CRÊPES DIOR',
+      'CAMEMBERT CARTIER',
+      'BRIOCHE GUCCI',
+      'FROMAGES HERMÈS',
+      'LADURÉE-LURÉE',
+    ],
+    ROWH = 48,
+    tex = ctex(512, ROWH * SIGNS.length, (g, w) => {
+      SIGNS.forEach((t, i) => {
+        g.fillStyle = i % 2 ? '#1a1a1a' : '#f4efe4';
+        g.fillRect(0, i * ROWH, w, ROWH);
+        g.fillStyle = i % 2 ? '#d9b65c' : '#1a1a1a';
+        g.font = 'bold 30px Georgia, serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(t, w / 2, i * ROWH + ROWH / 2 + 1);
+      });
+    }),
+    signMat = new T.MeshLambertMaterial({ map: tex });
+  let n = 0;
+  for (const s of [-1, 1])
+    for (let bx = AVENUE.i0; bx < AVENUE.i1; bx++) {
+      const b = blocks[s < 0 ? AVENUE.j - 1 : AVENUE.j][bx];
+      if (b.type !== 'haus') continue;
+      const face = s < 0 ? b.in.y1 : b.in.y0; // façade côté avenue
+      for (const t of [0.3, 0.7]) {
+        const i = n++ % SIGNS.length,
+          geo = new T.PlaneGeometry(110, 11),
+          uv = geo.getAttribute('uv');
+        for (let k = 0; k < uv.count; k++) uv.setY(k, (SIGNS.length - 1 - i + uv.getY(k)) / SIGNS.length);
+        const m = new T.Mesh(geo, signMat);
+        m.position.set(b.in.x0 + (b.in.x1 - b.in.x0) * t, 30, face - s * 1.5);
+        if (s > 0) m.rotation.y = Math.PI;
+        scene.add(m);
+      }
+    }
 }
 
 /* ville */

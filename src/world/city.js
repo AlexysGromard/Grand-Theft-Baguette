@@ -1,8 +1,9 @@
 // Génération des blocs de la ville et collisions avec le décor.
 import { clamp, hyp, mulberry } from '../core/utils.js';
-import { BT, CELL, CITE, CITE_AT, NB, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
+import { BT, CELL, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
 import { isRing, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
+import { ARC_PIERS, AVENUE, AV_HALF, AV_ROAD, ETOILE_C, RO, blockShift } from './etoile.js';
 
 // un tirage seedé par bloc : changer un quartier ne redistribue pas les arbres et les toits des autres
 let R = null;
@@ -42,10 +43,11 @@ function buildBlocks() {
   for (let by = 0; by < NB; by++)
     for (let bx = 0; bx < NB; bx++) {
       R = mulberry(1789 + bx * 7919 + by * 104729);
-      const x0 = bx * SEG + CELL,
-        y0 = by * SEG + CELL,
-        x1 = (bx + 1) * SEG,
-        y1 = (by + 1) * SEG;
+      const d = blockShift(bx, by), // pâtés rognés autour de l'Étoile et le long des Champs-Élysées
+        x0 = bx * SEG + CELL + d.x0,
+        y0 = by * SEG + CELL + d.y0,
+        x1 = (bx + 1) * SEG + d.x1,
+        y1 = (by + 1) * SEG + d.y1;
       const b = {
         bx,
         by,
@@ -210,12 +212,21 @@ function buildBlocks() {
         b.solids.push({ x0: cx - 20, y0: cy - 20, x1: cx + 20, y1: cy + 20 });
         for (const sx of [-1, 1])
           for (const sy of [-1, 1])
-            for (let k = 0; k < 3; k++) b.ptrees.push([cx + sx * (150 + k * 55), cy + sy * 235, 15]);
+            for (let k = 0; k < 3; k++)
+              b.ptrees.push([cx + sx * (150 + k * 55), cy + sy * ((I.y1 - I.y0) / 2 - 30), 15]);
       }
       blocks[by][bx] = b;
     }
 }
 buildBlocks();
+// l'Arc de Triomphe se tient sur ses quatre piles ; on passe dessous
+for (const r of ARC_PIERS) nearestBlock(ETOILE_C.x, ETOILE_C.y).solids.push({ ...r, arc: true });
+// une rangée d'arbres de chaque côté de l'avenue, sur le trottoir élargi
+for (let x = ETOILE_C.x + RO + 60; x < RC(AVENUE.i1) - HALF_ROAD - 30; x += 70)
+  for (const s of [-1, 1]) {
+    const y = ETOILE_C.y + s * (AV_ROAD + (AV_HALF - AV_ROAD) / 2);
+    nearestBlock(x, y + s * 60).ptrees.push([x, y, 15]);
+  }
 const landBlocks = blocks.flat().filter((b) => b.type !== 'seine' && b.type !== 'periph');
 function blockAt(x, y) {
   const bx = Math.floor(x / SEG),
