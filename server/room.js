@@ -69,7 +69,13 @@ class ParisRoom extends Room {
   }
 
   async onDrop(client, code) {
-    if (code === CloseCode.CONSENTED) return;
+    const name = this.state.players.get(client.sessionId)?.name;
+    // un client éjecté (trop de messages, message inconnu) ne garde pas sa place
+    if (code === CloseCode.CONSENTED || code === CloseCode.WITH_ERROR) {
+      console.log(`x ${name} coupé (code ${code})`);
+      return;
+    }
+    console.log(`~ ${name} coupé (code ${code}), place gardée ${RECONNECT_S} s`);
     try {
       await this.allowReconnection(client, RECONNECT_S);
     } catch {
@@ -77,10 +83,14 @@ class ParisRoom extends Room {
     }
   }
 
-  onLeave(client) {
+  onReconnect(client) {
+    console.log(`~ ${this.state.players.get(client.sessionId)?.name} revenu`);
+  }
+
+  onLeave(client, code) {
     const p = this.state.players.get(client.sessionId);
     this.state.players.delete(client.sessionId);
-    console.log(`- ${p?.name} (${this.clients.length}/${MAX_PLAYERS})`);
+    console.log(`- ${p?.name} (${this.clients.length}/${MAX_PLAYERS}, code ${code})`);
   }
 }
 
