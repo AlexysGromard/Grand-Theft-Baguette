@@ -16,7 +16,7 @@ export default [
     },
   },
   {
-    files: ['tests/**', 'tools/**', '.claude/**', '*.config.js'],
+    files: ['tests/**', 'tools/**', 'server/**', '.claude/**', '*.config.js'],
     languageOptions: { globals: { ...globals.node } },
   },
   prettier,

@@ -1,5 +1,6 @@
 // GPS : repère posé sur la grande carte (ou livraison en cours), itinéraire recalculé en continu, consignes vocales.
 import { gpsSay } from '../audio/radio.js';
+import { GPS_ARRIVED, gpsLine } from '../audio/radioScript.js';
 import { S, player, pp } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 import { findRoute, nextTurn, snapToRoad } from '../world/gps.js';
@@ -17,7 +18,6 @@ let recalc = 0,
   lastKind = null;
 
 const meters = (d) => d / UNITS_PER_METER;
-const roundMeters = (d) => Math.max(10, Math.round(meters(d) / 10) * 10);
 
 function setWaypoint(x, y) {
   const p = snapToRoad(x, y);
@@ -63,7 +63,7 @@ function updGps(dt) {
   if (t.kind === 'waypoint' && hyp(t.x - P.x, t.y - P.y) < ARRIVED) {
     clearWaypoint(); // repasse sur la livraison s'il y en a une
     toast('📍 Vous êtes arrivé à destination.');
-    if (player.car) gpsSay('Vous êtes arrivé.');
+    if (player.car) gpsSay(GPS_ARRIVED);
     return;
   }
   recalc -= dt;
@@ -76,7 +76,7 @@ function updGps(dt) {
     const key = `${Math.round(turn.at.x)},${Math.round(turn.at.y)}`;
     if (announced !== key) {
       announced = key;
-      gpsSay(`Dans ${roundMeters(turn.dist)} mètres, tournez à ${turn.dir}.`);
+      gpsSay(gpsLine(meters(turn.dist), turn.dir));
     }
   }
 }

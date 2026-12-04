@@ -1,7 +1,7 @@
 // Grande carte plein écran (touche G) : quartiers, légende, repère GPS posé au clic. Le jeu est en pause.
 import { H, W, ctx } from '../core/canvas.js';
 import { sfxCoin } from '../audio/audio.js';
-import { S, cam, mouse, player, pp } from '../core/state.js';
+import { S, cam, mouse, player, pp, releaseInput } from '../core/state.js';
 import { TAU, fmt, pick } from '../core/utils.js';
 import { clearWaypoint, gps, setWaypoint } from '../game/gps.js';
 import { toast } from '../game/objectives.js';
@@ -22,6 +22,7 @@ import {
   playerArrow,
   pois,
   porteXY,
+  remoteArrows,
 } from './minimap.js';
 import { STATIONS } from '../world/props.js';
 import { LINES, metroRoute } from '../world/metro.js';
@@ -74,7 +75,7 @@ function layout() {
 function openMap() {
   if (!S.running || S.over || S.shop || S.paused) return;
   closeWheel();
-  mouse.down = false;
+  releaseInput();
   S.mapOpen = true;
 }
 function closeMap() {
@@ -359,6 +360,7 @@ function drawBigMap() {
   const toScreen = (wx, wy) => [x + wx * k, y + wy * k];
   for (const p of pois()) icon(...toScreen(p.x, p.y), p.icon, p.bg, p.big ? 12 : p.small ? 7 : 10);
   copDots(toScreen, 4.5);
+  remoteArrows(toScreen, 9);
   const P = pp();
   playerArrow(x + P.x * k, y + P.y * k, player.car ? player.car.a : player.a, 11);
 

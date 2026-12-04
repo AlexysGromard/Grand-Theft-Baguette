@@ -1,0 +1,38 @@
+# nginx, niveau server { } : à inclure dans le bloc server { } qui sert déjà le site (include ...;).
+# Relais vers le serveur de jeu (conteneur gtb_game, même réseau Docker que nginx). Le jeu joint
+# https://<domaine>/ws ; seuls ces chemins passent, tout le reste répond 404.
+# Testé en local par `npm run test:prod`, avec exactement ce fichier.
+
+# DNS interne de Docker, interrogé à chaque requête : si le serveur de jeu est arrêté, seul /ws échoue.
+# Avec un nom écrit en dur dans proxy_pass, nginx refuserait de démarrer et tout le site tomberait.
+resolver 127.0.0.11 valid=10s ipv6=off;
+set $gtb_game http://gtb_game:2567;
+
+# Connexion à la partie et reconnexion : requêtes POST courtes, une par seconde et par IP au plus.
+location ~ ^/ws/matchmake/(joinById|reconnect)/paris$ {
+    limit_except POST { deny all; }
+    limit_req zone=gtb_join burst=5 nodelay;
+    client_max_body_size 1k;
+    rewrite ^/ws(/.*)$ $1 break;
+    proxy_pass $gtb_game;
+    proxy_set_header Host $host;
+    # on écrase ces en-têtes : un joueur ne doit pas pouvoir choisir l'IP que voit le serveur
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+}
+
+# Partie en cours : uniquement des WebSocket, jamais de page ou de requête ordinaire.
+location /ws/ {
+    if ($http_upgrade !~* ^websocket$) { return 404; }
+    limit_conn gtb_conn 12;
+    rewrite ^/ws(/.*)$ $1 break;
+    proxy_pass $gtb_game;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_read_timeout 1h;
+    proxy_send_timeout 1h;
+}

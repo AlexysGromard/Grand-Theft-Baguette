@@ -12,6 +12,8 @@ permissions:
 env:
   # Sous-dossier du site sur le VPS : ${PROJECT_PATH}/grand-theft-baguette
   SITE_DIR: grand-theft-baguette
+  # Serveur de jeu (docker compose) sur le VPS : ${PROJECT_PATH}/grand-theft-baguette-server
+  SERVER_DIR: grand-theft-baguette-server
 
 jobs:
   build:
@@ -56,6 +58,35 @@ jobs:
           path: dist/
           retention-days: 7
 
+  server:
+    name: Serveur de jeu (Docker et nginx)
+    runs-on: ubuntu-latest
+    concurrency:
+      group: server-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        # le client Colyseus du test de fumée est une dépendance du jeu
+        run: npm ci
+
+      - name: Site, game server and nginx in containers, smoke test through nginx
+        run: npm run test:prod
+
+      - name: Container logs
+        if: always()
+        run: |
+          docker logs gtb_game || true
+          docker logs gtb_nginx_local || true
+
   conventions:
     name: Conventions (commits, branche, issue)
     if: github.event_name == 'pull_request'
@@ -98,7 +129,7 @@ jobs:
 
   deploy:
     name: Deploy to VPS
-    needs: build
+    needs: [build, server]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: VPS
@@ -106,6 +137,9 @@ jobs:
       group: deploy-vps-gtb
       cancel-in-progress: false
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Download site
         uses: actions/download-artifact@v8
         with:
@@ -132,6 +166,31 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy game server
+        # Avant le site : une nouvelle page doit toujours trouver un serveur à jour. Le fichier .env du VPS
+        # (ALLOWED_ORIGINS) est protégé du --delete et n'est jamais envoyé depuis la CI.
+        env:
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          PROJECT_PATH: ${{ secrets.PROJECT_PATH }}
+        run: |
+          SSH="ssh -o StrictHostKeyChecking=yes -p ${VPS_PORT}"
+          DEST="${PROJECT_PATH}/${SERVER_DIR}"
+          mkdir -p bundle/server
+          cp docker-compose.yml .dockerignore bundle/
+          cp server/Dockerfile server/package.json server/package-lock.json server/*.js bundle/server/
+          rm bundle/server/bot.js
+          cp -R src bundle/src
+          $SSH "${VPS_USER}@${VPS_HOST}" "mkdir -p '${DEST}'"
+          rsync -rtz --delete --filter='P .env' --chmod=D755,F644 -e "$SSH" \
+            bundle/ "${VPS_USER}@${VPS_HOST}:${DEST}/"
+          $SSH "${VPS_USER}@${VPS_HOST}" "cd '${DEST}' \
+            && { test -f .env || { echo '.env manquant dans ${DEST} (voir .env.example)'; exit 1; }; } \
+            && docker compose build --pull \
+            && docker compose up -d --wait --remove-orphans \
+            && docker image prune -f"
 
       - name: Sync files with rsync
         env:

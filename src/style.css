@@ -395,6 +395,48 @@ button.link:hover {
   color: #fff;
 }
 
+/* écran titre : multijoueur */
+#multi {
+  width: 100%;
+  margin-top: 12px;
+}
+.mpform {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.mpform input {
+  flex: 1 1 160px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #444a5c;
+  border-radius: 10px;
+  background: #11131a;
+  color: #fff;
+  font: inherit;
+  user-select: text;
+}
+.mpform button {
+  flex: 1 1 160px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: #1d3f8f;
+  color: #fff;
+}
+.mpform button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.mpmsg {
+  flex-basis: 100%;
+  min-height: 18px;
+  margin: 0;
+  color: #ffd23f;
+  font-size: 13.5px;
+}
+
 /* menu pause */
 .pause h2 {
   font:

@@ -128,4 +128,15 @@ function sanitizeSave(raw, known) {
   };
 }
 
-export { sanitizeSave };
+/** Pseudo du multijoueur : texte court et imprimable, relu du localStorage ou reçu par le serveur. */
+function sanitizeName(raw) {
+  if (typeof raw !== 'string') return '';
+  const clean = raw
+    .normalize('NFC')
+    .replace(/[\p{C}<>]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return Array.from(clean).slice(0, 16).join('').trim(); // par caractère : on ne coupe pas un emoji en deux
+}
+
+export { sanitizeName, sanitizeSave };

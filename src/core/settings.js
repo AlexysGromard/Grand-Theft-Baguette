@@ -22,7 +22,7 @@ const DEFAULTS = {
 // Valeurs autorisées pour les réglages à choix.
 const CHOICES = {
   layout: ['auto', 'azerty', 'qwerty'],
-  station: ['off', 'musette', 'info'],
+  station: ['off', 'musette', 'info', 'allo'],
   footView: ['top', 'shoulder', 'far'],
   carView: ['top', 'chase', 'chaseFar', 'hood'],
   quality: ['auto', 'high', 'medium', 'low'],

@@ -1,6 +1,7 @@
 // Boutiques : catalogue, achats et interface (les boulots sont dans game/jobs.js).
 import { sfxBeep, sfxCoin } from '../audio/audio.js';
-import { S, mouse, player, pp } from '../core/state.js';
+import { JOKES, NEWS } from '../audio/radioScript.js';
+import { S, player, pp, releaseInput } from '../core/state.js';
 import { fmt, pick, ri, shade } from '../core/utils.js';
 import { WDEF, addWanted, exitCar, heal } from '../entities/player.js';
 import { copsNear } from '../entities/peds.js';
@@ -22,22 +23,6 @@ import { openMetro } from './bigmap.js';
 import { openGuide } from './guide.js';
 
 /* boutiques UI */
-const NEWS = [
-  'Grève SNCF : les trains roulent… en théorie.',
-  'Le prix de la baguette atteint un record historique.',
-  'Un Parisien sourit dans le métro : enquête ouverte.',
-  'Les radars de Paname ont flashé 12 000 fois ce matin.',
-  'Manif place de la République : les merguez sont prêtes.',
-  'Un touriste trouve le musée fermé un mardi. Stupeur.',
-  "Pénurie de beurre : les croissants en état d'urgence.",
-  'Un livreur à vélo bat le record du périph à contresens.',
-];
-const JOKES = [
-  'Quel est le comble pour un boulanger ? Être dans le pétrin.',
-  "Que dit un escargot sur le dos d'une tortue ? « Youhouuu ! »",
-  'Pourquoi les plongeurs plongent-ils en arrière ? Sinon ils tombent dans le bateau.',
-  'Que fait une fraise sur un cheval ? Tagada tagada.',
-];
 const SHOPDESC = {
   boulangerie: 'Ça sent bon le pain chaud. La boulangère te juge un peu.',
   tabac: 'Loto, jeux à gratter et commérages au comptoir.',
@@ -996,7 +981,7 @@ function openShop(sh) {
   if (sh.kind === 'services') return openGuide(sh);
   S.shop = sh;
   S.shopTab = null;
-  mouse.down = false;
+  releaseInput();
   renderShop();
   shopEl.classList.remove('hidden');
 }
@@ -1210,4 +1195,4 @@ document.getElementById('sdesc').onclick = () => {
   sfxBeep(2600 + Math.random() * 500, 0.015, 'sine', 0.015);
 };
 
-export { JOKES, NEWS, buy, closeShop, openShop, shopTab };
+export { buy, closeShop, openShop, shopTab };

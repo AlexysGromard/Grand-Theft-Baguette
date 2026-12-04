@@ -1,0 +1,11 @@
+# nginx, niveau http { } : à inclure une seule fois (par exemple dans /etc/nginx/conf.d/gtb-zones.conf).
+# Va avec nginx-server.conf.example. Testé en local par `npm run test:prod`.
+limit_req_zone  $binary_remote_addr zone=gtb_join:1m rate=1r/s;
+limit_conn_zone $binary_remote_addr zone=gtb_conn:1m;
+
+# Derrière Cloudflare, sans ces lignes, $remote_addr est l'IP de Cloudflare : les limites par IP
+# viseraient tous les joueurs à la fois. Recopier TOUTES les plages IPv4 et IPv6 publiées sur
+# https://www.cloudflare.com/ips/ (une ligne set_real_ip_from par plage) et les tenir à jour.
+# set_real_ip_from 173.245.48.0/20;
+# set_real_ip_from 2400:cb00::/32;
+# real_ip_header CF-Connecting-IP;

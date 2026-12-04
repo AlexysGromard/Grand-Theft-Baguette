@@ -12,6 +12,7 @@ import { timeScale } from './ui/wheel.js';
 import { updBank } from './ui/bank.js';
 import { applyQualitySetting, qualityTick, stats } from './render/quality.js';
 import { settings } from './core/settings.js';
+import { isOnline, sendState, updRemotes } from './net/client.js';
 
 applyQualitySetting();
 initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
@@ -33,9 +34,15 @@ function frame(now) {
   last = now;
   try {
     const t0 = performance.now();
-    if (!S.paused && !S.shop && !S.mapOpen) update(dt * timeScale()); // ralenti pendant la roue de sélection
+    // En ligne, le monde ne s'arrête pas pour un joueur : menu, boutique et carte ne figent rien, et la roue
+    // de sélection ne ralentit pas le temps. En solo, ils mettent le jeu en pause.
+    const online = isOnline();
+    if (online || (!S.paused && !S.shop && !S.mapOpen)) update(dt * (online ? 1 : timeScale()));
     updBank(dt); // la Bourse cote même boutique ouverte
     stats.updNow = performance.now() - t0;
+    // en ligne, les autres continuent de bouger même quand notre jeu est en pause
+    sendState(now);
+    updRemotes(now, dt);
     render();
     updRadio();
     syncPointer();

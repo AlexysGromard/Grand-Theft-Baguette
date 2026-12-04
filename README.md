@@ -20,6 +20,19 @@ npm run lint      # ESLint
 npm run format    # Prettier
 ```
 
+### Multijoueur en local
+
+Le serveur de jeu (Colyseus, Node.js 22+) est dans `server/`, avec ses propres dépendances.
+
+```bash
+npm install --prefix server   # une fois
+npm run server                # serveur de jeu sur le port 2567 (redémarre à chaque modification)
+npm run dev                   # dans un autre terminal ; Vite relaie /ws vers le serveur de jeu
+npm run bot -- 2              # facultatif : deux faux joueurs qui tournent près du point de départ
+```
+
+Sur l'écran titre, « Jouer en ligne » demande un pseudo puis rejoint l'unique partie (10 joueurs maximum). En ligne, on repart de zéro et la sauvegarde solo n'est pas touchée. Pour tester à plusieurs sur le même ordinateur, ouvrir plusieurs onglets.
+
 ## Contrôles
 
 | Mode      | Touches                                                                                                                               |
@@ -72,6 +85,22 @@ La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu
 
 Le rendu a été calé à l'origine sur three.js r128. Pour garder exactement le même look, `src/render/three/engine.js` désactive la gestion des couleurs introduite en r152 et compense les intensités lumineuses physiques de r155 (× π).
 
+## Radio et voix
+
+L'autoradio a trois stations : Radio Musette (valse synthétisée en direct), Paname Info (titres, trafic, fausses pubs, flash spécial quand on est recherché) et Allô Paname (libre antenne). Les textes et les voix qui les lisent sont dans `src/audio/radioScript.js`.
+
+Les voix ne sont pas synthétisées dans le navigateur : elles sont générées à l'avance en mp3 dans `public/voice/` (~4 Mo), puis passées dans un filtre de poste radio ou de téléphone (`src/audio/radio.js`). Après avoir modifié un texte ou une voix :
+
+```bash
+npm run voices   # Mac Apple Silicon, uv et ffmpeg ; télécharge les modèles (~4,5 Go) la première fois
+```
+
+Le script ne génère que les répliques nouvelles ou modifiées, et supprime les fichiers devenus inutiles. Un test vérifie que chaque réplique a son fichier.
+
+Chaque personnage est décrit en texte dans `VOICES` (âge, ton, débit) ; Qwen3-TTS en tire une voix de référence, gardée dans `tools/voices/`, qui lit ensuite toutes ses répliques.
+
+**Crédits des voix** (détail dans `public/voice/CREDITS.txt`) : [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) pour la présentatrice (Apache 2.0, voix entraînée sur la SIWIS French Speech Synthesis Database, CC BY 4.0) et [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) pour les autres (Apache 2.0).
+
 ## Performances
 
 Le rendu est pensé pour rester léger quand on ajoutera des décors :
@@ -98,9 +127,25 @@ Le détail (nommage des branches, Conventional Commits, versions) est dans [CONT
 Le workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) :
 
 - sur chaque push (`main`, `dev`) et chaque pull request : lint, formatage, tests unitaires et build ;
-- sur `main` uniquement : envoi du dossier `dist/` sur le VPS en `rsync` (SSH), dans `${PROJECT_PATH}/grand-theft-baguette/`.
+- sur chaque push et chaque pull request : site, serveur de jeu et nginx lancés en conteneurs, et test de fumée à travers nginx (`npm run test:prod` : deux joueurs se voient, création de salle et autres sites refusés) ;
+- sur `main` uniquement : d'abord le serveur de jeu (sources envoyées en `rsync` dans `${PROJECT_PATH}/grand-theft-baguette-server/`, puis `docker compose up -d --build --wait` sur le VPS), ensuite le dossier `dist/` dans `${PROJECT_PATH}/grand-theft-baguette/`.
 
-Secrets à définir dans l'environnement GitHub **VPS** (Settings → Environments) : `VPS_SSH_KEY`, `VPS_USER`, `VPS_HOST`, `VPS_PORT`, `PROJECT_PATH`, et de préférence `VPS_KNOWN_HOSTS` (sortie de `ssh-keyscan -p <port> <hôte>`) pour que la clé du serveur soit vérifiée.
+### Serveur de jeu sur le VPS (une seule fois)
+
+Prérequis : Docker avec le plugin `docker compose` (v2), et l'utilisateur SSH de la CI autorisé à piloter Docker.
+
+1. Trouver le réseau Docker du conteneur nginx : `docker inspect <conteneur nginx> -f '{{json .NetworkSettings.Networks}}'`.
+2. Créer `${PROJECT_PATH}/grand-theft-baguette-server/.env` à partir de [`.env.example`](.env.example), puis `chmod 600 .env` :
+   - `ALLOWED_ORIGINS` : l'adresse publique du jeu (par exemple `https://gtb.mon-domaine.fr`), sans `/` final ;
+   - `PROXY_NETWORK` : le réseau trouvé à l'étape 1.
+
+   La CI refuse de déployer sans ce fichier et ne l'écrase jamais.
+
+3. Ajouter à la configuration de nginx [`server/nginx-http.conf.example`](server/nginx-http.conf.example) (niveau `http`) et [`server/nginx-server.conf.example`](server/nginx-server.conf.example) (dans le `server` du site), vérifier avec `docker exec <conteneur nginx> nginx -t`, puis recharger (`docker exec <conteneur nginx> nginx -s reload`). Derrière Cloudflare, décommenter `real_ip_header CF-Connecting-IP` avec toutes les plages de Cloudflare.
+
+Le conteneur du jeu n'ouvre aucun port sur la machine : seul nginx le joint, par le réseau Docker (`gtb_game:2567`). Il tourne sans droits root, en lecture seule, redémarre seul et garde 30 Mo de logs au plus (`docker compose logs -f game`). Si le serveur de jeu est arrêté, le site reste en ligne : seul `/ws` répond une erreur.
+
+Tester en local exactement comme sur le VPS (Docker requis) : `npm run test:prod` construit le site, lance le serveur de jeu et un nginx en conteneurs avec les fichiers d'exemple ci-dessus, vérifie le tout, puis laisse le jeu sur http://localhost:8088. `npm run test:prod -- stop` arrête tout. La CI lance la même commande à chaque push.
 
 ## Sécurité
 
