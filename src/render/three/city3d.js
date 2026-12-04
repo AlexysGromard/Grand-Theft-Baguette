@@ -31,7 +31,8 @@ import {
   ringNearest,
   ringPoint,
 } from '../../world/periph.js';
-import { BRIDGES, RIVER, RIVER_MID, WATER_DEPTH } from '../../world/seine.js';
+import { BRIDGES, PIER_HALF, RIVER, RIVER_MID, WATER_DEPTH, bridgePiers } from '../../world/seine.js';
+import { LOW_Y, OPENING, RAMPS, RAMP_LEN, STRIPS, WATER_Y } from '../../world/quais.js';
 import { ARC, ARC_PIERS, AVENUE, ETOILE_C } from '../../world/etoile.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { buildProps } from './props3d.js';
@@ -288,7 +289,7 @@ const waterTex = ctex(
   waterTex.repeat.set(len / 220, wid / 220);
   const water = new T.Mesh(new T.PlaneGeometry(len, wid + 8), new T.MeshLambertMaterial({ map: waterTex }));
   water.rotation.x = -PI / 2;
-  water.position.set(WORLD / 2, -WATER_DEPTH * 0.7, RIVER_MID);
+  water.position.set(WORLD / 2, WATER_Y, RIVER_MID);
   water.receiveShadow = true;
   water.userData.keep = true; // texture animée : pas fusionnée
   scene.add(water);
@@ -296,13 +297,34 @@ const waterTex = ctex(
   const stone = M6(mat('#bfb6a3'), mat('#cfc6b3'));
   const x0 = -FAR_X,
     x1 = WORLD + FAR_X;
+  // mur des quais hauts (jusqu'aux quais bas), puis mur des quais bas jusqu'au fond
   for (const [z0, z1] of [
     [RIVER.y0 - 1, RIVER.y0 + 3],
     [RIVER.y1 - 3, RIVER.y1 + 1],
   ])
-    addBox(x0, z0, x1, z1, -WATER_DEPTH - 2, WATER_DEPTH + 1.5, stone);
-  // parapets des quais, ouverts au débouché des ponts
-  const gaps = BRIDGES.map((br) => [br.x - br.half, br.x + br.half]).sort((a, b) => a[0] - b[0]);
+    addBox(x0, z0, x1, z1, LOW_Y - 1, -LOW_Y + 0.5, stone);
+  for (const s of STRIPS) {
+    // le quai bas lui-même, pavé, dans la ville ; au-delà, la Seine reprend toute la largeur
+    const [lz0, lz1] = [s.y0, s.y1];
+    addBox(0, lz0, WORLD, lz1, LOW_Y - 8, 8, M6(mat('#bfb6a3'), mat('#a89f8a')));
+    const edge = s.bank === 'N' ? s.y1 : s.y0;
+    addBox(x0, edge - 2, x1, edge + 2, -WATER_DEPTH - 2, WATER_DEPTH + LOW_Y + 2, stone);
+  }
+  // rampes : un plan incliné du quai haut au quai bas
+  for (const r of RAMPS) {
+    const s = r.strip,
+      len = Math.hypot(RAMP_LEN, LOW_Y),
+      ramp = new T.Mesh(box(len, 4, s.y1 - s.y0), mat('#a89f8a'));
+    ramp.position.set((r.x0 + r.x1) / 2, LOW_Y / 2 - 2, (s.y0 + s.y1) / 2);
+    ramp.rotation.z = -r.dir * Math.atan2(-LOW_Y, RAMP_LEN); // le côté du haut de la rampe reste au niveau de la rue
+    ramp.receiveShadow = true;
+    scene.add(ramp);
+  }
+  // parapets des quais, ouverts au débouché des ponts et en haut des rampes
+  const gaps = [
+    ...BRIDGES.map((br) => [br.x - br.half, br.x + br.half]),
+    ...RAMPS.map((r) => (r.dir > 0 ? [r.top, r.top + OPENING] : [r.top - OPENING, r.top])),
+  ].sort((a, b) => a[0] - b[0]);
   for (const [z0, z1] of [
     [RIVER.y0 - 6, RIVER.y0],
     [RIVER.y1, RIVER.y1 + 6],
@@ -314,6 +336,13 @@ const waterTex = ctex(
     }
   }
   for (const br of BRIDGES) buildBridge(br, stone);
+  // bouquinistes : leurs boîtes vertes posées sur le parapet des quais hauts
+  const green = M6(mat('#2f5d3a'), mat('#2f5d3a'));
+  for (let x = 700; x < WORLD - 700; x += 95) {
+    if (gaps.some(([a, b]) => x > a - 40 && x < b + 40)) continue;
+    addBox(x - 13, RIVER.y0 - 12, x + 13, RIVER.y0 - 4, 0, 16, green);
+    addBox(x - 13, RIVER.y1 + 4, x + 13, RIVER.y1 + 12, 0, 16, green);
+  }
 }
 
 function buildBridge(br, stone) {
@@ -335,10 +364,8 @@ function buildBridge(br, stone) {
     br.kind === 'metro' ? iron : br.kind === 'periph' ? concrete : stone,
   );
   // piles dans l'eau
-  const piers = br.kind === 'pierre' ? 3 : 2;
-  for (let i = 1; i <= piers; i++) {
-    const z = zA + (span * i) / (piers + 1);
-    addBox(x - DH - 6, z - 18, x + DH + 6, z + 18, -WATER_DEPTH, WATER_DEPTH - 12, stone);
+  for (const z of bridgePiers(br)) {
+    addBox(x - DH - 6, z - PIER_HALF, x + DH + 6, z + PIER_HALF, -WATER_DEPTH, WATER_DEPTH - 12, stone);
     if (br.kind === 'pierre')
       // demi-lunes du Pont Neuf : balcons en saillie au droit des piles
       for (const s of [-1, 1])

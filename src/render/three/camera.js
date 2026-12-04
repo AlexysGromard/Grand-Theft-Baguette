@@ -9,6 +9,8 @@ import { setSeeThrough } from './seeThrough.js';
 import { TV, TV2, camLook, camPos, camera, sun } from './engine.js';
 import { settings } from '../../core/settings.js';
 import { ORIGIN } from '../../world/layout.js';
+import { deckY } from '../../systems/boats.js';
+import { groundY } from '../../world/quais.js';
 
 /* ---------- 3e personne : épaule, poursuite, capot ---------- */
 const PIVOT = new T.Vector3(),
@@ -34,6 +36,12 @@ function freeDistance(from, dir, max) {
   return best < max + COLLISION_MARGIN ? Math.max(3, best - COLLISION_MARGIN) : max;
 }
 
+/** Hauteur du sol sous le joueur (ou sa voiture) : quais bas, pont d'un bateau. */
+function groundOf(P) {
+  if (P.boat) return deckY(P.boat);
+  return groundY(P.x, P.y, P.low);
+}
+
 function thirdPerson(v) {
   const c = player.car,
     aim = !c && view.aiming,
@@ -51,7 +59,7 @@ function thirdPerson(v) {
     const fx = Math.cos(c.a),
       fz = Math.sin(c.a),
       fwd = c.m.l * 0.4,
-      y = (c.m.crs ? 17 : 8) + 3 + 7; // 3 = garde au sol, 7 = au-dessus du capot
+      y = (c.m.crs ? 17 : 8) + 3 + 7 + groundOf(c); // 3 = garde au sol, 7 = au-dessus du capot
     camPos.set(c.x + fx * fwd, y, c.y + fz * fwd);
     camera.position.copy(camPos);
     LOOK.copy(camPos).addScaledVector(DIR, 100);
@@ -60,7 +68,8 @@ function thirdPerson(v) {
     cur.height += (p.height - cur.height) * k;
     cur.side += (p.side - cur.side) * k;
     const P = pp();
-    PIVOT.set(P.x, cur.height, P.y);
+    const gy = groundOf(P);
+    PIVOT.set(P.x, cur.height + gy, P.y);
     // l'épaule ne doit pas être dans un mur (personnage collé à une façade)
     const side = Math.min(cur.side, freeDistance(PIVOT, RIGHT, cur.side));
     SHOULDER.copy(PIVOT).addScaledVector(RIGHT, side);
@@ -69,13 +78,13 @@ function thirdPerson(v) {
     const free = freeDistance(SHOULDER, TV, cur.dist);
     cur.col = free < cur.col ? free : cur.col + (free - cur.col) * 0.08;
     camPos.copy(SHOULDER).addScaledVector(TV, Math.min(cur.col, cur.dist));
-    if (camPos.y < 3) camPos.y = 3;
+    if (camPos.y < gy + 3) camPos.y = gy + 3;
     camera.position.copy(camPos);
     LOOK.copy(SHOULDER).addScaledVector(DIR, 100);
   }
   // centre de la zone visible (visibilité des objets, ombres, bulles) : un peu devant le joueur
   const P = pp();
-  camLook.set(P.x + Math.cos(yaw) * 250, 0, P.y + Math.sin(yaw) * 250);
+  camLook.set(P.x + Math.cos(yaw) * 250, groundOf(P), P.y + Math.sin(yaw) * 250);
 }
 
 /* ---------- vue du dessus et écran titre ---------- */
