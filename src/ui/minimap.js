@@ -36,6 +36,9 @@ MAPC.width = MAPC.height = MAP_PX;
     periph: '#6f8f4f',
     trocadero: '#d8d0c0',
     notredame: '#d8d0c0',
+    pavillons: '#8fbf6e',
+    entrepot: '#6b6c70',
+    mall: '#55565b',
     place: '#d8d0c0',
     cite: '#a8a59b',
     hopital: '#eef1f3',
@@ -66,6 +69,16 @@ MAPC.width = MAPC.height = MAP_PX;
         m.fillRect(I.x0, cy - 18, I.x1 - I.x0, 36);
         m.fillStyle = '#4a90c2';
         m.fillRect(cx - FOUNTAIN, cy - FOUNTAIN, 2 * FOUNTAIN, 2 * FOUNTAIN);
+      } else if (b.type === 'pavillons') {
+        m.fillStyle = '#b0503a';
+        for (const { r } of b.houses) m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      } else if (b.type === 'entrepot') {
+        m.fillStyle = '#9aa1a8';
+        for (const r of b.hangars) m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      } else if (b.type === 'mall') {
+        m.fillStyle = '#d9d4c8';
+        const r = b.mall;
+        m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
       } else if (b.type === 'notredame') {
         const N = b.nd;
         m.fillStyle = '#e8e0cc';

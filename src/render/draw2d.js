@@ -437,6 +437,38 @@ function drawBlock(b) {
     circ(cx, cy, 80);
     ctx.fillStyle = '#78b65a';
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) circ(cx + sx * 170, cy + sy * 170, 60);
+  } else if (b.type === 'pavillons') {
+    ctx.fillStyle = '#7fb35e'; // jardins
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#b9ab8f'; // allées
+    for (const { r } of b.houses) ctx.fillRect((r[0] + r[2]) / 2 - 6, r[3], 12, 30);
+    ctx.strokeStyle = 'rgba(60,90,40,.5)'; // haies entre les jardins
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (const t of [1, 2]) {
+      ctx.moveTo(I.x0 + (w * t) / 3, I.y0);
+      ctx.lineTo(I.x0 + (w * t) / 3, I.y1);
+      ctx.moveTo(I.x0, I.y0 + (h * t) / 3);
+      ctx.lineTo(I.x1, I.y0 + (h * t) / 3);
+    }
+    ctx.stroke();
+  } else if (b.type === 'entrepot') {
+    ctx.fillStyle = '#5b5c60'; // cour bitumée
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = 'rgba(255,214,0,.8)'; // marquage jaune devant les quais de chargement
+    for (const hg of b.hangars)
+      for (let x = hg[0] + 20; x < hg[2] - 20; x += 50) ctx.fillRect(x, hg[3] + 4, 30, 4);
+  } else if (b.type === 'mall') {
+    const [lx0, ly0, lx1, ly1] = b.lot;
+    ctx.fillStyle = '#4a4b50';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; // places de parking
+    for (let row = 0; row < 3; row++) {
+      const y = ly0 + 10 + row * 80;
+      for (let x = lx0 + 3; x < lx1 - 20; x += 34) ctx.fillRect(x, y, 2.5, 52);
+    }
+    ctx.fillStyle = '#6aa84f'; // terre-pleins plantés
+    ctx.fillRect(lx0, ly1 - 12, lx1 - lx0, 6);
   } else if (b.type === 'notredame') {
     const N = b.nd;
     drawPaves(I.x0, I.y0, N.fx, I.y1); // parvis

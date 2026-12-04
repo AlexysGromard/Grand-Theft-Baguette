@@ -45,6 +45,9 @@ const CHOICES = {
   jardin: ['banc', 'banc', 'poubelle', 'wallace'],
   cite: ['banc', 'poubelle', 'poubelle', null],
   seine: ['banc', 'poubelle', null],
+  pavillons: ['poubelle', 'poubelle', null, null],
+  entrepot: ['poubelle', null, null],
+  mall: ['banc', 'poubelle', 'poubelle', 'morris'],
   trocadero: ['wallace', 'banc', 'banc', null],
 };
 const CAFES = new Set(['boulangerie', 'tabac', 'grec']);
