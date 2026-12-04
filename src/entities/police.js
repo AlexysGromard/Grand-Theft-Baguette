@@ -5,8 +5,8 @@ import { COP_SAY, CRS_SAY, makePed, say } from './peds.js';
 import { carPhysics } from './carPhysics.js';
 import { MODELS, makeCar } from './vehicles.js';
 import { navTarget } from '../world/navigation.js';
-import { collideCircle } from '../world/city.js';
-import { HALF_ROAD, LANE, NB, RC, SEG, WORLD } from '../world/layout.js';
+import { collideCircle, insideSolid } from '../world/city.js';
+import { HALF_ROAD, LANE, NB, ORIGIN, RC, RING, SEG, WORLD } from '../world/layout.js';
 import { searchPoint } from '../systems/wanted.js';
 
 /* police */
@@ -20,7 +20,8 @@ function roadPointNear(P, dmin, dmax) {
       y = h ? RC(k) + lane : al;
     const d = hyp(x - P.x, y - P.y);
     if (d < dmin || d > dmax) continue;
-    if (Math.abs(y - RC(2)) < 70 && x > 1650 && x < 2320) continue;
+    if (Math.abs(y - RC(RING + 2)) < 70 && x > 1650 + ORIGIN && x < 2320 + ORIGIN) continue; // la manif
+    if (insideSolid(x, y)) continue;
     return { x, y, a: h ? (P.x > x ? 0 : PI) : P.y > y ? PI / 2 : -PI / 2 };
   }
   return null;
@@ -122,7 +123,8 @@ function roadblock(model) {
     if (d < 600 || d > 1450) continue; // plus large qu'un pâté (768) : il y a toujours un carrefour candidat
     const bx = horiz ? at : RC(k),
       by = horiz ? RC(k) : at;
-    if (Math.abs(by - RC(2)) < 90 && bx > 1600 && bx < 2350) return false; // pas en travers de la manif
+    if (Math.abs(by - RC(RING + 2)) < 90 && bx > 1600 + ORIGIN && bx < 2350 + ORIGIN) return false; // pas en travers de la manif
+    if (insideSolid(bx, by)) return false; // périph, Seine : pas une rue de la grille
     const a = horiz ? PI / 2 : 0;
     for (const s of [-1, 1]) {
       const v = makeCar(model, bx + (horiz ? 0 : s * 32), by + (horiz ? s * 32 : 0), a + (s > 0 ? PI : 0));

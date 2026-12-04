@@ -8,9 +8,9 @@ import { MODELS, spawnTraffic } from '../entities/vehicles.js';
 import { popText } from '../systems/effects.js';
 import { convoyPay, raceRoute, raceTime, vtcFare } from '../systems/jobs.js';
 import { spawnPickup } from '../systems/pickups.js';
-import { blocks, perimPos } from '../world/city.js';
+import { landBlocks, perimPos } from '../world/city.js';
 import { findRoute } from '../world/gps.js';
-import { HALF_ROAD, NB, RC, SEG } from '../world/layout.js';
+import { HALF_ROAD, NB, RC, RING, SEG } from '../world/layout.js';
 import { obj, toast } from './objectives.js';
 
 const MIN = 3600; // une minute, en images
@@ -21,7 +21,7 @@ const VAN_COOLDOWN = 5 * MIN;
 /** Point de trottoir entre min et max du joueur, éventuellement dans un type de quartier. */
 function spot(P, min, max, type) {
   for (let t = 0; t < 120; t++) {
-    const b = blocks[ri(0, NB - 1)][ri(0, NB - 1)];
+    const b = landBlocks[ri(0, landBlocks.length - 1)];
     if (type && b.type !== type) continue;
     const q = perimPos(b.pr, rand(0, b.pr.P)),
       d = hyp(q[0] - P.x, q[1] - P.y);
@@ -87,9 +87,13 @@ function startJob(kind) {
   }
   if (kind === 'course') {
     if (!player.car) return '!Viens avec un véhicule, champion.';
-    const i = Math.round((P.x - HALF_ROAD) / SEG),
-      j = Math.round((P.y - HALF_ROAD) / SEG),
-      cps = raceRoute(i, j, NB, Math.random).map(([a, b]) => ({ x: RC(a), y: RC(b) }));
+    // la course reste dans Paris : ni périph ni banlieue
+    const n = NB - 2 * RING,
+      at = (v) => Math.min(n, Math.max(0, Math.round((v - HALF_ROAD) / SEG) - RING)),
+      cps = raceRoute(at(P.x), at(P.y), n, Math.random).map(([a, b]) => ({
+        x: RC(a + RING),
+        y: RC(b + RING),
+      }));
     S.job = {
       kind,
       icon: '🏁',

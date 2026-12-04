@@ -17,10 +17,19 @@ import {
   updCall,
   updPed,
 } from '../entities/peds.js';
-import { exitCar, updatePlayer } from '../entities/player.js';
+import { addWanted, exitCar, updatePlayer } from '../entities/player.js';
 import { roadblock, spawnCopCar } from '../entities/police.js';
 import { DISPATCH, HEAT_STARS, SEARCH_AFTER, UNITS, searchTime } from '../systems/wanted.js';
-import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnTraffic, updCar } from '../entities/vehicles.js';
+import {
+  MODELS,
+  TRAFFIC,
+  carPairs,
+  carPeds,
+  makeCar,
+  spawnRingCar,
+  spawnTraffic,
+  updCar,
+} from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { flashed, obj, toast } from './objectives.js';
 import {
@@ -35,13 +44,18 @@ import {
 } from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from './jobs.js';
-import { blocks, nearestBlock } from '../world/city.js';
-import { CELL, HALF_ROAD, KMH, NB, PARK, RC, SEG } from '../world/layout.js';
+import { blocks, insideSolid, nearestBlock } from '../world/city.js';
+import { landmarkAt } from '../world/etoile.js';
+import { pedestrianAt } from '../world/roads.js';
+import { porteAt } from '../world/periph.js';
+import { bridgeAt } from '../world/seine.js';
+import { CELL, HALF_ROAD, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../world/places.js';
 import { updSave } from './save.js';
 import { updGps } from './gps.js';
 import { updView } from './view.js';
 import { updPigeons } from '../systems/pigeons.js';
+import { updBoats } from '../systems/boats.js';
 
 /* ================= BOUCLE ================= */
 function respawnWorld() {
@@ -87,7 +101,7 @@ function respawnWorld() {
     }
   for (let n = 0; n < 60; n++) {
     const h = Rp() < 0.5,
-      k = Math.floor(Rp() * (NB + 1)),
+      k = Math.floor(Rp() * NR),
       seg = Math.floor(Rp() * NB),
       al = seg * SEG + CELL + 40 + Rp() * (SEG - CELL - 80),
       side = Rp() < 0.5 ? -1 : 1,
@@ -97,23 +111,32 @@ function respawnWorld() {
     const x = h ? al : RC(k) + off,
       y = h ? RC(k) + off : al,
       a = h ? (side > 0 ? 0 : PI) : side > 0 ? -PI / 2 : PI / 2;
-    if (S.cars.some((c) => hyp(c.x - x, c.y - y) < 80)) continue;
+    if (insideSolid(x, y) || S.cars.some((c) => hyp(c.x - x, c.y - y) < 80)) continue;
     const c = makeCar(TRAFFIC[Math.floor(Rp() * TRAFFIC.length)], x, y, a);
     c.parked = true;
     S.cars.push(c);
   }
-  for (const x of [2580, 2660, 2900])
-    S.cars.push(Object.assign(makeCar('police', x, RC(2) - PARK, PI), { parked: true }));
-  S.cars.push(Object.assign(makeCar('crs', 2200, 1712, 0), { parked: true }));
-  S.cars.push(Object.assign(makeCar('clio', 1420, RC(2) - PARK, PI, '#c8102e'), { parked: true }));
+  // parkings de la banlieue : utilitaires devant les entrepôts, voitures au centre commercial
+  for (const b of blocks.flat())
+    for (const [x, y, a] of b.parking || []) {
+      const model = b.type === 'entrepot' ? 'kangoo' : TRAFFIC[Math.floor(Rp() * TRAFFIC.length)];
+      S.cars.push(Object.assign(makeCar(model, x, y, a), { parked: true }));
+    }
+  for (const x of [2580, 2660, 2900].map((v) => v + ORIGIN))
+    S.cars.push(Object.assign(makeCar('police', x, RC(RING + 2) - PARK, PI), { parked: true }));
+  S.cars.push(Object.assign(makeCar('crs', 2200 + ORIGIN, 1712 + ORIGIN, 0), { parked: true }));
+  S.cars.push(
+    Object.assign(makeCar('clio', 1420 + ORIGIN, RC(RING + 2) - PARK, PI, '#c8102e'), { parked: true }),
+  );
   for (let i = 0; i < 30; i++) {
     const r = Math.floor(i / 5),
       c = i % 5;
-    spawnManif(i, M.x - r * 24, RC(2) + (c - 2) * 18);
+    spawnManif(i, M.x - r * 24, RC(RING + 2) + (c - 2) * 18);
   }
-  for (let i = 0; i < 8; i++) spawnCrs(i, 2288, 1548 + i * 15);
+  for (let i = 0; i < 8; i++) spawnCrs(i, 2288 + ORIGIN, 1548 + ORIGIN + i * 15);
   for (let i = 0; i < 50; i++) spawnWorldCash();
   for (let i = 0; i < 22; i++) spawnTraffic(player, true);
+  for (let i = 0; i < 12; i++) spawnRingCar(player, true);
   for (let i = 0; i < 40; i++) spawnCiv(player, true);
 }
 function population(dt) {
@@ -123,7 +146,8 @@ function population(dt) {
     nM = 0,
     nH = 0,
     nW = 0;
-  for (const c of S.cars) if (c.ai) nT++;
+  let nR = 0;
+  for (const c of S.cars) if (c.ai) c.ring ? nR++ : nT++;
   for (const p of S.peds) {
     if (p.state === 'dead') continue;
     if (p.type === 'civ') nC++;
@@ -132,18 +156,21 @@ function population(dt) {
   }
   for (const k of S.pickups) if (k.world) nW++;
   if (nT < 24 && Math.random() < 0.2) spawnTraffic(P, false);
+  if (nR < 16 && Math.random() < 0.25) spawnRingCar(P, false);
   if (nC < 42 && Math.random() < 0.3) spawnCiv(P, false);
   if (nW < 50 && Math.random() < 0.03) spawnWorldCash();
   if (nM < 30 && Math.random() < 0.008) {
     const s = freeSlot('manif', 30);
     if (s >= 0) {
-      const q = hyp(P.x - 1650, P.y - RC(2)) > viewR() ? [1650, RC(2)] : [1680, RC(2) + rand(-40, 40)];
+      const mx = 1650 + ORIGIN,
+        my = RC(RING + 2),
+        q = hyp(P.x - mx, P.y - my) > viewR() ? [mx, my] : [mx + 30, my + rand(-40, 40)];
       spawnManif(s, q[0], q[1]);
     }
   }
   if (nH < 8 && S.crsAngry <= 0 && S.wanted < 3 && Math.random() < 0.004) {
     const s = freeSlot('crs', 8);
-    if (s >= 0) spawnCrs(s, 2200, 1690);
+    if (s >= 0) spawnCrs(s, 2200 + ORIGIN, 1690 + ORIGIN);
   }
   if (S.wanted > 0) {
     const lvl = DISPATCH[S.wanted];
@@ -270,7 +297,7 @@ function updRadars(dt) {
     const c = player.car,
       al = r.ax === 'h' ? c.x - r.x : c.y - r.y,
       cr = r.ax === 'h' ? c.y - r.y : c.x - r.x;
-    if (Math.abs(al) < 20 && Math.abs(cr) < HALF_ROAD) {
+    if (Math.abs(al) < 20 && Math.abs(cr) < r.half) {
       const kmh = Math.abs(c.fwd) * KMH;
       if (kmh > r.lim + 0.5) {
         flashed(kmh, r.lim);
@@ -279,11 +306,28 @@ function updRadars(dt) {
     }
   }
 }
+// rouler dans une rue piétonne : au bout d'un moment, quelqu'un appelle la police
+function updPedestrianZone(dt) {
+  const c = player.car;
+  if (c && Math.abs(c.fwd || 0) > 0.4 && pedestrianAt(c.x, c.y)) {
+    S.pedT = (S.pedT || 0) + dt;
+    if (S.pedT > 90) {
+      S.pedT = -600; // une seule plainte par passage
+      addWanted(1, 'Rue piétonne ! Un riverain a appelé la police.');
+    }
+  } else if (S.pedT > 0) S.pedT = 0;
+  else if (S.pedT < 0) S.pedT = Math.min(0, S.pedT + dt);
+}
 function updZone() {
   const P = pp(),
-    b = nearestBlock(P.x, P.y);
-  if (b.name !== S.zone) {
-    S.zone = b.name;
+    spot = porteAt(P.x, P.y) || bridgeAt(P.x, P.y),
+    rue = pedestrianAt(P.x, P.y),
+    name =
+      landmarkAt(P.x, P.y) ||
+      (rue && rue.name + ' (piétonne)') ||
+      (spot ? spot.name : nearestBlock(P.x, P.y).name);
+  if (name !== S.zone) {
+    S.zone = name;
     S.zoneT = 220;
   }
   if (S.zoneT > 0) S.zoneT--;
@@ -292,13 +336,13 @@ function updManifLeader(dt) {
   if (M.pause > 0) M.pause -= dt;
   else {
     M.x += M.dir * 0.35 * dt;
-    if (M.x > 2120) {
-      M.x = 2120;
+    if (M.x > 2120 + ORIGIN) {
+      M.x = 2120 + ORIGIN;
       M.dir = -1;
       M.pause = 220;
     }
-    if (M.x < 1800) {
-      M.x = 1800;
+    if (M.x < 1800 + ORIGIN) {
+      M.x = 1800 + ORIGIN;
       M.dir = 1;
       M.pause = 160;
     }
@@ -313,13 +357,13 @@ function updManifLeader(dt) {
   if (M.nadeT <= 0) {
     M.nadeT = rand(420, 720);
     const cr = S.peds.filter((p) => p.type === 'crs' && p.state === 'hold');
-    if (cr.length && M.x > 1900) {
+    if (cr.length && M.x > 1900 + ORIGIN) {
       const c = pick(cr);
-      throwNade(c.x, c.y, M.x - M.dir * rand(0, 40), RC(2) + rand(-40, 40));
+      throwNade(c.x, c.y, M.x - M.dir * rand(0, 40), RC(RING + 2) + rand(-40, 40));
       say(c, pick(CRS_SAY));
     }
   }
-  if (S.running && hyp(pp().x - M.x, pp().y - RC(2)) < 380) obj('manif');
+  if (S.running && hyp(pp().x - M.x, pp().y - RC(RING + 2)) < 380) obj('manif');
 }
 function updCamera(dt) {
   const P = pp();
@@ -332,8 +376,8 @@ function updCamera(dt) {
   }
   if (!S.running) {
     const t = S.time * 0.004;
-    tx = 1900 + Math.cos(t) * 260;
-    ty = 1700 + Math.sin(t * 0.8) * 200;
+    tx = 1900 + ORIGIN + Math.cos(t) * 260;
+    ty = 1700 + ORIGIN + Math.sin(t * 0.8) * 200;
   }
   const k = 1 - Math.pow(0.9, dt);
   cam.x += (tx - cam.x) * k;
@@ -418,11 +462,13 @@ function update(dt) {
   updParts(dt);
   updPickups(dt);
   updPigeons(dt);
+  updBoats(dt);
   if (S.running) {
     updWanted(dt);
     updCall(dt);
     updRadars(dt);
     updZone();
+    updPedestrianZone(dt);
     updJob(dt);
     updGps(dt);
     updSave();

@@ -1,7 +1,12 @@
 // Dessin 2D du plan de la ville (sert de texture au sol 3D et aux toits).
 import { ctx } from '../core/canvas.js';
 import { TAU, mulberry } from '../core/utils.js';
-import { HALF_ROAD, LANE, NB, RC } from '../world/layout.js';
+import { HALF_ROAD, LANE, NB, NR, RC, WORLD } from '../world/layout.js';
+import { blocks } from '../world/city.js';
+import { AXIS, LANES, LOOP, MEDIAN, ROAD, WALL1, ringPoint } from '../world/periph.js';
+import { AVENUE, AV_HALF, AV_ROAD, ETOILE_C, ISLAND, RING_R, RO } from '../world/etoile.js';
+import { PEDESTRIAN, pedestrianRect, roadOpen } from '../world/roads.js';
+import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
 
 /* ================= RENDU ================= */
@@ -95,7 +100,12 @@ function drawHausRoof(b, roof) {
   }
 }
 // détails du sol : tirages déterministes (même carte à chaque chargement)
-const GR = mulberry(4242);
+// tirages du décor peint au sol ; remis à zéro avant chaque dessin pour que les tuiles se raccordent
+let gSeed = mulberry(4242);
+const GR = () => gSeed();
+function resetGroundRng() {
+  gSeed = mulberry(4242);
+}
 
 /** Trottoir : dalles, bordure en pierre claire côté rue. */
 function drawSidewalk(b) {
@@ -130,9 +140,10 @@ function drawSidewalk(b) {
 
 /** Rues : taches d'asphalte, caniveaux, bouches d'égout (dessiné une fois dans la texture du sol). */
 function drawStreetDetails() {
-  for (let k = 0; k <= NB; k++)
+  for (let k = 0; k < NR; k++)
     for (let sg = 0; sg < NB; sg++)
       for (const horiz of [true, false]) {
+        if (horiz ? !roadOpen(sg, k, sg + 1, k) : !roadOpen(k, sg, k, sg + 1)) continue;
         // tronçon de rue entre deux carrefours ; (along, across) -> (x, y)
         const a0 = RC(sg) + HALF_ROAD,
           a1 = RC(sg + 1) - HALF_ROAD,
@@ -170,6 +181,173 @@ function drawStreetDetails() {
           ctx.stroke();
         }
       }
+}
+
+/** Pavés en rangées décalées, teintes légèrement variées. */
+function drawPaves(x0, y0, x1, y1) {
+  ctx.fillStyle = '#bdb4a2';
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  const PAVES = ['#d6cfbf', '#d1c9b8', '#dbd4c5', '#cec5b2'];
+  for (let y = y0, row = 0; y < y1; y += 7, row++)
+    for (let x = x0 - (row % 2) * 6; x < x1; x += 12) {
+      ctx.fillStyle = PAVES[Math.floor(GR() * PAVES.length)];
+      ctx.fillRect(Math.max(x, x0), y, Math.min(11, x1 - x), Math.min(6, y1 - y));
+    }
+}
+
+/** Quais et tabliers des ponts, peints avant le marquage des rues. */
+function drawQuays() {
+  const qy0 = RC(SEINE_ROW) + HALF_ROAD,
+    qy1 = RC(SEINE_ROW + 1) - HALF_ROAD;
+  for (const [y0, y1] of [
+    [qy0, RIVER.y0],
+    [RIVER.y1, qy1],
+  ]) {
+    ctx.fillStyle = '#bab5aa';
+    ctx.fillRect(-200, y0, WORLD + 400, y1 - y0);
+    ctx.fillStyle = '#d6d0c3'; // bordure côté rue
+    ctx.fillRect(-200, y0 === qy0 ? y0 : y1 - 5, WORLD + 400, 5);
+  }
+  for (const br of BRIDGES) {
+    if (br.kind === 'periph') continue; // peint avec le périph
+    if (br.cars) {
+      ctx.fillStyle = '#bab5aa';
+      ctx.fillRect(br.x - br.half, qy0, 2 * br.half, qy1 - qy0);
+      ctx.fillStyle = '#3c3d42';
+      ctx.fillRect(br.x - HALF_ROAD, qy0, 2 * HALF_ROAD, qy1 - qy0);
+    } else drawPaves(br.x - br.half, RIVER.y0, br.x + br.half, RIVER.y1);
+  }
+}
+
+// points de l'anneau, calculés une fois par décalage (le sol est dessiné en plusieurs tuiles)
+const STEP = 8,
+  RING_PTS = new Map();
+function ringPts(off) {
+  if (!RING_PTS.has(off)) {
+    const pts = [];
+    for (let s = 0; s <= LOOP; s += STEP) pts.push(ringPoint(s, off));
+    RING_PTS.set(off, pts);
+  }
+  return RING_PTS.get(off);
+}
+
+/** Le périphérique : talus, chaussée, marquages et losanges de la voie de covoiturage. */
+function drawPeriph() {
+  const { x0, y0, x1, y1 } = AXIS;
+  ctx.fillStyle = '#6f8f4f';
+  for (const row of blocks)
+    for (const b of row) if (b.type === 'periph') ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  // chaussée (bandes droites ; les coins sont des carrés que les voies traversent en courbe)
+  for (const [w, c] of [
+    [WALL1, '#8d8a83'], // bas-côtés jusqu'aux glissières
+    [ROAD, '#3a3b40'],
+  ]) {
+    ctx.fillStyle = c;
+    ctx.fillRect(x0 - w, y0 - w, x1 - x0 + 2 * w, 2 * w);
+    ctx.fillRect(x0 - w, y1 - w, x1 - x0 + 2 * w, 2 * w);
+    ctx.fillRect(x0 - w, y0 - w, 2 * w, y1 - y0 + 2 * w);
+    ctx.fillRect(x1 - w, y0 - w, 2 * w, y1 - y0 + 2 * w);
+  }
+  // marquages le long de l'anneau : lignes de rive continues, séparations de voies en tirets
+  const along = (off, dash, gap, width) => {
+    const pts = ringPts(off);
+    ctx.beginPath();
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (dash && (i * STEP) % (dash + gap) > dash) continue;
+      ctx.moveTo(pts[i].x, pts[i].y);
+      ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+    }
+    ctx.lineWidth = width;
+    ctx.stroke();
+  };
+  ctx.strokeStyle = 'rgba(255,255,255,.8)';
+  for (const sg of [-1, 1]) {
+    along(sg * (ROAD - 5), 0, 0, 3);
+    along(sg * (MEDIAN + 6), 0, 0, 3);
+    for (const k of [0, 1]) along(sg * (LANES[k] + 20), 24, 30, 3);
+  }
+  // losanges de la voie réservée au covoiturage (la plus proche du terre-plein)
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  for (const sg of [-1, 1])
+    for (let s = 0; s < LOOP; s += 260) {
+      const p = ringPoint(s, sg * LANES[0]);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.a);
+      ctx.beginPath();
+      ctx.moveTo(-22, 0);
+      ctx.lineTo(0, -7);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(0, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+}
+
+/** Place de l'Étoile et Champs-Élysées : anneau, terre-plein en étoile, voies et trottoirs plantés. */
+function drawEtoile() {
+  const { x, y } = ETOILE_C,
+    xe = RC(AVENUE.i1) - HALF_ROAD;
+  // avenue : chaussée large, trottoirs plantés de part et d'autre
+  // trottoirs coupés aux carrefours avec les rues qui traversent l'avenue
+  ctx.fillStyle = '#bab5aa';
+  for (let k = AVENUE.i0; k < AVENUE.i1; k++) {
+    const a = Math.max(x, RC(k) + HALF_ROAD),
+      b = RC(k + 1) - HALF_ROAD;
+    for (const s of [-1, 1]) ctx.fillRect(a, s < 0 ? y - AV_HALF : y + AV_ROAD, b - a, AV_HALF - AV_ROAD);
+  }
+  ctx.fillStyle = '#3c3d42';
+  ctx.fillRect(x, y - AV_ROAD, xe - x, 2 * AV_ROAD);
+  ctx.fillStyle = 'rgba(255,255,255,.8)';
+  for (let ax = x + RO + 20; ax < xe - 20; ax += 38) {
+    for (const o of [-100, -50, 50, 100]) ctx.fillRect(ax, y + o - 1.5, 20, 3);
+  }
+  ctx.fillRect(x + RO, y - 5, xe - x - RO, 3); // double ligne au milieu
+  ctx.fillRect(x + RO, y + 2, xe - x - RO, 3);
+  // place : grand rond d'asphalte, lignes de l'anneau
+  ctx.fillStyle = '#3c3d42';
+  circ(x, y, RO);
+  ctx.strokeStyle = 'rgba(255,255,255,.8)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([20, 18]);
+  ctx.beginPath();
+  ctx.arc(x, y, RING_R, 0, TAU);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(x, y, RO - 6, 0, TAU);
+  ctx.stroke();
+  // terre-plein pavé, rayons de l'étoile
+  ctx.fillStyle = '#cfc6b3';
+  circ(x, y, ISLAND);
+  ctx.strokeStyle = '#b3aa96';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  for (let k = 0; k < 12; k++) {
+    const t = (k / 12) * TAU;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(t) * ISLAND, y + Math.sin(t) * ISLAND);
+  }
+  ctx.stroke();
+}
+
+/** Rues piétonnes : pavées d'un trottoir à l'autre, sans marquage. */
+function drawPedestrian() {
+  for (const e of PEDESTRIAN) {
+    const r = pedestrianRect(e);
+    drawPaves(r.x0, r.y0, r.x1, r.y1);
+  }
+}
+
+/** La Seine : un trou dans le sol, l'eau coule plus bas (en 3D). */
+function cutRiver() {
+  let x = -200;
+  for (const br of [...BRIDGES].sort((a, b) => a.x - b.x)) {
+    ctx.clearRect(x, RIVER.y0, br.x - br.half - x, RIVER.y1 - RIVER.y0);
+    x = br.x + br.half;
+  }
+  ctx.clearRect(x, RIVER.y0, WORLD + 200 - x, RIVER.y1 - RIVER.y0);
 }
 
 function drawBlock(b) {
@@ -260,16 +438,71 @@ function drawBlock(b) {
     ctx.fillStyle = '#78b65a';
     ctx.fillRect(cx - 150, cy - 150, 300, 300);
     drawEiffel(cx, cy);
-  } else if (b.type === 'place') {
-    // pavés en rangées décalées, teintes légèrement variées
-    ctx.fillStyle = '#bdb4a2';
+  } else if (b.type === 'jardin') {
+    ctx.fillStyle = '#6aa84f';
     ctx.fillRect(I.x0, I.y0, w, h);
-    const PAVES = ['#d6cfbf', '#d1c9b8', '#dbd4c5', '#cec5b2'];
-    for (let y = I.y0, row = 0; y < I.y1; y += 7, row++)
-      for (let x = I.x0 - (row % 2) * 6; x < I.x1; x += 12) {
-        ctx.fillStyle = PAVES[Math.floor(GR() * PAVES.length)];
-        ctx.fillRect(Math.max(x, I.x0), y, Math.min(11, I.x1 - x), 6);
-      }
+    ctx.fillStyle = '#d9caa2'; // allées en croix et rond-point autour du bassin
+    ctx.fillRect(cx - 18, I.y0, 36, h);
+    ctx.fillRect(I.x0, cy - 18, w, 36);
+    circ(cx, cy, 80);
+    ctx.fillStyle = '#78b65a';
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) circ(cx + sx * 170, cy + sy * 170, 60);
+  } else if (b.type === 'pavillons') {
+    ctx.fillStyle = '#7fb35e'; // jardins
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#b9ab8f'; // allées
+    for (const { r } of b.houses) ctx.fillRect((r[0] + r[2]) / 2 - 6, r[3], 12, 30);
+    ctx.strokeStyle = 'rgba(60,90,40,.5)'; // haies entre les jardins
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (const t of [1, 2]) {
+      ctx.moveTo(I.x0 + (w * t) / 3, I.y0);
+      ctx.lineTo(I.x0 + (w * t) / 3, I.y1);
+      ctx.moveTo(I.x0, I.y0 + (h * t) / 3);
+      ctx.lineTo(I.x1, I.y0 + (h * t) / 3);
+    }
+    ctx.stroke();
+  } else if (b.type === 'entrepot') {
+    ctx.fillStyle = '#5b5c60'; // cour bitumée
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = 'rgba(255,214,0,.8)'; // marquage jaune devant les quais de chargement
+    for (const hg of b.hangars)
+      for (let x = hg[0] + 20; x < hg[2] - 20; x += 50) ctx.fillRect(x, hg[3] + 4, 30, 4);
+  } else if (b.type === 'mall') {
+    const [lx0, ly0, lx1, ly1] = b.lot;
+    ctx.fillStyle = '#4a4b50';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; // places de parking
+    for (let row = 0; row < 3; row++) {
+      const y = ly0 + 10 + row * 80;
+      for (let x = lx0 + 3; x < lx1 - 20; x += 34) ctx.fillRect(x, y, 2.5, 52);
+    }
+    ctx.fillStyle = '#6aa84f'; // terre-pleins plantés
+    ctx.fillRect(lx0, ly1 - 12, lx1 - lx0, 6);
+  } else if (b.type === 'notredame') {
+    const N = b.nd;
+    drawPaves(I.x0, I.y0, N.fx, I.y1); // parvis
+    ctx.fillStyle = '#cfc6b3';
+    ctx.fillRect(N.fx, I.y0, I.x1 - N.fx, h);
+    ctx.fillStyle = '#6aa84f'; // square derrière le chevet
+    ctx.fillRect(N.apse[2] + 4, I.y0 + 40, I.x1 - N.apse[2] - 4, h - 80);
+    ctx.fillStyle = '#9c7a3c'; // point zéro des routes de France
+    circ((I.x0 + N.fx) / 2, N.cz, 9);
+  } else if (b.type === 'trocadero') {
+    const T = b.troca,
+      [bx0, by0, bx1, by1] = T.basin;
+    drawPaves(I.x0, I.y0, I.x1, I.y1);
+    ctx.fillStyle = '#6aa84f'; // jardins en pente vers la Seine, de part et d'autre du bassin
+    ctx.fillRect(I.x0 + 110, by0 - 10, bx0 - I.x0 - 140, I.y1 - by0);
+    ctx.fillRect(bx1 + 30, by0 - 10, I.x1 - bx1 - 140, I.y1 - by0);
+    ctx.fillStyle = '#cfc6b3';
+    for (const r of T.wings) ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+    ctx.fillStyle = '#bfb6a3';
+    ctx.fillRect(bx0 - 6, by0 - 6, bx1 - bx0 + 12, by1 - by0 + 12);
+    ctx.fillStyle = '#4a90c2';
+    ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
+  } else if (b.type === 'place') {
+    drawPaves(I.x0, I.y0, I.x1, I.y1);
     ctx.fillStyle = '#bfb6a3';
     circ(cx, cy, 64);
     ctx.fillStyle = '#a89f8a';
@@ -285,7 +518,7 @@ function drawBlock(b) {
       }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    otext('PLACE DE LA RÉPUBLIQUE', cx, I.y1 - 40, '26px ' + AF, 'rgba(90,80,60,.5)');
+    otext(b.name.toUpperCase(), cx, I.y1 - 40, '26px ' + AF, 'rgba(90,80,60,.5)');
   } else if (b.type === 'cite') {
     const L = b.cite;
     ctx.fillStyle = '#a8a59b';
@@ -491,13 +724,13 @@ function drawShopFront(s) {
 }
 function drawRoads(vx0, vy0, vx1, vy1) {
   ctx.fillStyle = 'rgba(255,255,255,.78)';
-  for (let k = 0; k <= NB; k++) {
+  for (let k = 0; k < NR; k++) {
     const y = RC(k);
     if (y < vy0 - 80 || y > vy1 + 80) continue;
     for (let sg = 0; sg < NB; sg++) {
       const xa = RC(sg) + HALF_ROAD,
         xb = RC(sg + 1) - HALF_ROAD;
-      if (xb < vx0 || xa > vx1) continue;
+      if (xb < vx0 || xa > vx1 || !roadOpen(sg, k, sg + 1, k)) continue;
       for (let x = xa + 34; x < xb - 34; x += 38) ctx.fillRect(x, y - 1.5, 20, 3);
       for (let yy = y - HALF_ROAD + 8; yy < y + HALF_ROAD - 14; yy += 13) {
         ctx.globalAlpha = 0.65 + GR() * 0.35; // peinture plus ou moins usée
@@ -507,13 +740,13 @@ function drawRoads(vx0, vy0, vx1, vy1) {
       }
     }
   }
-  for (let k = 0; k <= NB; k++) {
+  for (let k = 0; k < NR; k++) {
     const x = RC(k);
     if (x < vx0 - 80 || x > vx1 + 80) continue;
     for (let sg = 0; sg < NB; sg++) {
       const ya = RC(sg) + HALF_ROAD,
         yb = RC(sg + 1) - HALF_ROAD;
-      if (yb < vy0 || ya > vy1) continue;
+      if (yb < vy0 || ya > vy1 || !roadOpen(k, sg, k, sg + 1)) continue;
       for (let y = ya + 34; y < yb - 34; y += 38) ctx.fillRect(x - 1.5, y, 3, 20);
       for (let xx = x - HALF_ROAD + 8; xx < x + HALF_ROAD - 14; xx += 13) {
         ctx.globalAlpha = 0.65 + GR() * 0.35;
@@ -544,8 +777,8 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     circ(x - 3, y + 8, 3);
   }
   for (const r of RADARS) {
-    const bx = r.ax === 'h' ? r.x : r.x + HALF_ROAD + 10,
-      by = r.ax === 'h' ? r.y + HALF_ROAD + 10 : r.y;
+    const bx = r.ax === 'h' ? r.x : r.x + r.off,
+      by = r.ax === 'h' ? r.y + r.off : r.y;
     if (bx < vx0 - 60 || bx > vx1 + 60 || by < vy0 - 60 || by > vy1 + 60) continue;
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     ctx.fillRect(bx - 5, by - 5, 14, 14);
@@ -568,4 +801,19 @@ function drawRoads(vx0, vy0, vx1, vy1) {
   }
 }
 
-export { AF, circ, drawBlock, drawRoads, drawShopFront, drawStreetDetails, otext, rrPath };
+export {
+  AF,
+  circ,
+  cutRiver,
+  drawBlock,
+  drawEtoile,
+  drawPedestrian,
+  drawPeriph,
+  drawQuays,
+  drawRoads,
+  drawShopFront,
+  drawStreetDetails,
+  otext,
+  resetGroundRng,
+  rrPath,
+};

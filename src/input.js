@@ -20,6 +20,7 @@ import { casinoKey, casinoOpen, closeCasino } from './ui/casino.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 import { togglePerfOverlay } from './render/quality.js';
+import { jumpBoat } from './systems/boats.js';
 
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
@@ -70,6 +71,10 @@ addEventListener('keydown', (e) => {
   if (/^Digit[1-5]$/.test(e.code)) selectCategory(+e.code.slice(5));
   if (e.code === 'KeyF') vehicleAction();
   if (e.code === 'KeyT' && S.running) cycleBoulMode();
+  if (e.code === 'Space' && !player.car && S.running && !S.over) {
+    const said = jumpBoat();
+    if (said) toast(said);
+  }
   if (e.code === 'KeyG') openMap();
   if (e.code === 'Tab' && S.running && !S.over) openWheel('weapon');
   if (e.code === 'KeyV' && S.running) {

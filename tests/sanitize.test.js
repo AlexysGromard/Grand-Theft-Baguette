@@ -13,6 +13,7 @@ const known = {
 const valid = {
   v: 1,
   savedAt: 1,
+  map: 2,
   x: 1500,
   y: 1600,
   hp: 80,
@@ -32,6 +33,12 @@ const valid = {
 };
 
 describe('sanitizeSave', () => {
+  it("une sauvegarde d'avant le périph est marquée carte 1 (sa position sera recalée)", () => {
+    const { map, ...old } = valid;
+    expect(map).toBe(2);
+    expect(sanitizeSave(old, known).map).toBe(1);
+  });
+
   it('garde une sauvegarde valide telle quelle', () => {
     expect(sanitizeSave(valid, known)).toEqual(valid);
   });

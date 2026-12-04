@@ -1,36 +1,87 @@
 // Boutiques, commissariat, ronds-points et radars.
 import { PI } from '../core/utils.js';
 import { blocks } from './city.js';
-import { HALF_ROAD, PARK, RC, SEG, SIDEWALK } from './layout.js';
+import { HALF_ROAD, PARK, RC, RING, SEG, SIDEWALK } from './layout.js';
+import { AXIS, LANES, PERIPH_LIMIT, ROAD, WALL1 } from './periph.js';
 
 /* boutiques */
 // porte des boutiques : sur le trottoir, 10 devant la façade
 const DOOR = SIDEWALK - 10;
 
 const SHOPS = [
-  { kind: 'boulangerie', name: 'Boulangerie « Au Bon Pain »', bx: 1, by: 1, side: 'S', off: 0.3 },
-  { kind: 'boulangerie', name: 'Boulangerie « La Baguette Dorée »', bx: 3, by: 2, side: 'W', off: 0.6 },
-  { kind: 'boulangerie', name: 'Boulangerie « Chez Josiane »', bx: 0, by: 4, side: 'N', off: 0.6 },
-  { kind: 'tabac', name: 'Tabac-Presse « Le Narval »', bx: 2, by: 1, side: 'S', off: 0.62 },
-  { kind: 'armurerie', name: 'Armurerie de la Cité', bx: 4, by: 3, side: 'W', off: 0.5 },
-  { kind: 'garage', name: 'Garage du Rond-Point', bx: 1, by: 3, side: 'E', off: 0.5 },
-  { kind: 'grec', name: 'Le Grec « Sandwich-Frites »', bx: 2, by: 3, side: 'S', off: 0.4 },
-  { kind: 'hopital', name: 'Hôpital Sainte-Baguette', bx: 0, by: 2, side: 'E', off: 0.5 },
-  { kind: 'concession', name: "Concession « Prestige de l'Étoile »", bx: 5, by: 2, side: 'S', off: 0.5 },
-  { kind: 'casino', name: 'Casino « Le Grand Baccara »', bx: 6, by: 2, side: 'S', off: 0.5 },
+  {
+    kind: 'boulangerie',
+    name: 'Boulangerie « Au Bon Pain »',
+    bx: RING + 1,
+    by: RING + 1,
+    side: 'S',
+    off: 0.3,
+  },
+  {
+    kind: 'boulangerie',
+    name: 'Boulangerie « La Baguette Dorée »',
+    bx: RING + 3,
+    by: RING + 2,
+    side: 'W',
+    off: 0.6,
+  },
+  {
+    kind: 'boulangerie',
+    name: 'Boulangerie « Chez Josiane »',
+    bx: RING + 0,
+    by: RING + 4,
+    side: 'N',
+    off: 0.6,
+  },
+  { kind: 'tabac', name: 'Tabac-Presse « Le Narval »', bx: RING + 2, by: RING + 1, side: 'S', off: 0.62 },
+  { kind: 'armurerie', name: 'Armurerie de la Cité', bx: 4, by: 0, side: 'W', off: 0.5 }, // Saint-Denis
+  { kind: 'garage', name: 'Garage du Rond-Point', bx: RING + 1, by: RING + 3, side: 'E', off: 0.5 },
+  { kind: 'grec', name: 'Le Grec « Sandwich-Frites »', bx: RING + 2, by: RING + 3, side: 'S', off: 0.4 },
+  { kind: 'hopital', name: 'Hôpital Sainte-Baguette', bx: RING + 0, by: RING + 2, side: 'E', off: 0.5 },
+  // les deux adresses de luxe donnent sur les Champs-Élysées
+  {
+    kind: 'concession',
+    name: "Concession « Prestige de l'Étoile »",
+    bx: RING + 1,
+    by: RING + 2,
+    side: 'S',
+    off: 0.5,
+  },
+  { kind: 'casino', name: 'Casino « Le Grand Baccara »', bx: RING + 3, by: RING + 3, side: 'N', off: 0.5 },
   // pas une boutique : une table en carton sur le trottoir, tenue par le bonneteur (game/update.js)
-  { kind: 'bonneteau', name: 'Bonneteau de Barbès', bx: 7, by: 3, side: 'N', off: 0.4 },
-  { kind: 'cafe', name: 'Café « Le Zinc »', bx: 1, by: 1, side: 'N', off: 0.5 },
-  { kind: 'pharmacie', name: 'Pharmacie de la Gare', bx: 2, by: 4, side: 'N', off: 0.5 },
-  { kind: 'autoecole', name: 'Auto-école « Permis Express »', bx: 3, by: 0, side: 'S', off: 0.5 },
-  { kind: 'fripes', name: 'Fripes « Chez Lulu »', bx: 5, by: 4, side: 'W', off: 0.5 },
-  { kind: 'immo', name: 'Agence « Century 22 »', bx: 5, by: 1, side: 'S', off: 0.5 },
-  { kind: 'musee', name: 'Musée du Louvre-Baguette', bx: 0, by: 1, side: 'E', off: 0.5 },
-  { kind: 'interim', name: 'Agence « Pôle Boulot »', bx: 3, by: 5, side: 'N', off: 0.5 },
-  { kind: 'fromagerie', name: 'Fromagerie « Ça Sent Fort »', bx: 4, by: 1, side: 'S', off: 0.5 },
-  { kind: 'prefecture', name: 'Préfecture de Police (guichet 12)', bx: 4, by: 2, side: 'W', off: 0.5 },
-  { kind: 'caviste', name: "Caviste « Le Pinard d'Or »", bx: 6, by: 1, side: 'S', off: 0.5 },
-  { kind: 'velib', name: "Station Vélib' Batignolles", bx: 2, by: 0, side: 'S', off: 0.5 },
+  { kind: 'bonneteau', name: 'Bonneteau de Barbès', bx: RING + 7, by: RING + 3, side: 'N', off: 0.4 },
+  { kind: 'cafe', name: 'Café « Le Zinc »', bx: RING + 1, by: RING + 1, side: 'N', off: 0.5 },
+  { kind: 'pharmacie', name: 'Pharmacie de la Gare', bx: RING + 2, by: RING + 3, side: 'W', off: 0.5 },
+  {
+    kind: 'autoecole',
+    name: 'Auto-école « Permis Express »',
+    bx: RING + 3,
+    by: RING + 0,
+    side: 'S',
+    off: 0.5,
+  },
+  { kind: 'fripes', name: 'Fripes « Chez Lulu »', bx: RING + 6, by: RING + 4, side: 'W', off: 0.5 },
+  { kind: 'immo', name: 'Agence « Century 22 »', bx: RING + 5, by: RING + 1, side: 'S', off: 0.5 },
+  { kind: 'musee', name: 'Musée du Louvre-Baguette', bx: RING + 0, by: RING + 1, side: 'E', off: 0.5 },
+  { kind: 'interim', name: 'Agence « Pôle Boulot »', bx: RING + 3, by: RING + 6, side: 'W', off: 0.5 },
+  {
+    kind: 'fromagerie',
+    name: 'Fromagerie « Ça Sent Fort »',
+    bx: RING + 4,
+    by: RING + 1,
+    side: 'S',
+    off: 0.5,
+  },
+  {
+    kind: 'prefecture',
+    name: 'Préfecture de Police (guichet 12)',
+    bx: RING + 4,
+    by: RING + 2,
+    side: 'W',
+    off: 0.5,
+  },
+  { kind: 'caviste', name: "Caviste « Le Pinard d'Or »", bx: RING + 7, by: RING + 1, side: 'S', off: 0.5 },
+  { kind: 'velib', name: "Station Vélib' Batignolles", bx: RING + 2, by: RING + 0, side: 'S', off: 0.5 },
 ];
 for (const s of SHOPS) {
   const b = blocks[s.by][s.bx];
@@ -79,7 +130,7 @@ function curbSpot(s, along = 0) {
     d = DOOR + HALF_ROAD - PARK;
   return { x: s.dx + nx * d + ny * along, y: s.dy + ny * d - nx * along, a };
 }
-const POLICE_DOOR = { x: blocks[1][3].x0 + 320, y: blocks[1][3].y1 - DOOR };
+const POLICE_DOOR = { x: blocks[RING + 1][RING + 3].x0 + 320, y: blocks[RING + 1][RING + 3].y1 - DOOR };
 const ROUNDS = [
   [1, 1],
   [1, 4],
@@ -88,10 +139,10 @@ const ROUNDS = [
   [2, 0],
   [5, 2],
   [7, 4],
-  [4, 6],
-  [6, 6],
-  [2, 6],
-];
+  [4, 7],
+  [6, 7],
+  [2, 7],
+].map(([i, j]) => [i + RING, j + RING]);
 const RADARS = [
   { ax: 'h', k: 1, seg: 0, lim: 50 },
   { ax: 'h', k: 4, seg: 2, lim: 50 },
@@ -101,12 +152,35 @@ const RADARS = [
   { ax: 'h', k: 0, seg: 2, lim: 70 },
   { ax: 'v', k: 0, seg: 1, lim: 70 },
   { ax: 'v', k: 2, seg: 0, lim: 50 },
-  { ax: 'h', k: 5, seg: 5, lim: 50 },
+  { ax: 'h', k: 7, seg: 6, lim: 50 },
+  { ax: 'v', k: 6, seg: 2, lim: 50 },
+  { ax: 'h', k: 4, seg: 6, lim: 50 },
   { ax: 'v', k: 6, seg: 6, lim: 70 },
-  { ax: 'h', k: 7, seg: 1, lim: 90 },
-].map((r) => {
-  const al = RC(r.seg) + SEG / 2; // au milieu du tronçon
-  return Object.assign(r, { x: r.ax === 'h' ? al : RC(r.k), y: r.ax === 'h' ? RC(r.k) : al, cd: 0 });
-});
+  { ax: 'h', k: 7, seg: 1, lim: 70 },
+]
+  .map((r) => {
+    const k = r.k + RING,
+      al = RC(r.seg + RING) + SEG / 2, // au milieu du tronçon
+      x = r.ax === 'h' ? al : RC(k),
+      y = r.ax === 'h' ? RC(k) : al;
+    // le poteau se plante au bord du trottoir, même là où la rue est élargie (Étoile, Champs-Élysées)
+    const b = r.ax === 'h' ? blocks[k]?.[Math.floor(x / SEG)] : blocks[Math.floor(y / SEG)]?.[k],
+      edge = b ? (r.ax === 'h' ? b.y0 - y : b.x0 - x) : HALF_ROAD;
+    return { ...r, x, y, off: edge + 10, half: edge, cd: 0 };
+  })
+  .concat(
+    // radars du périph, au milieu des côtés nord et sud, un par sens
+    [AXIS.y0, AXIS.y1].flatMap((y) =>
+      [-1, 1].map((sg) => ({
+        ax: 'h',
+        x: (AXIS.x0 + AXIS.x1) / 2 + SEG / 2,
+        y: y + sg * LANES[1],
+        off: sg * (WALL1 + 12 - LANES[1]),
+        half: ROAD - LANES[1],
+        lim: PERIPH_LIMIT,
+        cd: 0,
+      })),
+    ),
+  );
 
 export { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE, curbSpot };

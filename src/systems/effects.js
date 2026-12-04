@@ -20,7 +20,7 @@ function updBullets(dt) {
       b.y += (b.vy * dt) / 2;
       if (b.boom && Math.random() < 0.5)
         S.parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 25, max: 25, size: 5, type: 'smoke' });
-      if (insideSolid(b.x, b.y)) {
+      if (insideSolid(b.x, b.y, true)) {
         b.life = 0;
         sparks(b.x, b.y, 2);
         break;

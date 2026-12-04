@@ -1,6 +1,7 @@
 // Moteur three.js : renderer, scène, lumières, caméra et helpers de textures / matériaux.
 import * as T from 'three';
 import { H, W } from '../../core/canvas.js';
+import { ORIGIN } from '../../world/layout.js';
 
 /* ================= MOTEUR 3D (Three.js) ================= */
 
@@ -86,8 +87,8 @@ function worldUV(geo, tu, tv, off = 0) {
   uv.needsUpdate = true;
 }
 
-const camLook = new T.Vector3(1950, 0, 1650),
-  camPos = new T.Vector3(1950, 500, 2300),
+const camLook = new T.Vector3(1950 + ORIGIN, 0, 1650 + ORIGIN),
+  camPos = new T.Vector3(1950 + ORIGIN, 500, 2300 + ORIGIN),
   TV = new T.Vector3(),
   TV2 = new T.Vector3();
 

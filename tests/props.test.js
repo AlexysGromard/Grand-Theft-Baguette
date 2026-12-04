@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { METROS, PROPS, canBreak } from '../src/world/props.js';
 import { insideSolid } from '../src/world/city.js';
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../src/world/places.js';
-import { SIDEWALK } from '../src/world/layout.js';
+import { ORIGIN, SIDEWALK } from '../src/world/layout.js';
 
 const count = (type) => PROPS.filter((p) => p.type === type).length;
 
@@ -40,7 +40,7 @@ describe('mobilier urbain', () => {
     for (const s of SHOPS) expect(insideSolid(s.dx, s.dy), s.name).toBe(false);
     expect(insideSolid(POLICE_DOOR.x, POLICE_DOOR.y)).toBe(false);
     for (const r of RADARS) expect(insideSolid(r.x, r.y)).toBe(false);
-    expect(insideSolid(1526, 1526)).toBe(false); // départ du joueur
+    expect(insideSolid(1526 + ORIGIN, 1526 + ORIGIN)).toBe(false); // départ du joueur
   });
 
   it('aucun obstacle ne coupe le chemin des passants (milieu du trottoir)', () => {

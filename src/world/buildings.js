@@ -41,12 +41,20 @@ function parcelsOf(b) {
   const r = mulberry(b.bx * 131 + b.by * 17 + 5),
     key = b.bx + ',' + b.by,
     I = b.in;
-  const wings = [
-    [I.x0, I.y0, I.x1, I.y0 + COURT, 'x'],
-    [I.x0, I.y1 - COURT, I.x1, I.y1, 'x'],
-    [I.x0, I.y0 + COURT, I.x0 + COURT, I.y1 - COURT, 'y'],
-    [I.x1 - COURT, I.y0 + COURT, I.x1, I.y1 - COURT, 'y'],
-  ];
+  // pâté rogné (autour de l'Étoile) trop court pour des ailes latérales : deux ailes nord et sud jointives
+  const mid = (I.y0 + I.y1) / 2,
+    wings =
+      I.y1 - I.y0 - 2 * COURT < 2 * BAY
+        ? [
+            [I.x0, I.y0, I.x1, mid, 'x'],
+            [I.x0, mid, I.x1, I.y1, 'x'],
+          ]
+        : [
+            [I.x0, I.y0, I.x1, I.y0 + COURT, 'x'],
+            [I.x0, I.y1 - COURT, I.x1, I.y1, 'x'],
+            [I.x0, I.y0 + COURT, I.x0 + COURT, I.y1 - COURT, 'y'],
+            [I.x1 - COURT, I.y0 + COURT, I.x1, I.y1 - COURT, 'y'],
+          ];
   const out = [];
   for (const [x0, y0, x1, y1, axis] of wings) {
     const len = axis === 'x' ? x1 - x0 : y1 - y0,

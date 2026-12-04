@@ -3,7 +3,9 @@ import * as T from 'three';
 import { M, S, player } from '../../core/state.js';
 import { PI, hyp, shade } from '../../core/utils.js';
 import { nearDoor } from '../../entities/player.js';
-import { shopRings } from './city3d.js';
+import { shopRings, waterTex } from './city3d.js';
+import { BOATS, deckY } from '../../systems/boats.js';
+import { WATER_Y, groundY } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
 import { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color } from './instancing.js';
 import { flocks } from '../../systems/pigeons.js';
@@ -608,7 +610,7 @@ function drawCar(c, blink) {
     c.__partsKey = key;
   }
   _q.setFromEuler(_e.set(0, -c.a, 0));
-  _base.compose(_p.set(c.x, 0, c.y), _q, _s.set(1, 1, 1));
+  _base.compose(_p.set(c.x, groundY(c.x, c.y, c.low), c.y), _q, _s.set(1, 1, 1));
   // caisse inclinée (roulis, tangage) autour de l'axe des roues ; les roues restent au sol
   _q.setFromEuler(_e.set(c.roll || 0, 0, c.pitch || 0));
   _pivot.compose(_p.set(0, 0, 0), _q, _s.set(1, 1, 1));
@@ -658,7 +660,8 @@ function wheelMatrix(c, part) {
 function drawPed(o, parts, t, moving, down, armSwing = 0) {
   _q.setFromEuler(_e.set(0, -o.a, down ? -PI / 2 : 0));
   const k = o.size || 1;
-  _base.compose(_p.set(o.x, down ? 2.6 : 0, o.y), _q, _s.set(k, k, k));
+  const gy = o.boat ? deckY(o.boat) : groundY(o.x, o.y, o.low); // quais bas, pont d'un bateau
+  _base.compose(_p.set(o.x, (down ? 2.6 : 0) + gy, o.y), _q, _s.set(k, k, k));
   const sw = moving && !down ? Math.sin(t * 0.35) * 0.6 : 0;
   for (const part of parts) {
     if (part.leg) {
@@ -783,10 +786,45 @@ function syncObj(o, key, build) {
   return g;
 }
 
+/* bateaux-mouches et péniches : des boîtes dans les pools, comme les voitures (aucun appel de dessin en plus) */
+const BOAT_COL = {
+  black: color(0x1e1d1c),
+  white: color(0xf2f2ee),
+  glass: color(0x8fb3c9),
+  wood: color(0x6b4a2a),
+  cargo: color(0xb89a6a),
+  red: color(0xb0302b),
+};
+function drawBoats() {
+  for (const b of BOATS) {
+    if (Math.abs(b.x - camLook.x) > 1800 || Math.abs(b.y - camLook.z) > 1800) continue;
+    const L = b.len,
+      W = b.w,
+      y = WATER_Y,
+      f = b.dir; // l'avant
+    const hc = color(b.hull);
+    const put = (pool, dx, dy, dz, sx, sy, sz, col) =>
+      POOL[pool].push(local(b.x + dx * f, y + dy, b.y + dz, sx, sy, sz), col);
+    put('box', 0, b.deck / 2 - 3, 0, L, b.deck + 6, W, hc); // coque
+    put('box', L / 2 - 8, b.deck / 2, 0, 16, b.deck + 2, W * 0.7, hc); // étrave
+    if (b.kind === 'peniche') {
+      put('box', -L / 2 + 26, b.deck + 10, 0, 40, 20, W - 8, BOAT_COL.white); // timonerie à l'arrière
+      put('box', -L / 2 + 26, b.deck + 21, 0, 44, 2, W - 4, BOAT_COL.black);
+      put('box', 30, b.deck + 3, 0, 120, 6, W - 12, BOAT_COL.cargo); // cargaison bâchée
+      put('cyl', -L / 2 + 10, b.deck + 30, 0, 2, 20, 2, BOAT_COL.red);
+    } else {
+      put('box', -10, b.deck + 14, 0, L - 60, 28, W - 6, BOAT_COL.glass); // salle vitrée
+      put('box', -10, b.deck + 29, 0, L - 56, 3, W - 2, BOAT_COL.white);
+      put('box', L / 2 - 24, b.deck + 6, 0, 14, 12, W - 10, BOAT_COL.white);
+    }
+  }
+}
+
 function sync3D() {
   FR++;
   const blink = Math.floor(S.time / 8) % 2;
   for (const pool of Object.values(POOL)) pool.begin();
+  drawBoats();
   for (const c of S.cars)
     if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink);
   for (const p of S.peds) {
@@ -927,6 +965,8 @@ function sync3D() {
   for (let i = S.nades.length; i < nadePool.length; i++) nadePool[i].visible = false;
   const nd = nearDoor(),
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
+  waterTex.offset.x = S.time * 0.0009; // la Seine coule vers l'ouest
+  waterTex.offset.y = Math.sin(S.time * 0.004) * 0.02;
   for (const [s, r] of shopRings) {
     r.scale.set(pu, pu, pu);
     r.material.opacity = s === nd ? 1 : 0.6;

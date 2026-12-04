@@ -13,6 +13,7 @@ import { RADARS } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
 import { isThirdPerson, view } from '../game/view.js';
 import { isLocked, lockUnavailable } from '../ui/pointer.js';
+import { boatHint } from '../systems/boats.js';
 
 function bar(x, y, w, h, v, c) {
   ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -264,6 +265,7 @@ function drawHUD() {
       if (c) hint = `F — ${c.driver ? 'Voler' : 'Prendre'} : ${c.m.name}${c.m.police ? ' (🚨 risqué)' : ''}`;
     }
   }
+  if (!hint) hint = boatHint();
   if (hint) otext(hint, W / 2, player.car ? H - 112 : H - 24, '700 15px system-ui', '#fff', '#000', 4);
   drawCrosshair();
   if (isThirdPerson() && !isLocked() && !lockUnavailable() && !S.over && !S.shop && !S.mapOpen && !S.paused) {
