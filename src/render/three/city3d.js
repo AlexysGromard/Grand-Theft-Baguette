@@ -463,14 +463,15 @@ function buildBridge(br, stone) {
     stone = M6(mat('#d8d0bf'), mat('#cfc6b3')),
     dark = M6(mat('#cfc6b3'), mat('#bfb6a3')),
     { hx, hz, open, side } = ARC,
-    MAIN = 300, // haut de la grande arche (est-ouest)
-    SIDE = 190, // haut des petites arches (nord-sud)
-    BODY = 340; // les piles montent jusqu'à l'entablement
+    // hauteurs dans les proportions du vrai (50 m de haut pour 45 m de large) : ~300 au sommet
+    MAIN = 175, // haut de la grande arche (est-ouest)
+    SIDE = 115, // haut des petites arches (nord-sud)
+    BODY = 215; // les piles montent jusqu'à l'entablement
   const box = (x0, z0, x1, z1, y0, h, m = stone) => addBox(x + x0, y + z0, x + x1, y + z1, y0, h, m);
   // socles un peu plus larges, puis les quatre piles
   for (const r of ARC_PIERS) {
-    addBox(r.x0 - 3, r.y0 - 3, r.x1 + 3, r.y1 + 3, 0, 18, dark);
-    addBox(r.x0, r.y0, r.x1, r.y1, 18, BODY - 18, stone);
+    addBox(r.x0 - 3, r.y0 - 3, r.x1 + 3, r.y1 + 3, 0, 12, dark);
+    addBox(r.x0, r.y0, r.x1, r.y1, 12, BODY - 12, stone);
   }
   // grande arche : plein cintre approché par des voussoirs en escalier
   const ARCH = (half, top, x0, x1, along) => {
@@ -505,8 +506,8 @@ function buildBridge(br, stone) {
         sz * (open + 14),
         Math.max(fx, fx + sx * 6),
         sz * (hz - 14),
-        40,
-        120,
+        25,
+        75,
         dark,
       );
       box(
@@ -514,19 +515,19 @@ function buildBridge(br, stone) {
         sz * (open + 20),
         Math.max(fx, fx + sx * 4),
         sz * (hz - 20),
-        200,
-        70,
+        125,
+        45,
         dark,
       );
     }
   // entablement, frise, corniche et attique
-  box(-hx - 5, -hz - 5, hx + 5, hz + 5, BODY, 14);
-  box(-hx - 2, -hz - 2, hx + 2, hz + 2, BODY + 14, 44, dark);
-  box(-hx - 8, -hz - 8, hx + 8, hz + 8, BODY + 58, 10);
-  box(-hx, -hz, hx, hz, BODY + 68, 46);
+  box(-hx - 5, -hz - 5, hx + 5, hz + 5, BODY, 9);
+  box(-hx - 2, -hz - 2, hx + 2, hz + 2, BODY + 9, 26, dark);
+  box(-hx - 8, -hz - 8, hx + 8, hz + 8, BODY + 35, 7);
+  box(-hx, -hz, hx, hz, BODY + 42, 32);
   for (let k = -4; k <= 4; k++)
-    for (const sx of [-1, 1]) box(sx * hx - 2, k * 26 - 7, sx * hx + 2, k * 26 + 7, BODY + 80, 18, dark);
-  box(-hx - 4, -hz - 4, hx + 4, hz + 4, BODY + 114, 6);
+    for (const sx of [-1, 1]) box(sx * hx - 2, k * 26 - 7, sx * hx + 2, k * 26 + 7, BODY + 50, 12, dark);
+  box(-hx - 4, -hz - 4, hx + 4, hz + 4, BODY + 74, 4);
 
   // enseignes sur les façades qui donnent sur l'avenue (une seule texture pour toutes)
   const SIGNS = [
