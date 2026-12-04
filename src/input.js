@@ -16,6 +16,7 @@ import { jumpBoat } from './systems/boats.js';
 
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return; // saisie du pseudo
   if (e.code === 'F3') {
     e.preventDefault(); // F3 = « rechercher » dans le navigateur
     if (!e.repeat) togglePerfOverlay();

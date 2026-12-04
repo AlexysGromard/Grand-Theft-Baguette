@@ -9,6 +9,7 @@ import { WATER_Y, groundY } from '../../world/quais.js';
 import { camLook, ctex, mat, scene } from './engine.js';
 import { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color } from './instancing.js';
 import { flocks } from '../../systems/pigeons.js';
+import { remotes } from '../../net/client.js';
 
 /* ---------- voitures et piétons : pièces instanciées ---------- */
 // Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
@@ -485,6 +486,23 @@ function drawBoats() {
   }
 }
 
+/** Autres joueurs en ligne : mêmes pièces que les voitures et les piétons, donc aucun appel de dessin en plus. */
+function drawRemotes(blink) {
+  for (const r of remotes.values()) {
+    const s = r.view;
+    if (!s || Math.abs(s.x - camLook.x) >= 1400 || Math.abs(s.y - camLook.z) >= 1400) continue;
+    if (r.car) {
+      drawCar(r.car, blink);
+      continue;
+    }
+    if (r.__partsKey !== s.weapon) {
+      r.__parts = pedParts(r.look, s.weapon);
+      r.__partsKey = s.weapon;
+    }
+    drawPed(s, r.__parts, r.walk, s.moving, s.dead);
+  }
+}
+
 function sync3D() {
   FR++;
   const blink = Math.floor(S.time / 8) % 2;
@@ -516,6 +534,7 @@ function sync3D() {
     }
     drawPed(player, player.__parts, player.walk, player.moving, dead, player.swing > 0 ? -1.3 : 0);
   }
+  drawRemotes(blink);
   drawPigeons();
   for (const pool of Object.values(POOL)) pool.end();
   for (const k of S.pickups) {

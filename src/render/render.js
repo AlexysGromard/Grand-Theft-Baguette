@@ -11,6 +11,7 @@ import { syncGps3D } from './three/gps3d.js';
 import { drawBigMap } from '../ui/bigmap.js';
 import { recordRenderInfo, qualityLabel, stats } from './quality.js';
 import { renderPost } from './three/postfx.js';
+import { remotes } from '../net/client.js';
 import { updateSky } from './three/sky.js';
 
 function bubbleS(x, y, s, col) {
@@ -57,6 +58,7 @@ function render() {
       const q = project(c.x, 28, c.y);
       if (q.ok) bubbleS(q.x, q.y, c.say, '#fff7c2');
     }
+  drawNames();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const t of S.texts) {
@@ -70,6 +72,22 @@ function render() {
   drawWheel();
   drawPerfOverlay();
   drawBigMap();
+}
+
+/** Pseudo au-dessus de chaque joueur en ligne, plus petit quand il est loin. */
+function drawNames() {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const r of remotes.values()) {
+    const s = r.view;
+    if (!s) continue;
+    const d = Math.hypot(s.x - camLook.x, s.y - camLook.z);
+    if (d > 1600) continue;
+    const q = project(s.x, r.car ? 34 : 32, s.y);
+    if (!q.ok) continue;
+    const size = Math.round(Math.max(11, 16 - d / 200));
+    otext(r.name, q.x, q.y - 10, `${size}px ${AF}`, r.color, '#000', 4);
+  }
 }
 
 /** Compteur de performances (F3). */

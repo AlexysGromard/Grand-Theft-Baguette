@@ -37,6 +37,10 @@ export default defineConfig({
   // Chemins relatifs : le build marche aussi bien à la racine d'un domaine que dans un sous-dossier.
   base: './',
   plugins: [cspMeta()],
+  server: {
+    // le serveur de jeu (npm run server) écoute sur 2567 ; en ligne, c'est le proxy du VPS qui fait ce relais
+    proxy: { '/ws': { target: 'http://127.0.0.1:2567', ws: true, rewrite: (p) => p.replace(/^\/ws/, '') } },
+  },
   build: {
     // three.js (~600 Ko) + postprocessing : un peu moins de 800 Ko minifié. C'est attendu.
     chunkSizeWarningLimit: 900,

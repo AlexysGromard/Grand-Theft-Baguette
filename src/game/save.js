@@ -125,9 +125,15 @@ function disableSave() {
   disabled = true;
 }
 
+/** Départ à zéro pour le multijoueur : la sauvegarde solo n'est ni lue ni écrasée. */
+function freshOnline() {
+  disableSave();
+  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0 });
+}
+
 addEventListener('pagehide', saveGame);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveGame();
 });
 
-export { disableSave, loadGame, resetGame, updSave };
+export { disableSave, freshOnline, loadGame, resetGame, updSave };

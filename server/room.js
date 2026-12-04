@@ -1,0 +1,61 @@
+// La partie en ligne : une seule salle « paris » de 10 places, créée au démarrage du serveur.
+// Étape 1 : le serveur ne fait que relayer l'état de chaque joueur, après validation.
+import { Room } from '@colyseus/core';
+import { schema, t } from '@colyseus/schema';
+import { MAX_PLAYERS, ROOM, playerName, sanitizeState } from '../src/net/protocol.js';
+
+const Player = schema(
+  {
+    name: t.string(),
+    t: t.float64(), // heure de l'émetteur, pour l'interpolation chez les autres
+    x: t.float32(),
+    y: t.float32(),
+    a: t.float32(),
+    car: t.string(),
+    color: t.string(),
+    weapon: t.string(),
+    moving: t.boolean(),
+    dead: t.boolean(),
+    low: t.boolean(),
+  },
+  'Player',
+);
+const ParisState = schema({ players: t.map(Player) }, 'ParisState');
+
+class ParisRoom extends Room {
+  maxClients = MAX_PLAYERS;
+  autoDispose = false;
+  // le client envoie 15 états par seconde : de la marge, mais un client qui inonde est déconnecté
+  maxMessagesPerSecond = 40;
+  state = new ParisState();
+
+  messages = {
+    s(client, msg) {
+      const p = this.state.players.get(client.sessionId),
+        v = sanitizeState(msg);
+      if (p && v) Object.assign(p, v);
+    },
+  };
+
+  onCreate() {
+    this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie
+  }
+
+  onJoin(client, options) {
+    const p = new Player();
+    p.name = playerName(options?.name);
+    p.car = '';
+    p.color = '';
+    p.weapon = 'fists';
+    this.state.players.set(client.sessionId, p);
+    console.log(`+ ${p.name} (${this.clients.length}/${MAX_PLAYERS})`);
+  }
+
+  onLeave(client) {
+    const p = this.state.players.get(client.sessionId);
+    this.state.players.delete(client.sessionId);
+    console.log(`- ${p?.name} (${this.clients.length}/${MAX_PLAYERS})`);
+  }
+}
+
+export { ParisRoom };

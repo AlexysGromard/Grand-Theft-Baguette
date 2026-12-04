@@ -46,4 +46,16 @@ function sanitizeSave(raw, known) {
   };
 }
 
-export { sanitizeSave };
+/** Pseudo du multijoueur : texte court et imprimable, relu du localStorage ou reçu par le serveur. */
+function sanitizeName(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .normalize('NFC')
+    .replace(/[\p{C}<>]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 16)
+    .trim();
+}
+
+export { sanitizeName, sanitizeSave };

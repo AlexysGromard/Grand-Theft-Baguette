@@ -951,6 +951,7 @@ function addSkid(c) {
 }
 
 export {
+  MODELS,
   TRAFFIC,
   carCircles,
   carDamage,
