@@ -1108,11 +1108,12 @@ function closeCasino() {
 const casinoOpen = () => C.open;
 /** Touches pendant qu'on joue (Échap est géré par input.js). */
 function casinoKey(e) {
-  if (e.target.tagName === 'INPUT' && e.code !== 'Enter') return;
-  // code secret tapé au clavier (aucun indice en jeu) : ouvre la table du patron
-  if (/^Key[A-Z]$/.test(e.code)) {
-    typed = (typed + e.code.slice(3)).slice(-CODE.length);
+  // code secret tapé au clavier (aucun indice en jeu) : ouvre la table du patron. On lit la lettre (e.key) et
+  // pas la touche (e.code), sinon le code ne marche qu'en QWERTY ; même si le champ de mise a le focus.
+  if (/^[a-z]$/i.test(e.key || '')) {
+    typed = (typed + e.key.toUpperCase()).slice(-CODE.length);
     if (typed === CODE && !player.patron && C.games.length > 1) {
+      e.preventDefault?.();
       player.patron = true;
       C.games.push('patron');
       C.game = 'patron';
@@ -1121,6 +1122,7 @@ function casinoKey(e) {
       return;
     }
   }
+  if (e.target.tagName === 'INPUT' && e.code !== 'Enter') return;
   if (GAMES[C.game].key?.(e)) return e.preventDefault();
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();
