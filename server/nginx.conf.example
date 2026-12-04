@@ -1,44 +1,48 @@
-# Relais nginx vers le serveur de jeu (docker compose, port 2567 sur 127.0.0.1).
-# Le jeu se connecte à https://<domaine>/ws : ces blocs vont dans le server { } qui sert déjà le site.
+# Relais nginx (conteneur) vers le serveur de jeu (conteneur gtb_game, même réseau Docker).
+# Le jeu joint https://<domaine>/ws. Seuls ces chemins passent ; tout le reste répond 404.
 
-# --- Dans le bloc http { } (une seule fois, par exemple dans /etc/nginx/conf.d/gtb-zones.conf) ---
-map $http_upgrade $connection_upgrade {
-    default upgrade;
-    ''      close;
-}
-limit_req_zone  $binary_remote_addr zone=gtb_join:1m rate=2r/s;
+# --- Dans le bloc http { } (une seule fois, par exemple /etc/nginx/conf.d/gtb-zones.conf) ---
+limit_req_zone  $binary_remote_addr zone=gtb_join:1m rate=1r/s;
 limit_conn_zone $binary_remote_addr zone=gtb_conn:1m;
 
-# Derrière Cloudflare, $binary_remote_addr serait l'IP de Cloudflare : sans ces lignes, les limites
-# par IP s'appliqueraient à tous les joueurs à la fois. Plages à jour : https://www.cloudflare.com/ips/
+# Derrière Cloudflare, sans ces lignes, $remote_addr est l'IP de Cloudflare : les limites par IP
+# viseraient tous les joueurs à la fois. Recopier TOUTES les plages IPv4 et IPv6 publiées sur
+# https://www.cloudflare.com/ips/ (une ligne set_real_ip_from par plage) et les tenir à jour.
 # set_real_ip_from 173.245.48.0/20;
-# ... (une ligne par plage IPv4 et IPv6)
+# set_real_ip_from 2400:cb00::/32;
 # real_ip_header CF-Connecting-IP;
 
-# --- Dans le bloc server { } du site ---
-# connexion à la partie (requête HTTP courte) : quelques essais par seconde suffisent
-location /ws/matchmake/ {
-    limit_req zone=gtb_join burst=10 nodelay;
-    client_max_body_size 4k;
-    proxy_pass http://127.0.0.1:2567/matchmake/;
+# --- Dans le bloc server { } qui sert déjà le site ---
+# DNS interne de Docker, interrogé à chaque requête : si le serveur de jeu est arrêté, seul /ws échoue.
+# Avec un nom écrit en dur dans proxy_pass, nginx refuserait de démarrer et tout le site tomberait.
+resolver 127.0.0.11 valid=10s ipv6=off;
+set $gtb_game http://gtb_game:2567;
+
+# Connexion à la partie et reconnexion : requêtes POST courtes, une par seconde et par IP au plus.
+location ~ ^/ws/matchmake/(joinById|reconnect)/paris$ {
+    limit_except POST { deny all; }
+    limit_req zone=gtb_join burst=5 nodelay;
+    client_max_body_size 1k;
+    rewrite ^/ws(/.*)$ $1 break;
+    proxy_pass $gtb_game;
     proxy_set_header Host $host;
-    proxy_set_header Origin $http_origin;
+    # on écrase ces en-têtes : un joueur ne doit pas pouvoir choisir l'IP que voit le serveur
     proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;
 }
 
-# partie en cours (WebSocket longue durée)
+# Partie en cours : uniquement des WebSocket, jamais de page ou de requête ordinaire.
 location /ws/ {
+    if ($http_upgrade !~* ^websocket$) { return 404; }
     limit_conn gtb_conn 12;
-    client_max_body_size 4k;
-    proxy_pass http://127.0.0.1:2567/;
+    rewrite ^/ws(/.*)$ $1 break;
+    proxy_pass $gtb_game;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
-    proxy_set_header Origin $http_origin;
     proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_read_timeout 1h;
     proxy_send_timeout 1h;
 }

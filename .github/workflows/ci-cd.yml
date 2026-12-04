@@ -66,6 +66,8 @@ jobs:
       cancel-in-progress: true
     env:
       ALLOWED_ORIGINS: https://ci.invalid
+      PROXY_NETWORK: gtb-test
+      COMPOSE_FILE: docker-compose.yml:docker-compose.test.yml
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -81,7 +83,10 @@ jobs:
         run: npm ci
 
       - name: Build and start the container
-        run: docker compose up -d --build --wait
+        run: |
+          docker network create "$PROXY_NETWORK"
+          docker compose build --pull
+          docker compose up -d --wait
 
       - name: Smoke test
         run: node tools/smoke-server.mjs http://127.0.0.1:2567 "$ALLOWED_ORIGINS"
@@ -191,7 +196,8 @@ jobs:
             bundle/ "${VPS_USER}@${VPS_HOST}:${DEST}/"
           $SSH "${VPS_USER}@${VPS_HOST}" "cd '${DEST}' \
             && { test -f .env || { echo '.env manquant dans ${DEST} (voir .env.example)'; exit 1; }; } \
-            && docker compose up -d --build --wait --remove-orphans \
+            && docker compose build --pull \
+            && docker compose up -d --wait --remove-orphans \
             && docker image prune -f"
 
       - name: Sync files with rsync

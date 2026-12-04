@@ -1,5 +1,5 @@
 // Serveur de jeu multijoueur. En local : `npm run server` à la racine du dépôt.
-import { defineRoom, defineServer, matchMaker } from '@colyseus/core';
+import { createEndpoint, createRouter, defineRoom, defineServer, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ROOM } from '../src/net/protocol.js';
 import { ParisRoom } from './room.js';
@@ -17,16 +17,28 @@ const server = defineServer({
     beforeUpgrade: (req) => checkOrigin(req.headers.get('origin')),
   }),
   greet: false,
+  // la page d'accueil par défaut affiche la version exacte de Colyseus : inutile de renseigner un attaquant
+  routes: createRouter({
+    root: createEndpoint('/', { method: 'GET' }, async () => new Response('', { status: 404 })),
+  }),
 });
 
 // Par défaut, n'importe quel client peut créer des salles par HTTP : elles ne se fermeraient jamais
 // (autoDispose désactivé) et satureraient la mémoire. La seule salle est créée ici, au démarrage.
 matchMaker.controller.exposedMethods = ['joinById', 'reconnect'];
-// CORS : par défaut Colyseus renvoie l'origine de n'importe quel site
+// CORS. Les valeurs par défaut de Colyseus (toute origine, cookies autorisés, toutes les méthodes) sont
+// fusionnées avec getCorsHeaders : on les remplace aussi, sinon une origine refusée hériterait du « * ».
+// Pas de cookies ni de session : jamais d'Access-Control-Allow-Credentials.
+matchMaker.controller.DEFAULT_CORS_HEADERS = {
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'POST',
+  'Access-Control-Max-Age': '600',
+  Vary: 'Origin',
+};
 matchMaker.controller.getCorsHeaders = (headers) => {
   const origin = headers.get('origin');
   if (!ALLOWED) return { 'Access-Control-Allow-Origin': origin || '*' };
-  return ALLOWED.has(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+  return origin && ALLOWED.has(origin) ? { 'Access-Control-Allow-Origin': origin } : {};
 };
 
 await server.listen(PORT, HOST);

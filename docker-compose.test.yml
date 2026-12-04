@@ -1,0 +1,8 @@
+# Tests (CI et poste de dev) : publie le serveur de jeu sur 127.0.0.1, sans nginx devant.
+# COMPOSE_FILE=docker-compose.yml:docker-compose.test.yml, avec un réseau créé pour l'occasion :
+#   docker network create gtb-test
+#   PROXY_NETWORK=gtb-test ALLOWED_ORIGINS=http://localhost:5173 docker compose up -d --build --wait
+services:
+  game:
+    ports:
+      - '127.0.0.1:${GAME_PORT:-2567}:2567'

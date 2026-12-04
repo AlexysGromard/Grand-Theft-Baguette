@@ -8,7 +8,9 @@ ENV NODE_ENV=production \
 
 WORKDIR /app/server
 COPY server/package.json server/package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+# --ignore-scripts : aucun script d'installation de dépendance n'est exécuté (le seul, msgpackr-extract,
+# n'est qu'une accélération facultative)
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 
 COPY src/ /app/src/
 COPY server/*.js ./
@@ -17,5 +19,5 @@ COPY server/*.js ./
 USER node
 EXPOSE 2567
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
-  CMD node -e "require('net').connect(2567,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:2567/__healthcheck').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"
 CMD ["node", "index.js"]

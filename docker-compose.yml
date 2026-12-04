@@ -1,5 +1,7 @@
 # Serveur de jeu multijoueur. Le site lui-même reste un dossier statique servi par nginx.
-# Sur le VPS : un fichier .env à côté de ce fichier (voir .env.example), puis `docker compose up -d --build`.
+# Sur le VPS : un fichier .env à côté de ce fichier (voir .env.example). Le conteneur rejoint le réseau
+# Docker de nginx et n'ouvre aucun port sur la machine : seul nginx peut le joindre (gtb_game:2567).
+# Tests en local et en CI : ajouter docker-compose.test.yml, qui publie le port sur 127.0.0.1.
 name: grand-theft-baguette
 
 services:
@@ -11,10 +13,13 @@ services:
     container_name: gtb_game
     environment:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?ALLOWED_ORIGINS manquant, par exemple https://mon-domaine.fr}
-    # seulement sur la machine : c'est nginx qui est exposé et relaie /ws vers ce port
-    ports:
-      - '127.0.0.1:${GAME_PORT:-2567}:2567'
+    expose:
+      - '2567'
+    networks:
+      - proxy
     restart: unless-stopped
+    # petit processus init : relaie les signaux d'arrêt et ramasse les processus orphelins
+    init: true
     read_only: true
     tmpfs:
       - /tmp
@@ -29,3 +34,8 @@ services:
       options:
         max-size: 10m
         max-file: '3'
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?PROXY_NETWORK manquant, le réseau Docker du conteneur nginx}

@@ -54,17 +54,21 @@ check(b.state.players.get(b.sessionId)?.name === 'Smoke A 2', 'pseudo en double 
 for (const m of ['create', 'joinOrCreate', 'join'])
   check((await post(`/matchmake/${m}/paris`)).status >= 400, `méthode ${m} refusée`);
 
+// rien à apprendre sur la page d'accueil (version de Colyseus)
+const home = await fetch(url + '/');
+check(home.status === 404 && !(await home.text()).includes('Colyseus'), 'page d accueil muette');
+
 // origines
 if (allowed) {
-  check(
-    (await post('/matchmake/joinById/paris', 'https://pirate.example')).status === 403,
-    'autre site refusé',
-  );
+  const evil = await post('/matchmake/joinById/paris', 'https://pirate.example');
+  check(evil.status === 403, `autre site refusé (${evil.status})`);
+  check(!evil.headers.get('access-control-allow-origin'), 'aucune autorisation CORS pour un autre site');
   const ok = await post('/matchmake/joinById/paris', allowed);
   check(
     ok.status === 200 && ok.headers.get('access-control-allow-origin') === allowed,
     'site du jeu accepté (CORS)',
   );
+  check(!ok.headers.get('access-control-allow-credentials'), 'pas de cookies autorisés en CORS');
   const bad = await upgradeStatus('https://pirate.example'),
     good = await upgradeStatus(allowed);
   check(bad === 403 && good !== 403, `WebSocket depuis un autre site refusé (${bad}, site du jeu : ${good})`);

@@ -32,6 +32,9 @@ class ParisRoom extends Room {
   autoDispose = false;
   // le client envoie 15 états par seconde : de la marge, mais un client qui inonde est déconnecté
   maxMessagesPerSecond = 40;
+  // une place réservée par la requête HTTP doit être prise vite : sinon des réservations jamais utilisées
+  // (15 s par défaut) suffiraient à remplir la partie
+  seatReservationTimeout = 5;
   state = new ParisState();
 
   messages = {
