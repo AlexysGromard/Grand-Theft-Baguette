@@ -217,11 +217,11 @@ function carParts(c, col) {
     for (const sz of [-1, 1]) add('light', '#fff6c2', L / 2 + 0.3, y, sz * z, 1, h, w);
   };
   const build = HEAVY[m.body] || carBody;
-  build({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads });
+  const roofY = build({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads });
   if (!dead && m.police) {
     const van = m.body === 'van',
       rx = van ? L / 2 - L * (m.nose || 0.15) - 5 : -L * 0.06,
-      ry = van ? base + m.bh + 1.2 : base + (m.bh || 8) + (m.cabinH || 6.5) + 2.4;
+      ry = van ? base + m.bh + 1.2 : roofY + 1.6;
     if (m.bac)
       add('light', null, rx, ry - 0.6, -Wd * 0.2, 2.6, 2, 2.6, 0, 0, { dyn: 'blue' }); // gyrophare magnétique
     else {
@@ -233,58 +233,436 @@ function carParts(c, col) {
   return parts;
 }
 
-/** Voiture : caisse au nez arrondi, habitacle avec pare-brise et lunette inclinés, détails selon la gamme. */
-function carBody({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads }) {
-  const bh = m.bh || 8,
-    ch = m.cabinH || 6.5, // hauteur des vitres : basse pour les coupés et les hypercars
-    top = base + bh,
+/**
+ * Silhouettes vues de profil. Abscisses en fraction de la longueur, de l'arrière (0) au nez (1) : wr pied de la
+ * lunette (ou du capot moteur), rr fin du toit, rf début du toit, wf pied du pare-brise. Hauteurs au-dessus du bas
+ * de caisse : belt ligne de caisse, nose haut du nez (le capot descend de belt à nose), tail haut du coffre ou du
+ * hayon, roof toit. glass : part vitrée de la pente arrière (le reste est carrosserie : capot moteur, fastback).
+ */
+const SHAPES = {
+  hatch: { wr: 0.05, rr: 0.16, rf: 0.56, wf: 0.71, belt: 10, nose: 7.5, tail: 11, roof: 17.5 },
+  sedan: { wr: 0.17, rr: 0.31, rf: 0.6, wf: 0.72, belt: 10, nose: 7.5, tail: 11, roof: 16.5 },
+  wagon: { wr: 0.02, rr: 0.05, rf: 0.58, wf: 0.7, belt: 10, nose: 7.5, tail: 15, roof: 16.5 },
+  suv: { wr: 0.04, rr: 0.1, rf: 0.58, wf: 0.73, belt: 12.5, nose: 10, tail: 14, roof: 20.5 },
+  mpv: { wr: 0.02, rr: 0.05, rf: 0.68, wf: 0.93, belt: 10, nose: 8, tail: 17, roof: 21 },
+  coupe: { wr: 0.06, rr: 0.3, rf: 0.56, wf: 0.68, belt: 7, nose: 5.5, tail: 7.5, roof: 13 },
+  mid: { wr: 0.05, rr: 0.4, rf: 0.6, wf: 0.77, belt: 7, nose: 4.5, tail: 8, roof: 12.5, glass: 0.2 }, // moteur central
+};
+/**
+ * Allure de chaque modèle : silhouette (et retouches), phares (slim, square, round, frog, quad), calandre,
+ * pare-chocs en plastique noir (plastic), toit d'une autre couleur (roofCol), ailes élargies (flares) et détails
+ * qui font reconnaître la voiture (extra).
+ */
+const CAR_LOOKS = {
+  clio: { shape: 'hatch', heads: 'slim', grille: 'wide' },
+  twingo: {
+    shape: 'hatch',
+    wr: 0.03,
+    rr: 0.1,
+    rf: 0.62,
+    wf: 0.82,
+    belt: 8.5,
+    nose: 7.5,
+    tail: 11,
+    roof: 18.5,
+    heads: 'frog',
+    grille: 'none',
+    plastic: '#8d9399',
+  },
+  r5: {
+    shape: 'hatch',
+    wr: 0.04,
+    rr: 0.12,
+    rf: 0.58,
+    wf: 0.73,
+    belt: 9.5,
+    nose: 8.5,
+    tail: 11,
+    heads: 'square',
+    grille: 'none',
+    roofCol: '#151515',
+    flares: '#151515',
+    extra: 'r5',
+  },
+  p206: { shape: 'hatch', wr: 0.07, rr: 0.2, rf: 0.56, wf: 0.72, nose: 6, heads: 'swept', grille: 'mouth' },
+  p308: { shape: 'hatch', wr: 0.06, rr: 0.18, nose: 7, heads: 'swept', grille: 'wide', extra: 'claws' },
+  bac: { shape: 'hatch', wr: 0.06, rr: 0.18, nose: 7, heads: 'swept', grille: 'wide', extra: 'claws' },
+  sandero: { shape: 'hatch', roof: 18, heads: 'slim', grille: 'chrome', plastic: '#26282c' },
+  espace: { shape: 'mpv', heads: 'slim', grille: 'wide', plastic: '#3b3d40' },
+  deuxcv: { custom: 'deuxcv' },
+  police: {
+    shape: 'suv',
+    wr: 0.03,
+    rr: 0.08,
+    rf: 0.6,
+    roof: 20.5,
+    heads: 'swept',
+    grille: 'wide',
+    cladding: true,
+  },
+  p3008: { shape: 'suv', heads: 'swept', grille: 'wide', cladding: true, roofCol: '#151515', extra: 'claws' },
+  c5: { shape: 'sedan', heads: 'slim', grille: 'chevrons' },
+  gti205: {
+    shape: 'hatch',
+    wr: 0.03,
+    rr: 0.11,
+    rf: 0.57,
+    wf: 0.71,
+    nose: 8,
+    tail: 10.5,
+    heads: 'square',
+    grille: 'slot',
+    plastic: '#151515',
+    extra: 'gti205',
+  },
+  cliors: {
+    shape: 'hatch',
+    roof: 16.5,
+    nose: 6.5,
+    heads: 'swept',
+    grille: 'mouth',
+    flares: true,
+    extra: 'blade',
+  },
+  golfgti: {
+    shape: 'hatch',
+    wr: 0.03,
+    rr: 0.14,
+    rf: 0.56,
+    tail: 11,
+    heads: 'slim',
+    grille: 'golf',
+    extra: 'cpillar',
+  },
+  meganers: {
+    shape: 'hatch',
+    roof: 16.5,
+    nose: 6,
+    heads: 'swept',
+    grille: 'mouth',
+    flares: true,
+    extra: 'blade',
+  },
+  a110: { shape: 'coupe', heads: 'quad', grille: 'slot', extra: 'flag' },
+  m3: {
+    shape: 'sedan',
+    wr: 0.15,
+    rr: 0.28,
+    rf: 0.58,
+    wf: 0.7,
+    belt: 9,
+    nose: 7,
+    tail: 10,
+    roof: 16,
+    heads: 'slim',
+    grille: 'kidney',
+    flares: true,
+    extra: 'quad',
+  },
+  rs6: { shape: 'wagon', heads: 'slim', grille: 'hex', flares: true, tailbar: true },
+  p911: {
+    shape: 'coupe',
+    wr: 0.02,
+    rr: 0.36,
+    rf: 0.57,
+    wf: 0.68,
+    belt: 7.5,
+    tail: 8.5,
+    roof: 13.5,
+    glass: 0.45,
+    heads: 'frog',
+    grille: 'none',
+    tailbar: true,
+    extra: 'p911',
+  },
+  ferrari: { shape: 'mid', heads: 'swept', grille: 'mouth', extra: 'intakes' },
+  lambo: {
+    shape: 'mid',
+    wr: 0.04,
+    rr: 0.42,
+    rf: 0.6,
+    wf: 0.86,
+    belt: 6.5,
+    nose: 4,
+    roof: 11.5,
+    glass: 0.15,
+    heads: 'swept',
+    grille: 'mouth',
+    plastic: '#151515',
+    extra: 'intakes',
+  },
+  chiron: {
+    shape: 'mid',
+    wr: 0.04,
+    rr: 0.42,
+    belt: 7.5,
+    nose: 5,
+    tail: 9,
+    heads: 'quad',
+    grille: 'horseshoe',
+    extra: 'chiron',
+  },
+};
+
+/** Voiture : silhouette de profil (SHAPES) et signes distinctifs du modèle (CAR_LOOKS). Renvoie la hauteur du toit. */
+function carBody(o) {
+  const { c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails } = o;
+  const look = CAR_LOOKS[c.model] || CAR_LOOKS.clio;
+  if (look.custom) return CUSTOM[look.custom](o);
+  const P = { ...SHAPES[look.shape], ...look },
+    X = (f) => L * (f - 0.5),
+    y = (h) => base + h,
     sport = m.tier >= 3,
     dark = shade(col, -0.3),
-    rl = L * (m.cabin || 0.46),
-    rx = L * ((m.cabinX || 0) - 0.06),
-    [kf, kr] = m.rake || (m.tier >= 4 ? [1.9, 1.4] : [1.3, 0.4]),
-    gw = Wd - 2.4;
-  add('box', col, 0, base + (bh - 2) / 2, 0, L, bh - 2, Wd);
-  add('box', col, -0.5, top - 1, 0, L - 6, 2, Wd - 0.8); // haut de caisse en retrait : nez et coffre arrondis
-  add('box', sport ? dark : '#2a2c30', 0, base + 1, 0, L - 10, 2, Wd + 0.3); // bas de caisse
-  // habitacle
-  add('box', GLASS, rx, top + ch / 2, 0, rl, ch, gw);
-  slope(rx + rl / 2, top + ch, rx + rl / 2 + ch * kf, top, gw);
-  slope(rx - rl / 2, top + ch, rx - rl / 2 - ch * kr, top, gw);
-  add('box', dead ? '#1a1716' : shade(col, -0.12), rx, top + ch + 0.7, 0, rl + 1, 1.6, Wd - 3);
-  if (m.cv) add('box', '#3b3b3b', rx, top + ch + 1.7, 0, rl * 0.7, 0.6, Wd - 5);
-  add('box', col, rx + rl * 0.08, top + ch / 2, 0, 1.6, ch, gw + 0.3); // montant central
-  add('box', dark, rx + rl * 0.08, base + bh / 2, 0, 0.35, bh - 3, Wd + 0.1); // jointure des portières
-  axle(L / 2 - 7);
-  axle(-L / 2 + 7);
-  if (dead) return;
-  heads(top - 2.5, 2, Wd * 0.2, Wd / 2 - 3.5);
-  tails(top - 2.3, 2.2, 4, Wd / 2 - 3.5);
-  if (m.tier >= 4) add('light', null, -L / 2 - 0.3, top - 2.3, 0, 0.8, 0.8, Wd - 6, 0, 0, { dyn: 'tail' }); // bandeau arrière
-  add('box', '#15171a', L / 2 + 0.15, base + bh * 0.42, 0, 0.5, bh * 0.32, Wd * 0.42); // calandre
-  for (const sx of [-1, 1])
-    add('box', sport ? dark : '#26282c', sx * (L / 2 + 0.4), base + 2, 0, 1.6, 2.6, Wd - 1);
-  plates(base + 3.4);
-  for (const sz of [-1, 1]) {
-    add('box', col, rx + rl / 2 + ch * kf * 0.3, top + 1.6, sz * (Wd / 2 + 0.8), 2, 1.6, 1.6); // rétroviseurs
-    if (m.rails) add('box', '#2b2b2b', rx, top + ch + 2, sz * (Wd / 2 - 2), rl, 0.8, 0.8); // barres de toit
-    if (sport) {
-      add('box', '#111', L / 2 + 0.2, base + 2.4, sz * Wd * 0.3, 0.5, 2, Wd * 0.18); // prises d'air
-      add('cyl', '#9aa0a6', -L / 2 - 0.6, base + 1.4, sz * Wd * 0.22, 1, 2, 1, 0, PI / 2); // échappements
-      for (const sx of [-1, 1])
-        add('box', dark, sx * (L / 2 - 7), base + 6.4, sz * (Wd / 2 + 0.15), 12, 1.4, 1); // ailes élargies
+    plastic = look.plastic || (sport ? dark : '#2a2c30'),
+    gw = Wd - 2.4,
+    [xwr, xrr, xrf, xwf] = [X(P.wr), X(P.rr), X(P.rf), X(P.wf)],
+    cab = P.roof - P.belt;
+  // caisse : bas de caisse jusqu'au pare-brise, coffre ou hayon, capot qui plonge vers le nez
+  add('box', col, (X(0) + xwf) / 2, y(P.belt / 2), 0, xwf - X(0), P.belt, Wd);
+  if (P.tail > P.belt) add('box', col, (X(0) + xwr) / 2, y(P.tail / 2), 0, xwr - X(0), P.tail, Wd - 0.4);
+  add('box', col, (xwf + L / 2) / 2, y(P.nose / 2), 0, L / 2 - xwf, P.nose, Wd);
+  slope(xwf, y(P.belt), L / 2, y(P.nose), Wd - 0.4, col, P.belt - P.nose + 1.5);
+  // habitacle : vitres latérales en trapèze (trois marches entre le pied et le haut des montants), pare-brise, lunette
+  const g = P.glass ?? 1,
+    xb = xrr + (xwr - xrr) * g, // bas de la partie vitrée de la pente arrière
+    gy = P.roof - 0.6 + (Math.max(P.tail, P.belt) - P.roof + 0.6) * g;
+  for (let k = 0; k < 3; k++) {
+    const t = (k + 0.5) / 3,
+      x0 = xb + (xrr - xb) * Math.max(0, (P.belt + (cab * (k + 0.5)) / 3 - gy) / (P.roof - gy)),
+      x1 = xwf + (xrf - xwf) * t;
+    add('box', GLASS, (x0 + x1) / 2, y(P.belt + (cab * (k + 0.5)) / 3 - 0.3), 0, x1 - x0, cab / 3, gw);
+  }
+  slope(xrf, y(P.roof - 0.6), xwf, y(P.belt), gw, GLASS, 1.5);
+  slope(xrr, y(P.roof - 0.6), xb, y(gy), gw, GLASS, 1.5);
+  if (g < 1) {
+    // capot moteur ou fastback : pente en carrosserie jusqu'au coffre, comblée par des marches
+    slope(xb, y(gy), xwr, y(Math.max(P.tail, P.belt)), Wd - 0.6, col, 1.5);
+    for (let k = 1; k <= 3; k++) {
+      const h = Math.max(P.tail, P.belt) + ((gy - Math.max(P.tail, P.belt)) * k) / 4;
+      add(
+        'box',
+        col,
+        (xwr + xb) / 2 + ((xb - xwr) * (k - 1)) / 6,
+        y(h - (gy - P.tail) / 8),
+        0,
+        ((xb - xwr) * (4 - k)) / 4,
+        (gy - P.tail) / 4,
+        Wd - 0.8,
+      );
     }
   }
+  add(
+    'box',
+    dead ? '#1a1716' : look.roofCol || shade(col, -0.08),
+    (xrr + xrf) / 2,
+    y(P.roof),
+    0,
+    xrf - xrr + 0.6,
+    1.4,
+    Wd - 3,
+  );
+  add('box', col, xrr + (xrf - xrr) * 0.55, y(P.belt + cab / 2), 0, 1.4, cab, gw + 0.3); // montant central
+  add('box', dark, xrr + (xrf - xrr) * 0.55, y(P.belt / 2 + 1), 0, 0.35, P.belt - 3, Wd + 0.1); // portières
+  add('box', plastic, 0, base + 1, 0, L - 12, 2, Wd + 0.3); // bas de caisse
+  const fa = X(0.83),
+    ra = X(0.17);
+  axle(fa, sport ? 1.08 : 1);
+  axle(ra, sport ? 1.08 : 1);
+  for (const sz of [-1, 1]) {
+    if (look.flares)
+      for (const ax of [fa, ra])
+        add(
+          'box',
+          look.flares === true ? dark : look.flares,
+          ax,
+          y(P.belt * 0.62),
+          sz * (Wd / 2 + 0.25),
+          11,
+          P.belt * 0.45,
+          1,
+        );
+    if (look.cladding)
+      for (const ax of [fa, ra]) add('box', '#1c1d20', ax, y(4.5), sz * (Wd / 2 + 0.2), 12, 4.5, 0.8);
+  }
+  if (dead) return y(P.roof);
+  // pare-chocs, feux, plaques
+  for (const sx of [-1, 1]) add('box', plastic, sx * (L / 2 + 0.4), base + 2, 0, 1.6, 3, Wd - 0.6);
+  headlights(o, look.heads, y(P.nose - 1.6), xwf);
+  grille(o, look.grille, y(P.nose));
+  if (look.tailbar)
+    add('light', null, -L / 2 - 0.3, y(Math.max(P.tail, P.belt) - 1.5), 0, 0.8, 1, Wd - 3, 0, 0, {
+      dyn: 'tail',
+    });
+  tails(
+    y(Math.max(P.tail, P.belt) - 1.8),
+    2.2,
+    look.shape === 'suv' || look.shape === 'mpv' ? 2.5 : 4,
+    Wd / 2 - 3,
+  );
+  plates(base + 3.4);
+  for (const sz of [-1, 1]) {
+    add('box', col, xwf - 1, y(P.belt + 1.4), sz * (Wd / 2 + 0.8), 2, 1.6, 1.6); // rétroviseurs
+    if (m.rails)
+      add('box', '#2b2b2b', (xrr + xrf) / 2, y(P.roof + 1), sz * (Wd / 2 - 2), xrf - xrr, 0.8, 0.8);
+    if (sport && look.extra !== 'quad')
+      add('cyl', '#9aa0a6', -L / 2 - 0.6, base + 1.6, sz * Wd * 0.22, 1, 2, 1, 0, PI / 2); // échappements
+  }
   if (m.police && !m.bac) {
-    add('box', '#1d3f8f', 0, base + 3, 0, L - 8, 2.2, Wd + 0.4);
-    add('box', '#d62828', 0, base + 4.6, 0, L - 8, 0.8, Wd + 0.5);
+    add('box', '#1d3f8f', 0, base + 3.5, 0, L - 8, 2.2, Wd + 0.4);
+    add('box', '#d62828', 0, base + 5.1, 0, L - 8, 0.8, Wd + 0.5);
   }
   if (m.spoiler) {
-    add('box', '#111', -L / 2 + 1, top + 5, 0, 2, 1.2, Wd + 1);
-    for (const sz of [-1, 1]) add('box', '#111', -L / 2 + 1.5, top + 2, sz * (Wd / 2 - 3), 1.5, 4, 1.5);
-  } else if (m.tier === 3) add('box', dark, rx - rl / 2 - 0.5, top + ch + 0.3, 0, 3, 0.8, Wd - 4); // becquet de toit
+    add('box', '#111', -L / 2 + 1.5, y(Math.max(P.tail, P.belt) + 3), 0, 2.5, 1, Wd + 1);
+    for (const sz of [-1, 1])
+      add('box', '#111', -L / 2 + 2, y(Math.max(P.tail, P.belt) + 1.5), sz * (Wd / 2 - 3), 1.5, 3, 1.2);
+  }
+  if (look.extra) EXTRAS[look.extra]({ ...o, P, X, y, dark, xrr, xrf, xwr, xwf });
+  return y(P.roof);
 }
 
+const LAMP = '#fff6c2';
+/** Phares, sous le bord du capot. */
+function headlights({ L, Wd, add }, kind, hy, xwf) {
+  for (const sz of [-1, 1]) {
+    const z = sz * (Wd / 2 - 3.4);
+    if (kind === 'square') add('light', LAMP, L / 2 + 0.3, hy, z, 1, 3, 3.6);
+    else if (kind === 'swept') {
+      add('light', LAMP, L / 2 + 0.3, hy + 0.4, z, 1, 1.6, 4.4);
+      add('light', LAMP, L / 2 - 2.5, hy + 0.9, sz * (Wd / 2 - 0.9), 5, 1.2, 1.2, 0, -0.25); // remonte sur l'aile
+    } else if (kind === 'quad')
+      for (const dz of [-1.4, 1.4]) add('sphere', LAMP, L / 2 - 0.6, hy + 0.5, z + dz, 1.5, 1.5, 1.5);
+    else if (kind === 'frog')
+      add('sphere', LAMP, L / 2 - 3.5, hy + 2.4, z, 2.4, 2.1, 2.4); // gros yeux ronds sur le capot
+    else add('light', LAMP, L / 2 + 0.3, hy, z, 1, 1.8, Wd * 0.2);
+  }
+}
+/** Calandres : de quoi reconnaître une marque d'un coup d'oeil. */
+function grille({ L, Wd, add }, kind, top) {
+  const x = L / 2 + 0.25,
+    gy = top - 3;
+  if (kind === 'none') return;
+  if (kind === 'kidney')
+    for (const sz of [-1, 1]) {
+      add('box', '#c9ccd1', x, gy, sz * 2.3, 0.5, 3.8, 3.4); // double haricot chromé
+      add('box', '#111', x + 0.1, gy, sz * 2.3, 0.5, 3, 2.4);
+    }
+  else if (kind === 'golf') {
+    add('box', '#111', x, gy + 0.4, 0, 0.5, 2, Wd * 0.55);
+    add('box', '#d10f1f', x + 0.1, gy + 1.6, 0, 0.5, 0.5, Wd * 0.9); // le liseré rouge
+  } else if (kind === 'hex') add('box', '#111', x, gy - 0.6, 0, 0.5, 4.6, Wd * 0.5);
+  else if (kind === 'horseshoe') {
+    add('box', '#c9ccd1', x, gy - 0.4, 0, 0.5, 4.6, 4.2);
+    add('box', '#111', x + 0.1, gy - 0.4, 0, 0.5, 3.8, 3.4);
+  } else if (kind === 'chevrons')
+    for (const dy of [0.2, 1.6])
+      for (const sz of [-1, 1]) add('box', '#c9ccd1', x, gy + dy, sz * 1.5, 0.5, 0.6, 3.4, sz * -0.45); // double chevron
+  else if (kind === 'chrome') {
+    add('box', '#111', x, gy, 0, 0.5, 2.2, Wd * 0.45);
+    add('box', '#c9ccd1', x + 0.1, gy + 1.2, 0, 0.5, 0.5, Wd * 0.5);
+  } else if (kind === 'mouth')
+    add('box', '#111', x, gy - 1.2, 0, 0.5, 2.6, Wd * 0.62); // grande bouche basse
+  else if (kind === 'slot') add('box', '#111', x, gy - 0.8, 0, 0.5, 1, Wd * 0.4);
+  else add('box', '#15171a', x, gy, 0, 0.5, 2, Wd * 0.45);
+}
+/* signes distinctifs, modèle par modèle */
+const EXTRAS = {
+  r5: ({ L, add, y, P, xwf }) => add('box', '#151515', (xwf + L / 2) / 2, y(P.nose + 0.6), -3, 4, 0.6, 3), // prise d'air du capot
+  claws: ({ L, Wd, add, base, P }) => {
+    for (const sz of [-1, 1])
+      for (const k of [0, 1, 2])
+        add(
+          'light',
+          null,
+          -L / 2 - 0.3,
+          base + P.tail - 3 + k * 0.9,
+          sz * (Wd / 2 - 3),
+          0.6,
+          0.5,
+          3.4,
+          0,
+          0,
+          { dyn: 'tail' },
+        ); // feux griffes
+  },
+  gti205: ({ L, Wd, add, base }) => {
+    for (const sx of [-1, 1]) add('box', '#d10f1f', sx * (L / 2 + 1.25), base + 2.6, 0, 0.3, 0.4, Wd - 0.6); // filet rouge des boucliers
+    add('box', '#d10f1f', 0, base + 2.2, 0, L - 12, 0.4, Wd + 0.4);
+  },
+  blade: ({ L, Wd, add, base }) => add('box', '#2b2b2b', L / 2 + 0.6, base + 0.8, 0, 2, 0.5, Wd - 1), // lame façon F1
+  cpillar: ({ col, add, y, P, xrr, Wd }) =>
+    add('box', col, xrr + 2.5, y(P.belt + (P.roof - P.belt) / 2), 0, 5, P.roof - P.belt - 1, Wd - 2.2), // gros montant arrière
+  flag: ({ add, y, P, xrr, Wd }) => {
+    // drapeau sur chaque flanc, sous la custode
+    for (const sz of [-1, 1])
+      ['#1d3f8f', '#f2f2f2', '#d10f1f'].forEach((c, i) =>
+        add('box', c, xrr + 1 + i * 1.2, y(P.belt - 1.6), sz * (Wd / 2 + 0.05), 1.2, 1.4, 0.3),
+      );
+  },
+  quad: ({ L, Wd, add, base }) => {
+    for (const z of [-0.3, -0.2, 0.2, 0.3])
+      add('cyl', '#9aa0a6', -L / 2 - 0.6, base + 1.6, z * Wd, 1, 2, 1, 0, PI / 2);
+  },
+  p911: ({ L, Wd, col, add, y, P }) => {
+    for (const sz of [-1, 1]) add('box', col, L / 2 - 6, y(P.nose + 1), sz * (Wd / 2 - 2.6), 10, 2.4, 5); // ailes avant bombées
+    add('box', col, -L / 2 + 2, y(P.tail + 0.6), 0, 3, 0.8, Wd - 3); // becquet canard
+    add('box', '#151515', -L / 2 + 6, y(P.tail + 0.6), 0, 5, 0.3, Wd - 8); // grille du moteur arrière
+  },
+  intakes: ({ add, y, P, xrr, Wd }) => {
+    for (const sz of [-1, 1])
+      add('box', '#111', xrr + 2, y(P.belt * 0.55), sz * (Wd / 2 + 0.1), 7, P.belt * 0.5, 0.6); // prises d'air latérales
+  },
+  chiron: ({ add, y, P, xrr, Wd, xrf }) => {
+    for (const sz of [-1, 1])
+      add(
+        'box',
+        '#151515',
+        xrr + 3,
+        y(P.belt * 0.55),
+        sz * (Wd / 2 + 0.15),
+        3,
+        P.belt + 1,
+        0.5,
+        0,
+        sz * 0.25,
+      ); // le C sur le flanc
+    add('box', '#9aa0a6', (xrr + xrf) / 2 - 6, y(P.roof + 1), 0, 14, 1, 1); // arête sur le toit
+  },
+};
+/* voitures hors gabarit */
+const CUSTOM = {
+  /** 2 CV : caisse étroite et haute, ailes séparées, phares sur l'aile, capot nervuré, toit en toile. */
+  deuxcv({ L, Wd, base, dead, col, add, slope, axle, plates, tails }) {
+    const w = Wd - 4,
+      top = base + 18,
+      canvas = dead ? '#1a1716' : '#3b3b3b';
+    add('box', col, -2, base + 5, 0, L - 10, 8, w); // caisse
+    add('box', col, -L / 2 + 6, base + 10, 0, 8, 8, w); // malle arrière
+    slope(-L / 2 + 10, top - 1, -L / 2 + 2, base + 9, w, col, 5); // dos arrondi
+    add('box', GLASS, -1, base + 13, 0, 14, 6, w - 0.6);
+    slope(6.5, top - 1, 8.5, base + 10, w - 0.6, GLASS, 2); // pare-brise presque droit
+    add('box', canvas, -2, top - 0.6, 0, 16, 1.2, w - 0.6); // toit en toile bombé
+    add('box', canvas, -2, top + 0.2, 0, 13, 0.8, w - 3);
+    // capot étroit et plongeant, nervuré, jusqu'à la petite calandre
+    slope(8.5, base + 10, L / 2 - 0.5, base + 6.5, w * 0.72, col, 4);
+    for (let k = -1; k <= 1; k++) slope(9, base + 10.3, L / 2 - 1, base + 6.8, 0.4, shade(col, -0.18), 0.3);
+    for (const sz of [-1, 1]) {
+      add('box', col, L / 2 - 7, base + 5.5, sz * (Wd / 2 - 2), 12, 4, 4); // aile avant
+      add('box', col, -L / 2 + 8, base + 5, sz * (Wd / 2 - 2.2), 9, 5, 3.6); // aile arrière (jupe)
+      if (!dead) add('sphere', LAMP, L / 2 - 3, base + 9.5, sz * (Wd / 2 - 3.5), 2, 2, 2); // phare sur l'aile
+    }
+    axle(L / 2 - 7, 0.9);
+    axle(-L / 2 + 8, 0.9);
+    if (dead) return top;
+    add('box', '#9aa0a6', L / 2 + 0.2, base + 5.5, 0, 0.5, 3, w * 0.42); // petite calandre
+    for (const dy of [0.2, 1.2])
+      for (const sz of [-1, 1])
+        add('box', '#e6e6e6', L / 2 + 0.5, base + 5.4 + dy, sz * 1.1, 0.4, 0.4, 2.4, sz * -0.45);
+    plates(base + 3);
+    tails(base + 7, 1.6, 1.6, w / 2 - 1);
+    return top;
+  },
+};
 /* utilitaires et poids lourds (+x = l'avant, +z = le côté droit, celui des portes du bus) */
 const HEAVY = {
   /** Fourgon : capot court, pare-brise incliné, caisse haute (Kangoo, Trafic, Master, fourgon CRS). */

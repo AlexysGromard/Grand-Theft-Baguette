@@ -130,7 +130,6 @@ const MODELS = {
     sound: 'small',
     roll: 2.2, // suspension très souple : beaucoup de roulis
     round: 9,
-    cv: true,
     colors: ['#b8a07a', '#8c2f39', '#3d5a80'],
   },
   scooter: {
@@ -233,8 +232,7 @@ const MODELS = {
     mass: 1.5,
     rails: true,
     sound: 'diesel',
-    bh: 10, // SUV : caisse haute
-    cabinH: 7,
+    bh: 10, // SUV : caisse haute,
     roll: 1.2,
     colors: ['#2b2b2b', '#e8e8e8', '#7b8794', '#8a1c1c'],
   },
@@ -250,7 +248,6 @@ const MODELS = {
     turn: 0.047,
     grip: 0.19,
     mass: 1.5,
-    rake: [1.3, 1.1],
     sound: 'diesel',
     roll: 1.5, // suspension hydropneumatique
     colors: ['#1f1f1f', '#5d6670', '#2a3b5c'],
@@ -331,8 +328,6 @@ const MODELS = {
     mass: 1.1,
     sound: 'super',
     bh: 6.5,
-    cabinH: 5,
-    cabin: 0.4,
     colors: ['#1d4fa8', '#f2f2f2', '#151515'],
   },
   m3: {
@@ -347,7 +342,6 @@ const MODELS = {
     turn: 0.055,
     grip: 0.22, // propulsion joueuse : ça glisse
     mass: 1.7,
-    rake: [1.3, 1.1],
     sound: 'super',
     colors: ['#1e5a8c', '#151515', '#f2f2f2', '#6b7a3a'],
   },
@@ -363,10 +357,7 @@ const MODELS = {
     turn: 0.05,
     grip: 0.26,
     mass: 2.1,
-    rake: [1.6, 0.4],
-    sound: 'super',
-    cabin: 0.62, // break : pavillon long
-    cabinX: -0.08,
+    sound: 'super', // break : pavillon long,
     colors: ['#7a7f87', '#151515', '#f2f2f2'],
   },
   p911: {
@@ -383,9 +374,6 @@ const MODELS = {
     mass: 1.5,
     sound: 'super',
     bh: 6.5,
-    cabinH: 5.5,
-    cabin: 0.44,
-    cabinX: -0.04,
     colors: ['#c0c0c0', '#c8102e', '#151515', '#f2c14e'],
   },
   ferrari: {
@@ -402,9 +390,6 @@ const MODELS = {
     mass: 1.5,
     sound: 'super',
     bh: 5.5,
-    cabinH: 4.5,
-    cabin: 0.34,
-    cabinX: 0.04,
     spoiler: true,
     fragile: 1.6, // carbone : chaque choc coûte cher
     colors: ['#d40000', '#f2c14e', '#151515'],
@@ -423,9 +408,6 @@ const MODELS = {
     mass: 1.6,
     sound: 'super',
     bh: 5.5,
-    cabinH: 4.5,
-    cabin: 0.36,
-    cabinX: 0.04,
     spoiler: true,
     fragile: 1.6,
     colors: ['#7ac143', '#f2c14e', '#e86a10', '#f2f2f2'],
@@ -444,8 +426,6 @@ const MODELS = {
     mass: 2,
     sound: 'super',
     bh: 5.5,
-    cabinH: 4.5,
-    cabin: 0.36,
     fragile: 1.6,
     colors: ['#1d3c78', '#151515', '#c8102e'],
   },
