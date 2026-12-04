@@ -1,0 +1,114 @@
+// Ce qui ne concerne que le joueur de ce navigateur : ses commandes, lues au clavier, à la souris et à la
+// caméra, et les réactions aux événements de la simulation.
+import { sfxBoom, updAudio } from '../audio/audio.js';
+import { on } from '../core/events.js';
+import { settings } from '../core/settings.js';
+import { K, S, cam, mouse, player, pp } from '../core/state.js';
+import { hyp } from '../core/utils.js';
+import { aimTarget, mouseGround } from '../render/three/camera.js';
+import { openShop } from '../ui/shop.js';
+import { ORIGIN } from '../world/layout.js';
+import { updGps } from './gps.js';
+import { updSave } from './save.js';
+import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
+
+/** Remplit player.cmd une fois par image, avant la simulation. */
+function readInput() {
+  const c = player.cmd,
+    fwd = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),
+    strafe = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
+  c.fwd = fwd;
+  c.strafe = strafe;
+  c.fire = mouse.down;
+  c.brake = !!K.Space;
+  c.run = !!(K.ShiftLeft || K.ShiftRight);
+  c.steering = settings.steering;
+  c.yaw = viewYaw();
+  c.look = c.aiming = c.turn = false;
+  c.mx = c.my = 0;
+  // moveYaw garde un repère d'une image à l'autre : on ne l'appelle que lorsque le joueur marche
+  if (!S.running || S.over || player.car) return;
+  const tps = isThirdPerson();
+  c.aiming = tps && (view.aiming || mouse.down);
+  c.turn = tps && !c.aiming;
+  if (tps) {
+    // 3e personne : avancer = vers où regarde la caméra
+    const yaw = moveYaw(fwd, strafe),
+      fx = Math.cos(yaw),
+      fy = Math.sin(yaw);
+    c.mx = fx * fwd - fy * strafe;
+    c.my = fy * fwd + fx * strafe;
+  } else {
+    // vue du dessus : avancer = vers le haut de l'écran (le nord)
+    c.mx = strafe;
+    c.my = -fwd;
+  }
+  // en visée (ou en tirant), le personnage regarde vers le viseur au centre de l'écran ; vue du dessus : la souris
+  if (c.aiming) {
+    const t = aimTarget();
+    c.look = true;
+    c.lookX = t.x;
+    c.lookY = t.y;
+  } else if (!tps) {
+    const hp = mouseGround();
+    if (hp) {
+      c.look = true;
+      c.lookX = hp.x;
+      c.lookY = hp.z;
+    }
+  }
+}
+
+function updCamera(dt) {
+  const P = pp();
+  let tx = P.x,
+    ty = P.y;
+  if (player.car) {
+    const c = player.car;
+    tx += c.vx * 14;
+    ty += c.vy * 14;
+  }
+  if (!S.running) {
+    const t = S.time * 0.004;
+    tx = 1900 + ORIGIN + Math.cos(t) * 260;
+    ty = 1700 + ORIGIN + Math.sin(t * 0.8) * 200;
+  }
+  const k = 1 - Math.pow(0.9, dt);
+  cam.x += (tx - cam.x) * k;
+  cam.y += (ty - cam.y) * k;
+}
+/** Après la simulation : caméra, vue, sons continus, GPS et sauvegarde du joueur local. */
+function updLocal(dt) {
+  updCamera(dt);
+  updView(dt);
+  updAudio(dt);
+  if (S.running) {
+    updGps(dt);
+    updSave();
+  }
+}
+
+on('vehicleChange', (pl, fromYaw) => {
+  if (pl === player) onVehicleChange(fromYaw);
+});
+on('shop', (shop, pl) => {
+  if (pl === player) openShop(shop);
+});
+// mort ou arrestation : il faudra recliquer pour tirer
+on('playerDown', (pl) => {
+  if (pl === player) mouse.down = false;
+});
+on('respawn', (pl) => {
+  if (pl !== player) return;
+  cam.x = player.x;
+  cam.y = player.y;
+});
+// explosion : secousse et volume selon la distance à la caméra
+on('explosion', (x, y) => {
+  const d = hyp(x - cam.x, y - cam.y);
+  if (d >= 900) return;
+  S.shake = Math.max(S.shake, 14 * (1 - d / 900));
+  sfxBoom(1 - d / 900);
+});
+
+export { readInput, updLocal };

@@ -1,9 +1,9 @@
 // Pigeons : des groupes posés sur les places, dans le parc, près des terrasses et sur les trottoirs.
 // Ils picorent, s'envolent quand on approche (à pied, en voiture rapide, ou au moindre coup de feu)
 // et vont se reposer plus loin, hors de vue.
-import { sfxNoise } from '../audio/audio.js';
-import { S, cam, player, pp } from '../core/state.js';
-import { hyp, pick, rand } from '../core/utils.js';
+import { sfxNear } from '../core/sfx.js';
+import { S } from '../core/state.js';
+import { hyp, pick, rand, rnd } from '../core/utils.js';
 import { blocks, insideSolid, perimPos } from '../world/city.js';
 import { PROPS } from '../world/props.js';
 import { ORIGIN } from '../world/layout.js';
@@ -20,7 +20,7 @@ const flocks = [];
 /** Un endroit où se poser : place, parc, terrasse de café ou trottoir. */
 function landingSpot() {
   for (let tries = 0; tries < 20; tries++) {
-    const r = Math.random();
+    const r = rnd();
     let x, y;
     const open = blocks
       .flat()
@@ -83,17 +83,16 @@ function scare(f, tx, ty) {
     b.vz = rand(1.6, 2.4);
     b.a = a;
   }
-  if (hyp(f.x - cam.x, f.y - cam.y) < 600) sfxNoise(0.35, 0.12, 2200, 'bandpass'); // battements d'ailes
+  sfxNear(f.x, f.y, 600, 'noise', 0.35, 0.12, 2200, 'bandpass'); // battements d'ailes
 }
 
 function updPigeons(dt) {
   if (!flocks.length) initPigeons();
-  const P = pp();
   for (const f of flocks) {
     if (!f.flying) {
       // menaces : le joueur à pied, une voiture qui roule vite, un coup de feu
       let threat = null;
-      if (!player.car && hyp(P.x - f.x, P.y - f.y) < SCARE_FOOT) threat = P;
+      for (const pl of S.players) if (!pl.car && hyp(pl.x - f.x, pl.y - f.y) < SCARE_FOOT) threat = pl;
       if (!threat)
         for (const c of S.cars)
           if (!c.parked && hyp(c.vx, c.vy) > 2.5 && hyp(c.x - f.x, c.y - f.y) < SCARE_CAR) {
@@ -109,7 +108,7 @@ function updPigeons(dt) {
       for (const b of f.birds) {
         b.t += dt;
         // petits pas de temps en temps
-        if (Math.random() < 0.01 * dt) {
+        if (rnd() < 0.01 * dt) {
           b.a += rand(-1, 1);
           b.x += Math.cos(b.a) * 2;
           b.y += Math.sin(b.a) * 2;

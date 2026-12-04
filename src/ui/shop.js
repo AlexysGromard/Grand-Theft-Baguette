@@ -1,13 +1,12 @@
-// Boutiques : catalogue, achats, interface et livraisons du grec.
-import { sfxCoin } from '../audio/audio.js';
+// Boutiques : catalogue, achats et interface.
+import { sfxCoin } from '../core/sfx.js';
 import { JOKES, NEWS } from '../audio/radioScript.js';
-import { S, player, pp, releaseInput } from '../core/state.js';
-import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
+import { S, player, releaseInput } from '../core/state.js';
+import { fmt, pick, shade } from '../core/utils.js';
 import { exitCar, heal } from '../entities/player.js';
-import { obj, toast } from '../game/objectives.js';
-import { popText } from '../systems/effects.js';
+import { obj } from '../game/objectives.js';
 import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
-import { landBlocks, perimPos } from '../world/city.js';
+import { startJob } from '../systems/jobs.js';
 
 /* boutiques UI */
 const SHOPDESC = {
@@ -47,7 +46,7 @@ const ITEMS = {
       d: '+25 PV. Pur beurre, évidemment.',
       p: 1.5,
       f: () => {
-        heal(25);
+        heal(player, 25);
       },
     },
     {
@@ -55,7 +54,7 @@ const ITEMS = {
       d: '+50 PV. (Ou chocolatine, on va pas se battre.)',
       p: 1.8,
       f: () => {
-        heal(50);
+        heal(player, 50);
       },
     },
   ],
@@ -72,7 +71,7 @@ const ITEMS = {
       d: "+5 PV et une blague nulle sur l'emballage.",
       p: 0.2,
       f: () => {
-        heal(5);
+        heal(player, 5);
         return pick(JOKES);
       },
     },
@@ -171,7 +170,7 @@ const ITEMS = {
       f: () => {
         const c = player.car;
         const v = Math.round((PRICE[c.model] || 300) * (0.4 + (0.6 * c.hp) / 100) * (c.tuned ? 1.3 : 1));
-        exitCar();
+        exitCar(player);
         c.remove = true;
         player.money += v;
         obj('revente');
@@ -207,7 +206,7 @@ const ITEMS = {
       d: '+60 PV.',
       p: 7,
       f: () => {
-        heal(60);
+        heal(player, 60);
         obj('grec');
       },
     },
@@ -216,7 +215,7 @@ const ITEMS = {
       d: '+10 PV, la bouche en feu.',
       p: 0.5,
       f: () => {
-        heal(10);
+        heal(player, 10);
       },
     },
     {
@@ -224,7 +223,7 @@ const ITEMS = {
       d: '+15 PV.',
       p: 2,
       f: () => {
-        heal(15);
+        heal(player, 15);
       },
     },
     {
@@ -234,7 +233,7 @@ const ITEMS = {
       job: true,
       f: () => {
         if (S.job) return "!T'as déjà une livraison en cours.";
-        startJob();
+        startJob(player);
         return 'Commande en main ! Suis le GPS. 🛵';
       },
     },
@@ -345,42 +344,6 @@ function buy(i) {
   renderShop();
   smsg.textContent = r || pick(['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !']);
 }
-function startJob() {
-  const P = pp();
-  for (let t = 0; t < 60; t++) {
-    const b = landBlocks[ri(0, landBlocks.length - 1)],
-      q = perimPos(b.pr, rand(0, b.pr.P)),
-      d = hyp(q[0] - P.x, q[1] - P.y);
-    if (d < 700) continue;
-    S.job = {
-      x: q[0],
-      y: q[1],
-      t: Math.round(d / 2.6 + 900),
-      reward: Math.round(40 + d * 0.12),
-      name: b.name,
-    };
-    return;
-  }
-}
-function updJob(dt) {
-  const j = S.job;
-  if (!j || S.over) return;
-  j.t -= dt;
-  const P = pp();
-  if (hyp(j.x - P.x, j.y - P.y) < 40) {
-    const bonus = Math.round(j.t / 60) * 2;
-    player.money += j.reward + bonus;
-    popText(j.x, j.y - 16, `+${j.reward + bonus} €`, '#7fe08a', 22);
-    toast(`🛵 Livré à ${j.name} ! ${j.reward} € + ${bonus} € de pourboire`);
-    sfxCoin();
-    obj('livraison');
-    S.job = null;
-    S.jobs = (S.jobs || 0) + 1;
-  } else if (j.t <= 0) {
-    toast('🥶 Trop tard, le grec est froid. Client furieux, pas de paie.');
-    S.job = null;
-  }
-}
 function closeShop() {
   S.shop = null;
   shopEl.classList.add('hidden');
@@ -388,4 +351,4 @@ function closeShop() {
 }
 document.getElementById('sclose').onclick = closeShop;
 
-export { buy, closeShop, openShop, updJob };
+export { buy, closeShop, openShop };

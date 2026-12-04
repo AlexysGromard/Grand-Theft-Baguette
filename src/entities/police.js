@@ -1,6 +1,6 @@
 // Voitures de police : apparition, navigation et poursuite.
-import { S, player, pp, viewR } from '../core/state.js';
-import { PI, angDiff, clamp, hyp, pick, rand, ri } from '../core/utils.js';
+import { S, nearestPlayer, posOf, viewR } from '../core/state.js';
+import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd } from '../core/utils.js';
 import { COP_SAY, CRS_SAY, makePed, say } from './peds.js';
 import { carPhysics } from './carPhysics.js';
 import { makeCar } from './vehicles.js';
@@ -11,7 +11,7 @@ import { LANE, NB, ORIGIN, RC, RING, WORLD } from '../world/layout.js';
 /* police */
 function roadPointNear(P, dmin, dmax) {
   for (let t = 0; t < 50; t++) {
-    const h = Math.random() < 0.5,
+    const h = rnd() < 0.5,
       k = ri(0, NB),
       al = rand(80, WORLD - 80),
       lane = pick([-1, 1]) * LANE;
@@ -25,14 +25,18 @@ function roadPointNear(P, dmin, dmax) {
   }
   return null;
 }
-function spawnCopCar(model) {
-  const P = pp();
+/** Le joueur que poursuit une voiture ou un agent, s'il est toujours en jeu et recherché. */
+const chased = (e) => (e.target && e.target.wanted > 0 && S.players.includes(e.target) ? e.target : null);
+
+function spawnCopCar(model, pl) {
+  const P = posOf(pl);
   const q = roadPointNear(P, viewR() + 60, 1300);
   if (!q) return;
   const c = makeCar(model, q.x, q.y, q.a);
   c.cop = true;
   c.driver = true;
   c.siren = true;
+  c.target = pl;
   c.vx = Math.cos(q.a) * 4;
   c.vy = Math.sin(q.a) * 4;
   S.cars.push(c);
@@ -50,19 +54,22 @@ function deploy(c) {
     );
     p.state = 'chase';
     p.van = true;
+    p.target = c.target;
     collideCircle(p, 0, 0, 7);
     if (i === 0) say(p, pick(c.m.crs ? CRS_SAY : COP_SAY));
     S.peds.push(p);
   }
 }
 function updCopCar(c, dt) {
-  const P = pp();
-  if (S.wanted === 0) {
+  const pl = chased(c);
+  if (!pl) {
     c.siren = false;
     carPhysics(c, 0.5, 0, false, dt);
-    if (hyp(P.x - c.x, P.y - c.y) > 1300) c.remove = true;
+    const near = nearestPlayer(c.x, c.y);
+    if (!near || hyp(posOf(near).x - c.x, posOf(near).y - c.y) > 1300) c.remove = true;
     return;
   }
+  const P = posOf(pl);
   c.siren = true;
   const d = hyp(P.x - c.x, P.y - c.y),
     nav = navTarget(c, P),
@@ -71,7 +78,7 @@ function updCopCar(c, dt) {
   const diff = angDiff(c.a, Math.atan2(ty - c.y, tx - c.x));
   let thr = 1,
     steer = clamp(diff * 2.2, -1, 1);
-  if (!player.car && d < 170 && !nav) {
+  if (!pl.car && d < 170 && !nav) {
     thr = c.fwd > 0.3 ? -1 : 0;
     if (Math.abs(c.fwd) < 0.7 && !c.deployed) deploy(c);
   } else if (Math.abs(diff) > 1.4 && d < 260) thr = 0.4;
@@ -89,4 +96,4 @@ function updCopCar(c, dt) {
   carPhysics(c, thr, steer, false, dt);
 }
 
-export { deploy, spawnCopCar, updCopCar };
+export { chased, deploy, spawnCopCar, updCopCar };

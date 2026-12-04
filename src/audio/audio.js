@@ -1,4 +1,5 @@
 // Sons synthétisés avec la Web Audio API (aucun fichier audio).
+import { on } from '../core/events.js';
 import { S, cam, player } from '../core/state.js';
 import { settings } from '../core/settings.js';
 import { hyp } from '../core/utils.js';
@@ -120,6 +121,28 @@ function sfxHonk(v) {
     sfxBeep(466, 0.2, 'square', 0.07 * v);
   }, 220);
 }
+
+// sons demandés par la simulation (voir core/sfx.js)
+const SOUNDS = {
+  alert: sfxAlert,
+  beep: sfxBeep,
+  boom: sfxBoom,
+  coin: sfxCoin,
+  crash: sfxCrash,
+  flash: sfxFlash,
+  gun: sfxGun,
+  hit: sfxHit,
+  honk: sfxHonk,
+  noise: sfxNoise,
+  scrape: sfxScrape,
+  shotgun: sfxShotgun,
+  thump: sfxThump,
+};
+on('sfx', (name, args, at) => {
+  if (!Object.hasOwn(SOUNDS, name)) return;
+  if (at && hyp(at.x - cam.x, at.y - cam.y) >= at.range) return;
+  SOUNDS[name](...args);
+});
 
 const VOICES = 3, // moteurs d'autres voitures entendus en même temps
   HEAR = 650, // distance d'écoute des autres moteurs

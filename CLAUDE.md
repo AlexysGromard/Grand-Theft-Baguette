@@ -22,7 +22,7 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
   `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`
 - `entities/` : joueur, piétons, véhicules, police. Conduite : réglages communs dans `TUNE`
   (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`
-- `systems/` : effets, ramassables, pigeons
+- `systems/` : effets, ramassables, livraisons, pigeons, bateaux
 - `game/` : boucle de mise à jour, vues et caméra, sauvegarde, objectifs
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
 - `render/three/` : scène 3D. `city3d.js` construit le décor statique puis le fusionne (`staticMerge.js`) ;
@@ -53,6 +53,13 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - Sécurité : aucune ressource externe (CSP stricte injectée au build, polices auto-hébergées) ; toute
   donnée lue depuis `localStorage` passe par la validation de `saveFormat.js`.
 - `three` est figé en 0.187.0 car `postprocessing` exige `<0.188`. Ne pas le mettre à jour seul.
+
+- **Simulation sans navigateur** (`entities/`, `systems/`, `game/update.js`, `game/objectives.js`) : ni DOM, ni
+  three.js, ni `audio/`, ni `ui/` (vérifié par `tests/simulation.test.js`, qui la fait tourner dans Node). Les sons
+  passent par `core/sfx.js`, le reste par `emit` (`core/events.js`) ; les entrées arrivent dans `player.cmd`
+  (rempli par `game/local.js`). Toujours passer le joueur concerné (`pl`) : plusieurs joueurs dans `S.players`,
+  `S.wanted`, `S.over`... ne sont que des raccourcis vers le joueur local pour l'interface. Hasard : `rnd`, `rand`,
+  `pick` de `core/utils.js`, jamais `Math.random`. Tout ce qui dépend du temps se multiplie par `dt` (pas fixe).
 
 ## Pièges connus
 
