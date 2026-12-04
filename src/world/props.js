@@ -3,9 +3,9 @@
 // et terrasses de café. Les objets imposants deviennent des obstacles (ajoutés aux `solids` du bloc).
 import { mulberry } from '../core/utils.js';
 import { blocks } from './city.js';
-import { HALF_ROAD } from './layout.js';
+import { RING } from './layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from './places.js';
-import { BRIDGES, DECK_HALF } from './seine.js';
+import { BRIDGES } from './seine.js';
 
 const CURB = 10; // distance au bord du trottoir côté rue (les passants marchent au milieu, à 20)
 const FACADE = 31; // bande côté façade (terrasses)
@@ -23,15 +23,15 @@ const FOOTPRINT = {
 
 // Bouches de métro : quelques stations célèbres (bloc, côté, position le long du trottoir).
 const METROS = [
-  { bx: 1, by: 1, side: 'S', t: 470, name: 'Opéra' },
-  { bx: 2, by: 1, side: 'E', t: 160, name: 'Bastille' },
-  { bx: 2, by: 2, side: 'N', t: 150, name: 'République' },
-  { bx: 2, by: 3, side: 'N', t: 470, name: 'Gare du Nord' },
-  { bx: 5, by: 0, side: 'S', t: 300, name: 'Abbesses' },
-  { bx: 5, by: 2, side: 'W', t: 200, name: 'Nation' },
-  { bx: 6, by: 3, side: 'N', t: 300, name: "Place d'Italie" },
-  { bx: 6, by: 6, side: 'E', t: 250, name: 'Denfert-Rochereau' },
-  { bx: 2, by: 6, side: 'N', t: 110, name: 'Bir-Hakeim' },
+  { bx: RING + 1, by: RING + 1, side: 'S', t: 470, name: 'Opéra' },
+  { bx: RING + 2, by: RING + 1, side: 'E', t: 160, name: 'Bastille' },
+  { bx: RING + 2, by: RING + 2, side: 'N', t: 150, name: 'République' },
+  { bx: RING + 2, by: RING + 3, side: 'N', t: 470, name: 'Gare du Nord' },
+  { bx: RING + 5, by: RING + 0, side: 'S', t: 300, name: 'Abbesses' },
+  { bx: RING + 5, by: RING + 2, side: 'W', t: 200, name: 'Nation' },
+  { bx: RING + 6, by: RING + 3, side: 'N', t: 300, name: "Place d'Italie" },
+  { bx: RING + 6, by: RING + 6, side: 'E', t: 250, name: 'Denfert-Rochereau' },
+  { bx: RING + 2, by: RING + 6, side: 'N', t: 110, name: 'Bir-Hakeim' },
 ];
 
 const CHOICES = {
@@ -70,6 +70,7 @@ function generateProps() {
     const rnd = mulberry(1905 + b.bx * 7919 + b.by * 104729);
     const len = b.x1 - b.x0;
     // la Seine n'a de trottoirs que le long des quais
+    if (b.type === 'periph') continue; // ni trottoir ni passants sur le périph
     for (const side of b.type === 'seine' ? ['N', 'S'] : ['N', 'S', 'W', 'E']) {
       // emplacements à éviter le long de ce côté : portes, radars, arbres, bouches de métro
       const busy = [];
@@ -80,13 +81,13 @@ function generateProps() {
       for (const s of SHOPS) if (s.b === b) avoid(s.dx, s.dy, 45);
       avoid(POLICE_DOOR.x, POLICE_DOOR.y, 45);
       for (const r of RADARS) {
-        const bx = r.ax === 'h' ? r.x : r.x + HALF_ROAD + 10,
-          by = r.ax === 'h' ? r.y + HALF_ROAD + 10 : r.y;
+        const bx = r.ax === 'h' ? r.x : r.x + r.off,
+          by = r.ax === 'h' ? r.y + r.off : r.y;
         avoid(bx, by, 25);
       }
       for (const [x, y] of b.trees) avoid(x, y, 24);
       // le débouché des ponts reste dégagé
-      if (b.type === 'seine') for (const br of BRIDGES) busy.push([br.x - b.x0, DECK_HALF + 10]);
+      if (b.type === 'seine') for (const br of BRIDGES) busy.push([br.x - b.x0, br.half + 10]);
       const metro = METROS.find((m) => m.bx === b.bx && m.by === b.by && m.side === side);
       if (metro) busy.push([metro.t, 40]);
       const free = (t, r) =>

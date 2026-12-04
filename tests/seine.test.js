@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blocks, insideSolid, landBlocks } from '../src/world/city.js';
 import { findRoute } from '../src/world/gps.js';
-import { LANE, NB, NR, RC } from '../src/world/layout.js';
+import { LANE, NB, NR, RC, RING } from '../src/world/layout.js';
 import { navTarget } from '../src/world/navigation.js';
 import { PROPS } from '../src/world/props.js';
 import {
@@ -14,13 +14,15 @@ import {
   edgeOpen,
 } from '../src/world/seine.js';
 
+const PC = (k) => RC(k + RING); // carrefours de Paris (la grille commence par la banlieue et le périph)
+
 const carBridges = BRIDGES.filter((b) => b.cars);
 const inWater = (x, y) =>
   blocks.flat().some((b) => b.solids.some((s) => s.water && x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1));
 
 describe('la Seine', () => {
   it('traverse toute la carte : on ne passe pas à pied sec hors des ponts', () => {
-    for (let x = 1; x < RC(NB) + 80; x += 7) {
+    for (let x = 0.5; x < RC(NB) + 80; x += 7) {
       if (bridgeAt(x, RIVER_MID)) continue;
       expect(insideSolid(x, RIVER_MID), `x=${x}`).toBe(true);
     }
@@ -33,12 +35,13 @@ describe('la Seine', () => {
   });
 
   it('les balles passent au-dessus de l’eau', () => {
-    expect(insideSolid(RC(4), RIVER_MID)).toBe(true);
-    expect(insideSolid(RC(4), RIVER_MID, true)).toBe(false);
+    expect(insideSolid(PC(5), RIVER_MID)).toBe(true);
+    expect(insideSolid(PC(5), RIVER_MID, true)).toBe(false);
   });
 
   it('les quais restent des rues : on longe la Seine des deux côtés', () => {
-    for (let x = RC(0); x <= RC(NB); x += 20) {
+    for (let x = PC(0); x <= PC(8); x += 20) {
+      // dans Paris : le périph coupe les quais à ses bords
       expect(insideSolid(x, RC(SEINE_ROW))).toBe(false);
       expect(insideSolid(x, RC(SEINE_ROW + 1))).toBe(false);
     }
@@ -78,7 +81,7 @@ describe('réseau routier et Seine', () => {
   });
 
   it('le GPS passe par un pont pour changer de rive', () => {
-    const r = findRoute(RC(4), RC(2), RC(4), RC(7));
+    const r = findRoute(PC(4), PC(2), PC(4), PC(7));
     const crossing = r.road.filter((p, k) => k > 0 && r.road[k - 1].y < RIVER_MID !== p.y < RIVER_MID);
     expect(crossing).toHaveLength(1);
     expect(carBridges.map((b) => b.x)).toContain(crossing[0].x);
@@ -91,13 +94,13 @@ describe('réseau routier et Seine', () => {
   });
 
   it('un point au bord de l’eau est ramené sur le quai, pas sur une rue coupée', () => {
-    const r = findRoute(RC(4), RC(2), RC(4), RIVER.y0 + 5);
+    const r = findRoute(PC(4), PC(2), PC(4), RIVER.y0 + 5);
     expect(r.road.at(-1).y).toBe(RC(SEINE_ROW));
   });
 
   it('la police rejoint l’autre rive par un pont', () => {
-    const P = { x: RC(4), y: RC(7) },
-      e = { x: RC(4), y: RC(4), navT: 0 };
+    const P = { x: PC(4), y: PC(7) },
+      e = { x: PC(4), y: PC(4), navT: 0 };
     let crossedAt = null;
     for (let step = 0; step < 30 && !crossedAt; step++) {
       e.navT = 0;

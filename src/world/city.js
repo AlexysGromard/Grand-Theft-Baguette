@@ -1,6 +1,7 @@
 // Génération des blocs de la ville et collisions avec le décor.
 import { clamp, hyp, mulberry } from '../core/utils.js';
-import { BT, CELL, CITE, NB, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
+import { BT, CELL, CITE, CITE_AT, NB, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
+import { isRing, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
 
 // un tirage seedé par bloc : changer un quartier ne redistribue pas les arbres et les toits des autres
@@ -101,7 +102,7 @@ function buildBlocks() {
             }
           }
       } else if (t === 'cite') {
-        const L = CITE[bx + ',' + by](I.x0, I.y0, I.x1, I.y1);
+        const L = CITE[CITE_AT[bx + ',' + by]](I.x0, I.y0, I.x1, I.y1);
         b.cite = L;
         for (const r of L.bars) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
         if (L.shop) b.solids.push({ x0: L.shop[0], y0: L.shop[1], x1: L.shop[2], y1: L.shop[3] });
@@ -179,6 +180,13 @@ function buildBlocks() {
         b.solids.push({ x0: cx - FOUNTAIN, y0: cy - FOUNTAIN, x1: cx + FOUNTAIN, y1: cy + FOUNTAIN });
       } else if (t === 'seine') {
         for (const r of waterRects(bx)) b.solids.push(r);
+        if (isRing(bx, by)) for (const r of periphSolids(bx, by, true)) b.solids.push(r);
+      } else if (t === 'periph') {
+        for (const r of periphSolids(bx, by, false)) b.solids.push(r);
+        // arbres sur les talus
+        for (const r of b.solids.filter((q) => q.talus))
+          for (let k = 0; k < ((r.x1 - r.x0) * (r.y1 - r.y0)) / 9000; k++)
+            b.ptrees.push([rr(r.x0 + 16, r.x1 - 16), rr(r.y0 + 16, r.y1 - 16), rr(13, 20)]);
       } else if (t === 'trocadero') {
         // palais de Chaillot : deux ailes au nord qui s'ouvrent vers la Seine, bassin au milieu des jardins
         const cx = (I.x0 + I.x1) / 2;
@@ -208,7 +216,7 @@ function buildBlocks() {
     }
 }
 buildBlocks();
-const landBlocks = blocks.flat().filter((b) => b.type !== 'seine');
+const landBlocks = blocks.flat().filter((b) => b.type !== 'seine' && b.type !== 'periph');
 function blockAt(x, y) {
   const bx = Math.floor(x / SEG),
     by = Math.floor(y / SEG);

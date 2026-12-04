@@ -5,8 +5,9 @@ import { M, S, player, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp } from '../core/utils.js';
 import { gps, gpsHint } from '../game/gps.js';
 import { FOUNTAIN, blocks } from '../world/city.js';
-import { HALF_ROAD, NB, NR, RC, WORLD } from '../world/layout.js';
-import { BRIDGES, DECK_HALF, RIVER, SEINE_ROW } from '../world/seine.js';
+import { HALF_ROAD, NB, NR, RC, RING, WORLD } from '../world/layout.js';
+import { AXIS, CORNER_R, ROAD, WALL1 } from '../world/periph.js';
+import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
 import { rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
@@ -30,6 +31,7 @@ MAPC.width = MAPC.height = MAP_PX;
     parc: '#5f9e48',
     jardin: '#5f9e48',
     seine: '#4a82b0',
+    periph: '#6f8f4f',
     trocadero: '#d8d0c0',
     place: '#d8d0c0',
     cite: '#a8a59b',
@@ -112,7 +114,7 @@ MAPC.width = MAPC.height = MAP_PX;
   m.fillRect(0, RIVER.y0, WORLD, RIVER.y1 - RIVER.y0);
   for (const br of BRIDGES) {
     m.fillStyle = '#8f8b83';
-    m.fillRect(br.x - DECK_HALF, RIVER.y0 - 2, 2 * DECK_HALF, RIVER.y1 - RIVER.y0 + 4);
+    m.fillRect(br.x - br.half, RIVER.y0 - 2, 2 * br.half, RIVER.y1 - RIVER.y0 + 4);
     m.fillStyle = br.cars ? '#3b3e45' : '#cdbf96';
     m.fillRect(
       br.x - HALF_ROAD,
@@ -120,6 +122,17 @@ MAPC.width = MAPC.height = MAP_PX;
       2 * HALF_ROAD,
       RIVER.y1 - RIVER.y0 + (br.cars ? 80 : 0),
     );
+  }
+  // le périph : un anneau d'asphalte, glissières claires
+  for (const [w, c] of [
+    [WALL1, '#8f8b83'],
+    [ROAD, '#3b3e45'],
+  ]) {
+    m.strokeStyle = c;
+    m.lineWidth = 2 * w;
+    m.beginPath();
+    m.roundRect(AXIS.x0, AXIS.y0, AXIS.x1 - AXIS.x0, AXIS.y1 - AXIS.y0, CORNER_R);
+    m.stroke();
   }
   m.fillStyle = '#5f9e48';
   for (const [i, j] of ROUNDS) {
@@ -145,7 +158,7 @@ function pois() {
     if (m.type === 'metro')
       list.push({ x: m.x, y: m.y, icon: '🚇', bg: '#1f4a33', label: `Métro ${m.name}` });
   list.push({ x: POLICE_DOOR.x, y: POLICE_DOOR.y, icon: '🚔', bg: '#22305a', label: 'Commissariat central' });
-  list.push({ x: M.x, y: RC(2), icon: '✊', bg: '#ef4135', label: 'La manif' });
+  list.push({ x: M.x, y: RC(RING + 2), icon: '✊', bg: '#ef4135', label: 'La manif' });
   if (S.job)
     list.push({
       x: S.job.x,

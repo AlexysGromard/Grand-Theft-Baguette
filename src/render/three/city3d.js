@@ -5,6 +5,7 @@ import { PI, TAU } from '../../core/utils.js';
 import {
   cutRiver,
   drawBlock,
+  drawPeriph,
   drawQuays,
   drawRoads,
   drawShopFront,
@@ -15,8 +16,20 @@ import { box, ctex, mat, scene, worldUV } from './engine.js';
 import { seeThrough } from './seeThrough.js';
 import { mergeStatic } from './staticMerge.js';
 import { FOUNTAIN, blocks } from '../../world/city.js';
-import { HALF_ROAD, RC, WORLD } from '../../world/layout.js';
-import { BRIDGES, DECK_HALF, RIVER, RIVER_MID, WATER_DEPTH } from '../../world/seine.js';
+import { CELL, RC, SEG, WORLD } from '../../world/layout.js';
+import {
+  AXIS,
+  LANES,
+  MEDIAN,
+  PERIPH_HI,
+  PERIPH_LO,
+  PORTES,
+  ROAD,
+  isRing,
+  ringNearest,
+  ringPoint,
+} from '../../world/periph.js';
+import { BRIDGES, RIVER, RIVER_MID, WATER_DEPTH } from '../../world/seine.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { buildProps } from './props3d.js';
 import { buildHaussmannFacades } from './facades.js';
@@ -185,8 +198,8 @@ function blockRoofTex(b) {
 /* sol : on réutilise le plan 2D comme texture */
 {
   // découpé en tuiles : une seule texture deviendrait floue sur toute la ville (~1 px par unité ici)
-  const TILES = 2,
-    GS = 3072,
+  const TILES = 3,
+    GS = 2560,
     span = WORLD / TILES,
     gk = GS / span;
   for (let ty = 0; ty < TILES; ty++)
@@ -202,6 +215,7 @@ function blockRoofTex(b) {
           for (const row of blocks) for (const b of row) drawBlock(b);
           for (const s of SHOPS) drawShopFront(s);
           drawQuays();
+          drawPeriph();
           drawRoads(-200, -200, WORLD + 200, WORLD + 200);
           cutRiver();
         });
@@ -283,7 +297,7 @@ const waterTex = ctex(
   ])
     addBox(x0, z0, x1, z1, -WATER_DEPTH - 2, WATER_DEPTH + 1.5, stone);
   // parapets des quais, ouverts au débouché des ponts
-  const gaps = BRIDGES.map((br) => [br.x - DECK_HALF, br.x + DECK_HALF]).sort((a, b) => a[0] - b[0]);
+  const gaps = BRIDGES.map((br) => [br.x - br.half, br.x + br.half]).sort((a, b) => a[0] - b[0]);
   for (const [z0, z1] of [
     [RIVER.y0 - 6, RIVER.y0],
     [RIVER.y1, RIVER.y1 + 6],
@@ -298,42 +312,45 @@ const waterTex = ctex(
 }
 
 function buildBridge(br, stone) {
-  const x = br.x,
+  const DH = br.half,
+    x = br.x,
     zA = RIVER.y0,
     zB = RIVER.y1,
     span = zB - zA,
-    iron = M6(mat('#4b5a55'), mat('#5b6a65'));
+    iron = M6(mat('#4b5a55'), mat('#5b6a65')),
+    concrete = M6(mConcTop, mConcTop);
   // tablier vu de côté, sous la chaussée (le dessus est la texture du sol)
-  addBox(x - DECK_HALF, zA - 2, x + DECK_HALF, zB + 2, -12, 11.5, br.kind === 'metro' ? iron : stone);
+  addBox(
+    x - DH,
+    zA - 2,
+    x + DH,
+    zB + 2,
+    -12,
+    11.5,
+    br.kind === 'metro' ? iron : br.kind === 'periph' ? concrete : stone,
+  );
   // piles dans l'eau
   const piers = br.kind === 'pierre' ? 3 : 2;
   for (let i = 1; i <= piers; i++) {
     const z = zA + (span * i) / (piers + 1);
-    addBox(x - DECK_HALF - 6, z - 18, x + DECK_HALF + 6, z + 18, -WATER_DEPTH, WATER_DEPTH - 12, stone);
+    addBox(x - DH - 6, z - 18, x + DH + 6, z + 18, -WATER_DEPTH, WATER_DEPTH - 12, stone);
     if (br.kind === 'pierre')
       // demi-lunes du Pont Neuf : balcons en saillie au droit des piles
       for (const s of [-1, 1])
-        addBox(
-          x + s * DECK_HALF - (s > 0 ? 0 : 14),
-          z - 18,
-          x + s * DECK_HALF + (s > 0 ? 14 : 0),
-          z + 18,
-          0,
-          13,
-          stone,
-        );
+        addBox(x + s * DH - (s > 0 ? 0 : 14), z - 18, x + s * DH + (s > 0 ? 14 : 0), z + 18, 0, 13, stone);
   }
+  if (br.kind === 'periph') return; // glissières et lampadaires : voir le périph
   // garde-corps
   const rail = br.kind === 'metro' ? iron : stone,
     rh = br.kind === 'metro' ? 11 : 13;
   for (const s of [-1, 1]) {
-    const xa = x + s * DECK_HALF - (s > 0 ? 6 : 0);
+    const xa = x + s * DH - (s > 0 ? 6 : 0);
     addBox(xa, zA - 6, xa + 6, zB + 6, 0, rh, rail);
   }
   // réverbères le long des trottoirs
   for (let z = zA + 50; z < zB - 20; z += 120)
     for (const s of [-1, 1]) {
-      const lx = x + s * (DECK_HALF - 10);
+      const lx = x + s * (DH - 10);
       addBox(lx - 1.5, z - 1.5, lx + 1.5, z + 1.5, 0, 42, M6(mat('#555'), mat('#555')));
       addBox(lx - 4, z - 4, lx + 4, z + 4, 42, 8, M6(mat('#fff'), mat('#555')));
     }
@@ -341,7 +358,7 @@ function buildBridge(br, stone) {
     // les quatre aigles impériaux sur leurs socles, aux extrémités
     for (const s of [-1, 1])
       for (const z of [zA - 14, zB + 14]) {
-        const px = x + s * (DECK_HALF - 10);
+        const px = x + s * (DH - 10);
         addBox(px - 7, z - 7, px + 7, z + 7, 0, 22, stone);
         addBox(px - 4, z - 6, px + 4, z + 6, 22, 9, M6(mat('#4f7a6a'), mat('#4f7a6a')));
       }
@@ -351,14 +368,90 @@ function buildBridge(br, stone) {
     const top = 88;
     for (let z = zA + 20; z <= zB - 20; z += (span - 40) / 6) {
       for (const s of [-1, 1]) {
-        const cx = x + s * (DECK_HALF - 4);
+        const cx = x + s * (DH - 4);
         addBox(cx - 3, z - 3, cx + 3, z + 3, 0, top, iron);
       }
-      addBox(x - DECK_HALF, z - 3, x + DECK_HALF, z + 3, top - 8, 8, iron);
+      addBox(x - DH, z - 3, x + DH, z + 3, top - 8, 8, iron);
     }
     addBox(x - 26, zA - 10, x + 26, zB + 10, top, 7, iron);
     for (const s of [-1, 1]) addBox(x + s * 24 - 1.5, zA - 10, x + s * 24 + 1.5, zB + 10, top + 7, 6, iron);
   }
+}
+
+/* le périphérique : glissières en béton, lampadaires sur le terre-plein, portiques avant les portes */
+{
+  const concrete = M6(mConc, mConcTop),
+    post = M6(mat('#555'), mat('#555')),
+    lamp = M6(mat('#fff'), mat('#555'));
+  for (const row of blocks)
+    for (const b of row) {
+      if (!isRing(b.bx, b.by)) continue;
+      for (const r of b.solids) if (r.wall) addBox(r.x0, r.y0, r.x1, r.y1, 0, 11, concrete, 32, 11);
+      // lampadaires doubles au milieu des côtés droits (pas dans les coins)
+      const horiz = b.by === PERIPH_LO || b.by === PERIPH_HI,
+        vert = b.bx === PERIPH_LO || b.bx === PERIPH_HI;
+      if (horiz && vert) continue;
+      const cx = (b.x0 + b.x1) / 2,
+        cy = (b.y0 + b.y1) / 2;
+      for (const t of [-200, 0, 200]) {
+        const [x, z] = horiz ? [cx + t, cy] : [cx, cy + t];
+        addBox(x - 1.5, z - 1.5, x + 1.5, z + 1.5, 0, 72, post);
+        const [ax, az] = horiz ? [0, 48] : [48, 0];
+        addBox(x - ax - 1, z - az - 1, x + ax + 1, z + az + 1, 70, 2, post);
+        for (const s of [-1, 1])
+          addBox(x + s * ax - 5, z + s * az - 5, x + s * ax + 5, z + s * az + 5, 66, 4, lamp);
+      }
+    }
+  // panneaux bleus « Porte de ... » : tous les noms dans une seule texture (un seul appel de dessin)
+  const ROW = 64,
+    atlas = ctex(512, ROW * PORTES.length, (g, w) => {
+      PORTES.forEach((p, i) => {
+        const y = i * ROW;
+        g.fillStyle = '#1d4f9c';
+        g.fillRect(0, y, w, ROW);
+        g.strokeStyle = '#fff';
+        g.lineWidth = 4;
+        g.strokeRect(6, y + 6, w - 12, ROW - 12);
+        g.fillStyle = '#fff';
+        g.font = 'bold 30px system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(p.name, w / 2, y + ROW / 2 + 1);
+      });
+    });
+  const panelMat = new T.MeshLambertMaterial({ map: atlas });
+  PORTES.forEach((p, i) => {
+    const g = p.k * SEG + CELL / 2, // milieu de l'avenue qui traverse
+      at =
+        p.side === 'N' || p.side === 'S'
+          ? ringNearest(g, p.side === 'N' ? AXIS.y0 : AXIS.y1)
+          : ringNearest(p.side === 'W' ? AXIS.x0 : AXIS.x1, g);
+    // un portique par sens, 300 avant le carrefour, au-dessus de ses trois voies
+    for (const dir of [1, -1]) {
+      const q = ringPoint(at.s - dir * 300, dir * LANES[1]),
+        a = q.a + (dir > 0 ? 0 : Math.PI),
+        nx = -Math.sin(a), // vers la droite du conducteur
+        nz = Math.cos(a);
+      for (const o of [-(LANES[1] - MEDIAN - 4), ROAD - LANES[1] - 2]) {
+        const px = q.x + nx * o,
+          pz = q.y + nz * o;
+        addBox(px - 2, pz - 2, px + 2, pz + 2, 0, 84, post);
+      }
+      const beam = new T.Mesh(box(4, 4, ROAD - MEDIAN), post[0]);
+      beam.position.set(q.x, 84, q.y);
+      beam.rotation.y = -a;
+      scene.add(beam);
+      const geo = new T.PlaneGeometry(108, 24),
+        uv = geo.getAttribute('uv');
+      const n = PORTES.length;
+      for (let k = 0; k < uv.count; k++) uv.setY(k, (n - 1 - i + uv.getY(k)) / n);
+      const panel = new T.Mesh(geo, panelMat);
+      // le panneau regarde les conducteurs qui arrivent
+      panel.position.set(q.x - Math.cos(a) * 3, 74, q.y - Math.sin(a) * 3);
+      panel.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
+      scene.add(panel);
+    }
+  });
 }
 
 /* ville */
@@ -659,8 +752,8 @@ const limMat = (l) =>
     }),
   }));
 for (const r of RADARS) {
-  const bx = r.ax === 'h' ? r.x : r.x + HALF_ROAD + 10,
-    bz = r.ax === 'h' ? r.y + HALF_ROAD + 10 : r.y;
+  const bx = r.ax === 'h' ? r.x : r.x + r.off,
+    bz = r.ax === 'h' ? r.y + r.off : r.y;
   const pole = new T.Mesh(new T.CylinderGeometry(1.2, 1.2, 24, 6), mat('#777'));
   pole.position.set(bx, 12, bz);
   scene.add(pole);
