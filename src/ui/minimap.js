@@ -11,7 +11,7 @@ import { rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
 import { PROPS } from '../world/props.js';
 
-const COP_SIGHT = 650; // rayon de copsNear() dans updWanted : hors de ces cercles, la recherche retombe
+const COP_SIGHT = 840; // portée de copSees() (peds.js) : hors de vue, les étoiles finissent par retomber
 const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
 
 /* ---------- plan de la ville, dessiné une fois en haute définition ---------- */
@@ -206,7 +206,10 @@ function drawCopSight() {
       ctx.arc(c.x, c.y, COP_SIGHT, 0, TAU);
     }
   for (const p of S.peds)
-    if ((p.type === 'cop' || (p.type === 'crs' && p.state === 'chase')) && p.state !== 'dead') {
+    if (
+      (p.type === 'cop' || p.type === 'raid' || (p.type === 'crs' && p.state === 'chase')) &&
+      p.state !== 'dead'
+    ) {
       ctx.moveTo(p.x + COP_SIGHT, p.y);
       ctx.arc(p.x, p.y, COP_SIGHT, 0, TAU);
     }

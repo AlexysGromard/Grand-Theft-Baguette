@@ -219,8 +219,12 @@ function carParts(c, col) {
     const van = m.body === 'van',
       rx = van ? L / 2 - L * (m.nose || 0.15) - 5 : -L * 0.06,
       ry = van ? base + m.bh + 1.2 : base + (m.bh || 8) + (m.cabinH || 6.5) + 2.4;
-    add('light', null, rx, ry, -Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'blue' });
-    add('light', null, rx, ry, Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'red' });
+    if (m.bac)
+      add('light', null, rx, ry - 0.6, -Wd * 0.2, 2.6, 2, 2.6, 0, 0, { dyn: 'blue' }); // gyrophare magnétique
+    else {
+      add('light', null, rx, ry, -Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'blue' });
+      add('light', null, rx, ry, Wd * 0.19, 3, 1.8, Wd * 0.36, 0, 0, { dyn: 'red' });
+    }
   }
   if (!dead && c.tuned) add('neon', '#00ffd0', 0, 0.5, 0, L + 6, 0.3, Wd + 6);
   return parts;
@@ -268,7 +272,7 @@ function carBody({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails
         add('box', dark, sx * (L / 2 - 7), base + 6.4, sz * (Wd / 2 + 0.15), 12, 1.4, 1); // ailes élargies
     }
   }
-  if (m.police) {
+  if (m.police && !m.bac) {
     add('box', '#1d3f8f', 0, base + 3, 0, L - 8, 2.2, Wd + 0.4);
     add('box', '#d62828', 0, base + 4.6, 0, L - 8, 0.8, Wd + 0.5);
   }
@@ -481,9 +485,14 @@ function pedParts(p, weapon) {
   } else if (p.type === 'cop') {
     add('cyl', '#1a2547', 0, 23.6, 0, 3.9, 2.2, 3.9);
     add('box', '#111', 3.6, 22.8, 0, 3, 0.8, 6);
+  } else if (p.type === 'raid') {
+    add('sphere', '#111', 0, 21.3, 0, 4.6, 4.6, 4.6); // casque
+    add('box', '#1c2a38', 3.6, 21, 0, 1, 2.2, 5.5); // visière
+    add('box', '#2b2b2b', 0, 13, 0, 5.6, 7, 10.6); // gilet pare-balles
+    add('box', '#1a1a1a', 7, 13, 3.5, 13, 2, 2); // fusil d'assaut
   } else if (p.hat === 'beret') add('cyl', '#151515', -0.4, 23.6, 0, 4.3, 1.6, 4.3, 0, 0.15);
   else if (p.hairStyle !== 'chauve') add('sphere', p.hair || '#2b1d12', -0.8, 21.4, 0, 3.8, 3.8 * 0.8, 3.8);
-  if (p.hairStyle === 'long' && p.type !== 'crs' && p.type !== 'cop')
+  if (p.hairStyle === 'long' && p.type !== 'crs' && p.type !== 'cop' && p.type !== 'raid')
     add('box', p.hair || '#2b1d12', -2.6, 18, 0, 2.6, 8, 7.2); // cheveux longs dans le dos
   // accessoires des passants (+x = devant eux, z = sur le côté)
   const ac = p.accColor;

@@ -19,6 +19,10 @@ const S = {
   big: null,
   time: 0,
   wanted: 0,
+  heat: 0, // points de recherche accumulés (systems/wanted.js)
+  search: false, // hors de vue : les flics fouillent autour de lkx, lky
+  lkx: 0,
+  lky: 0,
   calm: 0,
   flash: 0,
   shake: 0,
@@ -54,6 +58,8 @@ const player = {
   permis: 12,
   look: 'mariniere', // tenue achetée à la friperie
   homes: [], // biens immobiliers (loyers)
+  drunk: { alc: 0, peak: 0, hang: 0, fast: 0, inv: 0 }, // alcool (systems/drunk.js)
+  patron: false, // table secrète du casino débloquée
   cd: 0,
   walk: 0,
   moving: false,

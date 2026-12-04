@@ -1,4 +1,4 @@
-// Piétons : civils, manifestants, CRS et policiers.
+// Piétons : civils, manifestants, CRS, policiers et RAID.
 import { sfxGun, sfxHit } from '../audio/audio.js';
 import { M, S, player, pp, viewR } from '../core/state.js';
 import { PI, TAU, angDiff, clamp, hyp, pick, rand, ri } from '../core/utils.js';
@@ -9,6 +9,7 @@ import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
 import { blocks, collideCircle, los, nearestBlock, nearestS, perimPos } from '../world/city.js';
 import { RC } from '../world/layout.js';
+import { DISPATCH, searchPoint } from '../systems/wanted.js';
 
 /* ================= PIÉTONS ================= */
 const SKINS = ['#f1c9a5', '#e0ac80', '#c68863', '#8d5a3b', '#5e3a24', '#f5d6b8'];
@@ -77,7 +78,7 @@ function makePed(type, x, y) {
     a: Math.random() * TAU,
     vx: 0,
     vy: 0,
-    hp: type === 'crs' ? 140 : type === 'cop' ? 80 : 40,
+    hp: type === 'raid' ? 220 : type === 'crs' ? 140 : type === 'cop' ? 80 : 40,
     state: 'walk',
     t: Math.random() * 100,
     timer: 0,
@@ -129,6 +130,11 @@ function makePed(type, x, y) {
     p.shirt = '#22305a';
     p.pants = '#1a2340';
   }
+  if (type === 'raid') {
+    p.state = 'chase';
+    p.shirt = '#151515';
+    p.pants = '#151515';
+  }
   return p;
 }
 function say(p, s) {
@@ -156,20 +162,35 @@ function scare(p, tx, ty) {
     if (Math.random() < 0.25) say(p, pick(CIV_SAY));
   }
 }
+const LAW = new Set(['cop', 'crs', 'raid']);
+const isLaw = (p) => LAW.has(p.type);
 function copsNear(e, r) {
   for (const c of S.cars) if (c.cop && !c.wreck && hyp(c.x - e.x, c.y - e.y) < r) return true;
-  for (const p of S.peds)
-    if ((p.type === 'cop' || p.type === 'crs') && p.state !== 'dead' && hyp(p.x - e.x, p.y - e.y) < r)
-      return true;
+  for (const p of S.peds) if (isLaw(p) && p.state !== 'dead' && hyp(p.x - e.x, p.y - e.y) < r) return true;
   return false;
 }
 const COP_SEES = 840, // ~60 m, sans bâtiment entre les deux
   WITNESS = 560; // ~40 m : un passant appelle le 17 après quelques secondes
+/** Un agent ou une voiture de police voit-il le joueur (distance et aucun immeuble entre les deux) ? */
+function copSees(P) {
+  for (const c of S.cars)
+    if (c.cop && !c.wreck && hyp(c.x - P.x, c.y - P.y) < COP_SEES && los(c.x, c.y, P.x, P.y)) return true;
+  for (const p of S.peds)
+    if (
+      isLaw(p) &&
+      p.state !== 'dead' &&
+      p.state !== 'hold' &&
+      hyp(p.x - P.x, p.y - P.y) < COP_SEES &&
+      los(p.x, p.y, P.x, P.y)
+    )
+      return true;
+  return false;
+}
 /** Explosion du joueur : +2 étoiles seulement si un flic l'a vue ou si un passant a le temps d'appeler. */
 function witnessBlast(x, y) {
   const cops = S.cars
     .filter((c) => c.cop && !c.wreck)
-    .concat(S.peds.filter((p) => (p.type === 'cop' || p.type === 'crs') && p.state !== 'dead'));
+    .concat(S.peds.filter((p) => isLaw(p) && p.state !== 'dead'));
   if (cops.some((c) => hyp(c.x - x, c.y - y) < COP_SEES && los(c.x, c.y, x, y))) {
     addWanted(2, 'Explosion sous les yeux de la police !');
     return;
@@ -195,7 +216,7 @@ function updCall(dt) {
 function hitPed(p, dmg, kx, ky, src, kt) {
   if (p.state === 'dead') return;
   const alive = p.hp > 0;
-  p.hp -= p.type === 'crs' ? dmg * 0.6 : dmg;
+  p.hp -= p.type === 'raid' ? dmg * 0.5 : p.type === 'crs' ? dmg * 0.6 : dmg;
   p.vx = kx;
   p.vy = ky;
   p.spin = rand(-0.25, 0.25);
@@ -213,7 +234,7 @@ function hitPed(p, dmg, kx, ky, src, kt) {
     else spawnPickup(p.x, p.y, 'cash', 40);
   }
   if (src === 'player') {
-    if (p.type === 'cop' || p.type === 'crs') {
+    if (isLaw(p)) {
       if (p.type === 'crs') S.crsAngry = 1500;
       if (S.lawHitCd <= 0) {
         addWanted(
@@ -440,8 +461,32 @@ function updCrs(p, dt) {
   collideCircle(p, 0, 0, 7);
 }
 function updCop(p, dt) {
-  if (S.wanted === 0) leave(p, dt);
-  else chaseP(p, dt, 1.95);
+  if (S.wanted === 0) return leave(p, dt);
+  const P = pp();
+  // agent de barrage : il tient sa position tant que le joueur n'est pas tout près
+  if (p.post && hyp(P.x - p.x, P.y - p.y) > 380) {
+    p.moving = false;
+    p.a = Math.atan2(P.y - p.y, P.x - p.x);
+    p.cd -= dt;
+    if (!S.search && los(p.x, p.y, P.x, P.y)) fire(p, hyp(P.x - p.x, P.y - p.y));
+    return;
+  }
+  chaseP(p, dt, p.type === 'raid' ? 1.8 : 1.95);
+}
+/** Tir selon le niveau : pistolet à partir de 2 étoiles, rafales de fusil d'assaut pour le RAID. */
+function fire(p, dP) {
+  const lvl = DISPATCH[S.wanted];
+  if (!lvl.shoot || p.cd > 0) return;
+  const P = pp(),
+    raid = p.type === 'raid';
+  if (dP > (raid ? 520 : 360)) return;
+  const a0 = Math.atan2(P.y - p.y, P.x - p.x);
+  for (let k = 0; k < (raid ? 3 : 1); k++) {
+    const a = a0 + rand(-0.13, 0.13);
+    spawnBullet(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, a, raid ? 14 : 12, 'cop', raid ? 12 : 9);
+  }
+  p.cd = raid ? rand(60, 80) : S.wanted >= 3 ? rand(40, 60) : rand(55, 85);
+  if (dP < 600) sfxGun(raid ? 0.6 : 0.45);
 }
 function leave(p, dt) {
   const P = pp(),
@@ -460,7 +505,9 @@ function chaseP(p, dt, spd) {
     p.moving = false;
     return;
   }
-  const P = pp(),
+  // en fouille, chacun inspecte son coin autour de la dernière position connue, sans courir
+  const search = S.search,
+    P = search ? searchPoint(p, S.lkx, S.lky) : pp(),
     nav = navTarget(p, P),
     tx = nav ? nav.x : P.x,
     ty = nav ? nav.y : P.y,
@@ -468,6 +515,7 @@ function chaseP(p, dt, spd) {
     dy = ty - p.y,
     d = hyp(dx, dy),
     dP = hyp(P.x - p.x, P.y - p.y);
+  if (search) spd *= 0.6;
   if (dP > (player.car ? 28 : 15) && d > 1) {
     p.x += (dx / d) * spd * dt;
     p.y += (dy / d) * spd * dt;
@@ -476,6 +524,11 @@ function chaseP(p, dt, spd) {
   p.a = nav ? Math.atan2(dy, dx) : Math.atan2(P.y - p.y, P.x - p.x);
   collideCircle(p, 0, 0, 7);
   p.cd -= dt;
+  if (search) {
+    if (Math.random() < 0.002)
+      say(p, pick(['Il est passé par où ?', 'Fouillez le secteur !', "On l'a perdu..."]));
+    return;
+  }
   if (p.type === 'crs') {
     if (dP < 24 && p.cd <= 0) {
       p.cd = 55;
@@ -488,13 +541,14 @@ function chaseP(p, dt, spd) {
     } else if (S.wanted >= 3 && dP < 380 && dP > 100 && p.cd <= 0 && Math.random() < 0.02) {
       throwNade(p.x, p.y, P.x + rand(-30, 30), P.y + rand(-30, 30));
       p.cd = 120;
+    } else if (S.wanted >= 4 && dP < 420 && dP > 60 && p.cd <= 0 && !nav && Math.random() < 0.03) {
+      // LBD (flash-ball) : balle en caoutchouc, moins mortelle mais qui fait mal
+      const a = Math.atan2(P.y - p.y, P.x - p.x) + rand(-0.08, 0.08);
+      spawnBullet(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, a, 10, 'cop', 14);
+      p.cd = 90;
+      if (dP < 600) sfxGun(0.3);
     }
-  } else if (S.wanted >= 3 && dP < 360 && p.cd <= 0 && !nav) {
-    p.cd = rand(55, 85);
-    const a = Math.atan2(P.y - p.y, P.x - p.x) + rand(-0.13, 0.13);
-    spawnBullet(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, a, 12, 'cop', 9);
-    if (dP < 600) sfxGun(0.45);
-  }
+  } else if (!nav) fire(p, dP);
   if (Math.random() < 0.003) say(p, pick(p.type === 'crs' ? CRS_SAY : COP_SAY));
 }
 function spawnCiv(P, init) {
@@ -540,8 +594,10 @@ export {
   CHANTS,
   COP_SAY,
   CRS_SAY,
+  copSees,
   copsNear,
   freeSlot,
+  isLaw,
   hitPed,
   makePed,
   say,

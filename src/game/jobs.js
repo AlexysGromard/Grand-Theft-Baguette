@@ -192,7 +192,7 @@ const STEP = {
       v.driver = false;
       for (let k = 0; k < 6; k++)
         spawnPickup(v.x + rand(-40, 40), v.y + rand(-40, 40), 'cash', ri(700, 1400));
-      addWanted(Math.max(1, 4 - S.wanted), 'Braquage de fourgon blindé ! Toutes les unités !');
+      addWanted(1, 'Braquage de fourgon blindé ! Toutes les unités !', 4);
       toast("💰 Les convoyeurs s'enfuient : ramasse les sacs, vite !");
       S.vanT = VAN_COOLDOWN;
       S.jobs = (S.jobs || 0) + 1;

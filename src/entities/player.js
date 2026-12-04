@@ -12,6 +12,9 @@ import { openShop } from '../ui/shop.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { SHOPS } from '../world/places.js';
 import { MODES } from '../systems/petanque.js';
+import { DISPATCH, HEAT_PER, HEAT_STARS, starsOf } from '../systems/wanted.js';
+import { drunkLevel, wobble } from '../systems/drunk.js';
+import { crewOf } from './police.js';
 
 /* ================= JOUEUR ================= */
 const WEAP = [
@@ -98,13 +101,25 @@ function hurtPlayer(d, quiet) {
     wasted();
   }
 }
-function addWanted(n, why) {
+/**
+ * Délit : n = gravité (1 = délit simple). Les étoiles suivent la chaleur accumulée, sauf min qui impose
+ * un niveau d'emblée (braquage, Joconde). Le délit révèle la position du joueur.
+ */
+function addWanted(n, why, min = 0) {
   if (S.over || !S.running) return;
   const b = S.wanted;
-  S.wanted = Math.min(5, S.wanted + n);
+  // étoiles retirées ailleurs (garage, préfecture, fouille ratée) : la chaleur repart du bas du niveau
+  if (starsOf(S.heat) > S.wanted) S.heat = HEAT_STARS[S.wanted];
+  S.heat = Math.max(S.heat + n * HEAT_PER, HEAT_STARS[min]);
+  S.wanted = Math.max(S.wanted, starsOf(S.heat));
   S.calm = 0;
+  S.search = false;
+  const P = pp();
+  S.lkx = P.x;
+  S.lky = P.y;
   if (S.wanted > b) {
     toast('🚨 ' + why);
+    toast(DISPATCH[S.wanted].label);
     sfxAlert();
   }
   if (S.wanted >= 3) obj('w3');
@@ -212,8 +227,9 @@ function updatePlayer(dt) {
       player.cd = 30;
     }
   } else {
-    const fwd = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),
-      strafe = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
+    const dk = player.drunk,
+      fwd = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),
+      strafe = ((K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0)) * (dk.inv > 0 ? -1 : 1);
     const tps = isThirdPerson(),
       aiming = tps && (view.aiming || mouse.down);
     let mx, my;
@@ -231,6 +247,18 @@ function updatePlayer(dt) {
     }
     const run = (K.ShiftLeft || K.ShiftRight) && !aiming,
       sp = (run ? 3.3 : 2.1) * (aiming ? 0.65 : 1) * (S.gasOn > 0 ? 0.7 : 1);
+    const lvl = drunkLevel(dk.alc);
+    if (lvl > 0 && (mx || my)) {
+      // ivre : on ne marche plus droit, et ivre mort on titube
+      const r = wobble(lvl, S.time / 60) * 0.9,
+        c = Math.cos(r),
+        s = Math.sin(r);
+      [mx, my] = [mx * c - my * s, mx * s + my * c];
+      if (lvl > 0.7 && Math.random() < 0.01 * dt) {
+        player.kx += rand(-1.5, 1.5);
+        player.ky += rand(-1.5, 1.5);
+      }
+    }
     if (mx || my) {
       const l = hyp(mx, my);
       player.x += (mx / l) * sp * dt;
@@ -261,7 +289,12 @@ function updatePlayer(dt) {
     const P = pp(),
       r = player.car ? 40 : 24;
     for (const p of S.peds)
-      if (p.type === 'cop' && p.state === 'chase' && hyp(p.x - P.x, p.y - P.y) < r) {
+      if (
+        (p.type === 'cop' || p.type === 'raid') &&
+        p.state === 'chase' &&
+        !S.search &&
+        hyp(p.x - P.x, p.y - P.y) < r
+      ) {
         near = true;
         break;
       }
@@ -276,8 +309,8 @@ function enterCar(c) {
     const lx = Math.sin(c.a),
       ly = -Math.cos(c.a);
     if (c.cop || c.m.police) {
-      addWanted(c.m.crs ? 2 : 1, "Vol d'un véhicule de police !");
-      const p = makePed(c.m.crs ? 'crs' : 'cop', c.x + lx * (c.m.w / 2 + 12), c.y + ly * (c.m.w / 2 + 12));
+      addWanted(c.m.crs || c.m.raid ? 2 : 1, "Vol d'un véhicule de police !");
+      const p = makePed(crewOf(c.m), c.x + lx * (c.m.w / 2 + 12), c.y + ly * (c.m.w / 2 + 12));
       p.van = true;
       p.state = 'chase';
       collideCircle(p, 0, 0, 7);
@@ -292,7 +325,7 @@ function enterCar(c) {
       S.peds.push(p);
       if (copsNear(c, 450)) addWanted(1, "Vol de voiture sous le nez d'un flic !");
     }
-  } else if (c.m.police) addWanted(c.m.crs ? 2 : 1, "Vol d'un véhicule de police !");
+  } else if (c.m.police) addWanted(c.m.crs || c.m.raid ? 2 : 1, "Vol d'un véhicule de police !");
   if (!c.owned && !c.stolen && c.m.tier >= 3) {
     // une sportive se remarque, une voiture de luxe a une alarme et un traceur
     if (c.m.tier >= 4) {
@@ -303,6 +336,7 @@ function enterCar(c) {
   c.stolen = !c.owned;
   c.ai = false;
   c.cop = false;
+  c.block = false;
   c.siren = false;
   c.driver = true;
   c.player = true;

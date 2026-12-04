@@ -50,6 +50,7 @@ function sanitizeSave(raw, known) {
     cars,
     homes,
     look,
+    patron: raw.patron === true,
     ammo,
     permis: int(raw.permis, 0, 12, 12),
     bagDur: int(raw.bagDur, 0, 15, 0),

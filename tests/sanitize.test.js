@@ -23,6 +23,7 @@ const valid = {
   cars: ['chiron'],
   homes: ['studio'],
   look: 'costard',
+  patron: true,
   ammo: { pistol: 24, shotgun: 0 },
   permis: 9,
   bagDur: 0,
@@ -39,6 +40,11 @@ describe('sanitizeSave', () => {
     const s = sanitizeSave({ ...valid, homes: ['studio', 'tourEiffel', 'studio', 3], look: 'slip' }, known);
     expect(s.homes).toEqual(['studio']);
     expect(s.look).toBe('mariniere');
+  });
+
+  it('la table secrète ne se débloque que par un vrai booléen', () => {
+    expect(sanitizeSave({ ...valid, patron: 'true' }, known).patron).toBe(false);
+    expect(sanitizeSave({ ...valid, patron: 1 }, known).patron).toBe(false);
   });
 
   it('ne garde que les munitions des armes connues', () => {

@@ -941,7 +941,58 @@ const quiz = {
   },
 };
 
-const GAMES = { roulette, slots, tierce, vingtEtUn, coq, carreau, quiz, bonneteau };
+/* ---------- table secrète du patron (code PASTIS tapé au casino) ---------- */
+// tirage truqué en faveur du joueur : on clique aussi vite qu'on veut, chaque clic est une partie
+const PATRON = { win: 0.62, pay: 2 };
+const PT2 = { last: [], net: 0, t: 0 };
+const patron = {
+  tab: '🤫 Machine du patron',
+  side() {
+    side.append(
+      el('h3', '', 'La machine du patron'),
+      el('p', '', "Derrière le rideau. Le patron l'a réglée pour ses amis. Clique, clique, clique."),
+      el('p', 'fine', `Chaque clic joue ta mise : x${PATRON.pay} si ça tombe bien.`),
+    );
+  },
+  play(stake) {
+    const won = Math.random() < PATRON.win;
+    PT2.net += won ? stake * (PATRON.pay - 1) : -stake;
+    PT2.last.unshift(won);
+    PT2.last.length = Math.min(PT2.last.length, 24);
+    PT2.t = performance.now();
+    pay(stake, won ? PATRON.pay : 0);
+  },
+  click() {
+    // pas plus de 15 parties par seconde
+    if (performance.now() - PT2.t > 66) play();
+  },
+  draw() {
+    g.fillStyle = '#2a0f14';
+    g.fillRect(0, 0, W, H);
+    const flash = Math.max(0, 1 - (performance.now() - PT2.t) / 250);
+    g.fillStyle = PT2.last[0]
+      ? `rgba(46,232,107,${0.35 + flash * 0.5})`
+      : `rgba(255,80,80,${0.25 + flash * 0.4})`;
+    g.beginPath();
+    g.arc(W / 2, 130, 80 + flash * 8, 0, TAU);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.font = '400 40px Anton, Impact, sans-serif';
+    g.fillText(PT2.last.length ? (PT2.last[0] ? 'GAGNÉ' : 'PERDU') : 'CLIQUE', W / 2, 145);
+    PT2.last.forEach((w, i) => {
+      g.fillStyle = w ? '#2ee86b' : '#ff6b6b';
+      g.fillRect(28 + i * 21, 245, 16, 16);
+    });
+    g.fillStyle = PT2.net >= 0 ? '#7fe08a' : '#ff8a80';
+    g.font = 'bold 18px system-ui';
+    g.fillText(`Bilan de la séance : ${PT2.net >= 0 ? '+' : ''}${fmt(PT2.net)} €`, W / 2, 290);
+  },
+};
+
+const GAMES = { roulette, slots, tierce, vingtEtUn, coq, carreau, quiz, patron, bonneteau };
+const CODE = 'PASTIS';
+let typed = '';
 
 /* ---------- surcouche ---------- */
 function render() {
@@ -1018,7 +1069,16 @@ function openCasino(sh) {
   C.games =
     sh.kind === 'bonneteau'
       ? ['bonneteau']
-      : ['roulette', 'slots', 'tierce', 'vingtEtUn', 'coq', 'carreau', 'quiz'];
+      : [
+          'roulette',
+          'slots',
+          'tierce',
+          'vingtEtUn',
+          'coq',
+          'carreau',
+          'quiz',
+          ...(player.patron ? ['patron'] : []),
+        ];
   if (!C.games.includes(C.game)) C.game = C.games[0];
   if (BN.phase !== 'choose') BN.phase = 'idle';
   setStake(Math.max(10, Math.floor(+stakeIn.value) || 10));
@@ -1049,6 +1109,18 @@ const casinoOpen = () => C.open;
 /** Touches pendant qu'on joue (Échap est géré par input.js). */
 function casinoKey(e) {
   if (e.target.tagName === 'INPUT' && e.code !== 'Enter') return;
+  // code secret tapé au clavier (aucun indice en jeu) : ouvre la table du patron
+  if (/^Key[A-Z]$/.test(e.code)) {
+    typed = (typed + e.code.slice(3)).slice(-CODE.length);
+    if (typed === CODE && !player.patron && C.games.length > 1) {
+      player.patron = true;
+      C.games.push('patron');
+      C.game = 'patron';
+      say("🤫 Le patron te fait un clin d'œil et tire le rideau du fond.", 'win');
+      render();
+      return;
+    }
+  }
   if (GAMES[C.game].key?.(e)) return e.preventDefault();
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();

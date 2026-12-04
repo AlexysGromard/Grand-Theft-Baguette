@@ -3,10 +3,11 @@ import { sfxAlert, sfxBeep, updAudio } from '../audio/audio.js';
 import { M, S, cam, mouse, player, pp, viewR } from '../core/state.js';
 import { PI, fmt, hyp, mulberry, pick, rand } from '../core/utils.js';
 import { RENT_EVERY, rentOf } from '../systems/poi.js';
+import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
 import {
   CHANTS,
   CRS_SAY,
-  copsNear,
+  copSees,
   freeSlot,
   makePed,
   say,
@@ -17,11 +18,13 @@ import {
   updPed,
 } from '../entities/peds.js';
 import { exitCar, updatePlayer } from '../entities/player.js';
-import { spawnCopCar } from '../entities/police.js';
+import { roadblock, spawnCopCar } from '../entities/police.js';
+import { DISPATCH, HEAT_STARS, SEARCH_AFTER, UNITS, searchTime } from '../systems/wanted.js';
 import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnTraffic, updCar } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { flashed, obj, toast } from './objectives.js';
 import {
+  popText,
   throwNade,
   updBoules,
   updBullets,
@@ -143,13 +146,23 @@ function population(dt) {
     if (s >= 0) spawnCrs(s, 2200, 1690);
   }
   if (S.wanted > 0) {
+    const lvl = DISPATCH[S.wanted];
     S.copT -= dt;
     if (S.copT <= 0) {
-      S.copT = 150;
-      const nc = S.cars.filter((c) => c.cop && !c.wreck && !c.m.crs).length,
-        nv = S.cars.filter((c) => c.cop && !c.wreck && c.m.crs).length;
-      if (nc < S.wanted) spawnCopCar('police');
-      else if (S.wanted >= 3 && nv < S.wanted - 2) spawnCopCar('crs');
+      S.copT = S.search ? 300 : 150;
+      // un renfort à la fois, dans l'ordre : police, BAC, CRS, RAID
+      const k = UNITS.find(
+        (k) => S.cars.filter((c) => c.cop && !c.wreck && !c.block && c.model === k).length < (lvl[k] || 0),
+      );
+      if (k) spawnCopCar(k);
+    }
+    // barrages en pleine poursuite seulement, avec les moyens du niveau
+    if (lvl.block && !S.search && player.car) {
+      S.blockT = (S.blockT ?? 300) - dt;
+      if (S.blockT <= 0) {
+        const model = S.wanted >= 5 ? 'raid' : S.wanted >= 4 ? 'crs' : 'police';
+        S.blockT = roadblock(model) ? lvl.block * 60 : 120;
+      }
     }
   }
 }
@@ -170,6 +183,20 @@ function cleanup() {
     return true;
   });
   S.bullets = S.bullets.filter((b) => b.life > 0);
+}
+/** Ivresse : dégrisement progressif, gueule de bois, et gauche-droite qui s'inversent quand on est ivre mort. */
+function updDrunk(dt) {
+  const d = player.drunk,
+    was = stageOf(d.alc),
+    hung = d.hang > 0,
+    hp = stepDrunk(d, dt);
+  if (hp && player.hp > 10) player.hp = Math.max(10, player.hp - hp); // une gueule de bois ne tue pas
+  if (!hung && d.hang > 0) toast('🤕 Gueule de bois : mal au crâne, tu perds de la vie. Un Alka-Seltzer ?');
+  const now = stageOf(d.alc);
+  if (now < was) toast(now ? `${STAGES[now][1]} : ça redescend doucement.` : '💧 Tu as dessoûlé.');
+  d.inv = Math.max(0, d.inv - dt);
+  if (now >= 3 && d.inv <= 0 && Math.random() < 0.004 * dt) d.inv = rand(40, 100);
+  if (now >= 2 && Math.random() < 0.003 * dt) popText(pp().x, pp().y - 20, '*hic*', '#e9d3a0');
 }
 /** Loyers des biens achetés à l'agence, encaissés chaque minute de jeu. */
 function updRent(dt) {
@@ -195,21 +222,45 @@ function updBonneteur(dt) {
   Object.assign(p, { hat: 'beret', shirt: '#3b3b3b', stripes: false, baguette: false, acc: null });
   S.peds.push(p);
 }
+/**
+ * Recherche à la GTA : tant qu'un flic te voit, il connaît ta position. Hors de vue, les étoiles
+ * clignotent et les agents fouillent autour du dernier endroit où tu as été vu ; reste caché assez
+ * longtemps et tu perds une étoile à la fois.
+ */
 function updWanted(dt) {
-  if (S.wanted <= 0) return;
+  if (S.wanted <= 0) {
+    S.search = false;
+    return;
+  }
   const P = pp();
-  // voiture de luxe volée : le traceur la suit, impossible de se faire oublier sans changer de voiture
-  if (copsNear(P, 650) || (player.car && player.car.flagged)) S.calm = 0;
-  else {
-    S.calm += dt;
-    if (S.calm > 60 * (6 + S.wanted * 2.5)) {
-      S.wanted--;
-      S.calm = 0;
-      if (S.wanted === 0) {
-        toast("😎 Les flics ont lâché l'affaire.");
-        obj('seme');
-      } else toast('Gyrophares : ' + S.wanted);
-    }
+  S.seeT = (S.seeT || 0) - dt;
+  if (S.seeT <= 0) {
+    S.seeT = 6; // la ligne de vue coûte cher : 10 fois par seconde suffit
+    // voiture de luxe volée : le traceur la suit, impossible de se faire oublier sans changer de voiture
+    S.seen = copSees(P) || !!(player.car && player.car.flagged);
+  }
+  if (S.seen) {
+    if (S.search) toast('👀 Repéré !');
+    S.calm = 0;
+    S.search = false;
+    S.lkx = P.x;
+    S.lky = P.y;
+    return;
+  }
+  S.calm += dt;
+  if (!S.search && S.calm > SEARCH_AFTER) {
+    S.search = true;
+    toast('🔎 Hors de vue : les flics fouillent le secteur. Reste caché.');
+  }
+  if (S.calm > SEARCH_AFTER + searchTime(S.wanted)) {
+    S.wanted--;
+    S.heat = HEAT_STARS[S.wanted];
+    S.calm = SEARCH_AFTER;
+    if (S.wanted === 0) {
+      S.search = false;
+      toast("😎 Les flics ont lâché l'affaire.");
+      obj('seme');
+    } else toast('Gyrophares : ' + S.wanted);
   }
 }
 function updRadars(dt) {
@@ -330,12 +381,17 @@ function respawn() {
   player.hp = 100;
   player.armor = 0;
   player.arrest = 0;
+  // l'hôpital ou la cellule de dégrisement : on ressort sobre (la gueule de bois, elle, reste)
+  Object.assign(player.drunk, { alc: 0, peak: 0, fast: 0, inv: 0 });
   player.kx = player.ky = 0;
   S.wanted = 0;
+  S.heat = 0;
   S.calm = 0;
+  S.search = false;
   S.crsAngry = 0;
   for (const c of S.cars) if (c.cop) c.remove = true;
-  for (const p of S.peds) if (p.type === 'cop' || (p.type === 'crs' && p.van)) p.remove = true;
+  for (const p of S.peds)
+    if (p.type === 'cop' || p.type === 'raid' || (p.type === 'crs' && p.van)) p.remove = true;
   cam.x = player.x;
   cam.y = player.y;
 }
@@ -355,6 +411,7 @@ function update(dt) {
   updBoules(dt);
   updBonneteur(dt);
   updRent(dt);
+  updDrunk(dt);
   if (S.louvreT > 0) S.louvreT -= dt;
   updDebris(dt);
   updGas(dt);

@@ -8,6 +8,7 @@ import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
 import { drawMinimap } from '../ui/minimap.js';
 import { KMH, UNITS_PER_METER } from '../world/layout.js';
+import { STAGES, stageOf } from '../systems/drunk.js';
 import { RADARS } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
 import { isThirdPerson, view } from '../game/view.js';
@@ -94,7 +95,14 @@ function drawHUD() {
     circ(x, y, 12);
     if (on) {
       const blink = Math.floor(S.time / 10 + i) % 2;
-      ctx.fillStyle = blink ? '#3d7bff' : '#ff3b3b';
+      // fouille : gyrophares gris qui clignotent lentement, comme dans GTA
+      ctx.fillStyle = S.search
+        ? Math.floor(S.time / 20) % 2
+          ? '#9aa3ab'
+          : '#4b5058'
+        : blink
+          ? '#3d7bff'
+          : '#ff3b3b';
       ctx.beginPath();
       ctx.arc(x, y + 3, 8, PI, 0);
       ctx.fill();
@@ -122,6 +130,18 @@ function drawHUD() {
     '#000',
     3,
   );
+  const dk = player.drunk,
+    dl = dk.hang > 0 ? '🤕 Gueule de bois' : STAGES[stageOf(dk.alc)][1];
+  if (dl || dk.fast > 0)
+    otext(
+      dl + (dk.fast > 0 ? '  💊 Dégrisol' : ''),
+      W - pad,
+      pad + 146,
+      '600 13px system-ui',
+      dk.hang > 0 ? '#ff8a80' : '#e9d3a0',
+      '#000',
+      3,
+    );
   // objectifs
   const todo = OBJ.filter((o) => !o.done).slice(0, 3);
   if (todo.length && !sm) {

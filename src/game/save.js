@@ -6,6 +6,7 @@ import { sanitizeSave } from './saveFormat.js';
 import { AMMO, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
+import { freshDrunk } from '../systems/drunk.js';
 
 const KEY = 'gtb.save.v1';
 const AUTOSAVE_MS = 5000; // temps réel : la sauvegarde ne dépend pas de la fluidité du jeu
@@ -22,6 +23,7 @@ const FRESH = structuredClone({
   cars: player.cars,
   homes: player.homes,
   look: player.look,
+  patron: player.patron,
   ammo: player.ammo,
   permis: player.permis,
   bagDur: player.bagDur,
@@ -46,6 +48,7 @@ function snapshot() {
     cars: player.cars,
     homes: player.homes,
     look: player.look,
+    patron: player.patron,
     ammo: player.ammo,
     permis: player.permis,
     bagDur: player.bagDur,
@@ -89,6 +92,8 @@ function applyState(d) {
     cars: [...d.cars],
     homes: [...d.homes],
     look: d.look,
+    patron: d.patron,
+    drunk: freshDrunk(),
     ammo: structuredClone(d.ammo),
     permis: d.permis,
     bagDur: d.bagDur,

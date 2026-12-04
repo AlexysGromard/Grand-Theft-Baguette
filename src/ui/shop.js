@@ -5,6 +5,7 @@ import { fmt, pick, ri, shade } from '../core/utils.js';
 import { WDEF, addWanted, exitCar, heal } from '../entities/player.js';
 import { copsNear } from '../entities/peds.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
+import { cure, drink, stageOf } from '../systems/drunk.js';
 import { MODELS, makeCar } from '../entities/vehicles.js';
 import { obj } from '../game/objectives.js';
 import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
@@ -50,6 +51,18 @@ const SHOPDESC = {
   velib: 'Une borne, des vélos bleus, et un écran qui affiche « Hors service » depuis 2019.',
   musee: 'Gardiens fatigués, alarmes approximatives. La Joconde est au premier.',
 };
+const DRUNK_SAY = [
+  '',
+  'Tu te sens pompette.',
+  'La tête tourne... tu es bourré.',
+  'Tu vois double. Ivre mort.',
+];
+/** Boisson alcoolisée : n verres, les effets viennent petit à petit (systems/drunk.js). */
+function booze(n, msg) {
+  drink(player.drunk, n);
+  const s = stageOf(player.drunk.alc);
+  return s ? `${msg} ${DRUNK_SAY[s]}` : msg;
+}
 /** Change de tenue : sans flic en vue, la police perd ta trace (-2 étoiles). */
 function wear(k) {
   if (player.look === k) return '!Tu la portes déjà.';
@@ -106,6 +119,18 @@ const ITEMS = {
     { l: '☕ Petit noir', d: '+10 PV. Serré, au comptoir, debout.', p: 2, f: () => heal(10) },
     { l: '🥪 Croque-monsieur', d: '+40 PV. Béchamel comprise.', p: 7, f: () => heal(40) },
     {
+      l: '🍺 Demi pression',
+      d: 'Un verre. Pas de quoi tituber... au premier.',
+      p: 4,
+      f: () => booze(1, 'Glou glou.'),
+    },
+    {
+      l: '🥃 Pastis',
+      d: "Un verre et demi. Ça tape plus qu'on croit.",
+      p: 3,
+      f: () => booze(1.5, 'Et un jaune !'),
+    },
+    {
       l: '🍻 Tournée générale',
       d: "-1 étoile : les habitués jurent qu'ils ne t'ont jamais vu.",
       p: 300,
@@ -114,7 +139,7 @@ const ITEMS = {
         if (copsNear(pp(), 650)) return '!Pas devant les flics, voyons.';
         S.wanted--;
         S.calm = 0;
-        return 'Santé ! Les habitués te couvrent.';
+        return booze(1, 'Santé ! Les habitués te couvrent.');
       },
     },
   ],
@@ -125,6 +150,25 @@ const ITEMS = {
       d: 'Tous tes PV. Pansements, compresses et bonne humeur.',
       p: 45,
       f: () => heal(100),
+    },
+    {
+      l: '💊 Alka-Seltzer',
+      d: "Soigne la gueule de bois, ou l'évite si tu le prends avant.",
+      p: 6,
+      f: () => {
+        cure(player.drunk);
+        return 'Pschhh... Ton crâne te dit merci.';
+      },
+    },
+    {
+      l: '💊 Dégrisol',
+      d: 'Tu dessoûles trois fois plus vite pendant une minute et demie.',
+      p: 15,
+      f: () => {
+        if (!player.drunk.alc) return '!Tu es sobre comme un chameau.';
+        player.drunk.fast = 90 * 60;
+        return 'La pharmacienne te regarde de travers. Ça va passer.';
+      },
     },
   ],
   autoecole: [
@@ -252,15 +296,29 @@ const ITEMS = {
     },
   ],
   caviste: [
-    { l: '🍷 Petit rouge du comptoir', d: '+10 PV. Ça réchauffe.', p: 3, f: () => heal(10) },
+    {
+      l: '🍷 Petit rouge du comptoir',
+      d: '+10 PV et un verre. Ça réchauffe.',
+      p: 3,
+      f: () => {
+        heal(10);
+        return booze(1, 'Ça réchauffe.');
+      },
+    },
+    {
+      l: "🥃 Calvados hors d'âge",
+      d: "Deux verres d'un coup. Le trou normand.",
+      p: 12,
+      f: () => booze(2, 'Ça brûle !'),
+    },
     { l: '🥓 Saucisson sec', d: '+25 PV. Avec ou sans Opinel.', p: 7, f: () => heal(25) },
     {
       l: '🍾 Champagne millésimé',
-      d: "+50 d'armure. Le courage liquide, version chic.",
+      d: "+50 d'armure et deux verres. Le courage liquide, version chic.",
       p: 150,
       f: () => {
         player.armor = Math.min(100, player.armor + 50);
-        return 'Les bulles te rendent invincible. Enfin, tu le crois.';
+        return booze(2, 'Les bulles te rendent invincible. Enfin, tu le crois.');
       },
     },
   ],
@@ -299,7 +357,7 @@ const ITEMS = {
           return `!Elle est en restauration. Reviens dans ${Math.ceil(S.louvreT / 3600)} min.`;
         player.money += 25000;
         S.louvreT = 60 * 60 * 10;
-        addWanted(4, 'Vol de la Joconde ! Toutes les unités !');
+        addWanted(1, 'Vol de la Joconde ! Toutes les unités !', 4);
         obj('joconde');
         return 'Tu ressors avec la Joconde sous le bras. Cours !';
       },

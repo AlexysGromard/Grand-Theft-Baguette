@@ -2,7 +2,7 @@
 import { sfxClack, sfxFirework, sfxNoise, sfxThud } from '../audio/audio.js';
 import { S, cam, player, pp } from '../core/state.js';
 import { TAU, hyp, pick, rand } from '../core/utils.js';
-import { hitPed } from '../entities/peds.js';
+import { isLaw, hitPed } from '../entities/peds.js';
 import { addWanted, hurtPlayer } from '../entities/player.js';
 import { blast, carCircles, carDamage, wake } from '../entities/vehicles.js';
 import { collideCircle, insideSolid } from '../world/city.js';
@@ -27,7 +27,7 @@ function updBullets(dt) {
       }
       for (const p of S.peds) {
         if (p.state === 'dead') continue;
-        if (b.owner === 'cop' && (p.type === 'cop' || p.type === 'crs')) continue;
+        if (b.owner === 'cop' && isLaw(p)) continue;
         if (Math.abs(p.x - b.x) < 10 && Math.abs(p.y - b.y) < 10 && hyp(p.x - b.x, p.y - b.y) < 10) {
           hitPed(p, b.dmg, b.vx * 0.25, b.vy * 0.25, b.owner === 'player' ? 'player' : 'cop', 14);
           b.life = 0;

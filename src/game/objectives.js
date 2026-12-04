@@ -67,7 +67,7 @@ function flashed(kmh, lim) {
         '#ef4135',
         200,
       );
-      if (S.wanted < 2) addWanted(2 - S.wanted, 'Conduite sans permis !');
+      addWanted(1, 'Conduite sans permis !', 2);
     }, 1300);
   }
 }

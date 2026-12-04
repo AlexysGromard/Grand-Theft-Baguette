@@ -6,7 +6,8 @@ import { clamp, rand } from '../../core/utils.js';
 import { AIM, currentView, isThirdPerson, view, viewYaw } from '../../game/view.js';
 import { occluders } from './city3d.js';
 import { setSeeThrough } from './seeThrough.js';
-import { TV, TV2, camLook, camPos, camera, sun } from './engine.js';
+import { TV, TV2, camLook, camPos, camera, renderer, sun } from './engine.js';
+import { drunkLevel, wobble } from '../../systems/drunk.js';
 import { settings } from '../../core/settings.js';
 
 /* ---------- 3e personne : épaule, poursuite, capot ---------- */
@@ -101,12 +102,26 @@ function topDown() {
   LOOK.copy(camLook);
 }
 
+let lastFilter = '';
+/** Flou quand on a bien bu, image terne et lumière qui pulse pendant la gueule de bois (filtre CSS du canvas 3D). */
+function drunkFilter(lvl, t) {
+  const blur = lvl > 0.25 ? (lvl - 0.25) * 2.4 : 0,
+    f =
+      (blur ? `blur(${blur.toFixed(1)}px) ` : '') +
+      (player.drunk.hang > 0
+        ? `saturate(0.55) brightness(${(0.84 + 0.08 * Math.sin(t * 2)).toFixed(2)})`
+        : '');
+  if (f !== lastFilter) renderer.domElement.style.filter = lastFilter = f;
+}
 function cam3D() {
   const v = currentView();
   if (isThirdPerson()) thirdPerson(v);
   else topDown();
-  if (Math.abs(camera.fov - cur.fov) > 0.01) {
-    camera.fov = cur.fov;
+  const lvl = drunkLevel(player.drunk.alc),
+    t = S.time / 60,
+    fov = cur.fov + lvl * 7 * Math.sin(t * 0.7);
+  if (Math.abs(camera.fov - fov) > 0.01) {
+    camera.fov = fov;
     camera.updateProjectionMatrix();
   }
   if (S.shake && settings.shake) {
@@ -114,6 +129,12 @@ function cam3D() {
     camera.position.y += rand(-S.shake, S.shake) * (isThirdPerson() ? 0.3 : 1);
   }
   camera.lookAt(LOOK);
+  if (lvl > 0) {
+    // ivresse : l'horizon tangue et le regard flotte
+    camera.rotateZ(wobble(lvl, t * 0.8) * 0.14);
+    camera.rotateY(wobble(lvl, t * 0.5 + 3) * 0.05);
+  }
+  drunkFilter(lvl, t);
   sun.position.set(camLook.x + 380, 720, camLook.z + 260);
   sun.target.position.copy(camLook);
 }

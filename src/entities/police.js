@@ -1,12 +1,13 @@
-// Voitures de police : apparition, navigation et poursuite.
+// Véhicules de police : apparition, navigation, poursuite, fouille et barrages.
 import { S, player, pp, viewR } from '../core/state.js';
 import { PI, angDiff, clamp, hyp, pick, rand, ri } from '../core/utils.js';
 import { COP_SAY, CRS_SAY, makePed, say } from './peds.js';
 import { carPhysics } from './carPhysics.js';
-import { makeCar } from './vehicles.js';
+import { MODELS, makeCar } from './vehicles.js';
 import { navTarget } from '../world/navigation.js';
 import { collideCircle } from '../world/city.js';
-import { LANE, NB, RC, WORLD } from '../world/layout.js';
+import { HALF_ROAD, LANE, NB, RC, SEG, WORLD } from '../world/layout.js';
+import { searchPoint } from '../systems/wanted.js';
 
 /* police */
 function roadPointNear(P, dmin, dmax) {
@@ -35,15 +36,19 @@ function spawnCopCar(model) {
   c.vx = Math.cos(q.a) * 4;
   c.vy = Math.sin(q.a) * 4;
   S.cars.push(c);
+  return c;
 }
+/** Agents à bord : quatre du RAID, trois CRS, ou un ou deux policiers. */
+const crewOf = (m) => (m.raid ? 'raid' : m.crs ? 'crs' : 'cop');
 function deploy(c) {
   c.deployed = true;
-  const n = c.m.crs ? 3 : ri(1, 2),
+  const type = crewOf(c.m),
+    n = type === 'raid' ? 4 : type === 'crs' ? 3 : ri(1, 2),
     lx = Math.sin(c.a),
     ly = -Math.cos(c.a);
   for (let i = 0; i < n; i++) {
     const p = makePed(
-      c.m.crs ? 'crs' : 'cop',
+      type,
       c.x + lx * (c.m.w / 2 + 10) + rand(-10, 10),
       c.y + ly * (c.m.w / 2 + 10) + rand(-10, 10),
     );
@@ -55,14 +60,23 @@ function deploy(c) {
   }
 }
 function updCopCar(c, dt) {
-  const P = pp();
+  const real = pp();
+  if (c.block) {
+    // barrage : la voiture reste en travers, gyrophares allumés, jusqu'à ce que le joueur soit loin
+    c.siren = S.wanted > 0;
+    carPhysics(c, 0, 0, true, dt);
+    if (hyp(real.x - c.x, real.y - c.y) > (S.wanted ? 1800 : 1300)) c.remove = true;
+    return;
+  }
   if (S.wanted === 0) {
     c.siren = false;
     carPhysics(c, 0.5, 0, false, dt);
-    if (hyp(P.x - c.x, P.y - c.y) > 1300) c.remove = true;
+    if (hyp(real.x - c.x, real.y - c.y) > 1300) c.remove = true;
     return;
   }
   c.siren = true;
+  // fouille : chaque voiture tourne autour de la dernière position connue, sans foncer sur le joueur
+  const P = S.search ? searchPoint(c, S.lkx, S.lky) : real;
   const d = hyp(P.x - c.x, P.y - c.y),
     nav = navTarget(c, P),
     tx = nav ? nav.x : P.x,
@@ -70,7 +84,8 @@ function updCopCar(c, dt) {
   const diff = angDiff(c.a, Math.atan2(ty - c.y, tx - c.x));
   let thr = 1,
     steer = clamp(diff * 2.2, -1, 1);
-  if (!player.car && d < 170 && !nav) {
+  if (S.search) thr = 0.55;
+  else if (!player.car && d < 170 && !nav) {
     thr = c.fwd > 0.3 ? -1 : 0;
     if (Math.abs(c.fwd) < 0.7 && !c.deployed) deploy(c);
   } else if (Math.abs(diff) > 1.4 && d < 260) thr = 0.4;
@@ -88,4 +103,42 @@ function updCopCar(c, dt) {
   carPhysics(c, thr, steer, false, dt);
 }
 
-export { deploy, spawnCopCar, updCopCar };
+/**
+ * Barrage devant le joueur : deux véhicules en travers de sa rue, avant le prochain carrefour
+ * à bonne distance, et leurs agents postés derrière.
+ */
+function roadblock(model) {
+  const c = player.car;
+  if (!c) return false;
+  const horiz = Math.abs(Math.cos(c.a)) > Math.abs(Math.sin(c.a)),
+    dir = Math.sign(horiz ? Math.cos(c.a) : Math.sin(c.a)) || 1,
+    along = horiz ? c.x : c.y,
+    across = horiz ? c.y : c.x,
+    k = Math.round((across - HALF_ROAD) / SEG);
+  if (Math.abs(across - RC(k)) > HALF_ROAD) return false; // pas dans une rue droite
+  for (let i = 0; i <= NB; i++) {
+    const at = RC(i) - dir * (HALF_ROAD + 40),
+      d = (at - along) * dir;
+    if (d < 600 || d > 1450) continue; // plus large qu'un pâté (768) : il y a toujours un carrefour candidat
+    const bx = horiz ? at : RC(k),
+      by = horiz ? RC(k) : at;
+    if (Math.abs(by - RC(2)) < 90 && bx > 1600 && bx < 2350) return false; // pas en travers de la manif
+    const a = horiz ? PI / 2 : 0;
+    for (const s of [-1, 1]) {
+      const v = makeCar(model, bx + (horiz ? 0 : s * 32), by + (horiz ? s * 32 : 0), a + (s > 0 ? PI : 0));
+      Object.assign(v, { cop: true, siren: true, block: true, deployed: true });
+      S.cars.push(v);
+    }
+    const type = crewOf(MODELS[model]);
+    for (const s of [-1, 1]) {
+      const p = makePed(type, bx + (horiz ? dir * 30 : s * 45), by + (horiz ? s * 45 : dir * 30));
+      Object.assign(p, { state: 'chase', van: true, post: true });
+      collideCircle(p, 0, 0, 7);
+      S.peds.push(p);
+    }
+    return true;
+  }
+  return false;
+}
+
+export { crewOf, deploy, roadblock, spawnCopCar, updCopCar };
