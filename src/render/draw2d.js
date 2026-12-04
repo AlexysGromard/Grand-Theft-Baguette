@@ -4,6 +4,7 @@ import { TAU, mulberry } from '../core/utils.js';
 import { HALF_ROAD, LANE, NB, NR, RC, WORLD } from '../world/layout.js';
 import { blocks } from '../world/city.js';
 import { AXIS, LANES, LOOP, MEDIAN, ROAD, WALL1, ringPoint } from '../world/periph.js';
+import { AVENUE, AV_HALF, AV_ROAD, ETOILE_C, ISLAND, RING_R, RO } from '../world/etoile.js';
 import { roadOpen } from '../world/roads.js';
 import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
@@ -282,6 +283,53 @@ function drawPeriph() {
       ctx.fill();
       ctx.restore();
     }
+}
+
+/** Place de l'Étoile et Champs-Élysées : anneau, terre-plein en étoile, voies et trottoirs plantés. */
+function drawEtoile() {
+  const { x, y } = ETOILE_C,
+    xe = RC(AVENUE.i1) - HALF_ROAD;
+  // avenue : chaussée large, trottoirs plantés de part et d'autre
+  // trottoirs coupés aux carrefours avec les rues qui traversent l'avenue
+  ctx.fillStyle = '#bab5aa';
+  for (let k = AVENUE.i0; k < AVENUE.i1; k++) {
+    const a = Math.max(x, RC(k) + HALF_ROAD),
+      b = RC(k + 1) - HALF_ROAD;
+    for (const s of [-1, 1]) ctx.fillRect(a, s < 0 ? y - AV_HALF : y + AV_ROAD, b - a, AV_HALF - AV_ROAD);
+  }
+  ctx.fillStyle = '#3c3d42';
+  ctx.fillRect(x, y - AV_ROAD, xe - x, 2 * AV_ROAD);
+  ctx.fillStyle = 'rgba(255,255,255,.8)';
+  for (let ax = x + RO + 20; ax < xe - 20; ax += 38) {
+    for (const o of [-100, -50, 50, 100]) ctx.fillRect(ax, y + o - 1.5, 20, 3);
+  }
+  ctx.fillRect(x + RO, y - 5, xe - x - RO, 3); // double ligne au milieu
+  ctx.fillRect(x + RO, y + 2, xe - x - RO, 3);
+  // place : grand rond d'asphalte, lignes de l'anneau
+  ctx.fillStyle = '#3c3d42';
+  circ(x, y, RO);
+  ctx.strokeStyle = 'rgba(255,255,255,.8)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([20, 18]);
+  ctx.beginPath();
+  ctx.arc(x, y, RING_R, 0, TAU);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(x, y, RO - 6, 0, TAU);
+  ctx.stroke();
+  // terre-plein pavé, rayons de l'étoile
+  ctx.fillStyle = '#cfc6b3';
+  circ(x, y, ISLAND);
+  ctx.strokeStyle = '#b3aa96';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  for (let k = 0; k < 12; k++) {
+    const t = (k / 12) * TAU;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(t) * ISLAND, y + Math.sin(t) * ISLAND);
+  }
+  ctx.stroke();
 }
 
 /** La Seine : un trou dans le sol, l'eau coule plus bas (en 3D). */
@@ -699,6 +747,7 @@ export {
   circ,
   cutRiver,
   drawBlock,
+  drawEtoile,
   drawPeriph,
   drawQuays,
   drawRoads,

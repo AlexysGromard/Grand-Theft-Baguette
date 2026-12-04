@@ -68,10 +68,10 @@ function generateProps() {
   for (const b of blocks.flat()) {
     // graine dédiée par bloc : ne change pas le reste de la carte
     const rnd = mulberry(1905 + b.bx * 7919 + b.by * 104729);
-    const len = b.x1 - b.x0;
-    // la Seine n'a de trottoirs que le long des quais
     if (b.type === 'periph') continue; // ni trottoir ni passants sur le périph
+    // la Seine n'a de trottoirs que le long des quais
     for (const side of b.type === 'seine' ? ['N', 'S'] : ['N', 'S', 'W', 'E']) {
+      const len = side === 'N' || side === 'S' ? b.x1 - b.x0 : b.y1 - b.y0; // pâtés rognés : pas toujours carrés
       // emplacements à éviter le long de ce côté : portes, radars, arbres, bouches de métro
       const busy = [];
       const avoid = (x, y, r) => {

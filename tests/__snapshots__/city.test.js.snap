@@ -311,20 +311,20 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#7d8794",
-    14,
-    0,
+    8,
+    4,
   ],
   [
     "place",
     null,
     0,
-    12,
+    20,
   ],
   [
     "haus",
     "#747e8c",
-    16,
-    0,
+    14,
+    8,
   ],
   [
     "haus",
@@ -377,26 +377,26 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#8f97a3",
-    11,
+    6,
     0,
   ],
   [
     "garage",
     "#747e8c",
     0,
-    0,
+    4,
   ],
   [
     "haus",
     "#87909c",
     13,
-    0,
+    8,
   ],
   [
     "haus",
     "#7d8794",
-    15,
-    0,
+    14,
+    8,
   ],
   [
     "haus",

@@ -49,7 +49,7 @@ describe('génération de la ville', () => {
 describe('mise à l’échelle', () => {
   const rects = (b) => [
     ...b.solids
-      .filter((r) => !r.prop && !r.water && !r.wall && !r.talus)
+      .filter((r) => !r.prop && !r.water && !r.wall && !r.talus && !r.arc)
       .map((r) => [r.x0, r.y0, r.x1, r.y1]),
     ...(b.cite?.stade ? [b.cite.stade] : []),
     ...(b.cite?.basket ? [b.cite.basket] : []),

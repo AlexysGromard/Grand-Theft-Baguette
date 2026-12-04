@@ -5,6 +5,7 @@ import { PI, TAU } from '../../core/utils.js';
 import {
   cutRiver,
   drawBlock,
+  drawEtoile,
   drawPeriph,
   drawQuays,
   drawRoads,
@@ -30,6 +31,7 @@ import {
   ringPoint,
 } from '../../world/periph.js';
 import { BRIDGES, RIVER, RIVER_MID, WATER_DEPTH } from '../../world/seine.js';
+import { ARC, ARC_PIERS, AVENUE, ETOILE_C } from '../../world/etoile.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { buildProps } from './props3d.js';
 import { buildHaussmannFacades } from './facades.js';
@@ -217,6 +219,7 @@ function blockRoofTex(b) {
           drawQuays();
           drawPeriph();
           drawRoads(-200, -200, WORLD + 200, WORLD + 200);
+          drawEtoile();
           cutRiver();
         });
       });
@@ -452,6 +455,119 @@ function buildBridge(br, stone) {
       scene.add(panel);
     }
   });
+}
+
+/* l'Arc de Triomphe, et les vitrines de luxe des Champs-Élysées */
+{
+  const { x, y } = ETOILE_C,
+    stone = M6(mat('#d8d0bf'), mat('#cfc6b3')),
+    dark = M6(mat('#cfc6b3'), mat('#bfb6a3')),
+    { hx, hz, open, side } = ARC,
+    // hauteurs dans les proportions du vrai (50 m de haut pour 45 m de large) : ~300 au sommet
+    MAIN = 175, // haut de la grande arche (est-ouest)
+    SIDE = 115, // haut des petites arches (nord-sud)
+    BODY = 215; // les piles montent jusqu'à l'entablement
+  const box = (x0, z0, x1, z1, y0, h, m = stone) => addBox(x + x0, y + z0, x + x1, y + z1, y0, h, m);
+  // socles un peu plus larges, puis les quatre piles
+  for (const r of ARC_PIERS) {
+    addBox(r.x0 - 3, r.y0 - 3, r.x1 + 3, r.y1 + 3, 0, 12, dark);
+    addBox(r.x0, r.y0, r.x1, r.y1, 12, BODY - 12, stone);
+  }
+  // grande arche : plein cintre approché par des voussoirs en escalier
+  const ARCH = (half, top, x0, x1, along) => {
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 6,
+        w = half * Math.sqrt(1 - t * t), // demi-largeur restant ouverte à cette hauteur
+        y0 = top - half + half * Math.sin((Math.PI / 2) * ((k - 1) / 6));
+      if (along) {
+        box(x0, -half, x1, -w, y0, top - y0);
+        box(x0, w, x1, half, y0, top - y0);
+      } else {
+        box(-half, x0, -w, x1, y0, top - y0);
+        box(w, x0, half, x1, y0, top - y0);
+      }
+    }
+  };
+  ARCH(open, MAIN, -hx, hx, true);
+  box(-hx, -open, hx, open, MAIN, BODY - MAIN); // au-dessus de la grande arche
+  for (const s of [-1, 1]) {
+    // petites arches, dans l'épaisseur des piles
+    const z0 = s > 0 ? open : -hz,
+      z1 = s > 0 ? hz : -open;
+    ARCH(side, SIDE, z0, z1, false);
+    box(-side, z0, side, z1, SIDE, BODY - SIDE);
+  }
+  // groupes sculptés sur les piles, face à l'avenue et à l'ouest
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      const fx = sx * hx;
+      box(
+        Math.min(fx, fx + sx * 6),
+        sz * (open + 14),
+        Math.max(fx, fx + sx * 6),
+        sz * (hz - 14),
+        25,
+        75,
+        dark,
+      );
+      box(
+        Math.min(fx, fx + sx * 4),
+        sz * (open + 20),
+        Math.max(fx, fx + sx * 4),
+        sz * (hz - 20),
+        125,
+        45,
+        dark,
+      );
+    }
+  // entablement, frise, corniche et attique
+  box(-hx - 5, -hz - 5, hx + 5, hz + 5, BODY, 9);
+  box(-hx - 2, -hz - 2, hx + 2, hz + 2, BODY + 9, 26, dark);
+  box(-hx - 8, -hz - 8, hx + 8, hz + 8, BODY + 35, 7);
+  box(-hx, -hz, hx, hz, BODY + 42, 32);
+  for (let k = -4; k <= 4; k++)
+    for (const sx of [-1, 1]) box(sx * hx - 2, k * 26 - 7, sx * hx + 2, k * 26 + 7, BODY + 50, 12, dark);
+  box(-hx - 4, -hz - 4, hx + 4, hz + 4, BODY + 74, 4);
+
+  // enseignes sur les façades qui donnent sur l'avenue (une seule texture pour toutes)
+  const SIGNS = [
+      'LOUIS BAGUETTON',
+      'CRÊPES DIOR',
+      'CAMEMBERT CARTIER',
+      'BRIOCHE GUCCI',
+      'FROMAGES HERMÈS',
+      'LADURÉE-LURÉE',
+    ],
+    ROWH = 48,
+    tex = ctex(512, ROWH * SIGNS.length, (g, w) => {
+      SIGNS.forEach((t, i) => {
+        g.fillStyle = i % 2 ? '#1a1a1a' : '#f4efe4';
+        g.fillRect(0, i * ROWH, w, ROWH);
+        g.fillStyle = i % 2 ? '#d9b65c' : '#1a1a1a';
+        g.font = 'bold 30px Georgia, serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(t, w / 2, i * ROWH + ROWH / 2 + 1);
+      });
+    }),
+    signMat = new T.MeshLambertMaterial({ map: tex });
+  let n = 0;
+  for (const s of [-1, 1])
+    for (let bx = AVENUE.i0; bx < AVENUE.i1; bx++) {
+      const b = blocks[s < 0 ? AVENUE.j - 1 : AVENUE.j][bx];
+      if (b.type !== 'haus') continue;
+      const face = s < 0 ? b.in.y1 : b.in.y0; // façade côté avenue
+      for (const t of [0.3, 0.7]) {
+        const i = n++ % SIGNS.length,
+          geo = new T.PlaneGeometry(110, 11),
+          uv = geo.getAttribute('uv');
+        for (let k = 0; k < uv.count; k++) uv.setY(k, (SIGNS.length - 1 - i + uv.getY(k)) / SIGNS.length);
+        const m = new T.Mesh(geo, signMat);
+        m.position.set(b.in.x0 + (b.in.x1 - b.in.x0) * t, 30, face - s * 1.5);
+        if (s > 0) m.rotation.y = Math.PI;
+        scene.add(m);
+      }
+    }
 }
 
 /* ville */

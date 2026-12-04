@@ -7,6 +7,7 @@ import { toast } from '../game/objectives.js';
 import { AF, otext, rrPath } from '../render/draw2d.js';
 import { blocks } from '../world/city.js';
 import { CELL, SEG, UNITS_PER_METER, WORLD } from '../world/layout.js';
+import { LANDMARKS } from '../world/etoile.js';
 import { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawRoute, icon, playerArrow, pois } from './minimap.js';
 import { closeWheel } from './wheel.js';
 
@@ -36,7 +37,7 @@ const DISTRICTS = (() => {
       e.n++;
       m.set(b.name, e);
     }
-  return [...m].map(([name, e]) => ({ name, x: e.x / e.n, y: e.y / e.n }));
+  return [...m].map(([name, e]) => ({ name, x: e.x / e.n, y: e.y / e.n })).concat(LANDMARKS);
 })();
 
 const LEGEND = [
