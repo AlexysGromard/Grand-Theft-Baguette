@@ -1,7 +1,9 @@
 // Navigation des poursuivants sur la grille de rues (pure : pas de DOM, testable).
 import { clamp, hyp } from '../core/utils.js';
 import { los } from './city.js';
+import { findRoute } from './gps.js';
 import { HALF_ROAD, NB, RC, SEG } from './layout.js';
+import { RIVER_MID } from './seine.js';
 
 function navTarget(e, P) {
   if (e.navT > 0) {
@@ -28,6 +30,14 @@ function navTarget(e, P) {
     if (i === pi && j === pj) {
       e.nav = null;
       return null;
+    }
+    // de l'autre côté de la Seine : on suit l'itinéraire du GPS jusqu'à un pont
+    if (e.y < RIVER_MID !== P.y < RIVER_MID) {
+      const next = findRoute(e.x, e.y, P.x, P.y).road.find((q) => hyp(q.x - ix, q.y - iy) > 90);
+      if (next) {
+        e.nav = { x: next.x, y: next.y };
+        return e.nav;
+      }
     }
     const di = pi - i,
       dj = pj - j;

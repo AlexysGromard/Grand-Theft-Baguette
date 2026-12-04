@@ -11,6 +11,7 @@ import { toast } from '../game/objectives.js';
 import { popText, sparks } from '../systems/effects.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { ANG, DX, DY, LANE, NB, RC } from '../world/layout.js';
+import { edgeOpen } from '../world/seine.js';
 
 /* ================= VÉHICULES ================= */
 const MODELS = {
@@ -539,7 +540,9 @@ function carPeds() {
 }
 
 /* trafic */
-const segBlocked = (i, j, d) => j === 2 && ((i === 2 && d === 0) || (i === 3 && d === 2));
+// tronçon de la manif, ou rue qui s'arrête au bord de la Seine
+const segBlocked = (i, j, d) =>
+  (j === 2 && ((i === 2 && d === 0) || (i === 3 && d === 2))) || !edgeOpen(i, j, i + DX[d], j + DY[d]);
 function planTurn(c) {
   const i = c.ti,
     j = c.tj,

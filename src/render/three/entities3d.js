@@ -3,7 +3,7 @@ import * as T from 'three';
 import { M, S, player } from '../../core/state.js';
 import { PI, hyp, shade } from '../../core/utils.js';
 import { nearDoor } from '../../entities/player.js';
-import { shopRings } from './city3d.js';
+import { shopRings, waterTex } from './city3d.js';
 import { camLook, ctex, mat, scene } from './engine.js';
 import { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color } from './instancing.js';
 import { flocks } from '../../systems/pigeons.js';
@@ -584,6 +584,8 @@ function sync3D() {
   for (let i = S.nades.length; i < nadePool.length; i++) nadePool[i].visible = false;
   const nd = nearDoor(),
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
+  waterTex.offset.x = S.time * 0.0009; // la Seine coule vers l'ouest
+  waterTex.offset.y = Math.sin(S.time * 0.004) * 0.02;
   for (const [s, r] of shopRings) {
     r.scale.set(pu, pu, pu);
     r.material.opacity = s === nd ? 1 : 0.6;

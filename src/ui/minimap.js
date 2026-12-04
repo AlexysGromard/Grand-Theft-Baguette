@@ -5,7 +5,8 @@ import { M, S, player, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp } from '../core/utils.js';
 import { gps, gpsHint } from '../game/gps.js';
 import { FOUNTAIN, blocks } from '../world/city.js';
-import { NB, NR, RC, WORLD } from '../world/layout.js';
+import { HALF_ROAD, NB, NR, RC, WORLD } from '../world/layout.js';
+import { BRIDGES, DECK_HALF, RIVER, SEINE_ROW } from '../world/seine.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
 import { rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
@@ -28,6 +29,8 @@ MAPC.width = MAPC.height = MAP_PX;
     haus: '#c4b796',
     parc: '#5f9e48',
     jardin: '#5f9e48',
+    seine: '#4a82b0',
+    trocadero: '#d8d0c0',
     place: '#d8d0c0',
     cite: '#a8a59b',
     hopital: '#eef1f3',
@@ -58,6 +61,12 @@ MAPC.width = MAPC.height = MAP_PX;
         m.fillRect(I.x0, cy - 18, I.x1 - I.x0, 36);
         m.fillStyle = '#4a90c2';
         m.fillRect(cx - FOUNTAIN, cy - FOUNTAIN, 2 * FOUNTAIN, 2 * FOUNTAIN);
+      } else if (b.type === 'trocadero') {
+        const [bx0, by0, bx1, by1] = b.troca.basin;
+        m.fillStyle = '#e8e0cc';
+        for (const r of b.troca.wings) m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+        m.fillStyle = '#4a90c2';
+        m.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
       } else if (b.type === 'place') {
         const [cx, cy] = b.statue;
         m.fillStyle = '#bfb6a3';
@@ -96,6 +105,22 @@ MAPC.width = MAPC.height = MAP_PX;
   }
   m.stroke();
   m.setLineDash([]);
+  // la Seine par-dessus le quadrillage, puis les ponts
+  m.fillStyle = '#8f8b83';
+  m.fillRect(0, RC(SEINE_ROW) + HALF_ROAD, WORLD, RC(SEINE_ROW + 1) - RC(SEINE_ROW) - 2 * HALF_ROAD);
+  m.fillStyle = '#4a82b0';
+  m.fillRect(0, RIVER.y0, WORLD, RIVER.y1 - RIVER.y0);
+  for (const br of BRIDGES) {
+    m.fillStyle = '#8f8b83';
+    m.fillRect(br.x - DECK_HALF, RIVER.y0 - 2, 2 * DECK_HALF, RIVER.y1 - RIVER.y0 + 4);
+    m.fillStyle = br.cars ? '#3b3e45' : '#cdbf96';
+    m.fillRect(
+      br.x - HALF_ROAD,
+      RIVER.y0 - (br.cars ? 40 : 0),
+      2 * HALF_ROAD,
+      RIVER.y1 - RIVER.y0 + (br.cars ? 80 : 0),
+    );
+  }
   m.fillStyle = '#5f9e48';
   for (const [i, j] of ROUNDS) {
     m.beginPath();

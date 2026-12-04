@@ -2,12 +2,21 @@
 import * as T from 'three';
 import { withCtx } from '../../core/canvas.js';
 import { PI, TAU } from '../../core/utils.js';
-import { drawBlock, drawRoads, drawShopFront, drawStreetDetails, resetGroundRng } from '../draw2d.js';
+import {
+  cutRiver,
+  drawBlock,
+  drawQuays,
+  drawRoads,
+  drawShopFront,
+  drawStreetDetails,
+  resetGroundRng,
+} from '../draw2d.js';
 import { box, ctex, mat, scene, worldUV } from './engine.js';
 import { seeThrough } from './seeThrough.js';
 import { mergeStatic } from './staticMerge.js';
 import { FOUNTAIN, blocks } from '../../world/city.js';
 import { HALF_ROAD, RC, WORLD } from '../../world/layout.js';
+import { BRIDGES, DECK_HALF, RIVER, RIVER_MID, WATER_DEPTH } from '../../world/seine.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { buildProps } from './props3d.js';
 import { buildHaussmannFacades } from './facades.js';
@@ -20,6 +29,8 @@ const HAUS_H = 225,
   ROOF_H = 30,
   ROOF_INSET = 6, // le toit commence un peu en retrait de la façade
   ROOF_SLOPE = 9; // retrait du haut des pans du toit mansardé
+
+const FAR_X = 14000; // la Seine et la campagne filent au-delà de la ville, jusqu'au brouillard
 
 /* textures */
 const texHaus = ctex(
@@ -190,19 +201,164 @@ function blockRoofTex(b) {
           drawStreetDetails(); // asphalte, caniveaux, bouches d'égout
           for (const row of blocks) for (const b of row) drawBlock(b);
           for (const s of SHOPS) drawShopFront(s);
+          drawQuays();
           drawRoads(-200, -200, WORLD + 200, WORLD + 200);
+          cutRiver();
         });
       });
-      const ground = new T.Mesh(new T.PlaneGeometry(span, span), new T.MeshLambertMaterial({ map: gtex }));
+      // la Seine est transparente dans la texture : le sol s'arrête au bord des quais
+      const ground = new T.Mesh(
+        new T.PlaneGeometry(span, span),
+        new T.MeshLambertMaterial({ map: gtex, alphaTest: 0.5 }),
+      );
       ground.rotation.x = -PI / 2;
       ground.position.set((tx + 0.5) * span, 0, (ty + 0.5) * span);
       ground.receiveShadow = true;
       scene.add(ground);
     }
-  const outer = new T.Mesh(new T.PlaneGeometry(30000, 30000), mat('#56664a'));
+  // campagne autour de la ville, avec le lit de la Seine qui file jusqu'à l'horizon
+  const F = FAR_X,
+    sh = new T.Shape([
+      new T.Vector2(-F - 1000, 1000 + F),
+      new T.Vector2(WORLD + F + 1000, 1000 + F),
+      new T.Vector2(WORLD + F + 1000, -WORLD - F - 1000),
+      new T.Vector2(-F - 1000, -WORLD - F - 1000),
+    ]);
+  // la forme est dessinée en (x, -y) : une fois tournée, y du monde = z de la scène
+  sh.holes.push(
+    new T.Path(
+      [
+        [0, 0],
+        [0, RIVER.y0],
+        [-F, RIVER.y0],
+        [-F, RIVER.y1],
+        [0, RIVER.y1],
+        [0, WORLD],
+        [WORLD, WORLD],
+        [WORLD, RIVER.y1],
+        [WORLD + F, RIVER.y1],
+        [WORLD + F, RIVER.y0],
+        [WORLD, RIVER.y0],
+        [WORLD, 0],
+      ].map(([x, y]) => new T.Vector2(x, -y)),
+    ),
+  );
+  const outer = new T.Mesh(new T.ShapeGeometry(sh), mat('#56664a'));
   outer.rotation.x = -PI / 2;
-  outer.position.set(WORLD / 2, -1, WORLD / 2);
+  outer.position.y = -1;
   scene.add(outer);
+}
+
+/* la Seine : eau, murs des quais, parapets et ponts */
+const waterTex = ctex(
+  128,
+  128,
+  (g, w, h) => {
+    g.fillStyle = '#3d6b80';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = i % 3 ? 'rgba(255,255,255,.07)' : 'rgba(10,30,40,.12)';
+      g.fillRect((i * 37) % w, (i * 53) % h, 14 + ((i * 7) % 22), 2);
+    }
+  },
+  true,
+);
+{
+  const len = WORLD + 2 * FAR_X,
+    wid = RIVER.y1 - RIVER.y0;
+  waterTex.repeat.set(len / 220, wid / 220);
+  const water = new T.Mesh(new T.PlaneGeometry(len, wid + 8), new T.MeshLambertMaterial({ map: waterTex }));
+  water.rotation.x = -PI / 2;
+  water.position.set(WORLD / 2, -WATER_DEPTH * 0.7, RIVER_MID);
+  water.receiveShadow = true;
+  water.userData.keep = true; // texture animée : pas fusionnée
+  scene.add(water);
+
+  const stone = M6(mat('#bfb6a3'), mat('#cfc6b3'));
+  const x0 = -FAR_X,
+    x1 = WORLD + FAR_X;
+  for (const [z0, z1] of [
+    [RIVER.y0 - 1, RIVER.y0 + 3],
+    [RIVER.y1 - 3, RIVER.y1 + 1],
+  ])
+    addBox(x0, z0, x1, z1, -WATER_DEPTH - 2, WATER_DEPTH + 1.5, stone);
+  // parapets des quais, ouverts au débouché des ponts
+  const gaps = BRIDGES.map((br) => [br.x - DECK_HALF, br.x + DECK_HALF]).sort((a, b) => a[0] - b[0]);
+  for (const [z0, z1] of [
+    [RIVER.y0 - 6, RIVER.y0],
+    [RIVER.y1, RIVER.y1 + 6],
+  ]) {
+    let from = x0;
+    for (const [a, b] of [...gaps, [x1, x1]]) {
+      if (a > from) addBox(from, z0, a, z1, 0, 13, stone);
+      from = b;
+    }
+  }
+  for (const br of BRIDGES) buildBridge(br, stone);
+}
+
+function buildBridge(br, stone) {
+  const x = br.x,
+    zA = RIVER.y0,
+    zB = RIVER.y1,
+    span = zB - zA,
+    iron = M6(mat('#4b5a55'), mat('#5b6a65'));
+  // tablier vu de côté, sous la chaussée (le dessus est la texture du sol)
+  addBox(x - DECK_HALF, zA - 2, x + DECK_HALF, zB + 2, -12, 11.5, br.kind === 'metro' ? iron : stone);
+  // piles dans l'eau
+  const piers = br.kind === 'pierre' ? 3 : 2;
+  for (let i = 1; i <= piers; i++) {
+    const z = zA + (span * i) / (piers + 1);
+    addBox(x - DECK_HALF - 6, z - 18, x + DECK_HALF + 6, z + 18, -WATER_DEPTH, WATER_DEPTH - 12, stone);
+    if (br.kind === 'pierre')
+      // demi-lunes du Pont Neuf : balcons en saillie au droit des piles
+      for (const s of [-1, 1])
+        addBox(
+          x + s * DECK_HALF - (s > 0 ? 0 : 14),
+          z - 18,
+          x + s * DECK_HALF + (s > 0 ? 14 : 0),
+          z + 18,
+          0,
+          13,
+          stone,
+        );
+  }
+  // garde-corps
+  const rail = br.kind === 'metro' ? iron : stone,
+    rh = br.kind === 'metro' ? 11 : 13;
+  for (const s of [-1, 1]) {
+    const xa = x + s * DECK_HALF - (s > 0 ? 6 : 0);
+    addBox(xa, zA - 6, xa + 6, zB + 6, 0, rh, rail);
+  }
+  // réverbères le long des trottoirs
+  for (let z = zA + 50; z < zB - 20; z += 120)
+    for (const s of [-1, 1]) {
+      const lx = x + s * (DECK_HALF - 10);
+      addBox(lx - 1.5, z - 1.5, lx + 1.5, z + 1.5, 0, 42, M6(mat('#555'), mat('#555')));
+      addBox(lx - 4, z - 4, lx + 4, z + 4, 42, 8, M6(mat('#fff'), mat('#555')));
+    }
+  if (br.kind === 'iena')
+    // les quatre aigles impériaux sur leurs socles, aux extrémités
+    for (const s of [-1, 1])
+      for (const z of [zA - 14, zB + 14]) {
+        const px = x + s * (DECK_HALF - 10);
+        addBox(px - 7, z - 7, px + 7, z + 7, 0, 22, stone);
+        addBox(px - 4, z - 6, px + 4, z + 6, 22, 9, M6(mat('#4f7a6a'), mat('#4f7a6a')));
+      }
+  if (br.kind === 'metro') {
+    // viaduc du métro au-dessus de la chaussée, porté par des portiques le long des garde-corps
+    // (rien au milieu de la route : les voitures passent dessous)
+    const top = 88;
+    for (let z = zA + 20; z <= zB - 20; z += (span - 40) / 6) {
+      for (const s of [-1, 1]) {
+        const cx = x + s * (DECK_HALF - 4);
+        addBox(cx - 3, z - 3, cx + 3, z + 3, 0, top, iron);
+      }
+      addBox(x - DECK_HALF, z - 3, x + DECK_HALF, z + 3, top - 8, 8, iron);
+    }
+    addBox(x - 26, zA - 10, x + 26, zB + 10, top, 7, iron);
+    for (const s of [-1, 1]) addBox(x + s * 24 - 1.5, zA - 10, x + s * 24 + 1.5, zB + 10, top + 7, 6, iron);
+  }
 }
 
 /* ville */
@@ -342,6 +498,19 @@ for (const row of blocks)
       addBox(cx - F, cz - F, cx + F, cz + F, 0, 9, M6(mat('#bfb6a3'), mat('#cfc6b3')));
       addBox(cx - F + 6, cz - F + 6, cx + F - 6, cz + F - 6, 9, 0.5, M6(mat('#4a90c2'), mat('#4a90c2')));
       addBox(cx - 5, cz - 5, cx + 5, cz + 5, 9, 20, M6(mat('#bfb6a3'), mat('#cfc6b3')));
+    } else if (b.type === 'trocadero') {
+      // palais de Chaillot : pierre claire, toits en terrasse
+      const wall = M6(mHausWall, mat('#cfc6b3'));
+      for (const r of b.troca.wings) addBox(r[0], r[1], r[2], r[3], 0, HAUS_H, wall, 40, HAUS_H, true);
+      const [bx0, bz0, bx1, bz1] = b.troca.basin;
+      addBox(bx0 - 6, bz0 - 6, bx1 + 6, bz1 + 6, 0, 7, M6(mat('#bfb6a3'), mat('#cfc6b3')));
+      addBox(bx0, bz0, bx1, bz1, 7, 0.5, M6(mat('#4a90c2'), mat('#4a90c2')));
+      // jets d'eau des fontaines de Varsovie
+      for (let z = bz0 + 30; z < bz1 - 20; z += 45)
+        for (const dx of [-30, 0, 30]) {
+          const jx = (bx0 + bx1) / 2 + dx;
+          addBox(jx - 2, z - 2, jx + 2, z + 2, 7, dx ? 22 : 38, M6(mat('#fff'), mat('#fff')));
+        }
     } else if (b.type === 'place') {
       const [cx, cz] = b.statue;
       addBox(cx - 22, cz - 22, cx + 22, cz + 22, 0, 18, M6(mat('#bfb6a3'), mat('#cfc6b3')));
@@ -609,4 +778,4 @@ const cityStats = mergeStatic(
   scene.children.filter((o) => !existing.has(o)),
 );
 
-export { cityStats, occluders, shopRings };
+export { cityStats, occluders, shopRings, waterTex };
