@@ -1,6 +1,6 @@
 // Piétons : civils, manifestants, CRS et policiers.
 import { sfxGun, sfxHit } from '../core/sfx.js';
-import { M, S, nearestPlayer, posOf, viewR } from '../core/state.js';
+import { M, S, nearestPlayer, nextId, posOf, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd, TAU } from '../core/utils.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { navTarget } from '../world/navigation.js';
@@ -75,6 +75,7 @@ const CRS_SAY = ['DISPERSEZ-VOUS !', 'RECULEZ !', 'ON NE BOUGE PAS !'];
 const COP_SAY = ['Police ! Pas un geste !', 'Vos papiers !', 'Contrôle de police !', 'Arrêtez-vous !'];
 function makePed(type, x, y) {
   const p = {
+    id: nextId(),
     type,
     x,
     y,

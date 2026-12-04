@@ -108,6 +108,9 @@ const cam = { x: player.x, y: player.y };
 const M = { x: 1820 + ORIGIN, dir: 1, pause: 0, chantT: 120, nadeT: 300 };
 const mouse = { x: 0, y: 0, down: false };
 const K = {};
+// identifiant unique de chaque voiture, passant ou objet, pour les retrouver d'un message réseau à l'autre
+let seq = 0;
+const nextId = () => ++seq;
 /** Position d'un joueur dans le monde : sa voiture s'il conduit. */
 const posOf = (pl) => pl.car || pl;
 const pp = () => posOf(player);
@@ -133,4 +136,19 @@ function releaseInput() {
 }
 const viewR = () => 950;
 
-export { K, M, S, cam, idleCmd, makePlayer, mouse, nearestPlayer, player, posOf, pp, releaseInput, viewR };
+export {
+  K,
+  M,
+  S,
+  cam,
+  idleCmd,
+  makePlayer,
+  mouse,
+  nearestPlayer,
+  nextId,
+  player,
+  posOf,
+  pp,
+  releaseInput,
+  viewR,
+};

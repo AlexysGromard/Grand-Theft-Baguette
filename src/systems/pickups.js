@@ -1,6 +1,6 @@
 // Objets à ramasser : billets, merguez, munitions.
 import { sfxCoin } from '../core/sfx.js';
-import { S, posOf } from '../core/state.js';
+import { S, nextId, posOf } from '../core/state.js';
 import { rand, ri, rnd } from '../core/utils.js';
 import { heal } from '../entities/player.js';
 import { popText } from './effects.js';
@@ -8,13 +8,14 @@ import { landBlocks, perimPos } from '../world/city.js';
 
 /* pickups */
 function spawnPickup(x, y, kind, v) {
-  S.pickups.push({ x, y, kind, v, t: rnd() * 10, life: kind === 'world' ? 1e9 : 1800 });
+  S.pickups.push({ id: nextId(), x, y, kind, v, t: rnd() * 10, life: kind === 'world' ? 1e9 : 1800 });
 }
 function spawnWorldCash() {
   const b = landBlocks[ri(0, landBlocks.length - 1)],
     q = perimPos(b.pr, rand(0, b.pr.P));
   const big = rnd() < 0.1;
   S.pickups.push({
+    id: nextId(),
     x: q[0],
     y: q[1],
     kind: 'cash',

@@ -11,6 +11,11 @@ import { ORIGIN } from '../world/layout.js';
 import { updGps } from './gps.js';
 import { updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
+import { walk } from '../entities/player.js';
+import { updBoats } from '../systems/boats.js';
+import { updParts } from '../systems/effects.js';
+import { updPigeons } from '../systems/pigeons.js';
+import { updPersonal } from './update.js';
 
 /** Remplit player.cmd une fois par image, avant la simulation. */
 function readInput() {
@@ -77,6 +82,19 @@ function updCamera(dt) {
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
 }
+/**
+ * Pas de simulation en ligne : la ville vient du serveur (net/mirror.js). On ne calcule ici que nos
+ * déplacements et le décor qui ne compte pas pour le jeu (pigeons, bateaux recalés par le serveur, particules).
+ */
+function predict(dt) {
+  S.time += dt;
+  if (S.running && !S.over && !player.car) walk(player, dt);
+  updPigeons(dt);
+  updBoats(dt);
+  updParts(dt);
+  updPersonal(player, dt);
+}
+
 /** Après la simulation : caméra, vue, sons continus, GPS et sauvegarde du joueur local. */
 function updLocal(dt) {
   updCamera(dt);
@@ -111,4 +129,4 @@ on('explosion', (x, y) => {
   sfxBoom(1 - d / 900);
 });
 
-export { readInput, updLocal };
+export { predict, readInput, updLocal };

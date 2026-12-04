@@ -130,6 +130,31 @@ function tryFire(pl) {
     else pl.calm = 0;
   }
 }
+/** Déplacement à pied selon les commandes. En ligne, il est calculé par le navigateur du joueur. */
+function walk(pl, dt) {
+  const cmd = pl.cmd,
+    { mx, my, aiming } = cmd;
+  const run = cmd.run && !aiming,
+    sp = (run ? 3.3 : 2.1) * (aiming ? 0.65 : 1) * (pl.gasOn > 0 ? 0.7 : 1);
+  if (mx || my) {
+    const l = hyp(mx, my);
+    pl.x += (mx / l) * sp * dt;
+    pl.y += (my / l) * sp * dt;
+    pl.walk += dt * (run ? 1.4 : 1);
+    pl.moving = true;
+    // sans viser, le personnage se tourne dans le sens de la marche
+    if (cmd.turn) pl.a += angDiff(pl.a, Math.atan2(my, mx)) * Math.min(1, 0.25 * dt);
+  } else pl.moving = false;
+  pl.x += pl.kx * dt;
+  pl.y += pl.ky * dt;
+  const f = Math.pow(0.88, dt);
+  pl.kx *= f;
+  pl.ky *= f;
+  collideCircle(pl, 0, 0, 8);
+  // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus)
+  if (cmd.look) pl.a = Math.atan2(cmd.lookY - pl.y, cmd.lookX - pl.x);
+}
+/** pl.remote : joueur en ligne, dont le navigateur calcule les déplacements (le serveur les vérifie). */
 function updatePlayer(pl, dt) {
   pl.cd = Math.max(0, pl.cd - dt);
   pl.hitCd = Math.max(0, pl.hitCd - dt);
@@ -141,26 +166,7 @@ function updatePlayer(pl, dt) {
       pl.cd = 30;
     }
   } else {
-    const { mx, my, aiming } = cmd;
-    const run = cmd.run && !aiming,
-      sp = (run ? 3.3 : 2.1) * (aiming ? 0.65 : 1) * (pl.gasOn > 0 ? 0.7 : 1);
-    if (mx || my) {
-      const l = hyp(mx, my);
-      pl.x += (mx / l) * sp * dt;
-      pl.y += (my / l) * sp * dt;
-      pl.walk += dt * (run ? 1.4 : 1);
-      pl.moving = true;
-      // sans viser, le personnage se tourne dans le sens de la marche
-      if (cmd.turn) pl.a += angDiff(pl.a, Math.atan2(my, mx)) * Math.min(1, 0.25 * dt);
-    } else pl.moving = false;
-    pl.x += pl.kx * dt;
-    pl.y += pl.ky * dt;
-    const f = Math.pow(0.88, dt);
-    pl.kx *= f;
-    pl.ky *= f;
-    collideCircle(pl, 0, 0, 8);
-    // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus)
-    if (cmd.look) pl.a = Math.atan2(cmd.lookY - pl.y, cmd.lookX - pl.x);
+    if (!pl.remote) walk(pl, dt);
     if (cmd.fire) tryFire(pl);
   }
   let near = false;
@@ -292,4 +298,5 @@ export {
   selectWeapon,
   updatePlayer,
   vehicleAction,
+  walk,
 };

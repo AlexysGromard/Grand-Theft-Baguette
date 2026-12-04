@@ -1,10 +1,12 @@
-// La partie en ligne : une seule salle « paris » de 10 places, créée au démarrage du serveur.
-// Étape 1 : le serveur ne fait que relayer l'état de chaque joueur, après validation.
+// La partie en ligne : une seule salle « paris » de 10 places, créée au démarrage du serveur. Le serveur fait
+// vivre la ville (world.js) et l'envoie à chacun ; il relaie aussi l'état des joueurs, après vérification.
 import { CloseCode, Room, ServerError } from '@colyseus/core';
 import { ALLOWED } from './guard.js';
 import { originAllowed } from './origin.js';
 import { schema, t } from '@colyseus/schema';
 import { MAX_PLAYERS, ROOM, playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
+import { SNAP_HZ } from '../src/net/snapshot.js';
+import { addPlayer, moveFromClient, removePlayer, resetView, snapshot, takeSlowest, tick } from './world.js';
 
 const Player = schema(
   {
@@ -36,12 +38,18 @@ class ParisRoom extends Room {
   // (15 s par défaut) suffiraient à remplir la partie
   seatReservationTimeout = 5;
   state = new ParisState();
+  sims = new Map(); // sessionId -> joueur de la simulation
 
   messages = {
     s(client, msg) {
       const p = this.state.players.get(client.sessionId),
+        pl = this.sims.get(client.sessionId),
         v = sanitizeState(msg);
-      if (p && v) Object.assign(p, v);
+      if (!p || !pl || !v) return;
+      const fix = moveFromClient(pl, v);
+      // position impossible : le joueur est remis là où le serveur l'a vu en dernier
+      if (fix) client.send('pos', fix);
+      Object.assign(p, v, { x: pl.x, y: pl.y });
     },
   };
 
@@ -53,6 +61,22 @@ class ParisRoom extends Room {
 
   onCreate() {
     this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie
+    this.setSimulationInterval(tick, 1000 / 60);
+    this.clock.setInterval(() => this.sendWorld(), 1000 / SNAP_HZ);
+    // une fois par minute, le pas de simulation le plus lent : de quoi voir si le serveur tient la cadence
+    this.clock.setInterval(() => {
+      const ms = takeSlowest();
+      if (this.clients.length)
+        console.log(`pas le plus lent : ${ms.toFixed(1)} ms (${this.clients.length} joueurs)`);
+    }, 60_000);
+  }
+
+  sendWorld() {
+    const t = performance.now();
+    for (const client of this.clients) {
+      const pl = this.sims.get(client.sessionId);
+      if (pl) client.send('w', snapshot(pl, t));
+    }
   }
 
   onJoin(client, options) {
@@ -65,6 +89,7 @@ class ParisRoom extends Room {
     p.color = '';
     p.weapon = 'fists';
     this.state.players.set(client.sessionId, p);
+    this.sims.set(client.sessionId, addPlayer());
     console.log(`+ ${p.name} (${this.clients.length}/${MAX_PLAYERS})`);
   }
 
@@ -84,12 +109,17 @@ class ParisRoom extends Room {
   }
 
   onReconnect(client) {
+    const pl = this.sims.get(client.sessionId);
+    if (pl) resetView(pl);
     console.log(`~ ${this.state.players.get(client.sessionId)?.name} revenu`);
   }
 
   onLeave(client, code) {
-    const p = this.state.players.get(client.sessionId);
+    const p = this.state.players.get(client.sessionId),
+      pl = this.sims.get(client.sessionId);
     this.state.players.delete(client.sessionId);
+    if (pl) removePlayer(pl);
+    this.sims.delete(client.sessionId);
     console.log(`- ${p?.name} (${this.clients.length}/${MAX_PLAYERS}, code ${code})`);
   }
 }

@@ -1,7 +1,7 @@
 // Modèles de voitures, physique, collisions, dégâts et trafic.
 import { emit } from '../core/events.js';
 import { sfxCrash, sfxNear, sfxScrape, sfxThump } from '../core/sfx.js';
-import { S, cam, viewR } from '../core/state.js';
+import { S, cam, nextId, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd, shade } from '../core/utils.js';
 import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
 import { hitPed, makePed, say } from './peds.js';
@@ -202,6 +202,7 @@ function makeCar(model, x, y, a, color) {
       }
     : null;
   return {
+    id: nextId(),
     rider,
     m,
     model,

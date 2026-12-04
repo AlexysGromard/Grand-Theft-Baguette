@@ -5,6 +5,7 @@ import { WEAP } from '../entities/player.js';
 import { toast } from '../game/objectives.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
+import { applySnapshot, resetMirror } from './mirror.js';
 
 // couleurs de maillot des autres joueurs (le joueur local garde sa marinière)
 const PALETTE = [
@@ -111,6 +112,14 @@ async function connect(token) {
   r.reconnection.maxRetries = 5;
   room = r;
   remotes.clear();
+  resetMirror();
+  r.onMessage('w', (m) => applySnapshot(m, performance.now()));
+  // le serveur a refusé notre position (trop loin, dans un mur) : on reprend la sienne
+  r.onMessage('pos', (m) => {
+    if (!m || !Number.isFinite(m.x) || !Number.isFinite(m.y) || player.car) return;
+    player.x = m.x;
+    player.y = m.y;
+  });
   const cb = sdk.Callbacks.get(r);
   cb.onAdd('players', (p, id) => {
     if (id !== r.sessionId) addRemote(p, id, cb);
@@ -123,7 +132,10 @@ async function connect(token) {
     console.info(`[GTB] connexion coupée (code ${code}), reconnexion automatique`);
     toast('Connexion perdue, reconnexion...');
   });
-  r.onReconnect(() => toast('Reconnecté !'));
+  r.onReconnect(() => {
+    resetMirror(); // le serveur renvoie toute la ville autour de nous
+    toast('Reconnecté !');
+  });
   r.onLeave((code) => {
     if (room !== r) return;
     room = null;

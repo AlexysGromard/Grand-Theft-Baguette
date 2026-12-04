@@ -48,15 +48,16 @@ const MAX_STEPS = 8; // au-delà (onglet en arrière-plan, gros ralentissement),
 let lag = 0;
 
 /**
- * Fait avancer la simulation de `dt` images réelles par pas fixes. Renvoie le nombre de pas joués.
+ * Fait avancer la simulation de `dt` images réelles par pas fixes (avec `step`, update par défaut).
+ * Renvoie le nombre de pas joués.
  * scale : ralenti du solo (roue d'armes) ; on garde 120 pas par seconde réelle, chacun plus court, pour que
  * le ralenti reste fluide. En ligne, scale vaut toujours 1.
  */
-function advance(dt, scale = 1) {
+function advance(dt, scale = 1, step = update) {
   lag += dt;
   let n = 0;
   while (lag >= STEP && n < MAX_STEPS) {
-    update(STEP * scale);
+    step(STEP * scale);
     lag -= STEP;
     n++;
   }
@@ -115,6 +116,12 @@ function nearestDist(x, y) {
   }
   return d;
 }
+// Plafonds pour toute la ville : à plusieurs, le serveur et le réseau restent légers même si chacun est dans
+// son coin (en solo, les plafonds par joueur ci-dessous sont atteints avant).
+const MAX_TRAFFIC = 60,
+  MAX_RING = 30,
+  MAX_CIVS = 110;
+let total = { traffic: 0, ring: 0, civs: 0 };
 // Trafic et passants : autant autour de chaque joueur qu'en solo, comptés dans le rayon où cleanup les garde.
 function populateAround(pl, dt) {
   const P = posOf(pl),
@@ -124,11 +131,14 @@ function populateAround(pl, dt) {
     nC = 0;
   for (const c of S.cars) if (c.ai && near(c, 1900)) c.ring ? nR++ : nT++;
   for (const p of S.peds) if (p.type === 'civ' && p.state !== 'dead' && near(p, 1700)) nC++;
-  if (nT < 24 && rnd() < 0.2 * dt) spawnTraffic(P, false);
-  if (nR < 16 && rnd() < 0.25 * dt) spawnRingCar(P, false);
-  if (nC < 42 && rnd() < 0.3 * dt) spawnCiv(P, false);
+  if (nT < 24 && total.traffic < MAX_TRAFFIC && rnd() < 0.2 * dt) spawnTraffic(P, false);
+  if (nR < 16 && total.ring < MAX_RING && rnd() < 0.25 * dt) spawnRingCar(P, false);
+  if (nC < 42 && total.civs < MAX_CIVS && rnd() < 0.3 * dt) spawnCiv(P, false);
 }
 function population(dt) {
+  total = { traffic: 0, ring: 0, civs: 0 };
+  for (const c of S.cars) if (c.ai) c.ring ? total.ring++ : total.traffic++;
+  for (const p of S.peds) if (p.type === 'civ' && p.state !== 'dead') total.civs++;
   for (const pl of S.players) populateAround(pl, dt);
   let nM = 0,
     nH = 0,
@@ -387,4 +397,4 @@ function update(dt) {
   for (const pl of S.players) updPersonal(pl, dt);
 }
 
-export { STEP, advance, busted, respawnWorld, update, wasted };
+export { STEP, advance, busted, respawnWorld, update, updPersonal, wasted };
