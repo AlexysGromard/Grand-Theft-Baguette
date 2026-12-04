@@ -1,7 +1,7 @@
 # Serveur de jeu multijoueur. Le site lui-même reste un dossier statique servi par nginx.
 # Sur le VPS : un fichier .env à côté de ce fichier (voir .env.example). Le conteneur rejoint le réseau
 # Docker de nginx et n'ouvre aucun port sur la machine : seul nginx peut le joindre (gtb_game:2567).
-# Tests en local et en CI : ajouter docker-compose.test.yml, qui publie le port sur 127.0.0.1.
+# Tests en local et en CI : `npm run test:prod` (ajoute un nginx, voir docker-compose.local.yml).
 name: grand-theft-baguette
 
 services:

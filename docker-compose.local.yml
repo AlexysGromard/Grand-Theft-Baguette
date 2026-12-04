@@ -1,0 +1,19 @@
+# Test « comme en production » sur le poste de dev et en CI : `npm run test:prod` (voir tools/test-prod.mjs).
+# Ajoute un nginx qui sert dist/ et relaie /ws avec les fichiers d'exemple du VPS, sur un réseau créé ici.
+services:
+  nginx:
+    image: nginx:stable-alpine
+    container_name: gtb_nginx_local
+    ports:
+      - '127.0.0.1:${LOCAL_PORT:-8088}:8080'
+    volumes:
+      - ./dist:/usr/share/nginx/html:ro
+      - ./tools/nginx-local.conf:/etc/nginx/nginx.conf:ro
+      - ./server/nginx-http.conf.example:/etc/gtb/nginx-http.conf:ro
+      - ./server/nginx-server.conf.example:/etc/gtb/nginx-server.conf:ro
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: false

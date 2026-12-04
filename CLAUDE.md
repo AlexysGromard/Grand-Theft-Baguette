@@ -11,6 +11,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `npm run check` : lint + format + tests. Doit passer avant de rendre la main.
 - `npm test` : Vitest (tests de logique pure dans `tests/`)
 - `npm run build` : build de prod dans `dist/` (la CI vérifie la présence de la CSP)
+- `npm run test:prod` : site, serveur de jeu et nginx en conteneurs comme sur le VPS (http://localhost:8088) ;
+  `npm run test:prod -- stop` pour arrêter
 - Commandes projet : `/issue`, `/issue-start <n>`, `/commit`, `/pr`, `/check`, `/release`
 
 ## Carte du code (`src/`)

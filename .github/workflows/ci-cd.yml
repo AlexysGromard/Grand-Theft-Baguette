@@ -59,15 +59,11 @@ jobs:
           retention-days: 7
 
   server:
-    name: Serveur de jeu (Docker)
+    name: Serveur de jeu (Docker et nginx)
     runs-on: ubuntu-latest
     concurrency:
       group: server-${{ github.ref }}
       cancel-in-progress: true
-    env:
-      ALLOWED_ORIGINS: https://ci.invalid
-      PROXY_NETWORK: gtb-test
-      COMPOSE_FILE: docker-compose.yml:docker-compose.test.yml
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -82,18 +78,14 @@ jobs:
         # le client Colyseus du test de fumée est une dépendance du jeu
         run: npm ci
 
-      - name: Build and start the container
-        run: |
-          docker network create "$PROXY_NETWORK"
-          docker compose build --pull
-          docker compose up -d --wait
-
-      - name: Smoke test
-        run: node tools/smoke-server.mjs http://127.0.0.1:2567 "$ALLOWED_ORIGINS"
+      - name: Site, game server and nginx in containers, smoke test through nginx
+        run: npm run test:prod
 
       - name: Container logs
         if: always()
-        run: docker compose logs
+        run: |
+          docker logs gtb_game || true
+          docker logs gtb_nginx_local || true
 
   conventions:
     name: Conventions (commits, branche, issue)

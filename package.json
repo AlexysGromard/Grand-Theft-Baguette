@@ -17,7 +17,8 @@
     "prepare": "husky",
     "voices": "node tools/radio-voices.mjs",
     "server": "npm --prefix server run dev",
-    "bot": "node server/bot.js"
+    "bot": "node server/bot.js",
+    "test:prod": "node tools/test-prod.mjs"
   },
   "dependencies": {
     "@colyseus/sdk": "^0.18.10",
