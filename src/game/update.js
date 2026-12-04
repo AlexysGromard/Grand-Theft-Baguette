@@ -408,19 +408,21 @@ function respawn() {
   const t = S.over.type;
   S.over = null;
   if (t === 'dead') {
-    const s = SHOPS.find((s) => s.kind === 'hopital');
+    const s = SHOPS.filter((s) => s.kind === 'hopital').reduce((a, b) =>
+      hyp(a.dx - player.x, a.dy - player.y) < hyp(b.dx - player.x, b.dy - player.y) ? a : b,
+    );
     player.x = s.dx;
     player.y = s.dy;
     player.money = Math.max(0, player.money - 100);
-    toast("🏥 Remis sur pied à l'hôpital Sainte-Baguette. Facture : 100 €, munitions perdues.");
+    toast(`🏥 Remis sur pied : ${s.name}. Facture : 100 €.`);
   } else {
     player.x = POLICE_DOOR.x;
     player.y = POLICE_DOOR.y;
     player.money = Math.max(0, player.money - 100);
     toast('🚔 Sorti de garde à vue. Munitions confisquées, amende : 100 €.');
   }
-  // on garde ses armes (elles coûtent cher), pas ses munitions
-  for (const w in player.ammo) player.ammo[w] = 0;
+  // on garde ses armes et, à l'hôpital, ses munitions ; la police, elle, les confisque
+  if (t !== 'dead') for (const w in player.ammo) player.ammo[w] = 0;
   S.call = null;
   player.hp = 100;
   player.armor = 0;

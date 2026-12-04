@@ -6,7 +6,7 @@ import { fmt, hyp, pick, rand, ri } from '../core/utils.js';
 import { addWanted, exitCar } from '../entities/player.js';
 import { MODELS, spawnTraffic } from '../entities/vehicles.js';
 import { popText } from '../systems/effects.js';
-import { convoyPay, raceRoute, raceTime, vtcFare } from '../systems/jobs.js';
+import { convoyPay, courierPay, raceRoute, raceTime, vtcFare } from '../systems/jobs.js';
 import { spawnPickup } from '../systems/pickups.js';
 import { landBlocks, perimPos } from '../world/city.js';
 import { findRoute } from '../world/gps.js';
@@ -30,6 +30,19 @@ function spot(P, min, max, type) {
   return null;
 }
 const speed = (c) => hyp(c.vx, c.vy);
+// colis du coursier : [contenu, fragile]
+const CARGO = [
+  ['un carton de baguettes', false],
+  ['une télé « reconditionnée »', true],
+  ['des croissants pour la préfecture', false],
+  ['un colis qui fait tic-tac', true],
+  ["un vélo d'appartement", false],
+  ['un chat (il miaule)', true],
+  ['un carton de pinard', true],
+  ['des dossiers « confidentiels »', false],
+  ['une meule de comté', false],
+  ['un lustre en cristal', true],
+];
 const pay = (n, x, y, msg) => {
   player.money += n;
   popText(x, y - 16, `+${fmt(n)} €`, '#7fe08a', 22);
@@ -106,6 +119,29 @@ function startJob(kind) {
     };
     return `Mise de ${RACE_STAKE} € posée. Rendez-vous au départ !`;
   }
+  if (kind === 'colis') {
+    const q = spot(P, 250, 900);
+    if (!q) return '!Pas de colis pour le moment.';
+    const [what, fragile] = pick(CARGO);
+    S.job = {
+      kind,
+      icon: '📦',
+      label: `Colis : récupère-le à ${q.name}`,
+      ...q,
+      what,
+      fragile,
+      step: 0,
+      t: 2 * MIN,
+    };
+    return `Un colis t'attend à ${q.name} : ${what}.${fragile ? ' Fragile !' : ''}`;
+  }
+  if (kind === 'surprise') {
+    const kinds = ['grec', 'colis', 'colis', 'convoi'].concat(
+        player.car && !player.car.m.scooter ? ['vtc'] : [],
+      ),
+      r = startJob(pick(kinds));
+    return r[0] === '!' ? r : '🎲 ' + r;
+  }
   if (kind === 'fourgon') {
     if (S.vanT > 0) return `!Plus de fourgon avant ${Math.ceil(S.vanT / MIN)} min.`;
     const van = spawnTraffic(P, false, 'fourgon', [900, 1700]);
@@ -117,6 +153,33 @@ function startJob(kind) {
 }
 
 const STEP = {
+  colis(j, P, near) {
+    if (j.t <= 0)
+      return fail(
+        j.step
+          ? '📦 Trop tard, le client refuse le colis. Pas de paie.'
+          : "📦 Le colis est reparti à l'entrepôt.",
+      );
+    if (j.step === 1 && j.fragile && player.car && player.car.hp < j.hp0 - 25)
+      return fail(`📦 Crac ! ${j.what} n'a pas survécu à ta conduite. Pas de paie.`);
+    if (!near) return;
+    if (j.step === 0) {
+      const q = spot(P, 800, 2600);
+      if (!q) return;
+      const len = findRoute(P.x, P.y, q.x, q.y).len;
+      Object.assign(j, q, {
+        step: 1,
+        len,
+        hp0: player.car ? player.car.hp : 100,
+        t: Math.round(len / 2.4 + 900),
+        reward: courierPay(len, j.fragile),
+        label: `Colis : livre à ${q.name}`,
+      });
+      toast(`📦 Récupéré : ${j.what}. Direction ${q.name}.`);
+      return;
+    }
+    pay(j.reward, j.x, j.y, `📦 Livré à ${j.name} : +${fmt(j.reward)} €`);
+  },
   grec(j, P, near) {
     if (near) {
       const bonus = Math.round(j.t / 60) * 2;

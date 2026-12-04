@@ -9,6 +9,7 @@ import { initTitle, showError } from './ui/menu.js';
 import { render } from './render/render.js';
 import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
+import { updBank } from './ui/bank.js';
 import { applyQualitySetting, qualityTick } from './render/quality.js';
 
 applyQualitySetting();
@@ -21,6 +22,7 @@ function frame(now) {
   last = now;
   try {
     if (!S.paused && !S.shop && !S.mapOpen) update(dt * timeScale()); // ralenti pendant la roue de sélection
+    updBank(dt); // la Bourse cote même boutique ouverte
     render();
     updRadio();
     syncPointer();

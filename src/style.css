@@ -186,7 +186,8 @@ button {
   flex-wrap: wrap;
 }
 #smoney,
-#cmoney {
+#cmoney,
+#bmoney {
   font:
     400 24px Anton,
     Impact,
@@ -653,4 +654,144 @@ button.danger:hover {
   .cgame {
     grid-template-columns: 1fr;
   }
+}
+
+/* banque */
+.card.bank {
+  max-width: 1000px;
+}
+.bank h2 {
+  font:
+    400 28px/1.1 Anton,
+    Impact,
+    sans-serif;
+  margin: 0;
+}
+#bmoney {
+  font-size: 20px;
+}
+#btabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 14px;
+}
+.bcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.bcard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: linear-gradient(180deg, #23283a, #1b1f2c);
+  border: 1px solid #2f3446;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.bcard small {
+  color: #9aa1b2;
+}
+.bcard b {
+  font:
+    400 24px Anton,
+    Impact,
+    sans-serif;
+  color: #7fe08a;
+}
+.bform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bform input {
+  width: 120px;
+}
+.bourse {
+  display: grid;
+  grid-template-columns: minmax(300px, 1fr) 560px;
+  gap: 12px;
+}
+.blist {
+  max-height: 390px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.brow {
+  display: grid;
+  grid-template-columns: 1fr auto 74px 44px;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: #1b1f2c;
+  border: 1px solid #2f3446;
+  border-radius: 10px;
+  padding: 6px 10px;
+  color: #fff;
+}
+.brow.on {
+  border-color: #ffd23f;
+}
+.brow .bn {
+  display: flex;
+  flex-direction: column;
+}
+.brow small {
+  color: #8b92a5;
+  font-size: 11px;
+}
+.brow .bp {
+  font-weight: 700;
+}
+.brow .bc,
+.brow .bo {
+  text-align: right;
+  font-size: 12px;
+}
+.brow .bo {
+  color: #ffd23f;
+}
+.bank .up {
+  color: #3ddc84;
+}
+.bank .down {
+  color: #ff6b6b;
+}
+.bside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bchart {
+  width: 560px;
+  height: 260px;
+  border-radius: 10px;
+}
+.bbtns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bbtns span {
+  width: 64px;
+  color: #9aa1b2;
+}
+.bnews {
+  font-size: 13px;
+  color: #cfd3de;
+}
+#bmsg {
+  min-height: 24px;
+  margin: 12px 0 4px;
+}
+#bmsg.win {
+  color: #7fe08a;
+}
+#bmsg.lose {
+  color: #ff8a80;
 }

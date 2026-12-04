@@ -17,6 +17,7 @@ import { toast } from './game/objectives.js';
 import { setPaused } from './ui/menu.js';
 import { buy, closeShop, shopTab } from './ui/shop.js';
 import { casinoKey, casinoOpen, closeCasino } from './ui/casino.js';
+import { bankOpen, closeBank } from './ui/bank.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 import { togglePerfOverlay } from './render/quality.js';
@@ -34,6 +35,14 @@ addEventListener('keydown', (e) => {
       closeCasino();
       relockAfter(e);
     } else casinoKey(e);
+    return;
+  }
+  if (bankOpen()) {
+    // les champs de saisie gardent leurs touches ; Échap ferme
+    if (e.code === 'Escape') {
+      closeBank();
+      relockAfter(e);
+    }
     return;
   }
   if (S.shop) {

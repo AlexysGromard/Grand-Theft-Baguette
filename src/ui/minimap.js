@@ -8,7 +8,7 @@ import { FOUNTAIN, blocks } from '../world/city.js';
 import { HALF_ROAD, NB, NR, RC, RING, WORLD } from '../world/layout.js';
 import { ARC, ETOILE_C, ISLAND, RO } from '../world/etoile.js';
 import { PEDESTRIAN, pedestrianRect } from '../world/roads.js';
-import { AXIS, CORNER_R, ROAD, WALL1 } from '../world/periph.js';
+import { AXIS, CORNER_R, PORTES, ROAD, WALL1 } from '../world/periph.js';
 import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
 import { rrPath } from '../render/draw2d.js';
@@ -177,6 +177,20 @@ MAPC.width = MAPC.height = MAP_PX;
     m.roundRect(AXIS.x0, AXIS.y0, AXIS.x1 - AXIS.x0, AXIS.y1 - AXIS.y0, CORNER_R);
     m.stroke();
   }
+  // les portes : l'avenue coupe l'anneau, c'est le seul endroit où l'on monte ou descend du périph
+  for (const p of PORTES) {
+    const { x, y } = porteXY(p),
+      vertical = p.side === 'N' || p.side === 'S',
+      w = 2 * HALF_ROAD,
+      h = 2 * (WALL1 + 30);
+    m.fillStyle = '#3b3e45';
+    if (vertical) m.fillRect(x - w / 2, y - h / 2, w, h);
+    else m.fillRect(x - h / 2, y - w / 2, h, w);
+    m.fillStyle = '#ffd23f';
+    m.beginPath();
+    m.arc(x, y, 34, 0, TAU);
+    m.fill();
+  }
   m.fillStyle = '#5f9e48';
   for (const [i, j] of ROUNDS) {
     m.beginPath();
@@ -186,6 +200,11 @@ MAPC.width = MAPC.height = MAP_PX;
 }
 
 /* ---------- éléments partagés ---------- */
+/** Carrefour d'une porte du périph : l'avenue croise l'axe de l'anneau. */
+function porteXY(p) {
+  const axis = { N: AXIS.y0, S: AXIS.y1, W: AXIS.x0, E: AXIS.x1 }[p.side];
+  return p.side === 'N' || p.side === 'S' ? { x: RC(p.k), y: axis } : { x: axis, y: RC(p.k) };
+}
 /** Lieux affichés sur les cartes. `edge` : reste visible au bord de la minimap quand il est hors champ. */
 function pois() {
   const list = SHOPS.map((s) => ({
@@ -407,4 +426,4 @@ function drawMinimap(x, y, size) {
   ctx.stroke();
 }
 
-export { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawMinimap, drawRoute, icon, playerArrow, pois };
+export { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawMinimap, drawRoute, icon, playerArrow, pois, porteXY };

@@ -259,7 +259,10 @@ function drawHUD() {
     if (d) hint = 'E — ' + d.name;
   } else if (!S.over) {
     const d = nearDoor();
-    if (d) hint = (d.kind === 'bonneteau' ? 'E — Jouer : ' : 'E — Entrer : ') + d.name;
+    if (d)
+      hint =
+        (d.kind === 'bonneteau' ? 'E — Jouer : ' : d.kind === 'metro' ? 'E — Prendre le ' : 'E — Entrer : ') +
+        d.name;
     else {
       const c = nearCar();
       if (c) hint = `F — ${c.driver ? 'Voler' : 'Prendre'} : ${c.m.name}${c.m.police ? ' (🚨 risqué)' : ''}`;

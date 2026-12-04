@@ -1,18 +1,20 @@
 // Boutiques : catalogue, achats et interface (les boulots sont dans game/jobs.js).
 import { sfxBeep, sfxCoin } from '../audio/audio.js';
-import { S, mouse, player, pp } from '../core/state.js';
+import { S, cam, mouse, player, pp } from '../core/state.js';
 import { fmt, pick, ri, shade } from '../core/utils.js';
 import { WDEF, addWanted, exitCar, heal } from '../entities/player.js';
 import { copsNear } from '../entities/peds.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { cure, drink, stageOf } from '../systems/drunk.js';
 import { MODELS, makeCar } from '../entities/vehicles.js';
-import { obj } from '../game/objectives.js';
+import { obj, toast } from '../game/objectives.js';
 import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
 import { openCasino } from './casino.js';
 import { RACE_STAKE, RACE_WIN, startJob } from '../game/jobs.js';
 import { KMH } from '../world/layout.js';
 import { curbSpot } from '../world/places.js';
+import { STATIONS } from '../world/props.js';
+import { openBank } from './bank.js';
 
 /* boutiques UI */
 const NEWS = [
@@ -49,6 +51,7 @@ const SHOPDESC = {
   prefecture: 'Guichet 12 fermé, guichet 3 en pause, guichet 7 « bientôt ». Ambiance.',
   caviste: 'Le caviste te regarde par-dessus ses lunettes : « On est sur quel budget ? »',
   velib: 'Une borne, des vélos bleus, et un écran qui affiche « Hors service » depuis 2019.',
+  metro: 'Odeur de croissant tiède et de pneu chaud. Un accordéoniste attaque « Les Champs-Élysées ».',
   musee: 'Gardiens fatigués, alarmes approximatives. La Joconde est au premier.',
 };
 const DRUNK_SAY = [
@@ -212,6 +215,20 @@ const ITEMS = {
     },
   })),
   interim: [
+    {
+      l: '🎲 Mission surprise',
+      d: 'On te file ce qui tombe : livraison, colis, client VTC ou convoi. Toujours une destination au hasard.',
+      p: 0,
+      job: '+ €',
+      f: () => startJob('surprise'),
+    },
+    {
+      l: '📦 Coursier',
+      d: "Un colis à récupérer, un client à l'autre bout de la ville. Les colis fragiles paient plus, si tu freines.",
+      p: 0,
+      job: '+ course',
+      f: () => startJob('colis'),
+    },
     {
       l: '🚕 Course VTC',
       d: 'Va chercher un client et dépose-le. Il note ta conduite : chaque bosse coûte une étoile.',
@@ -684,12 +701,37 @@ const outItems = () =>
     },
   }));
 // listes calculées à l'ouverture : la concession suit MODELS, le garage les voitures possédées
+const METRO_SAY = [
+  'Accident de voyageur à la station précédente. Tu arrives quand même.',
+  'Un musicien a joué tout le trajet. Tu as donné une pièce, par lassitude.',
+  "Ça sentait la frite dans le wagon. Personne n'a avoué.",
+  'Tu as fait le trajet debout, le nez dans un aisselle. Bienvenue.',
+  'Contrôleurs à la sortie. Heureusement, tu avais un ticket.',
+];
+/** Le métro : un ticket pour n'importe quelle autre station, la plus proche en premier. */
+const metroItems = () =>
+  STATIONS.filter((s) => s !== S.shop)
+    .map((s) => ({ s, d: Math.hypot(s.dx - S.shop.dx, s.dy - S.shop.dy) }))
+    .sort((a, b) => a.d - b.d)
+    .map(({ s, d }) => ({
+      l: '🚇 ' + s.station,
+      d: `Environ ${Math.max(2, Math.round(d / 600))} min de trajet. Ticket t+ valable 1 h 30, en théorie.`,
+      p: 2,
+      leave: true,
+      f: () => {
+        player.x = cam.x = s.dx;
+        player.y = cam.y = s.dy;
+        return `🚇 Arrivée à ${s.station}. ${pick(METRO_SAY)}`;
+      },
+    }));
 const items = (kind) =>
-  kind === 'concession'
-    ? [...carItems(), ...outItems().map((it) => ({ ...it, tab: '🔑 Mes voitures' }))]
-    : kind === 'garage'
-      ? [...ITEMS.garage, ...outItems()]
-      : ITEMS[kind];
+  kind === 'metro'
+    ? metroItems()
+    : kind === 'concession'
+      ? [...carItems(), ...outItems().map((it) => ({ ...it, tab: '🔑 Mes voitures' }))]
+      : kind === 'garage'
+        ? [...ITEMS.garage, ...outItems()]
+        : ITEMS[kind];
 const shopEl = document.getElementById('shop'),
   stabs = document.getElementById('stabs'),
   slist = document.getElementById('slist'),
@@ -702,6 +744,7 @@ const isOwned = (it) =>
   (!!it.look && player.look === it.look);
 function openShop(sh) {
   if (sh.kind === 'casino' || sh.kind === 'bonneteau') return openCasino(sh);
+  if (sh.kind === 'banque') return openBank(sh);
   S.shop = sh;
   S.shopTab = null;
   mouse.down = false;
@@ -869,6 +912,11 @@ function buy(i) {
   }
   player.money -= it.p;
   sfxCoin();
+  if (it.leave) {
+    closeShop();
+    toast(r);
+    return;
+  }
   renderShop();
   smsg.textContent = r || pick(['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !']);
 }

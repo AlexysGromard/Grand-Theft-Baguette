@@ -39,6 +39,15 @@ const METROS = [
   { bx: RING + 6, by: RING + 3, side: 'N', t: 300, name: "Place d'Italie" },
   { bx: RING + 6, by: RING + 6, side: 'E', t: 250, name: 'Denfert-Rochereau' },
   { bx: RING + 2, by: RING + 6, side: 'N', t: 110, name: 'Bir-Hakeim' },
+  { bx: RING + 1, by: RING + 2, side: 'N', t: 300, name: 'Châtelet' },
+  { bx: RING + 0, by: RING + 3, side: 'S', t: 300, name: 'Montparnasse' },
+  { bx: RING + 5, by: RING + 1, side: 'E', t: 200, name: 'Saint-Lazare' },
+  { bx: RING + 1, by: RING + 4, side: 'N', t: 200, name: 'Bercy' },
+  { bx: RING + 4, by: RING + 0, side: 'S', t: 300, name: 'Pigalle' },
+  // banlieue : le bout des lignes
+  { bx: RING + 3, by: RING - 2, side: 'S', t: 300, name: 'Basilique de Saint-Denis' },
+  { bx: 1, by: 10, side: 'E', t: 300, name: 'Boulogne-Pont de Saint-Cloud' },
+  { bx: RING + 7, by: RING + 2, side: 'E', t: 300, name: 'Château de Vincennes' },
 ];
 
 const CHOICES = {
@@ -174,4 +183,11 @@ function streetProps() {
 }
 const STREET_PROPS = streetProps();
 
-export { METROS, PROPS, STREET_PROPS, TOUGH, canBreak, propRadius };
+/** Stations de métro : on entre et on ressort sur le trottoir, devant la bouche (dx, dy comme une boutique). */
+const STATIONS = PROPS.filter((p) => p.type === 'metro').map((p) => {
+  const c = sideCoords(p.block, p.side, p.x, p.y),
+    q = onSide(p.block, p.side, c.t, 12);
+  return { kind: 'metro', name: 'Métro ' + p.name, station: p.name, dx: q.x, dy: q.y };
+});
+
+export { METROS, PROPS, STATIONS, STREET_PROPS, TOUGH, canBreak, propRadius };

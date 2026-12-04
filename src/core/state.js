@@ -3,6 +3,8 @@ import { ORIGIN } from '../world/layout.js';
 
 /* ================= ÉTAT ================= */
 const S = {
+  market: null, // Bourse de Paname (systems/market.js), créée à la première cotation
+  marketSaved: null, // derniers cours de la sauvegarde
   cars: [],
   peds: [],
   bullets: [],
@@ -70,6 +72,9 @@ const player = {
   hitCd: 0,
   swing: 0,
   bagDur: 0,
+  bank: 0, // compte courant
+  livret: 0, // Livret A
+  shares: {}, // actions : id de l'entreprise -> nombre
 };
 const cam = { x: player.x, y: player.y };
 const M = { x: 1820 + ORIGIN, dir: 1, pause: 0, chantT: 120, nadeT: 300 };

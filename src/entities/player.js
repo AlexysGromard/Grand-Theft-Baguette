@@ -11,6 +11,7 @@ import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { openShop } from '../ui/shop.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { SHOPS } from '../world/places.js';
+import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
 import { DISPATCH, HEAT_PER, HEAT_STARS, starsOf } from '../systems/wanted.js';
 import { drunkLevel, wobble } from '../systems/drunk.js';
@@ -365,7 +366,7 @@ function exitCar() {
 }
 function nearDoor() {
   const P = pp();
-  for (const sh of SHOPS) {
+  for (const sh of player.car ? SHOPS : [...SHOPS, ...STATIONS]) {
     const d = hyp(sh.dx - P.x, sh.dy - P.y);
     if (d < (player.car ? 80 : 36) && (!player.car || sh.kind === 'garage')) return sh;
   }

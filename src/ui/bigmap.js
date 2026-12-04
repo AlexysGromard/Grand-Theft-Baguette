@@ -8,7 +8,18 @@ import { AF, otext, rrPath } from '../render/draw2d.js';
 import { blocks } from '../world/city.js';
 import { CELL, SEG, UNITS_PER_METER, WORLD } from '../world/layout.js';
 import { LANDMARKS } from '../world/etoile.js';
-import { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawRoute, icon, playerArrow, pois } from './minimap.js';
+import {
+  MAPC,
+  ROUTE_COLOR,
+  copDots,
+  drawCopSight,
+  drawRoute,
+  icon,
+  playerArrow,
+  pois,
+  porteXY,
+} from './minimap.js';
+import { PORTES } from '../world/periph.js';
 import { closeWheel } from './wheel.js';
 
 /** Coupe un nom long en deux lignes, à l'espace ou au tiret le plus proche du milieu. */
@@ -50,7 +61,11 @@ const LEGEND = [
   ['🚔', '#22305a', 'Commissariat'],
   ['✊', '#ef4135', 'Manif'],
   ['📸', '#3a3d44', 'Radar'],
-  ['🚇', '#1f4a33', 'Métro'],
+  ['🛣️', '#ffd23f', 'Porte du périph'],
+  ['🚇', '#1f4a33', 'Métro (E : voyager)'],
+  ['🏦', '#0b5d3b', 'Banque et Bourse'],
+  ['🚲', '#3b7dd8', "Vélib'"],
+  ['💼', '#e67e22', 'Agence de boulots'],
   ['📍', '#7a3fd1', 'Ton repère'],
 ];
 
@@ -144,6 +159,21 @@ function drawBigMap() {
     const top = y + d.y * k - (SEG - CELL) * k * 0.3 - ((lines.length - 1) * fs) / 2;
     lines.forEach((l, i) =>
       otext(l, x + d.x * k, top + i * fs, `${fs}px ${AF}`, 'rgba(255,255,255,.9)', 'rgba(0,0,0,.75)', 4),
+    );
+  }
+
+  // le périph et ses portes, en petit sur l'anneau
+  const ps = Math.max(8, Math.round(size * 0.011));
+  for (const p of PORTES) {
+    const q = porteXY(p);
+    otext(
+      p.name.toUpperCase(),
+      x + q.x * k,
+      y + q.y * k + (p.side === 'N' ? -ps : ps),
+      `${ps}px ${AF}`,
+      '#ffd23f',
+      'rgba(0,0,0,.85)',
+      3,
     );
   }
 

@@ -9,6 +9,7 @@ const known = {
   cars: ['clio', 'chiron'],
   homes: ['bonne', 'studio'],
   looks: ['mariniere', 'costard'],
+  companies: ['baguette', 'coin'],
 };
 const valid = {
   v: 1,
@@ -28,11 +29,33 @@ const valid = {
   ammo: { pistol: 24, shotgun: 0 },
   permis: 9,
   bagDur: 0,
+  bank: 0,
+  livret: 0,
+  shares: {},
+  market: {},
   objectives: ['vol', 'grec'],
   jobs: 2,
 };
 
 describe('sanitizeSave', () => {
+  it('garde la banque et la Bourse, sans entreprise inconnue ni valeur absurde', () => {
+    const s = sanitizeSave(
+      {
+        ...valid,
+        bank: 1500.5,
+        livret: -3,
+        shares: { baguette: 12, coin: 'beaucoup', inconnue: 99 },
+        market: { baguette: 41.2, coin: -5, inconnue: 3 },
+      },
+      known,
+    );
+    expect(s.bank).toBe(1500.5);
+    expect(s.livret).toBe(0);
+    expect(s.shares).toEqual({ baguette: 12 });
+    expect(s.market).toEqual({ baguette: 41.2, coin: 0.01 });
+    expect(sanitizeSave(valid, known).shares).toEqual({});
+  });
+
   it("une sauvegarde d'avant le périph est marquée carte 1 (sa position sera recalée)", () => {
     const { map, ...old } = valid;
     expect(map).toBe(2);

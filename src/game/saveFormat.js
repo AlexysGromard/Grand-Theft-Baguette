@@ -8,8 +8,8 @@ const int = (v, min, max, def) => Math.round(num(v, min, max, def));
 
 /**
  * @param {unknown} raw  objet issu de JSON.parse
- * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[], homes: string[], looks: string[] }} known
- *   armes, armes à munitions, objectifs, véhicules achetables, biens immobiliers et tenues
+ * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[], homes: string[], looks: string[], companies: string[] }} known
+ *   armes, armes à munitions, objectifs, véhicules achetables, biens immobiliers, tenues et entreprises cotées
  * @returns {object|null} sauvegarde propre, ou null si elle est inutilisable
  */
 function sanitizeSave(raw, known) {
@@ -37,6 +37,17 @@ function sanitizeSave(raw, known) {
     : [];
   const look = (known.looks || []).includes(raw.look) ? raw.look : 'mariniere';
 
+  // Bourse : actions détenues et derniers cours, seulement pour les entreprises connues
+  const rawShares = isPlainObject(raw.shares) ? raw.shares : {},
+    rawMarket = isPlainObject(raw.market) ? raw.market : {},
+    shares = {},
+    market = {};
+  for (const id of known.companies || []) {
+    const n = int(rawShares[id], 0, 1e7, 0);
+    if (n) shares[id] = n;
+    if (Number.isFinite(rawMarket[id])) market[id] = num(rawMarket[id], 0.01, 1e7, 1);
+  }
+
   return {
     v: 1,
     savedAt: num(raw.savedAt, 0, Number.MAX_SAFE_INTEGER, 0),
@@ -55,6 +66,10 @@ function sanitizeSave(raw, known) {
     ammo,
     permis: int(raw.permis, 0, 12, 12),
     bagDur: int(raw.bagDur, 0, 15, 0),
+    bank: num(raw.bank, 0, 1e9, 0),
+    livret: num(raw.livret, 0, 1e9, 0),
+    shares,
+    market,
     objectives,
     jobs: int(raw.jobs, 0, 1e6, 0),
   };

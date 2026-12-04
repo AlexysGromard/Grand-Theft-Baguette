@@ -9,6 +9,9 @@ function vtcFare(d, dmg) {
 /** Convoyage : commission sur le prix neuf, réduite si la voiture arrive cabossée. */
 const convoyPay = (price, hp) => Math.round(price * 0.45 * (0.3 + (0.7 * Math.max(0, hp)) / 100));
 
+/** Coursier : paie selon la longueur du trajet (unités), avec un petit bonus si le colis est fragile. */
+const courierPay = (len, fragile) => Math.round((50 + len * 0.08) * (fragile ? 1.5 : 1));
+
 /** Temps accordé (images) pour un parcours de longueur len : il faut rouler vite sans être une hypercar. */
 const raceTime = (len) => Math.round(len / 4.2 + 300);
 
@@ -32,4 +35,4 @@ function raceRoute(i, j, nb, rnd, n = 6) {
   return pts;
 }
 
-export { convoyPay, raceRoute, raceTime, vtcFare };
+export { convoyPay, courierPay, raceRoute, raceTime, vtcFare };

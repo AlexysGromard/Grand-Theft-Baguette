@@ -114,6 +114,149 @@ const PROFILES = {
     noise: 0.35,
     gain: 1.1,
   },
+  // bicylindre à plat de la 2 CV : un teuf-teuf très marqué
+  twin: {
+    idle: 18,
+    max: 80,
+    sub: 0.5,
+    harm: 0.1,
+    am: 0.85,
+    amRate: 0.5,
+    drive: 1.2,
+    lo: 300,
+    hi: 800,
+    noise: 0.2,
+    gain: 0.85,
+  },
+  // six en ligne (BMW) : rond et aigu
+  six: {
+    idle: 30,
+    max: 200,
+    sub: 0.5,
+    harm: 0.35,
+    am: 0.08,
+    amRate: 0.5,
+    drive: 1.9,
+    lo: 520,
+    hi: 1700,
+    noise: 0.12,
+    gain: 1,
+    pops: true,
+  },
+  // V8 : grave, gros glouglou au ralenti
+  v8: {
+    idle: 22,
+    max: 150,
+    sub: 0.9,
+    harm: 0.18,
+    am: 0.35,
+    amRate: 0.25,
+    drive: 2.2,
+    lo: 300,
+    hi: 1100,
+    noise: 0.2,
+    gain: 1.15,
+    pops: true,
+  },
+  // flat 6 (Porsche) : rauque et métallique
+  flat6: {
+    idle: 34,
+    max: 240,
+    sub: 0.45,
+    harm: 0.4,
+    am: 0.12,
+    amRate: 0.5,
+    drive: 2.1,
+    lo: 600,
+    hi: 2000,
+    noise: 0.15,
+    gain: 1.05,
+    pops: true,
+  },
+  // V12 : hurlement aigu
+  v12: {
+    idle: 40,
+    max: 300,
+    sub: 0.5,
+    harm: 0.45,
+    am: 0.05,
+    amRate: 0.5,
+    drive: 2.3,
+    lo: 800,
+    hi: 2600,
+    noise: 0.12,
+    gain: 1.1,
+    pops: true,
+  },
+  // W16 : très grave, gros souffle des quatre turbos
+  w16: {
+    idle: 24,
+    max: 170,
+    sub: 1,
+    harm: 0.25,
+    am: 0.06,
+    amRate: 0.5,
+    drive: 2.4,
+    lo: 400,
+    hi: 1400,
+    noise: 0.35,
+    gain: 1.2,
+  },
+  bus: {
+    idle: 14,
+    max: 60,
+    sub: 0.9,
+    harm: 0.06,
+    am: 0.3,
+    amRate: 0.4,
+    drive: 1.5,
+    lo: 140,
+    hi: 380,
+    noise: 0.45,
+    gain: 1.15,
+  },
+  // deux-temps de la mobylette : nasillard
+  moby: {
+    idle: 50,
+    max: 260,
+    sub: 0.05,
+    harm: 0.35,
+    am: 0.5,
+    amRate: 1,
+    drive: 1.8,
+    lo: 900,
+    hi: 2500,
+    noise: 0.15,
+    gain: 0.6,
+  },
+  // gros bicylindre ancien : pétarades lentes
+  thumper: {
+    idle: 20,
+    max: 110,
+    sub: 0.7,
+    harm: 0.2,
+    am: 0.7,
+    amRate: 0.5,
+    drive: 1.9,
+    lo: 350,
+    hi: 1000,
+    noise: 0.2,
+    gain: 1,
+  },
+  // vélo : juste le cliquetis de la roue libre
+  bike: {
+    idle: 3,
+    max: 14,
+    sub: 0,
+    harm: 0,
+    am: 0.9,
+    amRate: 1,
+    drive: 1,
+    lo: 3000,
+    hi: 4000,
+    noise: 0.02,
+    gain: 0.08,
+  },
   diesel: {
     idle: 20,
     max: 105,
@@ -128,6 +271,17 @@ const PROFILES = {
     gain: 1.05,
   },
 };
+
+// deux modèles du même timbre ne sonnent pas pareil : léger décalage de hauteur tiré du nom
+const TONES = new Map();
+function toneOf(m) {
+  if (!TONES.has(m)) {
+    let h = 0;
+    for (const ch of m.name) h = (h * 31 + ch.charCodeAt(0)) % 997;
+    TONES.set(m, 0.9 + (h % 21) / 100);
+  }
+  return TONES.get(m);
+}
 
 /** Fréquence d'explosion pour un régime 0..1. */
 const engineFreq = (p, rpm) => p.idle + (p.max - p.idle) * rpm;
@@ -243,7 +397,7 @@ function createEngine(AC, out, noise, pop) {
       }
       const rpm = c.rpm || 0,
         load = c.load || 0;
-      const f = engineFreq(p, rpm) * pitch;
+      const f = engineFreq(p, rpm) * pitch * toneOf(c.m);
       main.frequency.setTargetAtTime(f, t, 0.03);
       main2.frequency.setTargetAtTime(f * 1.007, t, 0.03);
       sub.frequency.setTargetAtTime(f / 2, t, 0.03);

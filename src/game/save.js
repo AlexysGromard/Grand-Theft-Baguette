@@ -8,6 +8,7 @@ import { AMMO, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { freshDrunk } from '../systems/drunk.js';
+import { COMPANIES } from '../systems/market.js';
 
 const KEY = 'gtb.save.v1';
 // 2 : Paris décalé de deux cases pour faire place au périph et à la banlieue ; 3 : une case de plus (grande banlieue)
@@ -30,6 +31,9 @@ const FRESH = structuredClone({
   ammo: player.ammo,
   permis: player.permis,
   bagDur: player.bagDur,
+  bank: player.bank,
+  livret: player.livret,
+  shares: player.shares,
 });
 
 let disabled = false;
@@ -56,6 +60,10 @@ function snapshot() {
     ammo: player.ammo,
     permis: player.permis,
     bagDur: player.bagDur,
+    bank: player.bank,
+    livret: player.livret,
+    shares: player.shares,
+    market: S.market ? S.market.price : S.marketSaved,
     objectives: OBJ.filter((o) => o.done).map((o) => o.id),
     jobs: S.jobs || 0,
   };
@@ -80,6 +88,7 @@ function readSave() {
       cars: Object.keys(MODELS).filter((k) => MODELS[k].tier || MODELS[k].cat),
       homes: Object.keys(HOMES),
       looks: Object.keys(LOOKS),
+      companies: COMPANIES.map((c) => c.id),
     });
   } catch {
     return null;
@@ -101,7 +110,13 @@ function applyState(d) {
     ammo: structuredClone(d.ammo),
     permis: d.permis,
     bagDur: d.bagDur,
+    bank: d.bank,
+    livret: d.livret,
+    shares: { ...d.shares },
   });
+  // les cours repartent des derniers connus (le marché est recréé à la première cotation)
+  S.market = null;
+  S.marketSaved = d.market;
   const shift = d.map < 2 ? ORIGIN : d.map < MAP_VERSION ? SEG : 0,
     x = d.x + shift,
     y = d.y + shift;
