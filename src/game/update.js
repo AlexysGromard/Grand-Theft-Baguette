@@ -29,7 +29,7 @@ import { flashed, obj, toast } from './objectives.js';
 import { throwNade, updBullets, updGas, updNades, updParts } from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../ui/shop.js';
-import { insideSolid, nearestBlock } from '../world/city.js';
+import { blocks, insideSolid, nearestBlock } from '../world/city.js';
 import { landmarkAt } from '../world/etoile.js';
 import { pedestrianAt } from '../world/roads.js';
 import { porteAt } from '../world/periph.js';
@@ -62,6 +62,12 @@ function respawnWorld() {
     c.parked = true;
     S.cars.push(c);
   }
+  // parkings de la banlieue : utilitaires devant les entrepôts, voitures au centre commercial
+  for (const b of blocks.flat())
+    for (const [x, y, a] of b.parking || []) {
+      const model = b.type === 'entrepot' ? 'kangoo' : TRAFFIC[Math.floor(Rp() * TRAFFIC.length)];
+      S.cars.push(Object.assign(makeCar(model, x, y, a), { parked: true }));
+    }
   for (const x of [2580, 2660, 2900].map((v) => v + ORIGIN))
     S.cars.push(Object.assign(makeCar('police', x, RC(RING + 2) - PARK, PI), { parked: true }));
   S.cars.push(Object.assign(makeCar('crs', 2200 + ORIGIN, 1712 + ORIGIN, 0), { parked: true }));

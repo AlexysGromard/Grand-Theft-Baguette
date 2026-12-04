@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { blocks, insideSolid, perimPos } from '../src/world/city.js';
+import { RING } from '../src/world/layout.js';
+import { isRing } from '../src/world/periph.js';
+
+const banlieue = blocks
+  .flat()
+  .filter((b) => b.bx < RING - 1 || b.by < RING - 1 || b.bx > 12 - RING || b.by > 12 - RING);
+const types = new Set(banlieue.map((b) => b.type));
+
+describe('banlieue', () => {
+  it('a ses propres quartiers : pavillons, entrepôts, centres commerciaux, cités', () => {
+    for (const t of ['pavillons', 'entrepot', 'mall', 'cite']) expect(types.has(t), t).toBe(true);
+    // ces quartiers-là n'existent pas dans Paris
+    for (const b of blocks.flat())
+      if (['pavillons', 'entrepot', 'mall'].includes(b.type))
+        expect(banlieue.includes(b) && !isRing(b.bx, b.by)).toBe(true);
+  });
+
+  it('les véhicules garés sont posés sur du libre, dans leur pâté', () => {
+    for (const b of blocks.flat())
+      for (const [x, y] of b.parking || []) {
+        expect(insideSolid(x, y), b.name).toBe(false);
+        expect(x > b.in.x0 && x < b.in.x1 && y > b.in.y0 && y < b.in.y1).toBe(true);
+      }
+  });
+
+  it('on entre en voiture sur le parking du centre commercial', () => {
+    for (const b of blocks.flat().filter((q) => q.type === 'mall')) {
+      const [x0, y0, x1, y1] = b.lot;
+      for (let t = 0; t <= 1; t += 0.1) expect(insideSolid(x0 + (x1 - x0) * t, (y0 + y1) / 2)).toBe(false);
+      expect(insideSolid((x0 + x1) / 2, b.y1 - 5)).toBe(false); // depuis la rue
+    }
+  });
+
+  it('les passants restent sur les trottoirs (rien ne leur barre le tour du pâté)', () => {
+    for (const b of blocks.flat().filter((q) => ['pavillons', 'entrepot', 'mall'].includes(q.type)))
+      for (let s = 0; s < b.pr.P; s += 10) {
+        const [x, y] = perimPos(b.pr, s);
+        expect(insideSolid(x, y), b.name).toBe(false);
+      }
+  });
+});

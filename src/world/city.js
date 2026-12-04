@@ -1,5 +1,5 @@
 // Génération des blocs de la ville et collisions avec le décor.
-import { clamp, hyp, mulberry } from '../core/utils.js';
+import { PI, clamp, hyp, mulberry } from '../core/utils.js';
 import { BT, CELL, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
 import { isRing, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
@@ -196,6 +196,41 @@ function buildBlocks() {
         for (const r of b.solids.filter((q) => q.talus))
           for (let k = 0; k < ((r.x1 - r.x0) * (r.y1 - r.y0)) / 9000; k++)
             b.ptrees.push([rr(r.x0 + 16, r.x1 - 16), rr(r.y0 + 16, r.y1 - 16), rr(13, 20)]);
+      } else if (t === 'pavillons') {
+        // neuf pavillons, chacun dans son jardin
+        b.houses = [];
+        const cw = (I.x1 - I.x0) / 3,
+          ch = (I.y1 - I.y0) / 3;
+        for (let i = 0; i < 3; i++)
+          for (let j = 0; j < 3; j++) {
+            const hx = I.x0 + i * cw + cw / 2 - rr(30, 40),
+              hy = I.y0 + j * ch + ch / 2 - rr(25, 35),
+              w = rr(60, 80),
+              d = rr(50, 65);
+            const h = [hx, hy, hx + w, hy + d];
+            b.houses.push({ r: h });
+            b.solids.push({ x0: h[0], y0: h[1], x1: h[2], y1: h[3] });
+            b.ptrees.push([I.x0 + i * cw + cw - 22, I.y0 + j * ch + ch - 22, rr(12, 16)]);
+          }
+      } else if (t === 'entrepot') {
+        // deux hangars, une cour où attendent des utilitaires
+        b.hangars = [
+          [I.x0 + 30, I.y0 + 30, I.x1 - 30, I.y0 + 220],
+          [I.x0 + 30, I.y0 + 300, I.x0 + 280, I.y1 - 30],
+        ];
+        for (const h of b.hangars) b.solids.push({ x0: h[0], y0: h[1], x1: h[2], y1: h[3] });
+        b.parking = [];
+        for (let k = 0; k < 4; k++)
+          b.parking.push([I.x0 + 340 + (k % 2) * 90, I.y0 + 300 + Math.floor(k / 2) * 110, PI / 2]);
+      } else if (t === 'mall') {
+        // centre commercial et son grand parking
+        b.mall = [I.x0 + 40, I.y0 + 40, I.x1 - 40, I.y0 + 240];
+        b.solids.push({ x0: b.mall[0], y0: b.mall[1], x1: b.mall[2], y1: b.mall[3] });
+        b.lot = [I.x0 + 20, I.y0 + 280, I.x1 - 20, I.y1 - 20];
+        b.parking = [];
+        for (let row = 0; row < 3; row++)
+          for (let x = b.lot[0] + 20; x < b.lot[2] - 20; x += 34)
+            if (R() < 0.35) b.parking.push([x, b.lot[1] + 35 + row * 80, PI / 2]);
       } else if (t === 'notredame') {
         // la cathédrale, axe est-ouest, façade et tours face au parvis (à l'ouest)
         const cz = (I.y0 + I.y1) / 2,

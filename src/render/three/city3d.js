@@ -703,6 +703,19 @@ function buildBridge(br, stone) {
       for (const r of q.solids) if (r.bollard) addBox(r.x0, r.y0, r.x1, r.y1, 0, 13, shadow);
 }
 
+// enseigne des centres commerciaux (une texture pour tous)
+const mallSign = new T.MeshLambertMaterial({
+  map: ctex(512, 72, (g, w, h) => {
+    g.fillStyle = '#c0392b';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f1c40f';
+    g.font = 'bold 46px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('🥖 HYPER BAGUETTE', w / 2, h / 2 + 2);
+  }),
+});
+
 /* ville */
 const chims = [],
   dishes = [],
@@ -840,6 +853,54 @@ for (const row of blocks)
       addBox(cx - F, cz - F, cx + F, cz + F, 0, 9, M6(mat('#bfb6a3'), mat('#cfc6b3')));
       addBox(cx - F + 6, cz - F + 6, cx + F - 6, cz + F - 6, 9, 0.5, M6(mat('#4a90c2'), mat('#4a90c2')));
       addBox(cx - 5, cz - 5, cx + 5, cz + 5, 9, 20, M6(mat('#bfb6a3'), mat('#cfc6b3')));
+    } else if (b.type === 'pavillons') {
+      // pavillons : murs crépis, toit de tuiles à deux pans, une cheminée
+      for (const { r } of b.houses) {
+        addBox(r[0], r[1], r[2], r[3], 0, 42, M6(mat('#d8d0bf'), mat('#cfc6b3')), 0, 0, true);
+        const half = (r[3] - r[1]) / 2 + 4;
+        addBox(
+          r[0] - 4,
+          r[1] - 4,
+          r[2] + 4,
+          r[3] + 4,
+          42,
+          24,
+          M6(mat('#b0503a'), mat('#b0503a')),
+          0,
+          0,
+          true,
+          {
+            z0: half - 1,
+            z1: half - 1,
+          },
+        );
+        addBox(r[2] - 16, r[1] + 8, r[2] - 8, r[1] + 16, 42, 34, M6(mat('#8f887b'), mat('#8f887b')));
+        addBox(
+          (r[0] + r[2]) / 2 - 6,
+          r[3] - 0.5,
+          (r[0] + r[2]) / 2 + 6,
+          r[3] + 0.5,
+          0,
+          22,
+          M6(mat('#555'), mat('#555')),
+        );
+      }
+    } else if (b.type === 'entrepot') {
+      // hangars en béton, toit presque plat, portes de quai côté cour
+      for (const h of b.hangars) {
+        addBox(h[0], h[1], h[2], h[3], 0, 70, M6(mConc, mConcTop), 32, 32, true);
+        addBox(h[0], h[1], h[2], h[3], 70, 10, M6(mConcTop, mConcTop), 0, 0, true, { z0: 20, z1: 20 });
+        for (let x = h[0] + 20; x < h[2] - 40; x += 50)
+          addBox(x, h[3] - 0.5, x + 34, h[3] + 1, 0, 38, M6(mat('#555'), mat('#555')));
+      }
+    } else if (b.type === 'mall') {
+      // centre commercial : une grande boîte, une vitrine, l'enseigne côté parking
+      const m = b.mall;
+      addBox(m[0], m[1], m[2], m[3], 0, 85, M6(mat('#cfc6b3'), mConcTop), 0, 0, true);
+      addBox(m[0] + 60, m[3] - 0.5, m[2] - 60, m[3] + 1.5, 6, 40, M6(mat('#4a90c2'), mat('#4a90c2')));
+      const sign = new T.Mesh(new T.PlaneGeometry(240, 34), mallSign);
+      sign.position.set((m[0] + m[2]) / 2, 66, m[3] + 2);
+      scene.add(sign);
     } else if (b.type === 'trocadero') {
       // palais de Chaillot : pierre claire, toits en terrasse
       const wall = M6(mHausWall, mat('#cfc6b3'));

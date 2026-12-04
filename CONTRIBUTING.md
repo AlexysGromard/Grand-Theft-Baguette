@@ -21,14 +21,16 @@ issue #42  ->  branche feat/42-cycle-jour-nuit (depuis dev)  ->  PR vers dev  ->
 1. **Une issue d'abord.** Bug, fonctionnalité ou tâche technique : on choisit le modèle sur GitHub.
    Un titre court, le pourquoi, et des critères d'acceptation cochables. Une issue = une PR raisonnable ;
    si c'est trop gros, on découpe.
-2. **Une branche par issue, créée depuis `dev`.** Nom : `<type>/<numéro>-<slug>`.
+2. **On s'assigne l'issue avant de commencer** (bouton « Assignees » ou `gh issue edit 42 --add-assignee @me`),
+   pour que personne d'autre ne la prenne. Une issue déjà assignée à quelqu'un d'autre ne se prend pas sans lui demander.
+3. **Une branche par issue, créée depuis `dev`.** Nom : `<type>/<numéro>-<slug>`.
    - Sur GitHub : bouton « Create a branch » dans l'issue (choisir `dev` comme branche source).
    - En ligne de commande : `gh issue develop 42 --base dev --name feat/42-cycle-jour-nuit --checkout`
    - Sans gh : `git fetch origin && git switch -c feat/42-cycle-jour-nuit origin/dev`
-3. **Des commits Conventional Commits** (vérifiés par un hook local et par la CI).
-4. **Une PR vers `dev`**, avec `Closes #42` dans la description. La CI doit être verte.
+4. **Des commits Conventional Commits** (vérifiés par un hook local et par la CI).
+5. **Une PR vers `dev`**, avec `Closes #42` dans la description. La CI doit être verte.
    Merge en **squash** : le titre de la PR devient le commit sur `dev`, il suit donc aussi le format.
-5. **Une version** : PR `dev` -> `main` intitulée `chore(release): vX.Y.Z`, merge commit (pas de squash),
+6. **Une version** : PR `dev` -> `main` intitulée `chore(release): vX.Y.Z`, merge commit (pas de squash),
    puis tag `vX.Y.Z` et release GitHub. Le merge sur `main` déploie automatiquement sur le VPS.
 
 Correctif urgent en production : branche `hotfix/<numéro>-<slug>` depuis `main`, PR vers `main`,
