@@ -28,10 +28,24 @@ let usedColors = 0;
 // en dev, Vite relaie /ws vers le serveur local ; en ligne, c'est le proxy du VPS
 const endpoint = () => `${location.protocol}//${location.host}/ws`;
 
-function withTimeout(promise, ms) {
+/**
+ * Connexion avec délai maximal. Une connexion qui aboutit après le délai est refermée aussitôt : sinon elle
+ * occuperait une place avec un joueur fantôme que plus rien ne pilote.
+ */
+function joinWithTimeout(promise, ms) {
+  let late = false;
+  promise.then(
+    (r) => late && r.leave(true),
+    () => {},
+  );
   return Promise.race([
     promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+    new Promise((_, reject) =>
+      setTimeout(() => {
+        late = true;
+        reject(new Error('timeout'));
+      }, ms),
+    ),
   ]);
 }
 
@@ -78,14 +92,20 @@ let sdk = null; // client Colyseus, chargé à la demande : le solo n'a pas à l
 let myName = '';
 let onlineMode = false; // partie en ligne choisie, même pendant une reconnexion
 let leaving = false;
+let rejoining = false; // une seule boucle de retour à la fois : jamais deux sessions pour un onglet
 
 /** Ouvre une session : reprise de sa place avec `token` si le serveur la garde encore, sinon nouvelle place. */
 async function connect(token) {
   const client = new sdk.Client(endpoint());
-  const r = await withTimeout(
+  const r = await joinWithTimeout(
     token ? client.reconnect(token) : client.joinById(ROOM, { name: myName }),
     8000,
   );
+  if (room || leaving) {
+    // une autre connexion a abouti entre-temps, ou l'onglet se ferme
+    r.leave(true);
+    return;
+  }
   // le SDK insiste jusqu'à une minute par défaut ; ~6 s suffisent (la place est gardée 15 s), ensuite
   // rejoin() prend le relais, y compris quand le serveur a redémarré et ne connaît plus notre jeton
   r.reconnection.maxRetries = 5;
@@ -117,16 +137,25 @@ async function connect(token) {
 
 /** Revient dans la partie après une déconnexion, sans intervention du joueur. */
 function rejoin(token, attempt) {
-  if (attempt === 0) toast('Connexion perdue, on te remet dans la partie...');
+  if (attempt === 0) {
+    if (rejoining) return;
+    rejoining = true;
+    toast('Connexion perdue, on te remet dans la partie...');
+  }
   setTimeout(
     async () => {
-      if (leaving || room) return;
+      if (leaving || room) {
+        rejoining = false;
+        return;
+      }
       try {
         await connect(token);
-        toast('De retour en ligne !');
+        rejoining = false;
+        if (room) toast('De retour en ligne !');
       } catch {
-        if (attempt < 20) rejoin(null, attempt + 1);
-        else toast('Serveur de jeu injoignable : recharge la page pour revenir en ligne.');
+        if (attempt < 20) return rejoin(null, attempt + 1);
+        rejoining = false;
+        toast('Serveur de jeu injoignable : recharge la page pour revenir en ligne.');
       }
     },
     attempt === 0 ? 300 : 3000,
@@ -141,7 +170,7 @@ addEventListener('pagehide', () => {
 });
 // page restaurée par le bouton retour (cache du navigateur) : on revient dans la partie
 addEventListener('pageshow', (e) => {
-  if (!e.persisted || !myName) return;
+  if (!e.persisted || !onlineMode) return;
   leaving = false;
   rejoin(null, 0);
 });
