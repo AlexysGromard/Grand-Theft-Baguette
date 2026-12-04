@@ -787,15 +787,16 @@ const mallSign = new T.MeshLambertMaterial({
 });
 
 /* ville */
-// zone industrielle : peu de matériaux partagés (chaque matériau coûte un appel de dessin après fusion)
-const mGlass = mat('#7f9fb3'),
-  mDock = mat('#4a4f55'),
-  mChimney = mat('#8e3f2b'),
+// zone industrielle : couleurs reprises du reste du décor pour partager ses maillages fusionnés (chaque
+// matériau distinct coûte un appel de dessin après fusion)
+const mGlass = mat('#4a90c2'),
+  mDock = mat('#555'),
+  mChimney = mat('#7a3b2a'),
   mHvac = mat('#a3a9b0');
-const mShed = mat('#8a9199'),
-  mShedRust = mat('#9a5a40'),
-  mShedTop = mat('#6d737a'),
-  mCont = ['#1d6fa5', '#b83b2e', '#2e8b57', '#d9a21b'].map((c) => mat(c));
+const mShed = mat('#8a929d'),
+  mShedRust = mat('#a5553b'),
+  mShedTop = mat('#66717f'),
+  mCont = ['#4a90c2', '#b0503a', '#2f5d3a', '#b08850'].map((c) => mat(c));
 const chims = [],
   dishes = [],
   allTrees = [];

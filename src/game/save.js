@@ -1,7 +1,7 @@
 // Sauvegarde de la progression dans le localStorage (argent, armes, objectifs, permis, position).
 import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
-import { ORIGIN } from '../world/layout.js';
+import { ORIGIN, SEG } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 import { AMMO, WEAP } from '../entities/player.js';
@@ -10,8 +10,8 @@ import { HOMES, LOOKS } from '../systems/poi.js';
 import { freshDrunk } from '../systems/drunk.js';
 
 const KEY = 'gtb.save.v1';
-// 2 : Paris décalé de ORIGIN pour faire place au périph et à la banlieue
-const MAP_VERSION = 2;
+// 2 : Paris décalé de deux cases pour faire place au périph et à la banlieue ; 3 : une case de plus (grande banlieue)
+const MAP_VERSION = 3;
 const AUTOSAVE_MS = 5000; // temps réel : la sauvegarde ne dépend pas de la fluidité du jeu
 
 // Valeurs de départ, pour pouvoir recommencer sans recharger la page.
@@ -102,7 +102,7 @@ function applyState(d) {
     permis: d.permis,
     bagDur: d.bagDur,
   });
-  const shift = d.map < MAP_VERSION ? ORIGIN : 0,
+  const shift = d.map < 2 ? ORIGIN : d.map < MAP_VERSION ? SEG : 0,
     x = d.x + shift,
     y = d.y + shift;
   // une position dans un mur (carte modifiée entre deux versions) -> point de départ

@@ -3,9 +3,8 @@
 // La physique reste en 2D : chaque personnage ou voiture porte un drapeau `low` (en bas ou non), et les
 // obstacles marqués `high` ne gênent que ceux d'en haut. Sous les ponts, le niveau ne change pas : on y
 // passe en bas pendant qu'on roule sur le pont en haut.
-import { WORLD } from './layout.js';
+import { ORIGIN, WORLD } from './layout.js';
 import { BRIDGES, QUAI_BAS, RIVER } from './seine.js';
-import { ORIGIN } from './layout.js';
 import { rectWalk } from './roads.js';
 
 const LQ = QUAI_BAS, // largeur d'un quai bas (~4 m)
@@ -17,14 +16,15 @@ const STRIPS = [
 ];
 const RAMP_LEN = 260,
   OPENING = 44; // haut de la rampe, ouvert sur le trottoir du quai haut
-// top : abscisse du haut de la rampe ; dir : sens de la descente (+1 vers l'est)
+// top : abscisse du haut de la rampe, depuis le bord ouest de Paris ; dir : sens de la descente (+1 vers l'est)
 const RAMPS = [
-  { bank: 'N', top: 4200, dir: 1 },
-  { bank: 'N', top: 7000, dir: -1 },
-  { bank: 'S', top: 2200, dir: 1 },
-  { bank: 'S', top: 4300, dir: 1 },
+  { bank: 'N', top: 2664, dir: 1 },
+  { bank: 'N', top: 5464, dir: -1 },
+  { bank: 'S', top: 664, dir: 1 },
+  { bank: 'S', top: 2764, dir: 1 },
 ].map((r) => ({
   ...r,
+  top: ORIGIN + r.top,
   strip: STRIPS.find((s) => s.bank === r.bank),
   x0: Math.min(r.top, r.top + r.dir * RAMP_LEN),
   x1: Math.max(r.top, r.top + r.dir * RAMP_LEN),

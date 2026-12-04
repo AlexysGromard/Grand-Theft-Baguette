@@ -1,7 +1,7 @@
 // Boutiques, commissariat, ronds-points et radars.
 import { PI } from '../core/utils.js';
 import { blocks } from './city.js';
-import { HALF_ROAD, PARK, RC, RING, SEG, SIDEWALK } from './layout.js';
+import { HALF_ROAD, NB, PARK, RC, RING, SEG, SIDEWALK } from './layout.js';
 import { AXIS, LANES, PERIPH_LIMIT, ROAD, WALL1 } from './periph.js';
 
 /* boutiques */
@@ -34,22 +34,15 @@ const SHOPS = [
     off: 0.6,
   },
   { kind: 'tabac', name: 'Tabac-Presse « Le Narval »', bx: RING + 2, by: RING + 1, side: 'S', off: 0.62 },
-  { kind: 'armurerie', name: 'Armurerie de la Cité', bx: 4, by: 0, side: 'W', off: 0.5 }, // Saint-Denis
+  { kind: 'armurerie', name: 'Armurerie de la Cité', bx: RING + 2, by: RING - 2, side: 'W', off: 0.5 }, // Saint-Denis
   { kind: 'garage', name: 'Garage du Rond-Point', bx: RING + 1, by: RING + 3, side: 'E', off: 0.5 },
   { kind: 'grec', name: 'Le Grec « Sandwich-Frites »', bx: RING + 2, by: RING + 3, side: 'S', off: 0.4 },
   { kind: 'hopital', name: 'Hôpital Sainte-Baguette', bx: RING + 0, by: RING + 2, side: 'E', off: 0.5 },
-  // les deux adresses de luxe donnent sur les Champs-Élysées
-  {
-    kind: 'concession',
-    name: "Concession « Prestige de l'Étoile »",
-    bx: RING + 1,
-    by: RING + 2,
-    side: 'S',
-    off: 0.5,
-  },
-  { kind: 'casino', name: 'Casino « Le Grand Baccara »', bx: RING + 3, by: RING + 3, side: 'N', off: 0.5 },
-  // pas une boutique : une table en carton sur le trottoir, tenue par le bonneteur (game/update.js)
-  { kind: 'bonneteau', name: 'Bonneteau de Barbès', bx: RING + 7, by: RING + 3, side: 'N', off: 0.4 },
+  // grande banlieue ouest : avenue Foch, à côté de la place de l'Étoile
+  { kind: 'concession', name: "Concession « Prestige de l'Étoile »", bx: 0, by: 1, side: 'E', off: 0.5 },
+  { kind: 'casino', name: 'Casino « Le Grand Baccara »', bx: RING + 3, by: RING + 3, side: 'N', off: 0.5 }, // Champs-Élysées
+  // pas une boutique : une table en carton sur le trottoir, tenue par le bonneteur (game/update.js), à Barbès
+  { kind: 'bonneteau', name: 'Bonneteau de Barbès', bx: NB - 1, by: 5, side: 'W', off: 0.4 },
   { kind: 'cafe', name: 'Café « Le Zinc »', bx: RING + 1, by: RING + 1, side: 'N', off: 0.5 },
   { kind: 'pharmacie', name: 'Pharmacie de la Gare', bx: RING + 2, by: RING + 3, side: 'W', off: 0.5 },
   {
