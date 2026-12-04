@@ -5,17 +5,17 @@ import { DX, DY, HALF_ROAD, LANE, RC, RING } from './layout.js';
 
 const ETOILE = { i: RING + 1, j: RING + 3 }; // carrefour au centre de la place
 const C = { x: RC(ETOILE.i), y: RC(ETOILE.j) };
-const SQUARE = 150, // les quatre pâtés autour de la place reculent d'autant
-  ISLAND = 80, // terre-plein central, sous l'Arc
-  RO = 225, // bord extérieur de l'anneau
-  RING_R = 150; // rayon suivi par les voitures qui tournent
+const SQUARE = 260, // les quatre pâtés autour de la place reculent d'autant
+  ISLAND = 165, // terre-plein central, sous l'Arc
+  RO = 330, // bord extérieur de l'anneau
+  RING_R = 250; // rayon suivi par les voitures qui tournent
 const AVENUE = { j: ETOILE.j, i0: ETOILE.i, i1: ETOILE.i + 3 }; // vers l'est, jusqu'à la Concorde
 const AV_SHIFT = 110, // les pâtés qui bordent l'avenue reculent d'autant
   AV_ROAD = 150, // demi-largeur de la chaussée de l'avenue ; au-delà, un trottoir planté
   AV_HALF = HALF_ROAD + AV_SHIFT;
 
 // l'Arc de Triomphe : la grande arche dans l'axe de l'avenue (est-ouest), les petites du nord au sud
-const ARC = { hx: 38, hz: 75, open: 25, side: 12 }; // demi-profondeur, demi-largeur, demi-ouvertures
+const ARC = { hx: 65, hz: 130, open: 45, side: 20 }; // demi-profondeur, demi-largeur, demi-ouvertures (~45 x 22 m au sol)
 const ARC_PIERS = [-1, 1].flatMap((sx) =>
   [-1, 1].map((sz) => ({
     x0: C.x + (sx > 0 ? ARC.side : -ARC.hx),

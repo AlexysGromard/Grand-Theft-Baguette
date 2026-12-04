@@ -85,15 +85,13 @@ const RADARS = [
 ]
   .map((r) => {
     const k = r.k + RING,
-      al = RC(r.seg + RING) + SEG / 2; // au milieu du tronçon
-    return {
-      ...r,
-      x: r.ax === 'h' ? al : RC(k),
-      y: r.ax === 'h' ? RC(k) : al,
-      off: HALF_ROAD + 10,
-      half: HALF_ROAD,
-      cd: 0,
-    };
+      al = RC(r.seg + RING) + SEG / 2, // au milieu du tronçon
+      x = r.ax === 'h' ? al : RC(k),
+      y = r.ax === 'h' ? RC(k) : al;
+    // le poteau se plante au bord du trottoir, même là où la rue est élargie (Étoile, Champs-Élysées)
+    const b = r.ax === 'h' ? blocks[k]?.[Math.floor(x / SEG)] : blocks[Math.floor(y / SEG)]?.[k],
+      edge = b ? (r.ax === 'h' ? b.y0 - y : b.x0 - x) : HALF_ROAD;
+    return { ...r, x, y, off: edge + 10, half: edge, cd: 0 };
   })
   .concat(
     // radars du périph, au milieu des côtés nord et sud, un par sens

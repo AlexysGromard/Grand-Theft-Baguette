@@ -220,10 +220,16 @@ function buildBlocks() {
 }
 buildBlocks();
 // l'Arc de Triomphe se tient sur ses quatre piles ; on passe dessous
-for (const r of ARC_PIERS) nearestBlock(ETOILE_C.x, ETOILE_C.y).solids.push({ ...r, arc: true });
+// (chaque pile est rangée dans tous les pâtés dont la zone la touche : les collisions ne regardent qu'un pâté)
+for (const r of ARC_PIERS) {
+  const owners = new Set([r.x0, r.x1].flatMap((x) => [r.y0, r.y1].map((y) => nearestBlock(x, y))));
+  for (const b of owners) b.solids.push({ ...r, arc: true });
+}
 // une rangée d'arbres de chaque côté de l'avenue, sur le trottoir élargi
 for (let x = ETOILE_C.x + RO + 60; x < RC(AVENUE.i1) - HALF_ROAD - 30; x += 70)
   for (const s of [-1, 1]) {
+    // pas au milieu des rues qui croisent l'avenue
+    if (Math.abs(x - RC(Math.round((x - HALF_ROAD) / SEG))) < HALF_ROAD + 25) continue;
     const y = ETOILE_C.y + s * (AV_ROAD + (AV_HALF - AV_ROAD) / 2);
     nearestBlock(x, y + s * 60).ptrees.push([x, y, 15]);
   }

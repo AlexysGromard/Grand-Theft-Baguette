@@ -461,16 +461,73 @@ function buildBridge(br, stone) {
 {
   const { x, y } = ETOILE_C,
     stone = M6(mat('#d8d0bf'), mat('#cfc6b3')),
-    OPEN_H = 170, // haut de la grande arche
-    TOP = 210,
-    H = 300;
-  for (const r of ARC_PIERS) addBox(r.x0, r.y0, r.x1, r.y1, 0, TOP, stone);
-  // linteaux au-dessus des arches, puis l'attique sur toute l'emprise
-  addBox(x - ARC.hx, y - ARC.open, x + ARC.hx, y + ARC.open, OPEN_H, TOP - OPEN_H, stone);
-  addBox(x - ARC.side, y - ARC.hz, x + ARC.side, y + ARC.hz, OPEN_H - 50, TOP - OPEN_H + 50, stone);
-  addBox(x - ARC.hx - 3, y - ARC.hz - 3, x + ARC.hx + 3, y + ARC.hz + 3, TOP, 14, stone);
-  addBox(x - ARC.hx, y - ARC.hz, x + ARC.hx, y + ARC.hz, TOP + 14, H - TOP - 20, stone);
-  addBox(x - ARC.hx - 4, y - ARC.hz - 4, x + ARC.hx + 4, y + ARC.hz + 4, H - 6, 6, stone);
+    dark = M6(mat('#cfc6b3'), mat('#bfb6a3')),
+    { hx, hz, open, side } = ARC,
+    MAIN = 300, // haut de la grande arche (est-ouest)
+    SIDE = 190, // haut des petites arches (nord-sud)
+    BODY = 340; // les piles montent jusqu'à l'entablement
+  const box = (x0, z0, x1, z1, y0, h, m = stone) => addBox(x + x0, y + z0, x + x1, y + z1, y0, h, m);
+  // socles un peu plus larges, puis les quatre piles
+  for (const r of ARC_PIERS) {
+    addBox(r.x0 - 3, r.y0 - 3, r.x1 + 3, r.y1 + 3, 0, 18, dark);
+    addBox(r.x0, r.y0, r.x1, r.y1, 18, BODY - 18, stone);
+  }
+  // grande arche : plein cintre approché par des voussoirs en escalier
+  const ARCH = (half, top, x0, x1, along) => {
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 6,
+        w = half * Math.sqrt(1 - t * t), // demi-largeur restant ouverte à cette hauteur
+        y0 = top - half + half * Math.sin((Math.PI / 2) * ((k - 1) / 6));
+      if (along) {
+        box(x0, -half, x1, -w, y0, top - y0);
+        box(x0, w, x1, half, y0, top - y0);
+      } else {
+        box(-half, x0, -w, x1, y0, top - y0);
+        box(w, x0, half, x1, y0, top - y0);
+      }
+    }
+  };
+  ARCH(open, MAIN, -hx, hx, true);
+  box(-hx, -open, hx, open, MAIN, BODY - MAIN); // au-dessus de la grande arche
+  for (const s of [-1, 1]) {
+    // petites arches, dans l'épaisseur des piles
+    const z0 = s > 0 ? open : -hz,
+      z1 = s > 0 ? hz : -open;
+    ARCH(side, SIDE, z0, z1, false);
+    box(-side, z0, side, z1, SIDE, BODY - SIDE);
+  }
+  // groupes sculptés sur les piles, face à l'avenue et à l'ouest
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      const fx = sx * hx;
+      box(
+        Math.min(fx, fx + sx * 6),
+        sz * (open + 14),
+        Math.max(fx, fx + sx * 6),
+        sz * (hz - 14),
+        40,
+        120,
+        dark,
+      );
+      box(
+        Math.min(fx, fx + sx * 4),
+        sz * (open + 20),
+        Math.max(fx, fx + sx * 4),
+        sz * (hz - 20),
+        200,
+        70,
+        dark,
+      );
+    }
+  // entablement, frise, corniche et attique
+  box(-hx - 5, -hz - 5, hx + 5, hz + 5, BODY, 14);
+  box(-hx - 2, -hz - 2, hx + 2, hz + 2, BODY + 14, 44, dark);
+  box(-hx - 8, -hz - 8, hx + 8, hz + 8, BODY + 58, 10);
+  box(-hx, -hz, hx, hz, BODY + 68, 46);
+  for (let k = -4; k <= 4; k++)
+    for (const sx of [-1, 1]) box(sx * hx - 2, k * 26 - 7, sx * hx + 2, k * 26 + 7, BODY + 80, 18, dark);
+  box(-hx - 4, -hz - 4, hx + 4, hz + 4, BODY + 114, 6);
+
   // enseignes sur les façades qui donnent sur l'avenue (une seule texture pour toutes)
   const SIGNS = [
       'LOUIS BAGUETTON',

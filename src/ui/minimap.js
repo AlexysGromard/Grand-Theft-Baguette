@@ -6,7 +6,7 @@ import { PI, TAU, angDiff, clamp } from '../core/utils.js';
 import { gps, gpsHint } from '../game/gps.js';
 import { FOUNTAIN, blocks } from '../world/city.js';
 import { HALF_ROAD, NB, NR, RC, RING, WORLD } from '../world/layout.js';
-import { ETOILE_C, ISLAND, RO } from '../world/etoile.js';
+import { ARC, ETOILE_C, ISLAND, RO } from '../world/etoile.js';
 import { AXIS, CORNER_R, ROAD, WALL1 } from '../world/periph.js';
 import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
@@ -134,7 +134,7 @@ MAPC.width = MAPC.height = MAP_PX;
   m.arc(ETOILE_C.x, ETOILE_C.y, ISLAND, 0, TAU);
   m.fill();
   m.fillStyle = '#e8e0cc';
-  m.fillRect(ETOILE_C.x - 38, ETOILE_C.y - 75, 76, 150);
+  m.fillRect(ETOILE_C.x - ARC.hx, ETOILE_C.y - ARC.hz, 2 * ARC.hx, 2 * ARC.hz);
   // le périph : un anneau d'asphalte, glissières claires
   for (const [w, c] of [
     [WALL1, '#8f8b83'],
