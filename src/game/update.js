@@ -398,4 +398,4 @@ function update(dt) {
   for (const pl of S.players) updPersonal(pl, dt);
 }
 
-export { STEP, advance, busted, respawnWorld, update, updPersonal, wasted };
+export { STEP, advance, busted, respawnWorld, update, updPersonal, updZone, wasted };

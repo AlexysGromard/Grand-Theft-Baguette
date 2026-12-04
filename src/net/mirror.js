@@ -2,11 +2,12 @@
 // S.pickups pour que le rendu reste le même qu'en solo, et on lisse leurs mouvements entre deux instantanés.
 import { emit } from '../core/events.js';
 import { S, player } from '../core/state.js';
-import { hyp } from '../core/utils.js';
+import { hyp, shade } from '../core/utils.js';
 import { makePed } from '../entities/peds.js';
 import { carCircles, carFx, makeCar } from '../entities/vehicles.js';
-import { toast } from '../game/objectives.js';
+import { OBJ, toast } from '../game/objectives.js';
 import { popText, sparks } from '../systems/effects.js';
+import { tune } from '../systems/shops.js';
 import { insideSolid } from '../world/city.js';
 import { readFx } from './fx.js';
 import { COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
@@ -84,9 +85,20 @@ function applySnapshot(m, now) {
   offset = Math.min(offset, now - m.t);
   for (const l of m.nc || []) {
     const v = readCarLook(l);
-    if (!v || cars.has(v.id)) continue;
+    if (!v) continue;
+    const known = cars.get(v.id);
+    if (known) {
+      // repeinte ou tunée au garage
+      if (v.color && v.color !== known.color) {
+        known.color = v.color;
+        known.roofCol = shade(v.color, -0.12);
+      }
+      if (v.tuned && !known.tuned) tune(known);
+      continue;
+    }
     const c = makeCar(v.model, 0, 0, 0, v.color);
-    Object.assign(c, { id: v.id, rider: v.rider || c.rider, tuned: v.tuned, mirrored: true, __buf: [] });
+    Object.assign(c, { id: v.id, rider: v.rider || c.rider, mirrored: true, __buf: [] });
+    if (v.tuned) tune(c);
     cars.set(v.id, c);
   }
   for (const l of m.np || []) {
@@ -104,7 +116,6 @@ function applySnapshot(m, now) {
     if (k) picks.set(k.id, { ...k, t: Math.random() * 10, life: 1e9 });
   }
   for (const id of m.g || []) {
-    if (cars.get(id)?.__own) continue;
     cars.delete(id);
     peds.delete(id);
     picks.delete(id);
@@ -133,6 +144,9 @@ function applyPersonal(me) {
   pl.owned = me.owned;
   pl.ammo = me.ammo;
   if (!pl.owned[pl.weapon]) pl.weapon = 'fists';
+  pl.job = me.job;
+  for (const o of OBJ) o.done = me.objs.has(o.id);
+  S.allDone = OBJ.every((o) => o.done);
   for (const s of me.toasts) toast(s);
   if (me.big) pl.big = me.big;
   const was = pl.over;

@@ -1,12 +1,10 @@
-// Boutiques : catalogue, achats et interface.
-import { sfxCoin } from '../core/sfx.js';
+// Boutiques : l'interface (le catalogue et les achats sont dans systems/shops.js).
 import { JOKES, NEWS } from '../audio/radioScript.js';
+import { on } from '../core/events.js';
 import { S, player, releaseInput } from '../core/state.js';
-import { fmt, pick, shade } from '../core/utils.js';
-import { exitCar, heal } from '../entities/player.js';
-import { obj } from '../game/objectives.js';
-import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
-import { startJob } from '../systems/jobs.js';
+import { fmt, pick } from '../core/utils.js';
+import { isOnline, requestBuy } from '../net/client.js';
+import { ITEMS, carValue, isOwned, purchase } from '../systems/shops.js';
 
 /* boutiques UI */
 const SHOPDESC = {
@@ -17,256 +15,9 @@ const SHOPDESC = {
   grec: 'Salade, tomate, oignon ? Évidemment.',
   hopital: "Temps d'attente aux urgences : 6 h. Mais pour toi, c'est rapide.",
 };
-function scratch() {
-  const w = drawScratch();
-  if (!w) return 'Perdu ! Retente ta chance... ou pas.';
-  player.money += w;
-  return w >= 500
-    ? `🎉 JACKPOT : ${fmt(w)} € !`
-    : w === SCRATCH_PRICE
-      ? 'Remboursé : 5 € !'
-      : `Gagné : ${w} € !`;
-}
-const ITEMS = {
-  boulangerie: [
-    {
-      l: '🥖 Baguette tradition',
-      d: 'Arme de mêlée. Croustillante et redoutable.',
-      p: 1.2,
-      f: () => {
-        player.owned.baguette = true;
-        player.bagDur = 15;
-        player.weapon = 'baguette';
-        obj('baguette');
-        return 'Baguette en main ! (touche 2)';
-      },
-    },
-    {
-      l: '🥐 Croissant',
-      d: '+25 PV. Pur beurre, évidemment.',
-      p: 1.5,
-      f: () => {
-        heal(player, 25);
-      },
-    },
-    {
-      l: '🍫 Pain au chocolat',
-      d: '+50 PV. (Ou chocolatine, on va pas se battre.)',
-      p: 1.8,
-      f: () => {
-        heal(player, 50);
-      },
-    },
-  ],
-  tabac: [
-    {
-      l: '🎟️ Ticket à gratter',
-      d: 'Tente ta chance. La Française des Jeux te remercie.',
-      p: SCRATCH_PRICE,
-      f: scratch,
-    },
-    { l: '📰 Le journal du jour', d: 'Les nouvelles de Paname.', p: 2.5, f: () => '« ' + pick(NEWS) + ' »' },
-    {
-      l: '🍬 Bonbon caramel',
-      d: "+5 PV et une blague nulle sur l'emballage.",
-      p: 0.2,
-      f: () => {
-        heal(player, 5);
-        return pick(JOKES);
-      },
-    },
-  ],
-  armurerie: [
-    {
-      l: '🔫 Pistolet 9 mm',
-      d: '+24 balles. Le classique.',
-      p: 300,
-      own: 'pistol',
-      f: () => {
-        player.owned.pistol = true;
-        player.ammo.pistol += 24;
-        player.weapon = 'pistol';
-        obj('arme');
-        return 'Pistolet équipé (touche 3).';
-      },
-    },
-    {
-      l: '📦 Balles 9 mm × 24',
-      d: 'Pour le pistolet.',
-      p: 60,
-      f: () => {
-        if (!player.owned.pistol) return "!Il te faut un pistolet d'abord.";
-        player.ammo.pistol += 24;
-      },
-    },
-    {
-      l: '💥 Fusil à pompe',
-      d: '+12 cartouches. Pour la chasse… urbaine.',
-      p: 850,
-      own: 'shotgun',
-      f: () => {
-        player.owned.shotgun = true;
-        player.ammo.shotgun += 12;
-        player.weapon = 'shotgun';
-        obj('arme');
-        return 'Fusil équipé (touche 4).';
-      },
-    },
-    {
-      l: '📦 Cartouches × 12',
-      d: 'Pour le fusil à pompe.',
-      p: 90,
-      f: () => {
-        if (!player.owned.shotgun) return "!Il te faut un fusil d'abord.";
-        player.ammo.shotgun += 12;
-      },
-    },
-    {
-      l: '🦺 Gilet pare-balles',
-      d: 'Armure à 100.',
-      p: 250,
-      f: () => {
-        player.armor = 100;
-      },
-    },
-  ],
-  garage: [
-    {
-      l: '🎨 Repeinture express',
-      d: 'Nouvelle couleur, nouvelle vie : efface tous tes gyrophares.',
-      p: 200,
-      car: true,
-      f: () => {
-        const c = player.car;
-        let col;
-        do {
-          col = pick([
-            '#c8102e',
-            '#f2f2f2',
-            '#1d3c78',
-            '#2b2b2b',
-            '#e3a21a',
-            '#3fa7d6',
-            '#6ab04c',
-            '#8e44ad',
-            '#ff6fae',
-          ]);
-        } while (col === c.color);
-        c.color = col;
-        c.roofCol = shade(col, -0.12);
-        S.wanted = 0;
-        S.calm = 0;
-        S.crsAngry = 0;
-        obj('peinture');
-        return "Comme neuve. Les flics n'y verront que du feu.";
-      },
-    },
-    {
-      l: '💸 Revendre la caisse',
-      d: "Le garagiste rachète sans poser de questions. Prix selon le modèle et l'état.",
-      p: 0,
-      car: true,
-      price: true,
-      f: () => {
-        const c = player.car;
-        const v = Math.round((PRICE[c.model] || 300) * (0.4 + (0.6 * c.hp) / 100) * (c.tuned ? 1.3 : 1));
-        exitCar(player);
-        c.remove = true;
-        player.money += v;
-        obj('revente');
-        return `Vendue ${fmt(v)} € cash. Elle part en pièces détachées.`;
-      },
-    },
-    {
-      l: '🔧 Réparation carrosserie',
-      d: 'Remise à neuf, plus de fumée.',
-      p: 100,
-      car: true,
-      f: () => {
-        player.car.hp = 100;
-        player.car.burning = 0;
-      },
-    },
-    {
-      l: '🏎️ Kit tuning (aileron + néons)',
-      d: '+15 % de vitesse. La classe à Dallas.',
-      p: 400,
-      car: true,
-      f: () => {
-        const c = player.car;
-        if (c.tuned) return '!Elle est déjà tunée à mort.';
-        c.tuned = true;
-        c.m = Object.assign({}, c.m, { max: c.m.max * 1.15, acc: c.m.acc * 1.15, spoiler: true });
-      },
-    },
-  ],
-  grec: [
-    {
-      l: '🥙 Grec-frites sauce blanche',
-      d: '+60 PV.',
-      p: 7,
-      f: () => {
-        heal(player, 60);
-        obj('grec');
-      },
-    },
-    {
-      l: '🌶️ Supplément sauce samouraï',
-      d: '+10 PV, la bouche en feu.',
-      p: 0.5,
-      f: () => {
-        heal(player, 10);
-      },
-    },
-    {
-      l: '🥤 Canette',
-      d: '+15 PV.',
-      p: 2,
-      f: () => {
-        heal(player, 15);
-      },
-    },
-    {
-      l: '🛵 Livrer une commande',
-      d: "Amène le sandwich au client avant la fin du chrono. Plus c'est loin, plus ça paie.",
-      p: 0,
-      job: true,
-      f: () => {
-        if (S.job) return "!T'as déjà une livraison en cours.";
-        startJob(player);
-        return 'Commande en main ! Suis le GPS. 🛵';
-      },
-    },
-  ],
-  hopital: [
-    {
-      l: '🩺 Consultation complète',
-      d: 'Soins à 100 %. 25 € remboursés à 70 % par la Sécu.',
-      p: 7.5,
-      f: () => {
-        player.hp = 100;
-      },
-    },
-  ],
-};
-const PRICE = {
-  deuxcv: 250,
-  twingo: 300,
-  clio: 400,
-  r5: 600,
-  p206: 450,
-  p308: 650,
-  espace: 550,
-  kangoo: 500,
-  scooter: 180,
-  police: 1500,
-  crs: 2200,
-};
 const shopEl = document.getElementById('shop'),
   slist = document.getElementById('slist'),
   smsg = document.getElementById('smsg');
-/** Arme déjà possédée : on ne la revend pas (les munitions s'achètent à part). */
-const isOwned = (it) => !!it.own && !!player.owned[it.own];
 function openShop(sh) {
   S.shop = sh;
   releaseInput();
@@ -283,7 +34,7 @@ function renderShop() {
   ITEMS[sh.kind].forEach((it, i) => {
     const b = document.createElement('button');
     b.className = 'item';
-    const owned = isOwned(it);
+    const owned = isOwned(it, player);
     b.disabled = owned || player.money < it.p || (it.car && !player.car);
     const k = document.createElement('span');
     k.className = 'k';
@@ -299,18 +50,10 @@ function renderShop() {
       ? 'Déjà possédé'
       : it.price
         ? player.car
-          ? '+' +
-            fmt(
-              Math.round(
-                (PRICE[player.car.model] || 300) *
-                  (0.4 + (0.6 * player.car.hp) / 100) *
-                  (player.car.tuned ? 1.3 : 1),
-              ),
-            ) +
-            ' €'
+          ? '+' + fmt(carValue(player.car)) + ' €'
           : '—'
         : it.job
-          ? S.job
+          ? player.job
             ? 'en cours'
             : '+ pourboire'
           : fmt(it.p) + ' €';
@@ -319,31 +62,24 @@ function renderShop() {
     slist.appendChild(b);
   });
 }
-function buy(i) {
-  const it = ITEMS[S.shop.kind][i];
-  if (!it) return;
-  if (isOwned(it)) {
-    smsg.textContent = "Tu l'as déjà. Les munitions sont juste en dessous.";
-    return;
-  }
-  if (it.car && !player.car) {
-    smsg.textContent = 'Viens avec une voiture, champion.';
-    return;
-  }
-  if (player.money < it.p) {
-    smsg.textContent = "T'as pas les sous, mon grand.";
-    return;
-  }
-  const r = it.f();
-  if (typeof r === 'string' && r[0] === '!') {
-    smsg.textContent = r.slice(1);
-    return;
-  }
-  player.money -= it.p;
-  sfxCoin();
-  renderShop();
-  smsg.textContent = r || pick(['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !']);
+const SAY = { news: () => '« ' + pick(NEWS) + ' »', joke: () => pick(JOKES) };
+const THANKS = ['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !'];
+
+/** Réponse du vendeur à un achat (fait ici en solo, par le serveur en ligne). */
+function answer(r) {
+  if (!S.shop) return;
+  if (r.ok) renderShop();
+  smsg.textContent = r.msg || (r.say && SAY[r.say] ? SAY[r.say]() : r.ok ? pick(THANKS) : '');
 }
+function buy(i) {
+  if (!S.shop || !ITEMS[S.shop.kind][i]) return;
+  // en ligne, l'argent est tenu par le serveur : il fait l'achat et répond (voir net/client.js)
+  if (isOnline()) requestBuy(i);
+  else answer(purchase(player, S.shop, i));
+}
+on('shopAnswer', answer);
+// argent, voiture ou livraison changés par le serveur : la boutique ouverte suit
+on('personal', () => S.shop && renderShop());
 function closeShop() {
   S.shop = null;
   shopEl.classList.add('hidden');

@@ -2,12 +2,13 @@
 // Chaque navigateur calcule les déplacements de son joueur ; le serveur les vérifie et décide de tout le reste.
 import { on } from '../src/core/events.js';
 import { S, makePlayer, posOf } from '../src/core/state.js';
-import { vehicleAction } from '../src/entities/player.js';
+import { nearDoor, vehicleAction } from '../src/entities/player.js';
 import { advance, respawnWorld } from '../src/game/update.js';
 import { collectFx, fxFor, soundFx } from '../src/net/fx.js';
 import { personalOf } from '../src/net/personal.js';
 import { makeView, snapshotFor } from '../src/net/snapshot.js';
 import { BOATS } from '../src/systems/boats.js';
+import { purchase } from '../src/systems/shops.js';
 import { insideSolid } from '../src/world/city.js';
 
 // vitesse max à pied (course, unités par image à 60 i/s), avec de la marge pour la gigue du réseau
@@ -137,6 +138,13 @@ function commandFromClient(pl, v) {
   if (Object.hasOwn(pl.owned, v.weapon) && pl.owned[v.weapon]) pl.weapon = v.weapon;
 }
 
+/** Achat dans la boutique devant laquelle le serveur voit le joueur (et non celle qu'il prétend). */
+function buy(pl, i) {
+  const sh = pl.over ? null : nearDoor(pl);
+  if (!sh) return { ok: false, msg: 'Approche-toi du comptoir.' };
+  return purchase(pl, sh, i);
+}
+
 /** Joueur coupé du réseau : il ne garde pas le doigt sur la gâchette en attendant de revenir. */
 function idle(pl) {
   pl.cmd.fire = false;
@@ -149,6 +157,7 @@ function resetView(pl) {
 
 export {
   addPlayer,
+  buy,
   carAction,
   clearFx,
   commandFromClient,

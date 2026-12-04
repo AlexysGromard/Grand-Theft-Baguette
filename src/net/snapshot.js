@@ -35,7 +35,7 @@ const q = (v) => Math.round(v * 4); // positions au quart d'unité
 const qa = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
 
 /** Mémoire de ce qu'un joueur a déjà reçu (côté serveur). */
-const makeView = () => ({ known: new Map() });
+const makeView = () => ({ known: new Map(), looks: new Map() });
 
 function carRow(c) {
   const flags =
@@ -87,11 +87,17 @@ function snapshotFor(view, P, S, boats, t) {
   const seen = new Set();
   const near = (e) =>
     Math.abs(e.x - P.x) < VIEW && Math.abs(e.y - P.y) < VIEW && Math.hypot(e.x - P.x, e.y - P.y) < VIEW;
+  // l'apparence d'une voiture change rarement (repeinte, tunée) : on la renvoie seulement à ce moment-là
+  const lookKey = (e) => (e.m ? `${e.color}${e.tuned ? '+' : ''}` : '');
   const send = (e, row, look, rows, looks) => {
     seen.add(e.id);
-    const key = row.join();
+    const key = row.join(),
+      lk = lookKey(e);
     const last = view.known.get(e.id);
-    if (last === undefined) looks.push(look(e));
+    if (last === undefined || view.looks.get(e.id) !== lk) {
+      looks.push(look(e));
+      view.looks.set(e.id, lk);
+    }
     if (last !== key) {
       rows.push(row);
       view.known.set(e.id, key);
@@ -110,6 +116,7 @@ function snapshotFor(view, P, S, boats, t) {
     if (!seen.has(id)) {
       out.g.push(id);
       view.known.delete(id);
+      view.looks.delete(id);
     }
   return out;
 }

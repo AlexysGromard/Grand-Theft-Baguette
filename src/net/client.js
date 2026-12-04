@@ -121,6 +121,13 @@ async function connect(token) {
     applySnapshot(m, performance.now());
     // sorti de voiture par le serveur (mort, arrestation)
     if (player.car && m?.me?.car === 0) leaveCar();
+    emit('personal');
+  });
+  // réponse du vendeur à un achat
+  r.onMessage('shop', (m) => {
+    if (!m || typeof m !== 'object') return;
+    const text = (v) => (typeof v === 'string' && v.length <= 200 ? v : undefined);
+    emit('shopAnswer', { ok: m.ok === true, msg: text(m.msg), say: text(m.say) });
   });
   // le serveur a refusé notre position (trop loin, dans un mur) : on reprend la sienne
   r.onMessage('pos', (m) => {
@@ -268,6 +275,11 @@ function requestCar() {
   room.send('f', player.car ? 0 : 1);
 }
 
+/** Achat de l'article `i` de la boutique ouverte : le serveur vérifie qu'on est à sa porte et qu'on peut payer. */
+function requestBuy(i) {
+  if (room?.connection.isOpen && Number.isInteger(i)) room.send('buy', i);
+}
+
 /** Envoie l'état du joueur local, au rythme du protocole. */
 function sendState(now) {
   // pendant une reconnexion, le socket n'est pas ouvert : un envoi lèverait une erreur à chaque image
@@ -328,4 +340,4 @@ function updRemotes(now, dt) {
 
 const isOnline = () => onlineMode;
 
-export { isOnline, joinOnline, remotes, requestCar, sendState, updRemotes };
+export { isOnline, joinOnline, remotes, requestBuy, requestCar, sendState, updRemotes };

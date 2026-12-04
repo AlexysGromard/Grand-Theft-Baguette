@@ -142,3 +142,65 @@ describe('serveur : tir, état personnel et effets', { timeout: 30_000 }, () => 
     expect(readFx(null)).toBe(null);
   });
 });
+
+describe('serveur : boutiques, livraisons et objectifs de chaque joueur', { timeout: 30_000 }, () => {
+  const at = async (pl, kind) => {
+    const { SHOPS } = await import('../src/world/places.js');
+    const sh = SHOPS.find((s) => s.kind === kind);
+    pl.x = sh.dx;
+    pl.y = sh.dy;
+  };
+
+  it('vend seulement à qui est devant le comptoir et peut payer', async () => {
+    const pl = world.addPlayer();
+    expect(world.buy(pl, 0).ok).toBe(false); // loin de toute boutique
+    await at(pl, 'armurerie');
+    pl.money = 100;
+    expect(world.buy(pl, 0)).toMatchObject({ ok: false }); // pistolet à 300 €
+    expect(pl.owned.pistol).toBeFalsy();
+    pl.money = 1000;
+    expect(world.buy(pl, 0).ok).toBe(true);
+    expect(pl.owned.pistol).toBe(true);
+    expect(pl.money).toBe(1000 - 300 + 100); // + la prime de l objectif « arme »
+    expect(world.buy(pl, 0).ok).toBe(false); // déjà possédé
+    expect(world.buy(pl, 99).ok).toBe(false);
+  });
+
+  it('chaque joueur a ses objectifs et sa livraison', async () => {
+    const a = world.addPlayer(),
+      b = world.addPlayer();
+    await at(a, 'grec');
+    await at(b, 'grec');
+    a.money = b.money = 100;
+    expect(world.buy(a, 0).ok).toBe(true); // grec-frites : objectif « grec »
+    expect([...a.objs]).toEqual(['grec']);
+    expect(b.objs?.size || 0).toBe(0);
+    expect(world.buy(a, 3).ok).toBe(true); // livraison
+    expect(a.job).toBeTruthy();
+    expect(b.job).toBe(null);
+    const me = world.snapshot(a, 0).me;
+    expect(me.objs).toEqual(['grec']);
+    expect(me.job[4]).toBe(a.job.name);
+    expect(world.snapshot(b, 0).me.job).toBe(null);
+  });
+
+  it('une voiture repeinte au garage change aussi chez ceux qui la voient', async () => {
+    const { pl, car } = besideParkedCar();
+    const watcher = world.addPlayer();
+    watcher.x = car.x;
+    watcher.y = car.y;
+    world.snapshot(watcher, 0);
+    world.carAction(pl, true);
+    await at(pl, 'garage');
+    car.x = pl.x;
+    car.y = pl.y;
+    pl.money = 500;
+    const before = car.color;
+    expect(world.buy(pl, 0).ok).toBe(true);
+    expect(car.color).not.toBe(before);
+    watcher.x = car.x;
+    watcher.y = car.y;
+    const looks = world.snapshot(watcher, 0).nc;
+    expect(looks.find((l) => l.id === car.id)?.color).toBe(car.color);
+  });
+});

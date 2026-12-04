@@ -17,7 +17,7 @@ import { updEffects } from '../net/mirror.js';
 import { updBoats } from '../systems/boats.js';
 import { updParts } from '../systems/effects.js';
 import { updPigeons } from '../systems/pigeons.js';
-import { updPersonal } from './update.js';
+import { updPersonal, updZone } from './update.js';
 
 /** Remplit player.cmd une fois par image, avant la simulation. */
 function readInput() {
@@ -109,6 +109,7 @@ function predict(dt) {
   updParts(dt);
   updEffects(dt);
   updPersonal(player, dt, true);
+  if (S.running) updZone(player, dt);
 }
 
 /** Après la simulation : caméra, vue, sons continus, GPS et sauvegarde du joueur local. */

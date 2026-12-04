@@ -8,6 +8,7 @@ import { MAX_PLAYERS, ROOM, playerName, sanitizeState, uniqueName } from '../src
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   addPlayer,
+  buy,
   carAction,
   clearFx,
   commandFromClient,
@@ -68,6 +69,13 @@ class ParisRoom extends Room {
       delete pub.vy;
       delete pub.fire;
       Object.assign(p, pub);
+    },
+    // achat de l'article i dans la boutique où se trouve le joueur
+    buy(client, i) {
+      const pl = this.sims.get(client.sessionId);
+      if (!pl || !Number.isInteger(i) || i < 0 || i > 20) return;
+      const { ok, msg, say } = buy(pl, i);
+      client.send('shop', { ok, msg, say });
     },
     // monter (1) ou descendre (0) de voiture : le serveur choisit la voiture et la place du joueur
     f(client, want) {
