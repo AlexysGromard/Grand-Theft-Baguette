@@ -2,9 +2,10 @@
 // Lampadaires, colonnes Morris, fontaines Wallace, kiosques, bancs, poubelles, bouches de métro Guimard
 // et terrasses de café. Les objets imposants deviennent des obstacles (ajoutés aux `solids` du bloc).
 import { mulberry } from '../core/utils.js';
-import { blocksInOrder } from './city.js';
+import { blocks } from './city.js';
 import { HALF_ROAD } from './layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from './places.js';
+import { BRIDGES, DECK_HALF } from './seine.js';
 
 const CURB = 10; // distance au bord du trottoir côté rue (les passants marchent au milieu, à 20)
 const FACADE = 31; // bande côté façade (terrasses)
@@ -30,7 +31,7 @@ const METROS = [
   { bx: 5, by: 2, side: 'W', t: 200, name: 'Nation' },
   { bx: 6, by: 3, side: 'N', t: 300, name: "Place d'Italie" },
   { bx: 6, by: 6, side: 'E', t: 250, name: 'Denfert-Rochereau' },
-  { bx: 2, by: 6, side: 'N', t: 420, name: 'Invalides' },
+  { bx: 2, by: 6, side: 'N', t: 110, name: 'Bir-Hakeim' },
 ];
 
 const CHOICES = {
@@ -42,6 +43,8 @@ const CHOICES = {
   parc: ['banc', 'banc', 'poubelle', 'wallace'],
   jardin: ['banc', 'banc', 'poubelle', 'wallace'],
   cite: ['banc', 'poubelle', 'poubelle', null],
+  seine: ['banc', 'poubelle', null],
+  trocadero: ['wallace', 'banc', 'banc', null],
 };
 const CAFES = new Set(['boulangerie', 'tabac', 'grec']);
 
@@ -61,11 +64,13 @@ function sideCoords(b, side, x, y) {
 }
 
 function generateProps() {
-  const rnd = mulberry(1905); // graine dédiée : ne change pas le reste de la carte
   const props = [];
-  for (const b of blocksInOrder) {
+  for (const b of blocks.flat()) {
+    // graine dédiée par bloc : ne change pas le reste de la carte
+    const rnd = mulberry(1905 + b.bx * 7919 + b.by * 104729);
     const len = b.x1 - b.x0;
-    for (const side of ['N', 'S', 'W', 'E']) {
+    // la Seine n'a de trottoirs que le long des quais
+    for (const side of b.type === 'seine' ? ['N', 'S'] : ['N', 'S', 'W', 'E']) {
       // emplacements à éviter le long de ce côté : portes, radars, arbres, bouches de métro
       const busy = [];
       const avoid = (x, y, r) => {
@@ -80,6 +85,8 @@ function generateProps() {
         avoid(bx, by, 25);
       }
       for (const [x, y] of b.trees) avoid(x, y, 24);
+      // le débouché des ponts reste dégagé
+      if (b.type === 'seine') for (const br of BRIDGES) busy.push([br.x - b.x0, DECK_HALF + 10]);
       const metro = METROS.find((m) => m.bx === b.bx && m.by === b.by && m.side === side);
       if (metro) busy.push([metro.t, 40]);
       const free = (t, r) =>

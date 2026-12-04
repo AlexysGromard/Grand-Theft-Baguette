@@ -2,6 +2,7 @@
 // Les rues forment une grille : NR x NR carrefours aux coordonnées RC(i), RC(j), reliés à leurs voisins.
 import { clamp, hyp } from '../core/utils.js';
 import { NR, RC, SEG } from './layout.js';
+import { edgeOpen } from './seine.js';
 
 const N = NR; // carrefours par axe
 const id = (i, j) => j * N + i;
@@ -21,6 +22,7 @@ function snapToRoad(x, y) {
     vy = clamp(y, lo, hi),
     jv = clamp(Math.floor((vy - lo) / SEG), 0, N - 2);
   const v = { x: RC(kv), y: vy, a: id(kv, jv), b: id(kv, jv + 1) };
+  if (!edgeOpen(kv, jv, kv, jv + 1)) return h; // rue coupée par la Seine
   return hyp(h.x - x, h.y - y) <= hyp(v.x - x, v.y - y) ? h : v;
 }
 
@@ -30,8 +32,8 @@ function neighbors(n) {
     out = [];
   if (i > 0) out.push(id(i - 1, j));
   if (i < N - 1) out.push(id(i + 1, j));
-  if (j > 0) out.push(id(i, j - 1));
-  if (j < N - 1) out.push(id(i, j + 1));
+  if (j > 0 && edgeOpen(i, j, i, j - 1)) out.push(id(i, j - 1));
+  if (j < N - 1 && edgeOpen(i, j, i, j + 1)) out.push(id(i, j + 1));
   return out;
 }
 

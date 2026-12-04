@@ -9,6 +9,7 @@ import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
 import { blocks, collideCircle, nearestBlock, nearestS, perimPos } from '../world/city.js';
 import { NB, RC } from '../world/layout.js';
+import { BRIDGE_WALKS } from '../world/seine.js';
 
 /* ================= PIÉTONS ================= */
 const SKINS = ['#f1c9a5', '#e0ac80', '#c68863', '#8d5a3b', '#5e3a24', '#f5d6b8'];
@@ -440,8 +441,10 @@ function chaseP(p, dt, spd) {
 }
 function spawnCiv(P, init) {
   for (let t = 0; t < 12; t++) {
-    const pb = nearestBlock(P.x, P.y),
-      b = blocks[clamp(pb.by + ri(-1, 1), 0, NB - 1)][clamp(pb.bx + ri(-1, 1), 0, NB - 1)];
+    const pb = nearestBlock(P.x, P.y);
+    let b = blocks[clamp(pb.by + ri(-1, 1), 0, NB - 1)][clamp(pb.bx + ri(-1, 1), 0, NB - 1)];
+    // côté Seine, les passants se promènent sur les ponts
+    if (b.type === 'seine') b = pick(BRIDGE_WALKS);
     const s = rand(0, b.pr.P),
       q = perimPos(b.pr, s),
       d = hyp(q[0] - P.x, q[1] - P.y);

@@ -1,7 +1,8 @@
 // Dessin 2D du plan de la ville (sert de texture au sol 3D et aux toits).
 import { ctx } from '../core/canvas.js';
 import { TAU, mulberry } from '../core/utils.js';
-import { HALF_ROAD, LANE, NB, NR, RC } from '../world/layout.js';
+import { HALF_ROAD, LANE, NB, NR, RC, WORLD } from '../world/layout.js';
+import { BRIDGES, DECK_HALF, RIVER, SEINE_ROW, edgeOpen } from '../world/seine.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
 
 /* ================= RENDU ================= */
@@ -138,6 +139,7 @@ function drawStreetDetails() {
   for (let k = 0; k < NR; k++)
     for (let sg = 0; sg < NB; sg++)
       for (const horiz of [true, false]) {
+        if (!horiz && !edgeOpen(k, sg, k, sg + 1)) continue;
         // tronçon de rue entre deux carrefours ; (along, across) -> (x, y)
         const a0 = RC(sg) + HALF_ROAD,
           a1 = RC(sg + 1) - HALF_ROAD,
@@ -175,6 +177,51 @@ function drawStreetDetails() {
           ctx.stroke();
         }
       }
+}
+
+/** Pavés en rangées décalées, teintes légèrement variées. */
+function drawPaves(x0, y0, x1, y1) {
+  ctx.fillStyle = '#bdb4a2';
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  const PAVES = ['#d6cfbf', '#d1c9b8', '#dbd4c5', '#cec5b2'];
+  for (let y = y0, row = 0; y < y1; y += 7, row++)
+    for (let x = x0 - (row % 2) * 6; x < x1; x += 12) {
+      ctx.fillStyle = PAVES[Math.floor(GR() * PAVES.length)];
+      ctx.fillRect(Math.max(x, x0), y, Math.min(11, x1 - x), Math.min(6, y1 - y));
+    }
+}
+
+/** Quais et tabliers des ponts, peints avant le marquage des rues. */
+function drawQuays() {
+  const qy0 = RC(SEINE_ROW) + HALF_ROAD,
+    qy1 = RC(SEINE_ROW + 1) - HALF_ROAD;
+  for (const [y0, y1] of [
+    [qy0, RIVER.y0],
+    [RIVER.y1, qy1],
+  ]) {
+    ctx.fillStyle = '#bab5aa';
+    ctx.fillRect(-200, y0, WORLD + 400, y1 - y0);
+    ctx.fillStyle = '#d6d0c3'; // bordure côté rue
+    ctx.fillRect(-200, y0 === qy0 ? y0 : y1 - 5, WORLD + 400, 5);
+  }
+  for (const br of BRIDGES) {
+    if (br.cars) {
+      ctx.fillStyle = '#bab5aa';
+      ctx.fillRect(br.x - DECK_HALF, qy0, 2 * DECK_HALF, qy1 - qy0);
+      ctx.fillStyle = '#3c3d42';
+      ctx.fillRect(br.x - HALF_ROAD, qy0, 2 * HALF_ROAD, qy1 - qy0);
+    } else drawPaves(br.x - DECK_HALF, RIVER.y0, br.x + DECK_HALF, RIVER.y1);
+  }
+}
+
+/** La Seine : un trou dans le sol, l'eau coule plus bas (en 3D). */
+function cutRiver() {
+  let x = -200;
+  for (const br of [...BRIDGES].sort((a, b) => a.x - b.x)) {
+    ctx.clearRect(x, RIVER.y0, br.x - DECK_HALF - x, RIVER.y1 - RIVER.y0);
+    x = br.x + DECK_HALF;
+  }
+  ctx.clearRect(x, RIVER.y0, WORLD + 200 - x, RIVER.y1 - RIVER.y0);
 }
 
 function drawBlock(b) {
@@ -264,16 +311,21 @@ function drawBlock(b) {
     circ(cx, cy, 80);
     ctx.fillStyle = '#78b65a';
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) circ(cx + sx * 170, cy + sy * 170, 60);
+  } else if (b.type === 'trocadero') {
+    const T = b.troca,
+      [bx0, by0, bx1, by1] = T.basin;
+    drawPaves(I.x0, I.y0, I.x1, I.y1);
+    ctx.fillStyle = '#6aa84f'; // jardins en pente vers la Seine, de part et d'autre du bassin
+    ctx.fillRect(I.x0 + 110, by0 - 10, bx0 - I.x0 - 140, I.y1 - by0);
+    ctx.fillRect(bx1 + 30, by0 - 10, I.x1 - bx1 - 140, I.y1 - by0);
+    ctx.fillStyle = '#cfc6b3';
+    for (const r of T.wings) ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+    ctx.fillStyle = '#bfb6a3';
+    ctx.fillRect(bx0 - 6, by0 - 6, bx1 - bx0 + 12, by1 - by0 + 12);
+    ctx.fillStyle = '#4a90c2';
+    ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
   } else if (b.type === 'place') {
-    // pavés en rangées décalées, teintes légèrement variées
-    ctx.fillStyle = '#bdb4a2';
-    ctx.fillRect(I.x0, I.y0, w, h);
-    const PAVES = ['#d6cfbf', '#d1c9b8', '#dbd4c5', '#cec5b2'];
-    for (let y = I.y0, row = 0; y < I.y1; y += 7, row++)
-      for (let x = I.x0 - (row % 2) * 6; x < I.x1; x += 12) {
-        ctx.fillStyle = PAVES[Math.floor(GR() * PAVES.length)];
-        ctx.fillRect(Math.max(x, I.x0), y, Math.min(11, I.x1 - x), 6);
-      }
+    drawPaves(I.x0, I.y0, I.x1, I.y1);
     ctx.fillStyle = '#bfb6a3';
     circ(cx, cy, 64);
     ctx.fillStyle = '#a89f8a';
@@ -517,7 +569,7 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     for (let sg = 0; sg < NB; sg++) {
       const ya = RC(sg) + HALF_ROAD,
         yb = RC(sg + 1) - HALF_ROAD;
-      if (yb < vy0 || ya > vy1) continue;
+      if (yb < vy0 || ya > vy1 || !edgeOpen(k, sg, k, sg + 1)) continue;
       for (let y = ya + 34; y < yb - 34; y += 38) ctx.fillRect(x - 1.5, y, 3, 20);
       for (let xx = x - HALF_ROAD + 8; xx < x + HALF_ROAD - 14; xx += 13) {
         ctx.globalAlpha = 0.65 + GR() * 0.35;
@@ -572,4 +624,16 @@ function drawRoads(vx0, vy0, vx1, vy1) {
   }
 }
 
-export { AF, circ, drawBlock, drawRoads, drawShopFront, drawStreetDetails, otext, resetGroundRng, rrPath };
+export {
+  AF,
+  circ,
+  cutRiver,
+  drawBlock,
+  drawQuays,
+  drawRoads,
+  drawShopFront,
+  drawStreetDetails,
+  otext,
+  resetGroundRng,
+  rrPath,
+};

@@ -21,7 +21,8 @@ import { flashed, obj, toast } from './objectives.js';
 import { throwNade, updBullets, updGas, updNades, updParts } from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../ui/shop.js';
-import { nearestBlock } from '../world/city.js';
+import { insideSolid, nearestBlock } from '../world/city.js';
+import { bridgeAt } from '../world/seine.js';
 import { CELL, HALF_ROAD, KMH, NB, NR, PARK, RC, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
 import { updSave } from './save.js';
@@ -44,7 +45,7 @@ function respawnWorld() {
     const x = h ? al : RC(k) + off,
       y = h ? RC(k) + off : al,
       a = h ? (side > 0 ? 0 : PI) : side > 0 ? -PI / 2 : PI / 2;
-    if (S.cars.some((c) => hyp(c.x - x, c.y - y) < 80)) continue;
+    if (insideSolid(x, y) || S.cars.some((c) => hyp(c.x - x, c.y - y) < 80)) continue;
     const c = makeCar(TRAFFIC[Math.floor(Rp() * TRAFFIC.length)], x, y, a);
     c.parked = true;
     S.cars.push(c);
@@ -155,9 +156,10 @@ function updRadars(dt) {
 }
 function updZone() {
   const P = pp(),
-    b = nearestBlock(P.x, P.y);
-  if (b.name !== S.zone) {
-    S.zone = b.name;
+    br = bridgeAt(P.x, P.y),
+    name = br ? br.name : nearestBlock(P.x, P.y).name;
+  if (name !== S.zone) {
+    S.zone = name;
     S.zoneT = 220;
   }
   if (S.zoneT > 0) S.zoneT--;

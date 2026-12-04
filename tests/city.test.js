@@ -16,7 +16,18 @@ describe('génération de la ville', () => {
   });
 
   it('chaque bloc a un type connu et un nom de quartier', () => {
-    const types = ['haus', 'parc', 'jardin', 'place', 'cite', 'hopital', 'police', 'garage'];
+    const types = [
+      'haus',
+      'parc',
+      'jardin',
+      'place',
+      'cite',
+      'hopital',
+      'police',
+      'garage',
+      'seine',
+      'trocadero',
+    ];
     for (const b of blocks.flat()) {
       expect(types, `${b.bx},${b.by}`).toContain(b.type);
       expect(b.name, `${b.bx},${b.by}`).toBeTruthy();
@@ -36,7 +47,7 @@ describe('génération de la ville', () => {
 
 describe('mise à l’échelle', () => {
   const rects = (b) => [
-    ...b.solids.filter((r) => !r.prop).map((r) => [r.x0, r.y0, r.x1, r.y1]),
+    ...b.solids.filter((r) => !r.prop && !r.water).map((r) => [r.x0, r.y0, r.x1, r.y1]),
     ...(b.cite?.stade ? [b.cite.stade] : []),
     ...(b.cite?.basket ? [b.cite.basket] : []),
   ];

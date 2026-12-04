@@ -16,7 +16,7 @@ function updBullets(dt) {
     for (let st = 0; st < 2 && b.life > 0; st++) {
       b.x += (b.vx * dt) / 2;
       b.y += (b.vy * dt) / 2;
-      if (insideSolid(b.x, b.y)) {
+      if (insideSolid(b.x, b.y, true)) {
         b.life = 0;
         sparks(b.x, b.y, 2);
         break;

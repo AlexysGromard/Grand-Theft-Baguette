@@ -18,22 +18,21 @@ const RC = (k) => k * SEG + HALF_ROAD;
 const DX = [1, 0, -1, 0],
   DY = [0, 1, 0, -1],
   ANG = [0, PI / 2, PI, -PI / 2];
-// L'ancienne ville 5 x 5 occupe le coin nord-ouest ; ses blocs sont générés en premier (voir city.js).
-// La rangée 5 accueillera la Seine.
+// Rive droite au nord (rangées 0 à 4), la Seine (rangée 5, voir seine.js), rive gauche au sud.
 const BT = [
-  ['haus', 'parc', 'haus', 'haus', 'haus', 'haus', 'haus', 'jardin'],
+  ['haus', 'jardin', 'haus', 'haus', 'haus', 'haus', 'haus', 'jardin'],
   ['haus', 'haus', 'haus', 'police', 'haus', 'haus', 'jardin', 'haus'],
   ['hopital', 'haus', 'place', 'haus', 'haus', 'place', 'haus', 'haus'],
   ['haus', 'garage', 'haus', 'cite', 'cite', 'haus', 'place', 'haus'],
-  ['haus', 'haus', 'haus', 'cite', 'cite', 'haus', 'haus', 'haus'],
-  ['haus', 'haus', 'haus', 'haus', 'haus', 'haus', 'haus', 'haus'],
-  ['haus', 'haus', 'jardin', 'haus', 'jardin', 'haus', 'haus', 'haus'],
+  ['haus', 'haus', 'trocadero', 'cite', 'cite', 'haus', 'haus', 'haus'],
+  ['seine', 'seine', 'seine', 'seine', 'seine', 'seine', 'seine', 'seine'],
+  ['haus', 'haus', 'parc', 'haus', 'jardin', 'haus', 'haus', 'haus'],
   ['haus', 'haus', 'haus', 'haus', 'haus', 'jardin', 'haus', 'haus'],
 ];
 const ZN = [
   [
     'Saint-Germain',
-    'Champ-de-Mars',
+    'Parc Monceau',
     'Les Batignolles',
     'Belleville',
     'Pigalle',
@@ -74,27 +73,18 @@ const ZN = [
   [
     'Quartier Latin',
     'Bercy',
-    'Gare de Lyon',
+    'Trocadéro',
     'Cité des Tilleuls',
     'Cité des Tilleuls',
     'Butte-aux-Cailles',
     'Austerlitz',
     'Bibliothèque',
   ],
-  [
-    'Quai Branly',
-    "Quai d'Orsay",
-    'Quai Voltaire',
-    'Quai de Conti',
-    'Quai des Grands-Augustins',
-    'Quai de la Tournelle',
-    'Quai Saint-Bernard',
-    "Quai d'Austerlitz",
-  ],
+  Array(NB).fill('La Seine'),
   [
     'Grenelle',
     'Javel',
-    'Esplanade des Invalides',
+    'Champ-de-Mars',
     'Sèvres-Babylone',
     'Jardin du Luxembourg',
     'Port-Royal',

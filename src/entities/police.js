@@ -5,7 +5,7 @@ import { COP_SAY, CRS_SAY, makePed, say } from './peds.js';
 import { carPhysics } from './carPhysics.js';
 import { makeCar } from './vehicles.js';
 import { navTarget } from '../world/navigation.js';
-import { collideCircle } from '../world/city.js';
+import { collideCircle, insideSolid } from '../world/city.js';
 import { LANE, NB, RC, WORLD } from '../world/layout.js';
 
 /* police */
@@ -20,6 +20,7 @@ function roadPointNear(P, dmin, dmax) {
     const d = hyp(x - P.x, y - P.y);
     if (d < dmin || d > dmax) continue;
     if (Math.abs(y - RC(2)) < 70 && x > 1650 && x < 2320) continue;
+    if (insideSolid(x, y)) continue;
     return { x, y, a: h ? (P.x > x ? 0 : PI) : P.y > y ? PI / 2 : -PI / 2 };
   }
   return null;
