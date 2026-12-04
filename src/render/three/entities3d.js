@@ -4,10 +4,11 @@ import { M, S, player } from '../../core/state.js';
 import { PI, hyp, shade } from '../../core/utils.js';
 import { nearDoor } from '../../entities/player.js';
 import { shopRings, waterTex } from './city3d.js';
+import { SHOPS } from '../../world/places.js';
 import { BOATS, deckY } from '../../systems/boats.js';
 import { WATER_Y, groundY } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
-import { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color } from './instancing.js';
+import { BillboardPool, color, InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE } from './instancing.js';
 import { flocks } from '../../systems/pigeons.js';
 import { RADIUS } from '../../systems/petanque.js';
 import { PROPS } from '../../world/props.js';
@@ -675,17 +676,21 @@ function drawPed(o, parts, t, moving, down, armSwing = 0) {
   }
 }
 
+// ramassables : un pool de panneaux par emoji
 const EMO = {};
-const emoMat = (e) =>
+const emoPool = (e) =>
   EMO[e] ||
-  (EMO[e] = new T.SpriteMaterial({
-    map: ctex(64, 64, (g) => {
+  (EMO[e] = new BillboardPool(
+    ctex(64, 64, (g) => {
       g.font = '48px system-ui';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(e, 32, 36);
     }),
-  }));
+    256,
+  ));
+const _ring = new T.Matrix4(),
+  WHITE = new T.Color(1, 1, 1);
 function mkPts(size, color, add, op) {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(new Float32Array(800 * 3), 3));
@@ -857,15 +862,12 @@ function sync3D() {
   drawDebris();
   for (const p of S.broken.splice(0)) hideStatic(PROPS.indexOf(p));
   for (const pool of Object.values(POOL)) pool.end();
+  for (const p of Object.values(EMO)) p.begin();
   for (const k of S.pickups) {
     const e = k.kind === 'cash' ? (k.v >= 100 ? '💰' : '💶') : k.kind === 'merguez' ? '🌭' : '📦';
-    const g = syncObj(k, e, () => {
-      const s = new T.Sprite(emoMat(e));
-      s.scale.set(15, 15, 1);
-      return s;
-    });
-    g.position.set(k.x, 9 + Math.sin(k.t * 0.1) * 2.5, k.y);
+    emoPool(e).put(k.x, 9 + Math.sin(k.t * 0.1) * 2.5, k.y, 15);
   }
+  for (const p of Object.values(EMO)) p.end();
   for (const g of dyn)
     if (g.userData.fr !== FR) {
       scene.remove(g);
@@ -967,10 +969,15 @@ function sync3D() {
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
   waterTex.offset.x = S.time * 0.0009; // la Seine coule vers l'ouest
   waterTex.offset.y = Math.sin(S.time * 0.004) * 0.02;
-  for (const [s, r] of shopRings) {
-    r.scale.set(pu, pu, pu);
-    r.material.opacity = s === nd ? 1 : 0.6;
-  }
+  shopRings.near.begin();
+  shopRings.far.begin();
+  for (const s of SHOPS)
+    (s === nd ? shopRings.near : shopRings.far).push(
+      _ring.makeScale(pu, pu, pu).setPosition(s.dx, 0.8, s.dy),
+      WHITE,
+    );
+  shopRings.near.end();
+  shopRings.far.end();
   if (S.job) {
     jobBeam.visible = true;
     jobBeam.position.set(S.job.x, 85, S.job.y);
