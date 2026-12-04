@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { S } from '../../core/state.js';
 import { FLASHES } from '../../systems/effects.js';
+import { lightsOn } from '../../entities/vehicles.js';
 import { daylight } from '../../systems/daynight.js';
 import { PROPS, STREET_PROPS } from '../../world/props.js';
 import { LEGACY_LIGHT, SUN_DIR, camera, ctex, hemi, scene, sun } from './engine.js';
@@ -116,8 +117,7 @@ function updateDayNight() {
     let b = 0;
     for (const c of S.cars) {
       if (b >= MAX_BEAMS) break;
-      if (c.wreck || !(c.driver || c.player) || Math.abs(c.x - cx) > 1300 || Math.abs(c.y - cz) > 1300)
-        continue;
+      if (!lightsOn(c) || Math.abs(c.x - cx) > 1300 || Math.abs(c.y - cz) > 1300) continue;
       beam(c, night * (c.player ? 1 : 0.7));
       b++;
     }

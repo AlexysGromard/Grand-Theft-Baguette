@@ -9,7 +9,9 @@ import {
   honkPlayer,
   interact,
   selectCategory,
+  nearDoor,
   toggleBeam,
+  toggleLights,
   toggleSignal,
   vehicleAction,
 } from './entities/player.js';
@@ -103,11 +105,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && player.car && S.running) view.lookBack = true; // regarder derrière (maintenu)
   if (e.code === 'KeyH' && player.car && S.running) honkPlayer();
   if (player.car && S.running && !S.over) {
-    // touches physiques : Z/X en QWERTY, W/X en AZERTY, en bas à gauche du clavier
-    if (e.code === 'KeyZ') toggleSignal(-1);
-    if (e.code === 'KeyX') toggleSignal(1);
-    if (e.code === 'KeyK') toggleSignal(2);
-    if (e.code === 'KeyL') toggleBeam();
+    // touches physiques (libellés AZERTY) : A clignotant droit, E gauche, T warnings, X phares, W pleins phares.
+    // Près d'une boutique, E garde son rôle : entrer.
+    if (e.code === 'KeyQ') toggleSignal(1);
+    if (e.code === 'KeyE' && !nearDoor()) toggleSignal(-1);
+    if (e.code === 'KeyT') toggleSignal(2);
+    if (e.code === 'KeyX') toggleLights();
+    if (e.code === 'KeyZ') toggleBeam();
   }
   if (e.code === 'KeyR' && player.car && S.running && !S.over) openWheel('radio');
   if ((e.code === 'KeyP' || e.code === 'Escape') && S.running && !S.over) setPaused(true);

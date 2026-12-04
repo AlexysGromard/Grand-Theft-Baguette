@@ -8,7 +8,7 @@ import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
 import { drawMinimap } from '../ui/minimap.js';
 import { KMH, UNITS_PER_METER } from '../world/layout.js';
-import { signalLit } from '../entities/vehicles.js';
+import { lightsOn, signalLit } from '../entities/vehicles.js';
 import { STAGES, stageOf } from '../systems/drunk.js';
 import { RADARS } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
@@ -256,7 +256,16 @@ function drawHUD() {
       if (c.sig !== -1)
         otext('▶', tx + R * 0.45, wy, `700 ${Math.round(R * 0.3)}px system-ui`, '#3ddc5a', '#000', 3);
     }
-    if (c.beam) otext('≡D', tx, wy, `800 ${Math.round(R * 0.22)}px system-ui`, '#4d8bff', '#000', 3);
+    // phares : jaune allumés, bleu en pleins phares, gris éteints
+    otext(
+      '≡D',
+      tx,
+      wy,
+      `800 ${Math.round(R * 0.22)}px system-ui`,
+      c.beam ? '#4d8bff' : lightsOn(c) ? '#ffd23f' : '#6b6f76',
+      '#000',
+      3,
+    );
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
     otext(

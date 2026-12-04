@@ -4,7 +4,7 @@ import { K, S, cam, player, viewR } from '../core/state.js';
 import { PI, angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
 import { drunkLevel, wobble } from '../systems/drunk.js';
-import { sundayJam } from '../systems/daynight.js';
+import { daylight, sundayJam } from '../systems/daynight.js';
 import { settings } from '../core/settings.js';
 import { hitPed, makePed, say, witnessBlast } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
@@ -1613,19 +1613,24 @@ function addSkid(c) {
   c.skid = pts;
 }
 
+const isNight = () => daylight(S.clock).day < 0.45;
+/** Phares : réglés à la main par le joueur (touche X), sinon allumés la nuit dès qu'il y a quelqu'un au volant. */
+const lightsOn = (c) => !c.wreck && (!!c.beam || (c.lights ?? (!!(c.driver || c.player) && isNight())));
 /** Clignotant allumé à cet instant (environ 1,5 clignotement par seconde, comme une vraie voiture). */
 const signalLit = (c) => !!c.sig && Math.floor(S.time / 20) % 2 === 0;
 /** Trafic : clignotant du côté du prochain virage, dans les derniers mètres avant le carrefour. */
 function aiSignal(c) {
   if (c.circ || c.turn === undefined || c.trig === undefined) return (c.sig = 0);
   const along = c.dir % 2 === 0 ? c.x : c.y,
-    soon = Math.abs(along - c.trig) < 260;
+    soon = Math.abs(along - c.trig) < 380; // à peu près la moitié d'un pâté de maisons avant de tourner
   c.sig = !soon ? 0 : c.turn === (c.dir + 1) % 4 ? 1 : c.turn === (c.dir + 3) % 4 ? -1 : 0;
 }
 
 export {
   MODELS,
   TRAFFIC,
+  isNight,
+  lightsOn,
   signalLit,
   blast,
   carCircles,

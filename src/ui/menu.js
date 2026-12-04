@@ -25,7 +25,7 @@ function controlsHTML() {
     ],
     [
       'Au volant',
-      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('C')} maintenu regarder derrière · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations) · ${kbd(m.sigL)} ${kbd('X')} clignotants · ${kbd('K')} warnings · ${kbd('L')} pleins phares · ${kbd('Espace')} + ${kbd(m.up)} burn · ${kbd('Maj')} wheeling (moto)`,
+      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('C')} maintenu regarder derrière · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations) · ${kbd(m.sigR)} clignotant droit · ${kbd('E')} gauche · ${kbd('T')} warnings · ${kbd('X')} phares · ${kbd(m.beam)} pleins phares · ${kbd('Espace')} + ${kbd(m.up)} burn · ${kbd('Maj')} wheeling (moto)`,
     ],
     [
       'Partout',

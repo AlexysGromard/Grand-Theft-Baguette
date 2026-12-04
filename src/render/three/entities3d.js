@@ -15,7 +15,7 @@ import { PROPS } from '../../world/props.js';
 import { hideStatic } from './staticMerge.js';
 import { LOOKS } from '../../systems/poi.js';
 import { daylight } from '../../systems/daynight.js';
-import { signalLit } from '../../entities/vehicles.js';
+import { lightsOn, signalLit } from '../../entities/vehicles.js';
 
 /* ---------- voitures et piétons : pièces instanciées ---------- */
 // Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
@@ -58,6 +58,9 @@ const LIGHTS = {
   redOn: color(0xff3030),
   redOff: color(0x5a1010),
   tailNight: color(0xc41c1c), // feux de position la nuit
+  headOn: color(0xffd84a), // phares allumés : jaune
+  headHi: color(0xfff8dc), // pleins phares
+  headOff: color(0x8e9399), // éteints : gris
   sig: color(0xffa21a),
 };
 /** Clignotants aux quatre coins : allumés seulement quand ils clignotent (rien à dessiner sinon). */
@@ -124,7 +127,7 @@ function motoParts(c, col, parts, add) {
   }
   add('box', chrome, L * 0.3, r + 6, 0, 1.2, 12, W * 0.5, 0, 0.35); // fourche
   add('box', '#26282c', L * 0.27, 17, 0, 1.2, 1.2, W * (moby ? 1.6 : 1.4)); // guidon
-  add('light', '#fff6c2', L * 0.39, 14, 0, 1, moby ? 2 : 3, moby ? 2 : 3.4);
+  add('light', LAMP, L * 0.39, 14, 0, 1, moby ? 2 : 3, moby ? 2 : 3.4);
   add('light', null, -L * 0.43, 14, 0, 0.6, 1.5, 2.5, 0, 0, { dyn: 'tail' });
   if (!velo) indicators(add, L * 0.38, -L * 0.42, 15.5, W * 0.38, 1);
   if (sport) {
@@ -158,7 +161,7 @@ function scooterParts(c, col, parts, add) {
   add('box', col, L * 0.3, 10, 0, 2.2, 12, W * 0.85); // tablier avant
   add('box', '#2b2b2b', -L * 0.16, 10.5, 0, L * 0.36, 2, W * 0.6); // selle
   add('box', '#26282c', L * 0.33, 17, 0, 1.2, 1.2, W * 1.5); // guidon
-  add('light', '#fff6c2', L * 0.37, 13, 0, 0.8, 2, 3);
+  add('light', LAMP, L * 0.37, 13, 0, 0.8, 2, 3);
   indicators(add, L * 0.36, -L * 0.36, 11, W * 0.38, 1);
   for (const x of [-L * 0.34, L * 0.36]) {
     add('cyl', '#151515', x, 3.4, 0, 3.4, 2.2, 3.4, PI / 2);
@@ -184,8 +187,15 @@ function carParts(c, col) {
     base = 3,
     dead = c.wreck,
     parts = [];
+  // les phares (couleur LAMP) changent de teinte selon qu'ils sont allumés ou non
   const add = (pool, col, x, y, z, sx, sy, sz, rx, rz, extra) =>
-    parts.push({ pool, color: col && color(col), m: local(x, y, z, sx, sy, sz, rx, rz), ...extra });
+    parts.push({
+      pool,
+      color: col && color(col),
+      m: local(x, y, z, sx, sy, sz, rx, rz),
+      ...(col === LAMP ? { dyn: 'head' } : null),
+      ...extra,
+    });
   if (m.moto) return motoParts(c, col, parts, add);
   if (m.scooter) return scooterParts(c, col, parts, add);
   // vitre inclinée (pare-brise, lunette) : boîte dont la face du dessus va de (x0, y0) à (x1, y1)
@@ -226,7 +236,7 @@ function carParts(c, col) {
     for (const sz of [-1, 1]) add('light', null, -L / 2 - 0.3, y, sz * z, 1, h, w, 0, 0, { dyn: 'tail' });
   };
   const heads = (y, h, w, z) => {
-    for (const sz of [-1, 1]) add('light', '#fff6c2', L / 2 + 0.3, y, sz * z, 1, h, w);
+    for (const sz of [-1, 1]) add('light', LAMP, L / 2 + 0.3, y, sz * z, 1, h, w);
   };
   const build = HEAVY[m.body] || carBody;
   const roofY = build({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads });
@@ -1054,7 +1064,8 @@ function drawCar(c, blink, night) {
     .multiply(_pivot)
     .multiply(_unpivot.makeTranslation(-pivotX, -pivotY, 0));
   _bodyBase.multiplyMatrices(_base, _body);
-  const sig = signalLit(c) ? c.sig : 0;
+  const sig = signalLit(c) ? c.sig : 0,
+    lit = lightsOn(c);
   for (const part of c.__parts) {
     if (part.wheel) {
       POOL[part.pool].push(_world.multiplyMatrices(_base, wheelMatrix(c, part)), part.color);
@@ -1063,6 +1074,7 @@ function drawCar(c, blink, night) {
     let col = part.color;
     if (part.dyn === 'tail')
       col = c.brake ? LIGHTS.tailOn : night && !c.wreck ? LIGHTS.tailNight : LIGHTS.tailOff;
+    else if (part.dyn === 'head') col = lit ? (c.beam ? LIGHTS.headHi : LIGHTS.headOn) : LIGHTS.headOff;
     else if (part.dyn === 'sigL' || part.dyn === 'sigR') {
       if (!sig || (sig !== 2 && sig !== (part.dyn === 'sigL' ? -1 : 1))) continue;
       col = LIGHTS.sig;

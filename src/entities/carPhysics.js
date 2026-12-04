@@ -32,7 +32,7 @@ const TUNE = {
   pullFrom: 50, // en dessous, la voiture tire d'un côté
   burnSpeed: 1.5, // burn : frein à main + accélérateur sous cette vitesse
   burnTurn: 0.045, // rotation en burn quand on braque (donut autour du train avant)
-  burnLaunch: 0.12, // élan au lâcher du frein à main après un burn complet (x vitesse max)
+  burnLaunch: 0.16, // élan au lâcher du frein à main, moteur monté en régime (x vitesse max), complet en 0,75 s
   wheelieMax: 0.7, // cabrage maximal d'une moto (rad)
   wheelieUp: 0.02,
   wheelieDown: 0.035,
@@ -89,7 +89,7 @@ function carPhysics(c, thr, steer, hb, dt, lift = false) {
     return;
   }
   // au lâcher du frein à main, le burn se transforme en départ canon
-  const launch = !hb && thr > 0 && c.burnT > 20 ? Math.min(c.burnT / 90, 1) * m.max * TUNE.burnLaunch : 0;
+  const launch = !hb && thr > 0 && c.burnT > 12 ? Math.min(c.burnT / 45, 1) * m.max * TUNE.burnLaunch : 0;
   c.burnT = 0;
 
   // wheeling (motos) : maintenu avec l'accélérateur, la roue avant décolle et ne dirige presque plus

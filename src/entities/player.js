@@ -23,6 +23,7 @@ import { MODES } from '../systems/petanque.js';
 import { DISPATCH, HEAT_PER, HEAT_STARS, MAX_WANTED, starsOf } from '../systems/wanted.js';
 import { drunkLevel, wobble } from '../systems/drunk.js';
 import { crewOf } from './police.js';
+import { lightsOn } from './vehicles.js';
 
 /* ================= JOUEUR ================= */
 const WEAP = [
@@ -449,9 +450,18 @@ function toggleSignal(s) {
   c.sigA = c.a;
   if (s === 2) toast(c.sig ? '⚠️ Warnings allumés' : '⚠️ Warnings éteints');
 }
+/** Touche X : allumer ou éteindre les phares (sinon, ils s'allument seuls la nuit). */
+function toggleLights() {
+  const c = player.car;
+  c.lights = !lightsOn(c);
+  if (!c.lights) c.beam = false;
+  toast(c.lights ? '💡 Phares allumés' : '🌑 Phares éteints');
+}
+/** Touche W (Z en QWERTY) : pleins phares, qui allument aussi les phares. */
 function toggleBeam() {
   const c = player.car;
   c.beam = !c.beam;
+  if (c.beam) c.lights = true;
   toast(c.beam ? '💡 Pleins phares' : '💡 Feux de croisement');
 }
 function honkPlayer() {
@@ -467,6 +477,7 @@ function honkPlayer() {
 export {
   goArmy,
   toggleBeam,
+  toggleLights,
   toggleSignal,
   BOUL_LABEL,
   cycleBoulMode,
