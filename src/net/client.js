@@ -28,10 +28,24 @@ let usedColors = 0;
 // en dev, Vite relaie /ws vers le serveur local ; en ligne, c'est le proxy du VPS
 const endpoint = () => `${location.protocol}//${location.host}/ws`;
 
-function withTimeout(promise, ms) {
+/**
+ * Connexion avec délai maximal. Une connexion qui aboutit après le délai est refermée aussitôt : sinon elle
+ * occuperait une place avec un joueur fantôme que plus rien ne pilote.
+ */
+function joinWithTimeout(promise, ms) {
+  let late = false;
+  promise.then(
+    (r) => late && r.leave(true),
+    () => {},
+  );
   return Promise.race([
     promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+    new Promise((_, reject) =>
+      setTimeout(() => {
+        late = true;
+        reject(new Error('timeout'));
+      }, ms),
+    ),
   ]);
 }
 
@@ -74,12 +88,100 @@ function addRemote(p, id, cb) {
   cb.onChange(p, push);
 }
 
+let sdk = null; // client Colyseus, chargé à la demande : le solo n'a pas à le télécharger
+let myName = '';
+let onlineMode = false; // partie en ligne choisie, même pendant une reconnexion
+let leaving = false;
+let rejoining = false; // une seule boucle de retour à la fois : jamais deux sessions pour un onglet
+
+/** Ouvre une session : reprise de sa place avec `token` si le serveur la garde encore, sinon nouvelle place. */
+async function connect(token) {
+  const client = new sdk.Client(endpoint());
+  const r = await joinWithTimeout(
+    token ? client.reconnect(token) : client.joinById(ROOM, { name: myName }),
+    8000,
+  );
+  if (room || leaving) {
+    // une autre connexion a abouti entre-temps, ou l'onglet se ferme
+    r.leave(true);
+    return;
+  }
+  // le SDK insiste jusqu'à une minute par défaut ; ~6 s suffisent (la place est gardée 15 s), ensuite
+  // rejoin() prend le relais, y compris quand le serveur a redémarré et ne connaît plus notre jeton
+  r.reconnection.maxRetries = 5;
+  room = r;
+  remotes.clear();
+  const cb = sdk.Callbacks.get(r);
+  cb.onAdd('players', (p, id) => {
+    if (id !== r.sessionId) addRemote(p, id, cb);
+  });
+  cb.onRemove('players', (p, id) => {
+    if (remotes.has(id)) toast(`${remotes.get(id).name} a quitté la partie`);
+    remotes.delete(id);
+  });
+  r.onDrop((code) => {
+    console.info(`[GTB] connexion coupée (code ${code}), reconnexion automatique`);
+    toast('Connexion perdue, reconnexion...');
+  });
+  r.onReconnect(() => toast('Reconnecté !'));
+  r.onLeave((code) => {
+    if (room !== r) return;
+    room = null;
+    remotes.clear();
+    if (leaving || code === sdk.CloseCode.CONSENTED) return;
+    // le SDK ne se reconnecte que sur une coupure réseau : on reprend la main pour les autres cas
+    console.info(`[GTB] sorti de la partie (code ${code}), retour automatique`);
+    rejoin(r.reconnectionToken, 0);
+  });
+}
+
+/** Revient dans la partie après une déconnexion, sans intervention du joueur. */
+function rejoin(token, attempt) {
+  if (attempt === 0) {
+    if (rejoining) return;
+    rejoining = true;
+    toast('Connexion perdue, on te remet dans la partie...');
+  }
+  setTimeout(
+    async () => {
+      if (leaving || room) {
+        rejoining = false;
+        return;
+      }
+      try {
+        await connect(token);
+        rejoining = false;
+        if (room) toast('De retour en ligne !');
+      } catch {
+        if (attempt < 20) return rejoin(null, attempt + 1);
+        rejoining = false;
+        toast('Serveur de jeu injoignable : recharge la page pour revenir en ligne.');
+      }
+    },
+    attempt === 0 ? 300 : 3000,
+  );
+}
+
+// fermer ou recharger l'onglet : on prévient le serveur, qui libère la place et le pseudo tout de suite
+// (sans cela, il garderait un fantôme 15 s en attendant une reconnexion)
+addEventListener('pagehide', () => {
+  leaving = true;
+  room?.leave(true);
+});
+// page restaurée par le bouton retour (cache du navigateur) : on revient dans la partie
+addEventListener('pageshow', (e) => {
+  if (!e.persisted || !onlineMode) return;
+  leaving = false;
+  rejoin(null, 0);
+});
+
 /** Rejoint la partie en ligne. Rejette avec un message lisible par le joueur. */
 async function joinOnline(name) {
-  // chargé à la demande : le solo n'a pas à télécharger le client réseau
-  const { Callbacks, Client } = await import('@colyseus/sdk');
+  myName = name;
+  sdk = await import('@colyseus/sdk');
   try {
-    room = await withTimeout(new Client(endpoint()).joinById(ROOM, { name }), 8000);
+    await connect();
+    onlineMode = true;
   } catch (err) {
     room = null;
     const full = /locked|full/i.test(err?.message || '');
@@ -88,21 +190,6 @@ async function joinOnline(name) {
       { cause: err },
     );
   }
-  const cb = Callbacks.get(room);
-  cb.onAdd('players', (p, id) => {
-    if (id !== room.sessionId) addRemote(p, id, cb);
-  });
-  cb.onRemove('players', (p, id) => {
-    if (remotes.has(id)) toast(`${remotes.get(id).name} a quitté la partie`);
-    remotes.delete(id);
-  });
-  room.onDrop(() => toast('Connexion perdue, reconnexion...'));
-  room.onReconnect(() => toast('Reconnecté !'));
-  room.onLeave(() => {
-    remotes.clear();
-    room = null;
-    toast('Déconnecté du serveur de jeu');
-  });
 }
 
 /** Envoie l'état du joueur local, au rythme du protocole. */
@@ -128,7 +215,13 @@ function sendState(now) {
 
 /** Position affichée de chaque joueur distant, recalculée une fois par image. */
 function updRemotes(now, dt) {
-  for (const r of remotes.values()) {
+  const players = room?.state?.players;
+  for (const [id, r] of remotes) {
+    // filet de sécurité : un retrait manqué (pendant une reconnexion par exemple) ne laisse pas de fantôme
+    if (!players?.has(id)) {
+      remotes.delete(id);
+      continue;
+    }
     const s = r.track.sample(now, INTERP_DELAY);
     if (!s) continue;
     if (!WEAP.includes(s.weapon)) s.weapon = 'fists';
@@ -152,4 +245,6 @@ function updRemotes(now, dt) {
   }
 }
 
-export { joinOnline, remotes, sendState, updRemotes };
+const isOnline = () => onlineMode;
+
+export { isOnline, joinOnline, remotes, sendState, updRemotes };

@@ -11,6 +11,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `npm run check` : lint + format + tests. Doit passer avant de rendre la main.
 - `npm test` : Vitest (tests de logique pure dans `tests/`)
 - `npm run build` : build de prod dans `dist/` (la CI vérifie la présence de la CSP)
+- `npm run test:prod` : site, serveur de jeu et nginx en conteneurs comme sur le VPS (http://localhost:8088) ;
+  `npm run test:prod -- stop` pour arrêter
 - Commandes projet : `/issue`, `/issue-start <n>`, `/commit`, `/pr`, `/check`, `/release`
 
 ## Carte du code (`src/`)
@@ -28,7 +30,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `net/` : multijoueur côté navigateur. `protocol.js` (pur, partagé avec le serveur) valide les messages,
   `interp.js` lisse le mouvement des autres joueurs, `client.js` gère la connexion (SDK chargé à la demande)
 - `server/` (hors `src/`) : serveur de jeu Colyseus, avec son propre `package.json` (Node 22+). `npm run server`,
-  `npm run bot` pour de faux joueurs
+  `npm run bot` pour de faux joueurs. En production : `docker-compose.yml` à la racine, déployé par la CI avec
+  `src/` et `server/*.js` (sauf `bot.js`) : un fichier ailleurs devra être ajouté au job `deploy` et à `.dockerignore`
 - `audio/` : sons synthétisés et radio. Textes et voix de la radio et du GPS dans `radioScript.js` ; les voix sont
   des mp3 pré-générés (`public/voice/`) : après une modif de texte, `npm run voices` (Mac Apple Silicon, uv, ffmpeg)
 

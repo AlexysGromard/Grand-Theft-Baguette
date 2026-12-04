@@ -10,7 +10,7 @@ import { render } from './render/render.js';
 import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
 import { applyQualitySetting, qualityTick } from './render/quality.js';
-import { sendState, updRemotes } from './net/client.js';
+import { isOnline, sendState, updRemotes } from './net/client.js';
 
 applyQualitySetting();
 initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
@@ -21,7 +21,10 @@ function frame(now) {
   const dt = Math.min(3, (now - last) / 16.667);
   last = now;
   try {
-    if (!S.paused && !S.shop && !S.mapOpen) update(dt * timeScale()); // ralenti pendant la roue de sélection
+    // En ligne, le monde ne s'arrête pas pour un joueur : menu, boutique et carte ne figent rien, et la roue
+    // de sélection ne ralentit pas le temps. En solo, ils mettent le jeu en pause.
+    const online = isOnline();
+    if (online || (!S.paused && !S.shop && !S.mapOpen)) update(dt * (online ? 1 : timeScale()));
     // en ligne, les autres continuent de bouger même quand notre jeu est en pause
     sendState(now);
     updRemotes(now, dt);

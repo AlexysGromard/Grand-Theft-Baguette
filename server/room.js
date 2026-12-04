@@ -1,6 +1,8 @@
 // La partie en ligne : une seule salle « paris » de 10 places, créée au démarrage du serveur.
 // Étape 1 : le serveur ne fait que relayer l'état de chaque joueur, après validation.
-import { CloseCode, Room } from '@colyseus/core';
+import { CloseCode, Room, ServerError } from '@colyseus/core';
+import { ALLOWED } from './guard.js';
+import { originAllowed } from './origin.js';
 import { schema, t } from '@colyseus/schema';
 import { MAX_PLAYERS, ROOM, playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
 
@@ -30,6 +32,9 @@ class ParisRoom extends Room {
   autoDispose = false;
   // le client envoie 15 états par seconde : de la marge, mais un client qui inonde est déconnecté
   maxMessagesPerSecond = 40;
+  // une place réservée par la requête HTTP doit être prise vite : sinon des réservations jamais utilisées
+  // (15 s par défaut) suffiraient à remplir la partie
+  seatReservationTimeout = 5;
   state = new ParisState();
 
   messages = {
@@ -39,6 +44,12 @@ class ParisRoom extends Room {
       if (p && v) Object.assign(p, v);
     },
   };
+
+  // appelé sur la requête HTTP de connexion, avant de réserver une place
+  static onAuth(token, options, context) {
+    if (!originAllowed(context.headers.get('origin'), ALLOWED)) throw new ServerError(403, 'origine refusée');
+    return true;
+  }
 
   onCreate() {
     this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie
@@ -58,7 +69,13 @@ class ParisRoom extends Room {
   }
 
   async onDrop(client, code) {
-    if (code === CloseCode.CONSENTED) return;
+    const name = this.state.players.get(client.sessionId)?.name;
+    // un client éjecté (trop de messages, message inconnu) ne garde pas sa place
+    if (code === CloseCode.CONSENTED || code === CloseCode.WITH_ERROR) {
+      console.log(`x ${name} coupé (code ${code})`);
+      return;
+    }
+    console.log(`~ ${name} coupé (code ${code}), place gardée ${RECONNECT_S} s`);
     try {
       await this.allowReconnection(client, RECONNECT_S);
     } catch {
@@ -66,10 +83,14 @@ class ParisRoom extends Room {
     }
   }
 
-  onLeave(client) {
+  onReconnect(client) {
+    console.log(`~ ${this.state.players.get(client.sessionId)?.name} revenu`);
+  }
+
+  onLeave(client, code) {
     const p = this.state.players.get(client.sessionId);
     this.state.players.delete(client.sessionId);
-    console.log(`- ${p?.name} (${this.clients.length}/${MAX_PLAYERS})`);
+    console.log(`- ${p?.name} (${this.clients.length}/${MAX_PLAYERS}, code ${code})`);
   }
 }
 

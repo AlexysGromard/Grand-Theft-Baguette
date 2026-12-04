@@ -2,7 +2,7 @@
 import { applyVolume, initAudio } from '../audio/audio.js';
 import { applyRadioVolume } from '../audio/radio.js';
 import { moveKeys, onSettingsChange, setSetting, settings } from '../core/settings.js';
-import { K, S, cam, mouse, player } from '../core/state.js';
+import { S, cam, player, releaseInput } from '../core/state.js';
 import { fmt } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
 import { disableSave, freshOnline, resetGame } from '../game/save.js';
@@ -99,6 +99,7 @@ function initOnline() {
     }
     freshOnline();
     $('restart').classList.add('hidden'); // effacerait la sauvegarde solo
+    $('pausetitle').textContent = 'Menu (en ligne, le jeu continue)';
     startGame(`Bienvenue en ligne, ${name} ! Tu repars de zéro.`);
   };
 }
@@ -140,9 +141,7 @@ function setPaused(v) {
   $('pause').classList.toggle('hidden', !v);
   if (v) {
     closeWheel();
-    // on relâche tout : sinon une touche enfoncée au moment de la pause resterait « collée »
-    for (const k in K) K[k] = false;
-    mouse.down = false;
+    releaseInput();
     syncForm();
   } else document.activeElement?.blur?.();
 }

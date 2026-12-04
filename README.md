@@ -127,9 +127,25 @@ Le détail (nommage des branches, Conventional Commits, versions) est dans [CONT
 Le workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) :
 
 - sur chaque push (`main`, `dev`) et chaque pull request : lint, formatage, tests unitaires et build ;
-- sur `main` uniquement : envoi du dossier `dist/` sur le VPS en `rsync` (SSH), dans `${PROJECT_PATH}/grand-theft-baguette/`.
+- sur chaque push et chaque pull request : site, serveur de jeu et nginx lancés en conteneurs, et test de fumée à travers nginx (`npm run test:prod` : deux joueurs se voient, création de salle et autres sites refusés) ;
+- sur `main` uniquement : d'abord le serveur de jeu (sources envoyées en `rsync` dans `${PROJECT_PATH}/grand-theft-baguette-server/`, puis `docker compose up -d --build --wait` sur le VPS), ensuite le dossier `dist/` dans `${PROJECT_PATH}/grand-theft-baguette/`.
 
-Secrets à définir dans l'environnement GitHub **VPS** (Settings → Environments) : `VPS_SSH_KEY`, `VPS_USER`, `VPS_HOST`, `VPS_PORT`, `PROJECT_PATH`, et de préférence `VPS_KNOWN_HOSTS` (sortie de `ssh-keyscan -p <port> <hôte>`) pour que la clé du serveur soit vérifiée.
+### Serveur de jeu sur le VPS (une seule fois)
+
+Prérequis : Docker avec le plugin `docker compose` (v2), et l'utilisateur SSH de la CI autorisé à piloter Docker.
+
+1. Trouver le réseau Docker du conteneur nginx : `docker inspect <conteneur nginx> -f '{{json .NetworkSettings.Networks}}'`.
+2. Créer `${PROJECT_PATH}/grand-theft-baguette-server/.env` à partir de [`.env.example`](.env.example), puis `chmod 600 .env` :
+   - `ALLOWED_ORIGINS` : l'adresse publique du jeu (par exemple `https://gtb.mon-domaine.fr`), sans `/` final ;
+   - `PROXY_NETWORK` : le réseau trouvé à l'étape 1.
+
+   La CI refuse de déployer sans ce fichier et ne l'écrase jamais.
+
+3. Ajouter à la configuration de nginx [`server/nginx-http.conf.example`](server/nginx-http.conf.example) (niveau `http`) et [`server/nginx-server.conf.example`](server/nginx-server.conf.example) (dans le `server` du site), vérifier avec `docker exec <conteneur nginx> nginx -t`, puis recharger (`docker exec <conteneur nginx> nginx -s reload`). Derrière Cloudflare, décommenter `real_ip_header CF-Connecting-IP` avec toutes les plages de Cloudflare.
+
+Le conteneur du jeu n'ouvre aucun port sur la machine : seul nginx le joint, par le réseau Docker (`gtb_game:2567`). Il tourne sans droits root, en lecture seule, redémarre seul et garde 30 Mo de logs au plus (`docker compose logs -f game`). Si le serveur de jeu est arrêté, le site reste en ligne : seul `/ws` répond une erreur.
+
+Tester en local exactement comme sur le VPS (Docker requis) : `npm run test:prod` construit le site, lance le serveur de jeu et un nginx en conteneurs avec les fichiers d'exemple ci-dessus, vérifie le tout, puis laisse le jeu sur http://localhost:8088. `npm run test:prod -- stop` arrête tout. La CI lance la même commande à chaque push.
 
 ## Sécurité
 
