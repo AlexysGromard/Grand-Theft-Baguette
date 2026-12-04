@@ -5,6 +5,7 @@ import { PI, TAU, mulberry } from '../../core/utils.js';
 import { drawBlock, drawRoads, drawShopFront, drawStreetDetails } from '../draw2d.js';
 import { box, ctex, mat, scene, worldUV } from './engine.js';
 import { seeThrough } from './seeThrough.js';
+import { BillboardPool, InstancePool } from './instancing.js';
 import { mergeStatic } from './staticMerge.js';
 import { blocks } from '../../world/city.js';
 import { HALF_ROAD, RC, WORLD } from '../../world/layout.js';
@@ -609,10 +610,10 @@ for (const [i, j] of ROUNDS) {
 }
 /* radars */
 const LIMTEX = {};
-const limMat = (l) =>
+const limPool = (l) =>
   LIMTEX[l] ||
-  (LIMTEX[l] = new T.SpriteMaterial({
-    map: ctex(64, 64, (g) => {
+  (LIMTEX[l] = new BillboardPool(
+    ctex(64, 64, (g) => {
       g.fillStyle = '#fff';
       g.beginPath();
       g.arc(32, 32, 30, 0, TAU);
@@ -628,7 +629,8 @@ const limMat = (l) =>
       g.textBaseline = 'middle';
       g.fillText(l, 32, 34);
     }),
-  }));
+    RADARS.length,
+  ));
 for (const r of RADARS) {
   const bx = r.ax === 'h' ? r.x : r.x + HALF_ROAD + 10,
     bz = r.ax === 'h' ? r.y + HALF_ROAD + 10 : r.y;
@@ -639,11 +641,9 @@ for (const r of RADARS) {
   bx3.position.set(bx, 28, bz);
   bx3.castShadow = true;
   scene.add(bx3);
-  const sp = new T.Sprite(limMat(r.lim));
-  sp.scale.set(14, 14, 1);
-  sp.position.set(r.ax === 'h' ? bx - 26 : bx, 32, r.ax === 'h' ? bz : bz - 26);
-  scene.add(sp);
+  limPool(r.lim).put(r.ax === 'h' ? bx - 26 : bx, 32, r.ax === 'h' ? bz : bz - 26, 14);
 }
+for (const p of Object.values(LIMTEX)) p.end();
 /* devantures */
 // enseignes et stores : un atlas par type, pour qu'ils partagent un seul matériau et soient fusionnés
 // (une texture par boutique coûtait deux appels de dessin par devanture)
@@ -692,7 +692,20 @@ const awningMat = new T.MeshLambertMaterial({
     }
   }),
 });
-const shopRings = [];
+// anneaux jaunes devant les boutiques, animés à chaque image (entities3d.js) : le plus proche est opaque
+const ringMat = (opacity) =>
+  new T.MeshBasicMaterial({
+    color: 0xffd23f,
+    transparent: true,
+    opacity,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+const RING = new T.RingGeometry(7, 10.5, 28).rotateX(-PI / 2),
+  shopRings = {
+    near: new InstancePool(RING, ringMat(1), 1, { shadow: false }),
+    far: new InstancePool(RING, ringMat(0.6), SHOPS.length, { shadow: false }),
+  };
 for (const s of SHOPS) {
   const I = s.b.in;
   let x,
@@ -761,21 +774,6 @@ for (const s of SHOPS) {
     d.rotation.y = th + PI / 2;
     scene.add(d);
   }
-  const ring = new T.Mesh(
-    new T.RingGeometry(7, 10.5, 28),
-    new T.MeshBasicMaterial({
-      color: 0xffd23f,
-      transparent: true,
-      opacity: 0.75,
-      side: T.DoubleSide,
-      depthWrite: false,
-    }),
-  );
-  ring.rotation.x = -PI / 2;
-  ring.position.set(s.dx, 0.8, s.dy);
-  ring.userData.keep = true; // animé : pas fusionné
-  scene.add(ring);
-  shopRings.push([s, ring]);
 }
 
 /* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro...) */
