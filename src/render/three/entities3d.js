@@ -75,7 +75,8 @@ function motoParts(c, col, parts, add) {
   const L = c.m.l,
     W = c.m.w,
     kind = c.m.moto,
-    moby = kind === 'moby',
+    velo = kind === 'velo',
+    moby = kind === 'moby' || velo,
     sport = kind === 'sport',
     r = moby ? 3.2 : 4.2,
     chrome = '#b9bec6';
@@ -86,7 +87,9 @@ function motoParts(c, col, parts, add) {
     }
   if (moby) {
     add('box', col, 0, 8, 0, L * 0.6, 2, 1.6, 0, 0.25); // cadre
-    add('box', col, -L * 0.05, 6, 0, L * 0.25, 5, W * 0.6); // réservoir sous la selle
+    if (velo)
+      add('box', '#2b2b2b', L * 0.36, 15, 0, L * 0.16, 4, W * 0.9); // panier
+    else add('box', col, -L * 0.05, 6, 0, L * 0.25, 5, W * 0.6); // réservoir sous la selle
     add('box', '#2b2b2b', -L * 0.12, 12, 0, L * 0.3, 1.6, W * 0.6); // selle
     add('box', '#7a7f87', -L * 0.32, 11, 0, L * 0.22, 0.8, W * 0.7); // porte-bagages
   } else {

@@ -128,6 +128,9 @@ function pois() {
       edge: true,
       big: true,
     });
+  for (const c of S.cars)
+    if (c.owned && c !== player.car)
+      list.push({ x: c.x, y: c.y, icon: '🔑', bg: '#c9a227', label: c.m.name, small: true });
   if (gps.waypoint)
     list.push({
       x: gps.waypoint.x,

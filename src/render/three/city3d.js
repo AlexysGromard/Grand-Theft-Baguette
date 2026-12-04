@@ -645,6 +645,53 @@ for (const r of RADARS) {
   scene.add(sp);
 }
 /* devantures */
+// enseignes et stores : un atlas par type, pour qu'ils partagent un seul matériau et soient fusionnés
+// (une texture par boutique coûtait deux appels de dessin par devanture)
+const KINDS = Object.keys(SHOPSTYLE),
+  ACOLS = 4,
+  AROWS = Math.ceil(KINDS.length / ACOLS);
+function atlas(cw, ch, draw) {
+  return ctex(cw * ACOLS, ch * AROWS, (g) =>
+    KINDS.forEach((k, i) => {
+      g.save();
+      g.translate((i % ACOLS) * cw, Math.floor(i / ACOLS) * ch);
+      draw(g, cw, ch, k, SHOPSTYLE[k]);
+      g.restore();
+    }),
+  );
+}
+/** Recadre les UV d'une géométrie sur la case du type k dans l'atlas (marge contre les fuites de couleur). */
+function atlasUV(geo, k) {
+  const i = KINDS.indexOf(k),
+    col = i % ACOLS,
+    row = Math.floor(i / ACOLS),
+    uv = geo.attributes.uv;
+  for (let n = 0; n < uv.count; n++)
+    uv.setXY(n, (col + 0.01 + uv.getX(n) * 0.98) / ACOLS, 1 - (row + 1 - (0.02 + uv.getY(n) * 0.96)) / AROWS);
+  return geo;
+}
+const signMat = new T.MeshBasicMaterial({
+  map: atlas(256, 60, (g, w, h, k, st) => {
+    g.fillStyle = st.c;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = st.c2;
+    g.lineWidth = 6;
+    g.strokeRect(3, 3, w - 6, h - 6);
+    g.fillStyle = k === 'garage' ? '#222' : '#fff';
+    g.font = '38px Anton, Impact, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(st.t, w / 2, h / 2 + 2, w - 16);
+  }),
+});
+const awningMat = new T.MeshLambertMaterial({
+  map: atlas(64, 16, (g, w, h, k, st) => {
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? st.c2 : st.c;
+      g.fillRect(i * 8, 0, 8, h);
+    }
+  }),
+});
 const shopRings = [];
 for (const s of SHOPS) {
   const I = s.b.in;
@@ -673,8 +720,7 @@ for (const s of SHOPS) {
     z = s.dy;
     nx = 1;
   }
-  const th = Math.atan2(nx, nz),
-    st = SHOPSTYLE[s.kind];
+  const th = Math.atan2(nx, nz);
   if (s.kind === 'bonneteau') {
     // table en carton du bonneteur, trois cartes posées dessus
     const tx = s.dx + nx * 14,
@@ -691,43 +737,18 @@ for (const s of SHOPS) {
       scene.add(card);
     }
   } else {
-    const sign = new T.Mesh(
-      new T.PlaneGeometry(64, 15),
-      new T.MeshBasicMaterial({
-        map: ctex(256, 60, (g, w, h) => {
-          g.fillStyle = st.c;
-          g.fillRect(0, 0, w, h);
-          g.strokeStyle = st.c2;
-          g.lineWidth = 6;
-          g.strokeRect(3, 3, w - 6, h - 6);
-          g.fillStyle = s.kind === 'garage' ? '#222' : '#fff';
-          g.font = '38px Anton, Impact, sans-serif';
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.fillText(st.t, w / 2, h / 2 + 2);
-        }),
-      }),
-    );
-    sign.position.set(x + nx * 0.8, 31, z + nz * 0.8);
+    const sign = new T.Mesh(atlasUV(new T.PlaneGeometry(64, 15), s.kind), signMat);
+    // devant le bandeau de façade (qui dépasse de 1,2) : sinon l'enseigne disparaît dans le mur
+    sign.position.set(x + nx * 2.2, 31, z + nz * 2.2);
     sign.rotation.y = th;
     scene.add(sign);
-    const aw = new T.Mesh(
-      box(52, 2.5, 12),
-      new T.MeshLambertMaterial({
-        map: ctex(64, 16, (g, w, h) => {
-          for (let i = 0; i < 8; i++) {
-            g.fillStyle = i % 2 ? st.c2 : st.c;
-            g.fillRect(i * 8, 0, 8, h);
-          }
-        }),
-      }),
-    );
+    const aw = new T.Mesh(atlasUV(box(52, 2.5, 12).clone(), s.kind), awningMat);
     aw.position.set(x + nx * 6, 19, z + nz * 6);
     aw.rotation.y = th;
     aw.castShadow = true;
     scene.add(aw);
     const door = new T.Mesh(new T.PlaneGeometry(13, 18), mat('#2a2f36'));
-    door.position.set(x + nx * 0.6, 9, z + nz * 0.6);
+    door.position.set(x + nx * 1.6, 9, z + nz * 1.6);
     door.rotation.y = th;
     scene.add(door);
   }

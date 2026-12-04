@@ -151,7 +151,162 @@ function playBonneteau(choice, r = Math.random) {
   return (choice + 1 + Math.floor(r() * 2)) % 3;
 }
 
+/* ---------- vingt-et-un (blackjack) : le seul jeu où bien jouer réduit l'avantage de la maison ---------- */
+// cartes = rangs 1 (as) à 13 (roi) ; sabot de 6 jeux
+function newShoe(rnd = Math.random) {
+  const d = [];
+  for (let k = 0; k < 24; k++) for (let r = 1; r <= 13; r++) d.push(r);
+  for (let i = d.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [d[i], d[j]] = [d[j], d[i]];
+  }
+  return d;
+}
+function handValue(cards) {
+  let v = 0,
+    aces = 0;
+  for (const r of cards) {
+    v += r === 1 ? 11 : Math.min(10, r);
+    if (r === 1) aces++;
+  }
+  while (v > 21 && aces) {
+    v -= 10;
+    aces--;
+  }
+  return v;
+}
+const isBlackjack = (cards) => cards.length === 2 && handValue(cards) === 21;
+/** Le croupier tire jusqu'à 17 et reste sur tout 17. */
+function dealerPlay(hand, draw) {
+  while (handValue(hand) < 17) hand.push(draw());
+  return hand;
+}
+/** Gain total pour 1 € misé : blackjack x2,5, victoire x2, égalité remboursée. */
+function blackjackGain(me, dealer) {
+  const v = handValue(me),
+    d = handValue(dealer);
+  if (v > 21) return 0;
+  if (isBlackjack(me)) return isBlackjack(dealer) ? 1 : 2.5;
+  if (isBlackjack(dealer)) return 0;
+  if (d > 21 || v > d) return 2;
+  return v === d ? 1 : 0;
+}
+
+/* ---------- le coq qui s'envole : encaisser avant qu'il ne tombe ---------- */
+const COQ_RTP = 0.96;
+/** Multiplicateur auquel le coq tombe (u uniforme sur [0, 1[) : P(tombe après m) = 0,96 / m. */
+const crashPoint = (u) => Math.max(1, Math.floor((COQ_RTP / (1 - u)) * 100) / 100);
+/** Multiplicateur affiché après t secondes de vol. */
+const coqMult = (t) => Math.floor(Math.exp(0.12 * t) * 100) / 100;
+
+/* ---------- le carreau : pétanque, arrêter la jauge au bon moment ---------- */
+// d = écart au cochonnet, de 0 (pile dessus) à 0,5 (au fond du terrain)
+function carreauGain(d) {
+  if (d < 0.015) return 4;
+  if (d < 0.05) return 1.8;
+  if (d < 0.1) return 0.8;
+  return 0;
+}
+/** Position de la jauge (0 à 1, aller-retour) après t secondes ; elle accélère pendant la visée. */
+const gaugePos = (t) => {
+  const p = (t * (0.9 + t * 0.08)) % 2;
+  return p < 1 ? p : 2 - p;
+};
+
+/* ---------- Questions pour un Champignon ---------- */
+const QUIZ_PAY = 2.5;
+const QUIZ = [
+  ['Combien de fromages en France, selon de Gaulle ?', ['246', '12', '1 000', '3'], 0],
+  [
+    'Où mange-t-on une chocolatine ?',
+    ['Dans le Sud-Ouest', 'À Lille', 'À Strasbourg', 'Nulle part, ça existe pas'],
+    0,
+  ],
+  ['Combien de marches pour monter au 2e étage de la tour Eiffel ?', ['674', '120', '1 665', '42'], 0],
+  ['Le Parisien moyen dit « pardon » pour...', ['Passer', "S'excuser", 'Rien', 'Commander'], 0],
+  ['Quelle ligne de métro est automatique depuis 2012 ?', ['La 1', 'La 13', 'La 4', 'Le RER B'], 0],
+  ['Quel animal est le symbole de la France ?', ['Le coq', 'Le pigeon', "L'escargot", 'Le rat'], 0],
+  ['En quelle année la Joconde a-t-elle été volée au Louvre ?', ['1911', '1789', '1968', '2003'], 0],
+  [
+    'La baguette « tradition » contient...',
+    ['Farine, eau, sel, levure', 'Du beurre', 'Du sucre', 'Du lait'],
+    0,
+  ],
+  ["Combien d'arrondissements à Paris ?", ['20', '12', '16', '24'], 0],
+  [
+    'Le plat préféré des Français (sondage après sondage) ?',
+    ['Le magret de canard', 'Le kebab', 'Les pâtes', 'Le hamburger'],
+    0,
+  ],
+  ["Qui a peint « Le Déjeuner sur l'herbe » ?", ['Manet', 'Monet', 'Picasso', 'Bob Ross'], 0],
+  ['Quel est le fleuve de Paris ?', ['La Seine', 'La Loire', 'Le Rhône', 'Le canal Saint-Martin'], 0],
+  ['La 2CV est sortie en...', ['1948', '1923', '1965', '1980'], 0],
+  ['La pétanque vient de...', ['La Ciotat', 'Paris', 'Lyon', 'Bruxelles'], 0],
+  [
+    "Le « carreau » à la pétanque, c'est...",
+    ['Prendre la place de la boule adverse', 'Une boule perdue', 'Une faute', 'Un apéro'],
+    0,
+  ],
+  ['Combien de pattes a un escargot ?', ['Un seul pied', '4', '6', '100'], 0],
+  ['La Marseillaise a été écrite à...', ['Strasbourg', 'Marseille', 'Paris', 'Toulon'], 0],
+  [
+    'Le Tour de France finit traditionnellement...',
+    ['Sur les Champs-Élysées', 'À Marseille', 'Au Mont Ventoux', 'Quand on en a marre'],
+    0,
+  ],
+  ["Qu'est-ce qu'un « Paris-Brest » ?", ['Un gâteau', 'Un train', 'Une course de vélo', 'Les trois'], 3],
+  [
+    "Le plus vieux pont de Paris s'appelle...",
+    ['Le Pont Neuf', 'Le Pont Vieux', 'Le pont des Arts', 'Le pont Alexandre III'],
+    0,
+  ],
+  [
+    'Combien de temps dure une grève SNCF en moyenne ?',
+    ['On ne sait pas, elle dure encore', '1 heure', '1 an', 'Ça existe pas'],
+    0,
+  ],
+  ['Quelle marque fabrique la Twingo ?', ['Renault', 'Peugeot', 'Citroën', 'Lamborghini'], 0],
+  [
+    "Le croque-madame, c'est un croque-monsieur avec...",
+    ['Un œuf', 'Une madame', 'Du fromage en plus', 'Une tranche de jambon en plus'],
+    0,
+  ],
+  [
+    'La devise de la France ?',
+    ['Liberté, Égalité, Fraternité', 'Métro, Boulot, Dodo', 'Pain, Vin, Fromage', 'Liberté, Égalité, Apéro'],
+    0,
+  ],
+  ['Combien coûte (à peu près) une baguette en 2026 ?', ['1,20 €', '0,10 €', '5 €', '12 francs'], 0],
+  ['Le Louvre était avant...', ['Un palais royal', 'Une gare', 'Une usine', 'Un supermarché'], 0],
+  ['Quel fromage sent le plus fort ?', ['Le maroilles', 'Le comté', 'Le babybel', 'La vache qui rit'], 0],
+  [
+    'Où se trouve la Cité de la Peur ?',
+    ['À Cannes, dans le film', 'À Paris', 'À Marseille', 'En Belgique'],
+    0,
+  ],
+  ['Le périph parisien mesure environ...', ['35 km', '5 km', '100 km', 'Toute une vie'], 0],
+  ['Quel est le vrai nom de la Joconde ?', ['Mona Lisa', 'Monique', 'Gioconda Baguetti', 'Josiane'], 0],
+].map(([q, a, ok]) => ({ q, a, ok }));
+/** Les quatre réponses dans un ordre mélangé ; renvoie aussi l'index de la bonne. */
+function quizShuffle(item, rnd = Math.random) {
+  const order = [0, 1, 2, 3].sort(() => rnd() - 0.5);
+  return { q: item.q, a: order.map((i) => item.a[i]), ok: order.indexOf(item.ok) };
+}
+
 export {
+  COQ_RTP,
+  QUIZ,
+  QUIZ_PAY,
+  blackjackGain,
+  carreauGain,
+  coqMult,
+  crashPoint,
+  dealerPlay,
+  gaugePos,
+  handValue,
+  isBlackjack,
+  newShoe,
+  quizShuffle,
   BONNETEAU,
   HOUSE,
   ROULETTE,

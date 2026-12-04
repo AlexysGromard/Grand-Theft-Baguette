@@ -1,4 +1,4 @@
-// Casino de l'avenue Foch (roulette, machine à sous, tiercé) et bonneteau de Barbès : surcouche 2D.
+// Casino de l'avenue Foch (jeux de hasard et jeux d'adresse) et bonneteau de Barbès : surcouche 2D.
 // Le jeu est en pause pendant qu'on joue : S.shop reste posé, comme dans une boutique.
 import { sfxBeep, sfxCoin } from '../audio/audio.js';
 import { S, mouse, player } from '../core/state.js';
@@ -6,11 +6,23 @@ import { TAU, fmt, hyp, pick } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
 import {
   BONNETEAU,
+  QUIZ,
+  QUIZ_PAY,
   ROULETTE,
   SLOTS,
   SYMBOLS,
   WHEEL,
+  blackjackGain,
+  carreauGain,
+  coqMult,
+  crashPoint,
+  dealerPlay,
+  gaugePos,
+  handValue,
+  isBlackjack,
   jackpot,
+  newShoe,
+  quizShuffle,
   makeRace,
   playBonneteau,
   rouletteColor,
@@ -54,7 +66,8 @@ function pay(stake, mult, lose) {
   if (gain > stake) {
     sfxCoin();
     say(`Gagné ! +${fmt(gain)} € (x${mx(mult)})`, 'win');
-  } else if (gain > 0) say(`Remboursé à moitié : +${fmt(gain)} €`, 'win');
+  } else if (gain === stake) say(`Remboursé : +${fmt(gain)} €`, 'win');
+  else if (gain > 0) say(`Tu sauves les meubles : +${fmt(gain)} €`, 'win');
   else say(lose || `Perdu : -${fmt(stake)} €`, 'lose');
   render();
 }
@@ -447,6 +460,21 @@ const bonneteau = {
     );
   },
   ready: () => (BN.phase === 'choose' ? 'Montre une carte (clic ou 1, 2, 3).' : ''),
+  key(e) {
+    if (!/^Digit[1-3]$/.test(e.code)) return false;
+    bonneteau.choose(+e.code.slice(5) - 1);
+    return true;
+  },
+  click(x) {
+    const i = CARD_X.findIndex((cx) => Math.abs(cx - x) < 50);
+    if (i >= 0) bonneteau.choose(i);
+  },
+  abort() {
+    if (BN.phase !== 'choose') return;
+    BN.phase = 'idle';
+    C.busy = false;
+    toast('🃏 Le bonneteur garde ta mise. Fallait choisir.');
+  },
   play(stake) {
     BN.stake = stake;
     BN.phase = 'shuffle';
@@ -532,7 +560,388 @@ const bonneteau = {
   },
 };
 
-const GAMES = { roulette, slots, tierce, bonneteau };
+/* ---------- vingt-et-un ---------- */
+const BJ = { shoe: null, me: [], dl: [], phase: 'idle', stake: 0 };
+const RANK = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'V', 'D', 'R'];
+const SUITS = ['♠', '♥', '♦', '♣'];
+function drawCard(x, y, r, i, hidden) {
+  g.fillStyle = hidden ? '#1d3f8f' : '#fdfaf2';
+  g.fillRect(x, y, 52, 76);
+  g.strokeStyle = '#111';
+  g.lineWidth = 1.5;
+  g.strokeRect(x, y, 52, 76);
+  if (hidden) return;
+  const s = SUITS[(r + i) % 4];
+  g.fillStyle = s === '♥' || s === '♦' ? '#c8102e' : '#111';
+  g.textAlign = 'center';
+  g.font = '400 24px Anton, Impact, sans-serif';
+  g.fillText(RANK[r], x + 26, y + 36);
+  g.font = '22px system-ui';
+  g.fillText(s, x + 26, y + 64);
+}
+const bjDraw = () => BJ.shoe.pop();
+function bjFinish() {
+  if (handValue(BJ.me) <= 21 && !isBlackjack(BJ.me)) dealerPlay(BJ.dl, bjDraw);
+  BJ.phase = 'done';
+  C.busy = false;
+  const v = handValue(BJ.me),
+    d = handValue(BJ.dl);
+  pay(
+    BJ.stake,
+    blackjackGain(BJ.me, BJ.dl),
+    v > 21 ? `Tu sautes avec ${v}. -${fmt(BJ.stake)} €` : `Le croupier fait ${d}. -${fmt(BJ.stake)} €`,
+  );
+}
+const vingtEtUn = {
+  tab: '🂡 Vingt-et-un',
+  side() {
+    side.append(el('h3', '', 'Vingt-et-un'));
+    if (BJ.phase === 'turn') {
+      const row = el('div', 'chips');
+      row.append(
+        el('button', 'chip', 'Tirer (T)', vingtEtUn.hit),
+        el('button', 'chip', 'Rester (R)', vingtEtUn.stand),
+      );
+      if (BJ.me.length === 2) row.append(el('button', 'chip', 'Doubler (D)', vingtEtUn.double));
+      side.append(row);
+    }
+    side.append(
+      el('p', '', 'Approche-toi de 21 sans dépasser. Blackjack payé 3 contre 2, victoire x2.'),
+      el('p', 'fine', "Le croupier tire jusqu'à 17. Ici, bien jouer compte vraiment."),
+    );
+  },
+  ready: () => (BJ.phase === 'turn' ? 'Finis ta main : Tirer ou Rester.' : ''),
+  play(stake) {
+    if (!BJ.shoe || BJ.shoe.length < 60) BJ.shoe = newShoe();
+    BJ.stake = stake;
+    BJ.me = [bjDraw(), bjDraw()];
+    BJ.dl = [bjDraw(), bjDraw()];
+    BJ.phase = 'turn';
+    C.busy = true;
+    if (isBlackjack(BJ.me) || isBlackjack(BJ.dl)) return bjFinish();
+    say('Tirer (T), Rester (R) ou Doubler (D) ?');
+    render();
+  },
+  hit() {
+    if (BJ.phase !== 'turn') return;
+    BJ.me.push(bjDraw());
+    if (handValue(BJ.me) >= 21) return bjFinish();
+    render();
+  },
+  stand() {
+    if (BJ.phase === 'turn') bjFinish();
+  },
+  double() {
+    if (BJ.phase !== 'turn' || BJ.me.length !== 2) return;
+    if (player.money < BJ.stake) return say('Pas assez pour doubler.', 'lose');
+    player.money -= BJ.stake;
+    BJ.stake *= 2;
+    BJ.me.push(bjDraw());
+    bjFinish();
+  },
+  key(e) {
+    const f = { KeyT: vingtEtUn.hit, KeyR: vingtEtUn.stand, KeyD: vingtEtUn.double }[e.code];
+    if (!f || BJ.phase !== 'turn') return false;
+    f();
+    return true;
+  },
+  abort() {
+    vingtEtUn.stand();
+  },
+  draw() {
+    g.fillStyle = '#0f4d2c';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#e9e1c8';
+    g.font = '400 16px Anton, Impact, sans-serif';
+    g.textAlign = 'left';
+    const hide = BJ.phase === 'turn';
+    g.fillText('CROUPIER' + (BJ.dl.length && !hide ? ' : ' + handValue(BJ.dl) : ''), 20, 30);
+    g.fillText('TOI' + (BJ.me.length ? ' : ' + handValue(BJ.me) : ''), 20, 175);
+    BJ.dl.forEach((r, i) => drawCard(20 + i * 60, 42, r, i, hide && i === 1));
+    BJ.me.forEach((r, i) => drawCard(20 + i * 60, 187, r, i + 2));
+    if (!BJ.me.length) {
+      g.textAlign = 'center';
+      g.fillText('Mise et Espace pour distribuer', W / 2, H / 2);
+    }
+  },
+};
+
+/* ---------- le coq qui s'envole ---------- */
+const CQ = { phase: 'idle', t0: 0, crash: 1, stake: 0, m: 1, hist: [] };
+function coqEnd(lost) {
+  CQ.phase = 'done';
+  C.busy = false;
+  CQ.hist.unshift(CQ.crash);
+  CQ.hist.length = Math.min(CQ.hist.length, 8);
+  if (lost) pay(CQ.stake, 0, `Le coq est tombé à x${mx(CQ.crash.toFixed(2))}. -${fmt(CQ.stake)} €`);
+  else pay(CQ.stake, CQ.m);
+}
+const coq = {
+  tab: "🐓 Le coq s'envole",
+  side() {
+    side.append(
+      el('h3', '', "Le coq s'envole"),
+      el('p', '', "Le coq décolle, le gain monte. Encaisse (Espace ou clic) avant qu'il ne retombe !"),
+    );
+    if (CQ.phase === 'fly') side.append(el('button', 'chip on', 'Encaisser', coq.cashOut));
+    side.append(el('p', 'fine', 'Un coq gaulois ne vole jamais très longtemps. Mais parfois si.'));
+  },
+  play(stake) {
+    Object.assign(CQ, { phase: 'fly', t0: performance.now(), crash: crashPoint(Math.random()), stake, m: 1 });
+    C.busy = true;
+    say('Il décolle ! Espace pour encaisser.');
+    render();
+  },
+  cashOut() {
+    if (CQ.phase === 'fly') coqEnd(false);
+  },
+  key(e) {
+    if (e.code !== 'Space' || CQ.phase !== 'fly') return false;
+    if (!e.repeat) coq.cashOut();
+    return true;
+  },
+  click: () => coq.cashOut(),
+  abort: () => coq.cashOut(),
+  draw() {
+    if (CQ.phase === 'fly') {
+      CQ.m = coqMult((performance.now() - CQ.t0) / 1000);
+      if (CQ.m >= CQ.crash) {
+        CQ.m = CQ.crash;
+        coqEnd(true);
+      }
+    }
+    const sky = g.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#1b2a4a');
+    sky.addColorStop(1, '#3d6ea8');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#2f6b2f';
+    g.fillRect(0, H - 30, W, 30);
+    // trajectoire : le coq monte d'autant plus que le multiplicateur grimpe (échelle log)
+    const k = Math.min(1, Math.log(CQ.m) / Math.log(20)),
+      x = 40 + k * (W - 140),
+      y = H - 50 - k * (H - 110);
+    g.strokeStyle = '#ffd23f';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(40, H - 50);
+    g.quadraticCurveTo(40 + (x - 40) * 0.6, H - 50, x, y);
+    g.stroke();
+    const crashed = CQ.phase === 'done' && CQ.m >= CQ.crash;
+    g.font = '40px system-ui';
+    g.textAlign = 'center';
+    g.fillText(crashed ? '💥' : '🐓', x, y + 14);
+    g.font = '400 46px Anton, Impact, sans-serif';
+    g.fillStyle = crashed ? '#ff6b6b' : '#fff';
+    g.fillText('x' + mx(CQ.m.toFixed(2)), W - 110, 70);
+    CQ.hist.forEach((c, i) => {
+      g.fillStyle = c >= 2 ? '#2ee86b' : '#ff8a80';
+      g.font = 'bold 13px system-ui';
+      g.fillText('x' + mx(c.toFixed(2)), 40 + i * 62, 24);
+    });
+  },
+};
+
+/* ---------- le carreau ---------- */
+const PT = { phase: 'idle', t0: 0, pos: 0.5, d: 0, stake: 0 };
+const COCH = 400;
+const landX = (pos) => Math.min(W - 15, 100 + pos * 600);
+const carreau = {
+  tab: '🎯 Le carreau',
+  side() {
+    side.append(
+      el('h3', '', 'Le carreau'),
+      el('p', '', 'Arrête la jauge (Espace ou clic) pile au milieu : ta boule tombe près du cochonnet.'),
+    );
+    const tb = el('table', 'pays');
+    for (const [l, v] of [
+      ['Carreau (pile dessus)', 'x4'],
+      ['Bien pointé', 'x1,8'],
+      ['Pas loin', 'x0,8'],
+      ['Au fond', '-'],
+    ]) {
+      const tr = el('tr');
+      tr.append(el('td', '', l), el('td', '', v));
+      tb.append(tr);
+    }
+    side.append(
+      tb,
+      el('p', 'fine', 'La jauge accélère : ne réfléchis pas trop. Le terrain est un peu bosselé.'),
+    );
+  },
+  play(stake) {
+    Object.assign(PT, { phase: 'aim', t0: performance.now(), stake });
+    C.busy = true;
+    say('Vise... Espace pour tirer !');
+  },
+  shoot() {
+    if (PT.phase !== 'aim') return;
+    PT.pos = Math.max(
+      0,
+      Math.min(1, gaugePos((performance.now() - PT.t0) / 1000) + (Math.random() - 0.5) * 0.016),
+    );
+    PT.d = Math.abs(PT.pos - 0.5);
+    PT.phase = 'roll';
+    sfxBeep(300, 0.05, 'triangle', 0.08);
+    animate(900, () => {
+      PT.phase = 'done';
+      const m = carreauGain(PT.d);
+      sfxBeep(m ? 900 : 160, 0.08, 'square', 0.05);
+      pay(PT.stake, m, `Au fond du terrain. -${fmt(PT.stake)} €`);
+      if (m === 4) say(`CARREAU ! Le boulodrome t'applaudit. +${fmt(PT.stake * 4)} €`, 'win');
+    });
+  },
+  key(e) {
+    if (e.code !== 'Space' || PT.phase !== 'aim') return false;
+    if (!e.repeat) carreau.shoot();
+    return true;
+  },
+  click: () => carreau.shoot(),
+  abort: () => carreau.shoot(),
+  draw(t) {
+    g.fillStyle = '#c9a66b';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#b08850';
+    for (let i = 0; i < 40; i++) g.fillRect((i * 97) % W, (i * 53) % 230, 3, 3);
+    g.fillStyle = '#7a5230';
+    g.fillRect(0, 230, W, 6);
+    // cochonnet
+    g.fillStyle = '#e8b830';
+    g.beginPath();
+    g.arc(COCH, 140, 6, 0, TAU);
+    g.fill();
+    // la boule roule jusqu'à son point de chute
+    if (PT.phase === 'roll' || PT.phase === 'done') {
+      const f = PT.phase === 'roll' ? ease(t) : 1,
+        bx = lerp(30, landX(PT.pos), f),
+        by = 140 - Math.sin(Math.min(1, f * 1.6) * Math.PI) * 60 * (f < 0.62 ? 1 : 0);
+      g.fillStyle = '#9aa0a6';
+      g.beginPath();
+      g.arc(bx, by, 12, 0, TAU);
+      g.fill();
+      g.strokeStyle = '#5f646b';
+      g.stroke();
+    }
+    // jauge
+    const gx = 40,
+      gw = W - 80,
+      gy = 250;
+    g.fillStyle = '#2b2b2b';
+    g.fillRect(gx, gy, gw, 26);
+    g.fillStyle = '#e6a23c';
+    g.fillRect(gx + gw * 0.4, gy, gw * 0.2, 26);
+    g.fillStyle = '#7fe08a';
+    g.fillRect(gx + gw * 0.45, gy, gw * 0.1, 26);
+    g.fillStyle = '#2ee86b';
+    g.fillRect(gx + gw * 0.485, gy, gw * 0.03, 26);
+    const p = PT.phase === 'aim' ? gaugePos((performance.now() - PT.t0) / 1000) : PT.pos;
+    g.fillStyle = '#fff';
+    g.fillRect(gx + gw * p - 2, gy - 4, 4, 34);
+  },
+};
+
+/* ---------- Questions pour un Champignon ---------- */
+const QZ = { phase: 'idle', cur: null, choice: -1, t0: 0, stake: 0, recent: [] };
+const QUIZ_TIME = 10;
+const BOX = [
+  [20, 150],
+  [290, 150],
+  [20, 220],
+  [290, 220],
+];
+function quizAnswer(i) {
+  if (QZ.phase !== 'ask') return;
+  QZ.phase = 'done';
+  QZ.choice = i;
+  C.busy = false;
+  const good = QZ.cur.a[QZ.cur.ok];
+  pay(
+    QZ.stake,
+    i === QZ.cur.ok ? QUIZ_PAY : 0,
+    `${i < 0 ? 'Trop tard' : 'Raté'} ! C'était « ${good} ». -${fmt(QZ.stake)} €`,
+  );
+}
+function wrap(text, x, y, maxW, lh) {
+  let line = '';
+  for (const w of text.split(' ')) {
+    if (g.measureText(line + w).width > maxW && line) {
+      g.fillText(line, x, y);
+      y += lh;
+      line = '';
+    }
+    line += w + ' ';
+  }
+  g.fillText(line, x, y);
+}
+const quiz = {
+  tab: '🍄 Questions pour un Champignon',
+  side() {
+    side.append(
+      el('h3', '', 'Questions pour un Champignon'),
+      el(
+        'p',
+        '',
+        `Une question de culture française, quatre réponses, ${QUIZ_TIME} secondes. Bonne réponse : x${mx(QUIZ_PAY)}.`,
+      ),
+      el('p', 'fine', 'Réponds avec 1, 2, 3, 4 ou un clic. Pas de téléphone.'),
+    );
+  },
+  play(stake) {
+    const pool = QUIZ.filter((q) => !QZ.recent.includes(q));
+    const item = pick(pool.length ? pool : QUIZ);
+    QZ.recent.push(item);
+    if (QZ.recent.length > 15) QZ.recent.shift();
+    Object.assign(QZ, { phase: 'ask', cur: quizShuffle(item), choice: -1, t0: performance.now(), stake });
+    C.busy = true;
+    say('Top, je suis...');
+  },
+  key(e) {
+    if (!/^Digit[1-4]$/.test(e.code) || QZ.phase !== 'ask') return false;
+    quizAnswer(+e.code.slice(5) - 1);
+    return true;
+  },
+  click(x, y) {
+    const i = BOX.findIndex(([bx, by]) => x > bx && x < bx + 250 && y > by && y < by + 55);
+    if (i >= 0) quizAnswer(i);
+  },
+  abort() {
+    // en partant avant de répondre, on reprend sa mise : la question suivante sera une autre
+    if (QZ.phase !== 'ask') return;
+    QZ.phase = 'idle';
+    C.busy = false;
+    player.money += QZ.stake;
+  },
+  draw() {
+    g.fillStyle = '#14213d';
+    g.fillRect(0, 0, W, H);
+    g.textAlign = 'left';
+    if (!QZ.cur) {
+      g.fillStyle = '#e9e1c8';
+      g.font = '400 26px Anton, Impact, sans-serif';
+      g.textAlign = 'center';
+      g.fillText('🍄 QUESTIONS POUR UN CHAMPIGNON', W / 2, 140);
+      return;
+    }
+    const left = QZ.phase === 'ask' ? QUIZ_TIME - (performance.now() - QZ.t0) / 1000 : 0;
+    if (QZ.phase === 'ask' && left <= 0) quizAnswer(-1);
+    g.fillStyle = '#fca311';
+    g.fillRect(20, 16, (W - 40) * Math.max(0, left / QUIZ_TIME), 8);
+    g.fillStyle = '#fff';
+    g.font = 'bold 20px system-ui';
+    wrap(QZ.cur.q, 20, 60, W - 40, 26);
+    QZ.cur.a.forEach((a, i) => {
+      const [bx, by] = BOX[i],
+        done = QZ.phase === 'done';
+      g.fillStyle = done && i === QZ.cur.ok ? '#1f9e4f' : done && i === QZ.choice ? '#b23a3a' : '#274c77';
+      g.fillRect(bx, by, 250, 55);
+      g.fillStyle = '#fff';
+      g.font = 'bold 15px system-ui';
+      wrap(`${i + 1}. ${a}`, bx + 10, by + 24, 230, 18);
+    });
+  },
+};
+
+const GAMES = { roulette, slots, tierce, vingtEtUn, coq, carreau, quiz, bonneteau };
 
 /* ---------- surcouche ---------- */
 function render() {
@@ -581,11 +990,8 @@ for (const [id, f] of [
 $('cplay').onclick = play;
 $('cclose').onclick = () => closeCasino();
 cv.onclick = (e) => {
-  if (C.game !== 'bonneteau') return;
-  const r = cv.getBoundingClientRect(),
-    x = ((e.clientX - r.left) / r.width) * W;
-  const i = CARD_X.findIndex((cx) => Math.abs(cx - x) < 50);
-  if (i >= 0) bonneteau.choose(i);
+  const r = cv.getBoundingClientRect();
+  GAMES[C.game].click?.(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H);
 };
 
 function frame(now) {
@@ -609,7 +1015,10 @@ function openCasino(sh) {
   }
   S.shop = sh;
   mouse.down = false;
-  C.games = sh.kind === 'bonneteau' ? ['bonneteau'] : ['roulette', 'slots', 'tierce'];
+  C.games =
+    sh.kind === 'bonneteau'
+      ? ['bonneteau']
+      : ['roulette', 'slots', 'tierce', 'vingtEtUn', 'coq', 'carreau', 'quiz'];
   if (!C.games.includes(C.game)) C.game = C.games[0];
   if (BN.phase !== 'choose') BN.phase = 'idle';
   setStake(Math.max(10, Math.floor(+stakeIn.value) || 10));
@@ -625,16 +1034,12 @@ function openCasino(sh) {
 }
 function closeCasino() {
   // une partie en cours se termine tout de suite : on ne perd pas sa mise en sortant
+  GAMES[C.game].abort?.();
   if (C.anim) {
     const a = C.anim;
     C.anim = null;
     C.busy = false;
     a.end();
-  }
-  if (BN.phase === 'choose') {
-    BN.phase = 'idle';
-    C.busy = false;
-    toast('🃏 Le bonneteur garde ta mise. Fallait choisir.');
   }
   C.open = false;
   S.shop = null;
@@ -644,11 +1049,11 @@ const casinoOpen = () => C.open;
 /** Touches pendant qu'on joue (Échap est géré par input.js). */
 function casinoKey(e) {
   if (e.target.tagName === 'INPUT' && e.code !== 'Enter') return;
+  if (GAMES[C.game].key?.(e)) return e.preventDefault();
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();
     if (!e.repeat) play();
   }
-  if (C.game === 'bonneteau' && /^Digit[1-3]$/.test(e.code)) bonneteau.choose(+e.code.slice(5) - 1);
 }
 
 export { casinoKey, casinoOpen, closeCasino, openCasino };

@@ -1,7 +1,7 @@
 // Boutiques : catalogue, achats et interface (les boulots sont dans game/jobs.js).
-import { sfxCoin } from '../audio/audio.js';
+import { sfxBeep, sfxCoin } from '../audio/audio.js';
 import { S, mouse, player, pp } from '../core/state.js';
-import { fmt, pick, shade } from '../core/utils.js';
+import { fmt, pick, ri, shade } from '../core/utils.js';
 import { WDEF, addWanted, exitCar, heal } from '../entities/player.js';
 import { copsNear } from '../entities/peds.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
@@ -44,6 +44,10 @@ const SHOPDESC = {
   fripes: 'Ça sent la naphtaline. Lulu a un œil pour les tenues discrètes.',
   immo: "Vitrine pleine d'annonces. « Charmant 9 m² sous les toits, coup de cœur. »",
   interim: 'Des offres partout. « Chauffeur, discrétion exigée. » « Convoyeur, pas de questions. »',
+  fromagerie: 'Ça sent fort. Très fort. Le fromager ne sent plus rien depuis 1987.',
+  prefecture: 'Guichet 12 fermé, guichet 3 en pause, guichet 7 « bientôt ». Ambiance.',
+  caviste: 'Le caviste te regarde par-dessus ses lunettes : « On est sur quel budget ? »',
+  velib: 'Une borne, des vélos bleus, et un écran qui affiche « Hors service » depuis 2019.',
   musee: 'Gardiens fatigués, alarmes approximatives. La Joconde est au premier.',
 };
 /** Change de tenue : sans flic en vue, la police perd ta trace (-2 étoiles). */
@@ -191,6 +195,87 @@ const ITEMS = {
       p: 0,
       job: '4 ⭐ + 💰',
       f: () => startJob('fourgon'),
+    },
+  ],
+  fromagerie: [
+    { l: '🧀 Camembert de Normandie', d: '+30 PV. Au lait cru, sinon rien.', p: 4, f: () => heal(30) },
+    {
+      l: '🧀 Maroilles bien fait',
+      d: "+50 PV. Les gens s'écartent dans le métro.",
+      p: 6,
+      f: () => {
+        heal(50);
+        return 'Ça pique les yeux. Ça te va bien.';
+      },
+    },
+    {
+      l: '🍽️ Plateau de 12 fromages',
+      d: "Tous tes PV et +25 d'armure : l'odeur éloigne les balles.",
+      p: 40,
+      f: () => {
+        heal(100);
+        player.armor = Math.min(100, player.armor + 25);
+        return 'Tu dégages une aura. Littéralement.';
+      },
+    },
+  ],
+  prefecture: [
+    {
+      l: '🎟️ Prendre un ticket',
+      d: "Pour patienter dans la joie et l'allégresse.",
+      p: 0,
+      f: () => `Ticket n°${ri(400, 999)}. On appelle le n°12. Bon courage.`,
+    },
+    {
+      l: '📋 Contester une amende',
+      d: 'Un recours en bonne et due forme. Une chance sur trois que ça passe.',
+      p: 20,
+      f: () => {
+        if (Math.random() < 1 / 3) {
+          player.money += 135;
+          return 'Recours accepté ! On te rembourse 135 €. Un miracle administratif.';
+        }
+        return "Recours rejeté : « formulaire Cerfa non conforme ». Comme d'hab.";
+      },
+    },
+    {
+      l: '✉️ Glisser une enveloppe',
+      d: 'Ton dossier se perd « malencontreusement ». Plus aucune étoile.',
+      p: 3000,
+      f: () => {
+        if (!S.wanted) return '!Personne ne te cherche. Garde ton enveloppe.';
+        S.wanted = 0;
+        S.calm = 0;
+        S.crsAngry = 0;
+        return "Quel dossier ? Il n'y a jamais eu de dossier.";
+      },
+    },
+  ],
+  caviste: [
+    { l: '🍷 Petit rouge du comptoir', d: '+10 PV. Ça réchauffe.', p: 3, f: () => heal(10) },
+    { l: '🥓 Saucisson sec', d: '+25 PV. Avec ou sans Opinel.', p: 7, f: () => heal(25) },
+    {
+      l: '🍾 Champagne millésimé',
+      d: "+50 d'armure. Le courage liquide, version chic.",
+      p: 150,
+      f: () => {
+        player.armor = Math.min(100, player.armor + 50);
+        return 'Les bulles te rendent invincible. Enfin, tu le crois.';
+      },
+    },
+  ],
+  velib: [
+    {
+      l: "🚲 Vélib' électrique",
+      d: 'Location 3 €. Silencieux, discret, parfait pour semer les flics dans les petites rues.',
+      p: 3,
+      f: () => {
+        const q = curbSpot(S.shop),
+          c = makeCar('velib', q.x, q.y, q.a);
+        c.parked = true;
+        S.cars.push(c);
+        return "Il t'attend à la borne. La batterie est à 12 %, comme d'hab.";
+      },
     },
   ],
   musee: [
@@ -525,7 +610,7 @@ const carItems = () =>
         f: () => {
           player.cars.push(k);
           spawnOwned(k, S.shop);
-          return "Elle t'attend devant. Les clés sont sur le contact.";
+          return "Elle t'attend devant. Perdue ou cramée ? Ressors-la ici (🔑 Mes voitures) ou au garage.";
         },
       };
     });
@@ -542,7 +627,11 @@ const outItems = () =>
   }));
 // listes calculées à l'ouverture : la concession suit MODELS, le garage les voitures possédées
 const items = (kind) =>
-  kind === 'concession' ? carItems() : kind === 'garage' ? [...ITEMS.garage, ...outItems()] : ITEMS[kind];
+  kind === 'concession'
+    ? [...carItems(), ...outItems().map((it) => ({ ...it, tab: '🔑 Mes voitures' }))]
+    : kind === 'garage'
+      ? [...ITEMS.garage, ...outItems()]
+      : ITEMS[kind];
 const shopEl = document.getElementById('shop'),
   stabs = document.getElementById('stabs'),
   slist = document.getElementById('slist'),
@@ -731,5 +820,15 @@ function closeShop() {
   smsg.textContent = '';
 }
 document.getElementById('sclose').onclick = closeShop;
+// secret : au tabac, cliquer sur la description fait ramasser la monnaie tombée derrière le comptoir (aucun indice en jeu)
+let lastTip = 0;
+document.getElementById('sdesc').onclick = () => {
+  const now = performance.now();
+  if (S.shop?.kind !== 'tabac' || now - lastTip < 80) return; // ~12 clics par seconde au plus
+  lastTip = now;
+  player.money += 1;
+  document.getElementById('smoney').textContent = fmt(player.money) + ' €';
+  sfxBeep(2600 + Math.random() * 500, 0.015, 'sine', 0.015);
+};
 
 export { JOKES, NEWS, buy, closeShop, openShop, shopTab };

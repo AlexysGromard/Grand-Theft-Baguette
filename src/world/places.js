@@ -27,6 +27,10 @@ const SHOPS = [
   { kind: 'immo', name: 'Agence « Century 22 »', bx: 5, by: 1, side: 'S', off: 0.5 },
   { kind: 'musee', name: 'Musée du Louvre-Baguette', bx: 0, by: 1, side: 'E', off: 0.5 },
   { kind: 'interim', name: 'Agence « Pôle Boulot »', bx: 3, by: 5, side: 'N', off: 0.5 },
+  { kind: 'fromagerie', name: 'Fromagerie « Ça Sent Fort »', bx: 4, by: 1, side: 'S', off: 0.5 },
+  { kind: 'prefecture', name: 'Préfecture de Police (guichet 12)', bx: 4, by: 2, side: 'W', off: 0.5 },
+  { kind: 'caviste', name: "Caviste « Le Pinard d'Or »", bx: 6, by: 1, side: 'S', off: 0.5 },
+  { kind: 'velib', name: "Station Vélib' Batignolles", bx: 2, by: 0, side: 'S', off: 0.5 },
 ];
 for (const s of SHOPS) {
   const b = blocks[s.by][s.bx];
@@ -62,6 +66,10 @@ const SHOPSTYLE = {
   immo: { c: '#1b1b1b', c2: '#c9a227', t: 'IMMOBILIER', ic: '🏠' },
   musee: { c: '#3b3b3b', c2: '#d4af37', t: 'MUSÉE', ic: '🖼️' },
   interim: { c: '#e67e22', c2: '#fff', t: 'PÔLE BOULOT', ic: '💼' },
+  fromagerie: { c: '#e3c16f', c2: '#3b2a1a', t: 'FROMAGERIE', ic: '🧀' },
+  prefecture: { c: '#1d3f8f', c2: '#fff', t: 'PRÉFECTURE', ic: '🏛️' },
+  caviste: { c: '#6b1d2a', c2: '#e9d3a0', t: 'CAVISTE', ic: '🍷' },
+  velib: { c: '#3b7dd8', c2: '#fff', t: "VÉLIB'", ic: '🚲' },
 };
 // sens de circulation à droite : place de stationnement devant la porte, dans le sens des voitures garées
 const CURB = { S: [0, 1, PI], N: [0, -1, 0], E: [1, 0, PI / 2], W: [-1, 0, -PI / 2] };

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry } from '../src/core/utils.js';
 import {
+  QUIZ,
+  blackjackGain,
+  carreauGain,
+  crashPoint,
+  dealerPlay,
+  handValue,
+  newShoe,
+  quizShuffle,
   SLOTS,
   jackpot,
   makeRace,
@@ -72,5 +80,57 @@ describe('casino', () => {
     let won = 0;
     for (let k = 0; k < 5000; k++) if (playBonneteau(k % 3, r) === k % 3) won++;
     expect(won / 5000).toBeCloseTo(0.2, 1);
+  });
+});
+
+describe('nouveaux jeux', () => {
+  it('compte les as comme 1 ou 11', () => {
+    expect(handValue([1, 13])).toBe(21);
+    expect(handValue([1, 1, 9])).toBe(21);
+    expect(handValue([1, 5, 9])).toBe(15);
+    expect(handValue([10, 12, 2])).toBe(22);
+  });
+
+  it('paie le vingt-et-un comme au casino', () => {
+    expect(blackjackGain([1, 12], [10, 9])).toBe(2.5);
+    expect(blackjackGain([1, 12], [1, 13])).toBe(1);
+    expect(blackjackGain([10, 9], [10, 7])).toBe(2);
+    expect(blackjackGain([10, 7], [10, 7])).toBe(1);
+    expect(blackjackGain([10, 5, 9], [10, 12, 5])).toBe(0);
+    expect(blackjackGain([10, 6], [10, 12, 5])).toBe(2);
+    const shoe = newShoe(mulberry(3));
+    expect(shoe).toHaveLength(312);
+    expect(handValue(dealerPlay([10, 2], () => shoe.pop()))).toBeGreaterThanOrEqual(17);
+  });
+
+  it("le coq rend environ 96 % quelle que soit la cible d'encaissement", () => {
+    const rnd = mulberry(11);
+    const crashes = Array.from({ length: 200000 }, () => crashPoint(rnd()));
+    for (const target of [1.5, 2, 5]) {
+      const rtp = (crashes.filter((c) => c > target).length * target) / crashes.length;
+      expect(rtp).toBeGreaterThan(0.93);
+      expect(rtp).toBeLessThan(0.98);
+    }
+  });
+
+  it('le carreau récompense la précision', () => {
+    expect(carreauGain(0)).toBe(4);
+    expect(carreauGain(0.03)).toBe(1.8);
+    expect(carreauGain(0.07)).toBe(0.8);
+    expect(carreauGain(0.3)).toBe(0);
+    // tirer au hasard rapporte peu : on ne gagne qu'en visant
+    let s = 0;
+    for (let k = 0; k < 1000; k++) s += carreauGain(Math.abs(k / 1000 - 0.5));
+    expect(s / 1000).toBeLessThan(0.4);
+  });
+
+  it('le quiz garde la bonne réponse après mélange', () => {
+    const rnd = mulberry(5);
+    for (const item of QUIZ) {
+      expect(item.a).toHaveLength(4);
+      const s = quizShuffle(item, rnd);
+      expect(s.a[s.ok]).toBe(item.a[item.ok]);
+    }
+    expect(new Set(QUIZ.map((i) => i.q)).size).toBe(QUIZ.length);
   });
 });

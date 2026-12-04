@@ -559,6 +559,22 @@ const MODELS = {
     nose: 0.16,
     colors: ['#8a8f99'],
   },
+  // vélo de location (station Vélib') : ni à vendre ni dans le trafic
+  velib: {
+    name: "Vélib' électrique",
+    nick: 'la batterie est à 12 %',
+    l: 17,
+    w: 6,
+    acc: 0.13,
+    max: 5.2,
+    turn: 0.08,
+    grip: 0.24,
+    mass: 0.05,
+    sound: 'electric',
+    scooter: true,
+    moto: 'velo',
+    colors: ['#3b7dd8'],
+  },
   // deux-roues français : du cyclomoteur de grand-père à la moto à moteur V8
   mobylette: {
     cat: 'moto',
