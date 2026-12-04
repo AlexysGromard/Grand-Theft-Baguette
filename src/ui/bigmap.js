@@ -6,22 +6,38 @@ import { clearWaypoint, gps, setWaypoint } from '../game/gps.js';
 import { toast } from '../game/objectives.js';
 import { AF, otext, rrPath } from '../render/draw2d.js';
 import { blocks } from '../world/city.js';
-import { UNITS_PER_METER, WORLD } from '../world/layout.js';
+import { CELL, SEG, UNITS_PER_METER, WORLD } from '../world/layout.js';
+import { LANDMARKS } from '../world/etoile.js';
 import { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawRoute, icon, playerArrow, pois } from './minimap.js';
 import { closeWheel } from './wheel.js';
+
+/** Coupe un nom long en deux lignes, à l'espace ou au tiret le plus proche du milieu. */
+function splitName(n) {
+  if (n.length < 12) return [n];
+  let best = -1;
+  for (let i = 0; i < n.length; i++)
+    if (
+      (n[i] === ' ' || n[i] === '-') &&
+      (best < 0 || Math.abs(i - n.length / 2) < Math.abs(best - n.length / 2))
+    )
+      best = i;
+  if (best < 0) return [n];
+  return [n.slice(0, n[best] === '-' ? best + 1 : best), n.slice(best + 1)];
+}
 
 // un nom par quartier, au centre de ses blocs (la Cité des Tilleuls couvre 4 blocs)
 const DISTRICTS = (() => {
   const m = new Map();
   for (const row of blocks)
     for (const b of row) {
+      if (b.type === 'periph') continue; // l'anneau entoure tout : pas d'étiquette au milieu de Paris
       const e = m.get(b.name) || { x: 0, y: 0, n: 0 };
       e.x += (b.x0 + b.x1) / 2;
       e.y += (b.y0 + b.y1) / 2;
       e.n++;
       m.set(b.name, e);
     }
-  return [...m].map(([name, e]) => ({ name, x: e.x / e.n, y: e.y / e.n }));
+  return [...m].map(([name, e]) => ({ name, x: e.x / e.n, y: e.y / e.n })).concat(LANDMARKS);
 })();
 
 const LEGEND = [
@@ -117,17 +133,19 @@ function drawBigMap() {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const fs = Math.max(11, Math.round(size * 0.021));
-  for (const d of DISTRICTS)
-    otext(
-      d.name.toUpperCase(),
-      x + d.x * k,
-      y + d.y * k - size * 0.045,
-      `${fs}px ${AF}`,
-      'rgba(255,255,255,.9)',
-      'rgba(0,0,0,.75)',
-      4,
+  // les noms tiennent dans la largeur d'un pâté : coupés en deux lignes, puis réduits si besoin
+  const bw = (SEG - CELL) * k * 0.94;
+  for (const d of DISTRICTS) {
+    const lines = splitName(d.name.toUpperCase());
+    let fs = Math.max(10, Math.round(size * 0.021));
+    ctx.font = `${fs}px ${AF}`;
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    if (widest > bw) fs = Math.max(8, Math.floor((fs * bw) / widest));
+    const top = y + d.y * k - (SEG - CELL) * k * 0.3 - ((lines.length - 1) * fs) / 2;
+    lines.forEach((l, i) =>
+      otext(l, x + d.x * k, top + i * fs, `${fs}px ${AF}`, 'rgba(255,255,255,.9)', 'rgba(0,0,0,.75)', 4),
     );
+  }
 
   const toScreen = (wx, wy) => [x + wx * k, y + wy * k];
   for (const p of pois()) icon(...toScreen(p.x, p.y), p.icon, p.bg, p.big ? 12 : p.small ? 7 : 10);

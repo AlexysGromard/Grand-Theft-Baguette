@@ -4,14 +4,14 @@ import { S, player, pp } from '../core/state.js';
 import { rand, ri } from '../core/utils.js';
 import { heal } from '../entities/player.js';
 import { popText } from './effects.js';
-import { blocks, perimPos } from '../world/city.js';
+import { landBlocks, perimPos } from '../world/city.js';
 
 /* pickups */
 function spawnPickup(x, y, kind, v) {
   S.pickups.push({ x, y, kind, v, t: Math.random() * 10, life: kind === 'world' ? 1e9 : 1800 });
 }
 function spawnWorldCash() {
-  const b = blocks[ri(0, 4)][ri(0, 4)],
+  const b = landBlocks[ri(0, landBlocks.length - 1)],
     q = perimPos(b.pr, rand(0, b.pr.P));
   const big = Math.random() < 0.1;
   S.pickups.push({

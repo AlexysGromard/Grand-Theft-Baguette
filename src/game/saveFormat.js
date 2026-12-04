@@ -30,6 +30,7 @@ function sanitizeSave(raw, known) {
   return {
     v: 1,
     savedAt: num(raw.savedAt, 0, Number.MAX_SAFE_INTEGER, 0),
+    map: int(raw.map, 1, 2, 1), // version de la carte, pour recaler une position ancienne
     x: Number.isFinite(raw.x) ? raw.x : null,
     y: Number.isFinite(raw.y) ? raw.y : null,
     hp: num(raw.hp, 1, 100, 100),

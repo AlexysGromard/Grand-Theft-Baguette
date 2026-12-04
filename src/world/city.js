@@ -1,8 +1,21 @@
 // Génération des blocs de la ville et collisions avec le décor.
-import { R, clamp, hyp, rpick, rr } from '../core/utils.js';
-import { BT, CELL, CITE, NB, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
+import { PI, clamp, hyp, mulberry } from '../core/utils.js';
+import { BT, CELL, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
+import { isRing, periphSolids } from './periph.js';
+import { waterRects } from './seine.js';
+import { clampLow, levelAt, openingAt, stripAt, stripSolids } from './quais.js';
+import { PEDESTRIAN, pedestrianRect, rectWalk } from './roads.js';
+import { ARC_PIERS, AVENUE, AV_HALF, AV_ROAD, ETOILE_C, RO, blockShift } from './etoile.js';
+
+// un tirage seedé par bloc : changer un quartier ne redistribue pas les arbres et les toits des autres
+let R = null;
+const rr = (a, b) => a + R() * (b - a);
+const rpick = (a) => a[Math.floor(R() * a.length)];
 
 const blocks = [];
+const FOUNTAIN = 46; // demi-côté du bassin des jardins
+const BOLLARD_SPAN = 69, // les potelets couvrent la chaussée, à 11 des trottoirs
+  BOLLARD_STEP = 23; // 18 de passage entre deux : moins qu'une voiture, plus qu'un scooter
 function perimPos(pr, s) {
   s = ((s % pr.P) + pr.P) % pr.P;
   if (s < pr.w) return [pr.x0 + s, pr.y0];
@@ -30,14 +43,15 @@ const inR = (x, y, r, m) => x > r[0] - m && x < r[2] + m && y > r[1] - m && y < 
 const pointInList = (x, y, l, m) =>
   l.some((s) => x > s.x0 - m && x < s.x1 + m && y > s.y0 - m && y < s.y1 + m);
 function buildBlocks() {
-  for (let by = 0; by < NB; by++) {
-    const row = [];
-    blocks.push(row);
+  for (let by = 0; by < NB; by++) blocks.push([]);
+  for (let by = 0; by < NB; by++)
     for (let bx = 0; bx < NB; bx++) {
-      const x0 = bx * SEG + CELL,
-        y0 = by * SEG + CELL,
-        x1 = (bx + 1) * SEG,
-        y1 = (by + 1) * SEG;
+      R = mulberry(1789 + bx * 7919 + by * 104729);
+      const d = blockShift(bx, by), // pâtés rognés autour de l'Étoile et le long des Champs-Élysées
+        x0 = bx * SEG + CELL + d.x0,
+        y0 = by * SEG + CELL + d.y0,
+        x1 = (bx + 1) * SEG + d.x1,
+        y1 = (by + 1) * SEG + d.y1;
       const b = {
         bx,
         by,
@@ -94,7 +108,7 @@ function buildBlocks() {
             }
           }
       } else if (t === 'cite') {
-        const L = CITE[bx + ',' + by](I.x0, I.y0, I.x1, I.y1);
+        const L = CITE[CITE_AT[bx + ',' + by]](I.x0, I.y0, I.x1, I.y1);
         b.cite = L;
         for (const r of L.bars) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
         if (L.shop) b.solids.push({ x0: L.shop[0], y0: L.shop[1], x1: L.shop[2], y1: L.shop[3] });
@@ -158,6 +172,118 @@ function buildBlocks() {
               x1: cx + sx * 100 + 12,
               y1: cy + sy * 100 + 12,
             });
+      } else if (t === 'jardin') {
+        const cx = (I.x0 + I.x1) / 2,
+          cy = (I.y0 + I.y1) / 2;
+        b.fountain = [cx, cy];
+        for (let k = 0; k < 70; k++) {
+          const x = rr(I.x0 + 15, I.x1 - 15),
+            y = rr(I.y0 + 15, I.y1 - 15);
+          if (Math.abs(x - cx) < 110 && Math.abs(y - cy) < 110) continue;
+          if (Math.abs(x - cx) < 28 || Math.abs(y - cy) < 28) continue;
+          b.ptrees.push([x, y, rr(14, 22)]);
+        }
+        b.solids.push({ x0: cx - FOUNTAIN, y0: cy - FOUNTAIN, x1: cx + FOUNTAIN, y1: cy + FOUNTAIN });
+      } else if (t === 'seine') {
+        for (const r of waterRects(bx)) b.solids.push(r);
+        // quais bas : la chute depuis le quai haut, rangée dans chaque colonne qu'elle traverse
+        for (const r of stripSolids())
+          if (r.x1 > bx * SEG - 1 && r.x0 < (bx + 1) * SEG + (bx === NB - 1 ? CELL : 1)) b.solids.push(r);
+        if (isRing(bx, by)) for (const r of periphSolids(bx, by, true)) b.solids.push(r);
+      } else if (t === 'periph') {
+        for (const r of periphSolids(bx, by, false)) b.solids.push(r);
+        // arbres sur les talus
+        for (const r of b.solids.filter((q) => q.talus))
+          for (let k = 0; k < ((r.x1 - r.x0) * (r.y1 - r.y0)) / 9000; k++)
+            b.ptrees.push([rr(r.x0 + 16, r.x1 - 16), rr(r.y0 + 16, r.y1 - 16), rr(13, 20)]);
+      } else if (t === 'pavillons') {
+        // neuf pavillons, chacun dans son jardin
+        b.houses = [];
+        const cw = (I.x1 - I.x0) / 3,
+          ch = (I.y1 - I.y0) / 3;
+        for (let i = 0; i < 3; i++)
+          for (let j = 0; j < 3; j++) {
+            const hx = I.x0 + i * cw + cw / 2 - rr(30, 40),
+              hy = I.y0 + j * ch + ch / 2 - rr(25, 35),
+              w = rr(60, 80),
+              d = rr(50, 65);
+            const h = [hx, hy, hx + w, hy + d];
+            b.houses.push({ r: h });
+            b.solids.push({ x0: h[0], y0: h[1], x1: h[2], y1: h[3] });
+            b.ptrees.push([I.x0 + i * cw + cw - 22, I.y0 + j * ch + ch - 22, rr(12, 16)]);
+          }
+      } else if (t === 'entrepot') {
+        // deux hangars, une cour où attendent des utilitaires
+        b.hangars = [
+          [I.x0 + 30, I.y0 + 30, I.x1 - 30, I.y0 + 220],
+          [I.x0 + 30, I.y0 + 300, I.x0 + 280, I.y1 - 30],
+        ];
+        for (const h of b.hangars) b.solids.push({ x0: h[0], y0: h[1], x1: h[2], y1: h[3] });
+        b.parking = [];
+        for (let k = 0; k < 4; k++)
+          b.parking.push([I.x0 + 340 + (k % 2) * 90, I.y0 + 300 + Math.floor(k / 2) * 110, PI / 2]);
+      } else if (t === 'mall') {
+        // centre commercial et son grand parking
+        b.mall = [I.x0 + 40, I.y0 + 40, I.x1 - 40, I.y0 + 240];
+        b.solids.push({ x0: b.mall[0], y0: b.mall[1], x1: b.mall[2], y1: b.mall[3] });
+        b.lot = [I.x0 + 20, I.y0 + 280, I.x1 - 20, I.y1 - 20];
+        b.parking = [];
+        for (let row = 0; row < 3; row++)
+          for (let x = b.lot[0] + 20; x < b.lot[2] - 20; x += 34)
+            if (R() < 0.35) b.parking.push([x, b.lot[1] + 35 + row * 80, PI / 2]);
+      } else if (t === 'notredame') {
+        // la cathédrale, axe est-ouest, façade et tours face au parvis (à l'ouest)
+        const cz = (I.y0 + I.y1) / 2,
+          fx = I.x0 + 170;
+        const N = {
+          fx,
+          cz,
+          towers: [
+            [fx, cz - 75, fx + 55, cz - 22],
+            [fx, cz + 22, fx + 55, cz + 75],
+          ],
+          front: [fx, cz - 22, fx + 55, cz + 22],
+          nave: [fx + 55, cz - 45, fx + 300, cz + 45],
+          aisles: [
+            [fx + 55, cz - 78, fx + 300, cz - 45],
+            [fx + 55, cz + 45, fx + 300, cz + 78],
+          ],
+          transept: [fx + 185, cz - 100, fx + 235, cz + 100],
+          apse: [fx + 300, cz - 40, fx + 335, cz + 40],
+          piers: [], // culées des arcs-boutants
+        };
+        for (let x = fx + 80; x < fx + 300; x += 50)
+          if (x < fx + 180 || x > fx + 240)
+            for (const s of [-1, 1]) N.piers.push([x - 5, cz + s * 112 - 5, x + 5, cz + s * 112 + 5]);
+        b.nd = N;
+        // obstacles sans recouvrement : la nef, puis les bras du transept et les bas-côtés de part et d'autre
+        const [tx0, , tx1] = N.transept;
+        const parts = [...N.towers, N.front, N.nave, N.apse, ...N.piers];
+        for (const s of [-1, 1]) {
+          parts.push(s < 0 ? [tx0, cz - 100, tx1, cz - 45] : [tx0, cz + 45, tx1, cz + 100]);
+          const [, ay0, , ay1] = N.aisles[s < 0 ? 0 : 1];
+          parts.push([fx + 55, ay0, tx0, ay1], [tx1, ay0, fx + 300, ay1]);
+        }
+        for (const r of parts) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
+        // arbres de part et d'autre du parvis
+        for (let x = I.x0 + 30; x < fx - 20; x += 45)
+          for (const z of [I.y0 + 25, I.y1 - 25]) b.ptrees.push([x, z, rr(13, 17)]);
+      } else if (t === 'trocadero') {
+        // palais de Chaillot : deux ailes au nord qui s'ouvrent vers la Seine, bassin au milieu des jardins
+        const cx = (I.x0 + I.x1) / 2;
+        const T = {
+          wings: [
+            [I.x0 + 20, I.y0 + 20, cx - 70, I.y0 + 110],
+            [cx + 70, I.y0 + 20, I.x1 - 20, I.y0 + 110],
+            [I.x0 + 20, I.y0 + 110, I.x0 + 100, I.y0 + 300],
+            [I.x1 - 100, I.y0 + 110, I.x1 - 20, I.y0 + 300],
+          ],
+          basin: [cx - 60, I.y0 + 330, cx + 60, I.y1 - 50],
+        };
+        b.troca = T;
+        for (const r of [...T.wings, T.basin]) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
+        for (let y = I.y0 + 340; y < I.y1 - 30; y += 48)
+          for (const sx of [-1, 1]) b.ptrees.push([cx + sx * 115, y, rr(13, 17)]);
       } else if (t === 'place') {
         const cx = (I.x0 + I.x1) / 2,
           cy = (I.y0 + I.y1) / 2;
@@ -165,13 +291,49 @@ function buildBlocks() {
         b.solids.push({ x0: cx - 20, y0: cy - 20, x1: cx + 20, y1: cy + 20 });
         for (const sx of [-1, 1])
           for (const sy of [-1, 1])
-            for (let k = 0; k < 3; k++) b.ptrees.push([cx + sx * (150 + k * 55), cy + sy * 235, 15]);
+            for (let k = 0; k < 3; k++)
+              b.ptrees.push([cx + sx * (150 + k * 55), cy + sy * ((I.y1 - I.y0) / 2 - 30), 15]);
       }
-      row.push(b);
+      blocks[by][bx] = b;
+    }
+}
+buildBlocks();
+// l'Arc de Triomphe se tient sur ses quatre piles ; on passe dessous
+// (chaque pile est rangée dans tous les pâtés dont la zone la touche : les collisions ne regardent qu'un pâté)
+for (const r of ARC_PIERS) {
+  const owners = new Set([r.x0, r.x1].flatMap((x) => [r.y0, r.y1].map((y) => nearestBlock(x, y))));
+  for (const b of owners) b.solids.push({ ...r, arc: true });
+}
+// une rangée d'arbres de chaque côté de l'avenue, sur le trottoir élargi
+for (let x = ETOILE_C.x + RO + 60; x < RC(AVENUE.i1) - HALF_ROAD - 30; x += 70)
+  for (const s of [-1, 1]) {
+    // pas au milieu des rues qui croisent l'avenue
+    if (Math.abs(x - RC(Math.round((x - HALF_ROAD) / SEG))) < HALF_ROAD + 25) continue;
+    const y = ETOILE_C.y + s * (AV_ROAD + (AV_HALF - AV_ROAD) / 2);
+    nearestBlock(x, y + s * 60).ptrees.push([x, y, 15]);
+  }
+// potelets aux deux bouts des rues piétonnes : passants et scooters passent, les voitures non
+for (const e of PEDESTRIAN) {
+  const r = pedestrianRect(e),
+    vertical = e.a[0] === e.b[0];
+  for (const end of [0, 1]) {
+    const along = vertical ? (end ? r.y1 - 12 : r.y0 + 12) : end ? r.x1 - 12 : r.x0 + 12;
+    for (let t = -BOLLARD_SPAN; t <= BOLLARD_SPAN; t += BOLLARD_STEP) {
+      const [x, y] = vertical ? [(r.x0 + r.x1) / 2 + t, along] : [along, (r.y0 + r.y1) / 2 + t];
+      nearestBlock(x, y).solids.push({ x0: x - 2.5, y0: y - 2.5, x1: x + 2.5, y1: y + 2.5, bollard: true });
     }
   }
 }
-buildBlocks();
+// tour du parvis de Notre-Dame, pour les touristes
+const ndBlock = blocks.flat().find((b) => b.type === 'notredame');
+const PARVIS_WALK = rectWalk(
+  ndBlock.in.x0 + 30,
+  ndBlock.nd.cz - 150,
+  ndBlock.nd.fx - 30,
+  ndBlock.nd.cz + 150,
+  'Parvis de Notre-Dame',
+);
+const landBlocks = blocks.flat().filter((b) => b.type !== 'seine' && b.type !== 'periph');
 function blockAt(x, y) {
   const bx = Math.floor(x / SEG),
     by = Math.floor(y / SEG);
@@ -179,17 +341,26 @@ function blockAt(x, y) {
   return blocks[by][bx];
 }
 function nearestBlock(x, y) {
-  return blocks[clamp(Math.floor(y / SEG), 0, 4)][clamp(Math.floor(x / SEG), 0, 4)];
+  return blocks[clamp(Math.floor(y / SEG), 0, NB - 1)][clamp(Math.floor(x / SEG), 0, NB - 1)];
 }
 const EMPTY = [];
 function solidsAt(x, y) {
-  const b = blockAt(x, y);
-  return b ? b.solids : EMPTY;
+  // la dernière rue (bord est ou sud) appartient au dernier bloc : la Seine la coupe aussi
+  if (x < 0 || y < 0 || x > WORLD || y > WORLD) return EMPTY;
+  return nearestBlock(x, y).solids;
 }
-function insideSolid(x, y) {
+/** overWater : les balles passent au-dessus de la Seine. */
+/** overWater : au-dessus de la Seine et des quais bas (balles). low : au niveau des quais bas. */
+function insideSolid(x, y, overWater = false, low = false) {
   if (x < 0 || y < 0 || x > WORLD || y > WORLD) return true;
+  if (low && !stripAt(x, y) && !openingAt(x, y)) return true;
   const ss = solidsAt(x, y);
-  for (const s of ss) if (x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1) return true;
+  for (const s of ss) {
+    if (x <= s.x0 || x >= s.x1 || y <= s.y0 || y >= s.y1) continue;
+    if (overWater && (s.water || s.drop)) continue;
+    if (low && s.high) continue;
+    return true;
+  }
   return false;
 }
 function los(x0, y0, x1, y1) {
@@ -202,12 +373,17 @@ function los(x0, y0, x1, y1) {
   return true;
 }
 function collideCircle(o, ox, oy, r) {
+  if (o.boat) return null; // à bord d'un bateau : c'est lui qui tient le joueur (voir boats.js)
+  // en bas sur les quais bas, en haut ailleurs (voir quais.js) ; on ne crée le drapeau qu'au besoin
+  const low = levelAt(o.x, o.y, o.low);
+  if (low || o.low) o.low = low;
   let px = o.x + ox,
     py = o.y + oy,
     hn = null;
   const ss = solidsAt(px, py);
   for (let i = 0; i < ss.length; i++) {
     const s = ss[i];
+    if (o.low && s.high) continue;
     const cx = clamp(px, s.x0, s.x1),
       cy = clamp(py, s.y0, s.y1);
     const dx = px - cx,
@@ -250,6 +426,15 @@ function collideCircle(o, ox, oy, r) {
     o.y += ny * pen;
     hn = hn ? { nx: hn.nx + nx, ny: hn.ny + ny } : { nx, ny };
   }
+  if (o.low) {
+    // en bas, on reste sur le quai : le mur ne se grimpe qu'en haut des rampes
+    const c = clampLow(px, py, r);
+    if (c) {
+      o.y += c.y - py;
+      py = c.y;
+      hn = { nx: 0, ny: c.ny };
+    }
+  }
   if (px < r) {
     o.x += r - px;
     hn = { nx: 1, ny: 0 };
@@ -279,4 +464,18 @@ function closestOnSeg(px, py, ax, ay, bx, by) {
   return [ax + vx * t, ay + vy * t];
 }
 
-export { blockAt, blocks, closestOnSeg, collideCircle, insideSolid, los, nearestBlock, nearestS, perimPos };
+export {
+  BOLLARD_STEP,
+  FOUNTAIN,
+  PARVIS_WALK,
+  blockAt,
+  blocks,
+  closestOnSeg,
+  collideCircle,
+  insideSolid,
+  landBlocks,
+  los,
+  nearestBlock,
+  nearestS,
+  perimPos,
+};

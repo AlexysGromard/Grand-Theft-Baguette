@@ -7,8 +7,11 @@ import { navTarget } from '../world/navigation.js';
 import { carDamage } from './vehicles.js';
 import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
-import { blocks, collideCircle, nearestBlock, nearestS, perimPos } from '../world/city.js';
-import { RC } from '../world/layout.js';
+import { PARVIS_WALK, blocks, collideCircle, nearestBlock, nearestS, perimPos } from '../world/city.js';
+import { NB, ORIGIN, RC, RING } from '../world/layout.js';
+import { BRIDGE_WALKS } from '../world/seine.js';
+import { QUAY_WALKS } from '../world/quais.js';
+import { PEDESTRIAN_WALKS } from '../world/roads.js';
 
 /* ================= PIÉTONS ================= */
 const SKINS = ['#f1c9a5', '#e0ac80', '#c68863', '#8d5a3b', '#5e3a24', '#f5d6b8'];
@@ -324,7 +327,7 @@ function updManif(p, dt) {
   const r = Math.floor(p.slot / 5),
     c = p.slot % 5,
     tx = M.x - M.dir * r * 24 + p.jx,
-    ty = RC(2) + (c - 2) * 18 + p.jy,
+    ty = RC(RING + 2) + (c - 2) * 18 + p.jy,
     dx = tx - p.x,
     dy = ty - p.y,
     d = hyp(dx, dy);
@@ -440,14 +443,24 @@ function chaseP(p, dt, spd) {
 }
 function spawnCiv(P, init) {
   for (let t = 0; t < 12; t++) {
-    const pb = nearestBlock(P.x, P.y),
-      b = blocks[clamp(pb.by + ri(-1, 1), 0, 4)][clamp(pb.bx + ri(-1, 1), 0, 4)];
+    const pb = nearestBlock(P.x, P.y);
+    let b = blocks[clamp(pb.by + ri(-1, 1), 0, NB - 1)][clamp(pb.bx + ri(-1, 1), 0, NB - 1)];
+    // côté Seine, les passants se promènent sur les ponts
+    if (b.type === 'seine') b = Math.random() < 0.5 ? pick(BRIDGE_WALKS) : pick(QUAY_WALKS);
+    // touristes sur le parvis, flâneurs dans les rues piétonnes
+    if (b.type === 'notredame' && Math.random() < 0.7) b = PARVIS_WALK;
+    else if (Math.random() < 0.25) {
+      const w = PEDESTRIAN_WALKS.find((q) => hyp(q.pr.x0 - P.x, q.pr.y0 - P.y) < 1100);
+      if (w) b = w;
+    }
+    if (b.type === 'periph') continue;
     const s = rand(0, b.pr.P),
       q = perimPos(b.pr, s),
       d = hyp(q[0] - P.x, q[1] - P.y);
     if ((!init && d < viewR() + 40) || d > 1400) continue;
     const p = makePed('civ', q[0], q[1]);
     p.blk = b;
+    if (b.low) p.low = true; // promeneur des quais bas
     p.s = s;
     p.dirS = Math.random() < 0.5 ? 1 : -1;
     S.peds.push(p);
@@ -470,8 +483,8 @@ function spawnManif(slot, x, y) {
 function spawnCrs(slot, x, y) {
   const p = makePed('crs', x, y);
   p.slot = slot;
-  p.hx = 2288;
-  p.hy = 1548 + slot * 15;
+  p.hx = 2288 + ORIGIN;
+  p.hy = 1548 + ORIGIN + slot * 15;
   p.a = PI;
   S.peds.push(p);
   return p;

@@ -6,7 +6,7 @@ import { exitCar, heal } from '../entities/player.js';
 import { obj, toast } from '../game/objectives.js';
 import { popText } from '../systems/effects.js';
 import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
-import { blocks, perimPos } from '../world/city.js';
+import { landBlocks, perimPos } from '../world/city.js';
 
 /* boutiques UI */
 const NEWS = [
@@ -363,7 +363,7 @@ function buy(i) {
 function startJob() {
   const P = pp();
   for (let t = 0; t < 60; t++) {
-    const b = blocks[ri(0, 4)][ri(0, 4)],
+    const b = landBlocks[ri(0, landBlocks.length - 1)],
       q = perimPos(b.pr, rand(0, b.pr.P)),
       d = hyp(q[0] - P.x, q[1] - P.y);
     if (d < 700) continue;

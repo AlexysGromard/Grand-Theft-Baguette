@@ -4,8 +4,12 @@ import { ctx } from '../core/canvas.js';
 import { M, S, player, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp } from '../core/utils.js';
 import { gps, gpsHint } from '../game/gps.js';
-import { blocks } from '../world/city.js';
-import { RC, WORLD } from '../world/layout.js';
+import { FOUNTAIN, blocks } from '../world/city.js';
+import { HALF_ROAD, NB, NR, RC, RING, WORLD } from '../world/layout.js';
+import { ARC, ETOILE_C, ISLAND, RO } from '../world/etoile.js';
+import { PEDESTRIAN, pedestrianRect } from '../world/roads.js';
+import { AXIS, CORNER_R, ROAD, WALL1 } from '../world/periph.js';
+import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
 import { rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
@@ -15,7 +19,7 @@ const COP_SIGHT = 650; // rayon de copsNear() dans updWanted : hors de ces cercl
 const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
 
 /* ---------- plan de la ville, dessiné une fois en haute définition ---------- */
-const MAP_PX = 1024;
+const MAP_PX = 2048;
 const MAPC = document.createElement('canvas');
 MAPC.width = MAPC.height = MAP_PX;
 {
@@ -27,6 +31,14 @@ MAPC.width = MAPC.height = MAP_PX;
   const ground = {
     haus: '#c4b796',
     parc: '#5f9e48',
+    jardin: '#5f9e48',
+    seine: '#4a82b0',
+    periph: '#6f8f4f',
+    trocadero: '#d8d0c0',
+    notredame: '#d8d0c0',
+    pavillons: '#8fbf6e',
+    entrepot: '#6b6c70',
+    mall: '#55565b',
     place: '#d8d0c0',
     cite: '#a8a59b',
     hopital: '#eef1f3',
@@ -50,6 +62,34 @@ MAPC.width = MAPC.height = MAP_PX;
         m.fillRect(I.x0, cy - 18, I.x1 - I.x0, 36);
         m.fillStyle = '#6b4f36';
         m.fillRect(cx - 50, cy - 50, 100, 100);
+      } else if (b.type === 'jardin') {
+        const [cx, cy] = b.fountain;
+        m.fillStyle = '#cdbf96';
+        m.fillRect(cx - 18, I.y0, 36, I.y1 - I.y0);
+        m.fillRect(I.x0, cy - 18, I.x1 - I.x0, 36);
+        m.fillStyle = '#4a90c2';
+        m.fillRect(cx - FOUNTAIN, cy - FOUNTAIN, 2 * FOUNTAIN, 2 * FOUNTAIN);
+      } else if (b.type === 'pavillons') {
+        m.fillStyle = '#b0503a';
+        for (const { r } of b.houses) m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      } else if (b.type === 'entrepot') {
+        m.fillStyle = '#9aa1a8';
+        for (const r of b.hangars) m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      } else if (b.type === 'mall') {
+        m.fillStyle = '#d9d4c8';
+        const r = b.mall;
+        m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      } else if (b.type === 'notredame') {
+        const N = b.nd;
+        m.fillStyle = '#e8e0cc';
+        for (const r of [...N.towers, N.front, N.nave, ...N.aisles, N.transept, N.apse])
+          m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      } else if (b.type === 'trocadero') {
+        const [bx0, by0, bx1, by1] = b.troca.basin;
+        m.fillStyle = '#e8e0cc';
+        for (const r of b.troca.wings) m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+        m.fillStyle = '#4a90c2';
+        m.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
       } else if (b.type === 'place') {
         const [cx, cy] = b.statue;
         m.fillStyle = '#bfb6a3';
@@ -80,14 +120,58 @@ MAPC.width = MAPC.height = MAP_PX;
   m.lineWidth = 4;
   m.setLineDash([22, 22]);
   m.beginPath();
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < NR; k++) {
     m.moveTo(RC(0), RC(k));
-    m.lineTo(RC(5), RC(k));
+    m.lineTo(RC(NB), RC(k));
     m.moveTo(RC(k), RC(0));
-    m.lineTo(RC(k), RC(5));
+    m.lineTo(RC(k), RC(NB));
   }
   m.stroke();
   m.setLineDash([]);
+  // la Seine par-dessus le quadrillage, puis les ponts
+  m.fillStyle = '#8f8b83';
+  m.fillRect(0, RC(SEINE_ROW) + HALF_ROAD, WORLD, RC(SEINE_ROW + 1) - RC(SEINE_ROW) - 2 * HALF_ROAD);
+  m.fillStyle = '#4a82b0';
+  m.fillRect(0, RIVER.y0, WORLD, RIVER.y1 - RIVER.y0);
+  for (const br of BRIDGES) {
+    m.fillStyle = '#8f8b83';
+    m.fillRect(br.x - br.half, RIVER.y0 - 2, 2 * br.half, RIVER.y1 - RIVER.y0 + 4);
+    m.fillStyle = br.cars ? '#3b3e45' : '#cdbf96';
+    m.fillRect(
+      br.x - HALF_ROAD,
+      RIVER.y0 - (br.cars ? 40 : 0),
+      2 * HALF_ROAD,
+      RIVER.y1 - RIVER.y0 + (br.cars ? 80 : 0),
+    );
+  }
+  // rues piétonnes
+  m.fillStyle = '#cdbf96';
+  for (const e of PEDESTRIAN) {
+    const r = pedestrianRect(e);
+    m.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+  }
+  // place de l'Étoile : anneau et terre-plein de l'Arc
+  m.fillStyle = '#3b3e45';
+  m.beginPath();
+  m.arc(ETOILE_C.x, ETOILE_C.y, RO, 0, TAU);
+  m.fill();
+  m.fillStyle = '#cdbf96';
+  m.beginPath();
+  m.arc(ETOILE_C.x, ETOILE_C.y, ISLAND, 0, TAU);
+  m.fill();
+  m.fillStyle = '#e8e0cc';
+  m.fillRect(ETOILE_C.x - ARC.hx, ETOILE_C.y - ARC.hz, 2 * ARC.hx, 2 * ARC.hz);
+  // le périph : un anneau d'asphalte, glissières claires
+  for (const [w, c] of [
+    [WALL1, '#8f8b83'],
+    [ROAD, '#3b3e45'],
+  ]) {
+    m.strokeStyle = c;
+    m.lineWidth = 2 * w;
+    m.beginPath();
+    m.roundRect(AXIS.x0, AXIS.y0, AXIS.x1 - AXIS.x0, AXIS.y1 - AXIS.y0, CORNER_R);
+    m.stroke();
+  }
   m.fillStyle = '#5f9e48';
   for (const [i, j] of ROUNDS) {
     m.beginPath();
@@ -112,7 +196,7 @@ function pois() {
     if (m.type === 'metro')
       list.push({ x: m.x, y: m.y, icon: '🚇', bg: '#1f4a33', label: `Métro ${m.name}` });
   list.push({ x: POLICE_DOOR.x, y: POLICE_DOOR.y, icon: '🚔', bg: '#22305a', label: 'Commissariat central' });
-  list.push({ x: M.x, y: RC(2), icon: '✊', bg: '#ef4135', label: 'La manif' });
+  list.push({ x: M.x, y: RC(RING + 2), icon: '✊', bg: '#ef4135', label: 'La manif' });
   if (S.job)
     list.push({
       x: S.job.x,

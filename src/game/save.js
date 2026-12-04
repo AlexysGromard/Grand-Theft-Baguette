@@ -1,11 +1,14 @@
 // Sauvegarde de la progression dans le localStorage (argent, armes, objectifs, permis, position).
 import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
+import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 import { WEAP } from '../entities/player.js';
 
 const KEY = 'gtb.save.v1';
+// 2 : Paris décalé de ORIGIN pour faire place au périph et à la banlieue
+const MAP_VERSION = 2;
 const AUTOSAVE_MS = 5000; // temps réel : la sauvegarde ne dépend pas de la fluidité du jeu
 
 // Valeurs de départ, pour pouvoir recommencer sans recharger la page.
@@ -29,6 +32,7 @@ function snapshot() {
   const onFoot = !player.car;
   return {
     v: 1,
+    map: MAP_VERSION,
     savedAt: Date.now(),
     // en voiture, on sauvegarde la position de la voiture (le joueur réapparaîtra à pied à côté)
     x: onFoot ? player.x : player.car.x,
@@ -75,10 +79,13 @@ function applyState(d) {
     permis: d.permis,
     bagDur: d.bagDur,
   });
+  const shift = d.map < MAP_VERSION ? ORIGIN : 0,
+    x = d.x + shift,
+    y = d.y + shift;
   // une position dans un mur (carte modifiée entre deux versions) -> point de départ
-  const ok = Number.isFinite(d.x) && Number.isFinite(d.y) && !insideSolid(d.x, d.y);
-  player.x = ok ? d.x : FRESH.x;
-  player.y = ok ? d.y : FRESH.y;
+  const ok = Number.isFinite(x) && Number.isFinite(y) && !insideSolid(x, y);
+  player.x = ok ? x : FRESH.x;
+  player.y = ok ? y : FRESH.y;
   cam.x = player.x;
   cam.y = player.y;
   const done = new Set(d.objectives || []);

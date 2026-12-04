@@ -6,6 +6,7 @@ import { S, cam, player, pp } from '../core/state.js';
 import { hyp, pick, rand } from '../core/utils.js';
 import { blocks, insideSolid, perimPos } from '../world/city.js';
 import { PROPS } from '../world/props.js';
+import { ORIGIN } from '../world/layout.js';
 
 const FLOCKS = 10,
   BIRDS = 7;
@@ -21,7 +22,9 @@ function landingSpot() {
   for (let tries = 0; tries < 20; tries++) {
     const r = Math.random();
     let x, y;
-    const open = blocks.flat().filter((b) => b.type === 'place' || b.type === 'parc');
+    const open = blocks
+      .flat()
+      .filter((b) => b.type === 'place' || b.type === 'parc' || b.type === 'notredame');
     if (r < 0.4) {
       const b = pick(open),
         I = b.in;
@@ -38,7 +41,7 @@ function landingSpot() {
     }
     if (!insideSolid(x, y)) return { x, y };
   }
-  return { x: 1900, y: 1850 };
+  return { x: 1900 + ORIGIN, y: 1850 + ORIGIN };
 }
 
 function land(f, avoid) {

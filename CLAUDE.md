@@ -59,6 +59,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 ## Git
 
 - On ne travaille jamais directement sur `main` ni `dev` : une branche `<type>/<issue>-<slug>` depuis `dev`.
+- Avant de commencer une issue, s'en assigner (`gh issue edit <n> --add-assignee @me`) pour que personne d'autre
+  ne la prenne. Ne jamais prendre une issue assignée à quelqu'un d'autre : demander d'abord.
 - Commits Conventional Commits en anglais (hook commitlint). L'utilisateur commite et pousse lui-même
   sauf demande explicite : proposer le message et la commande.
 - Ne jamais pousser sur `main`, créer un tag ou forcer un push sans accord explicite : `main` déploie en production.
