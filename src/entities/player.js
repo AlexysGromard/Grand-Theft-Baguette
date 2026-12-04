@@ -7,13 +7,20 @@ import { copsNear, hitPed, makePed, say } from './peds.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
 import { aimTarget, mouseGround } from '../render/three/camera.js';
-import { popText, spawnBullet, throwNade } from '../systems/effects.js';
+import {
+  FLASH_COL,
+  launchFirework,
+  lightFlash,
+  popText,
+  spawnBullet,
+  throwNade,
+} from '../systems/effects.js';
 import { openShop } from '../ui/shop.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { SHOPS } from '../world/places.js';
 import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
-import { DISPATCH, HEAT_PER, HEAT_STARS, starsOf } from '../systems/wanted.js';
+import { DISPATCH, HEAT_PER, HEAT_STARS, MAX_WANTED, starsOf } from '../systems/wanted.js';
 import { drunkLevel, wobble } from '../systems/drunk.js';
 import { crewOf } from './police.js';
 
@@ -31,6 +38,7 @@ const WEAP = [
   'grenade',
   'lrac',
   'mortier',
+  'artifice',
 ];
 const WLABEL = {
   fists: '👊 Poings',
@@ -45,6 +53,7 @@ const WLABEL = {
   grenade: '💣 Grenades',
   lrac: '🚀 LRAC',
   mortier: '🎆 Mortier du 14 juillet',
+  artifice: "🎇 Feux d'artifice",
 };
 // cat : touche de sélection (1 mêlée, 2 pistolet, 3 fusils, 4 automatiques, 5 lancers et explosifs)
 const WDEF = {
@@ -60,6 +69,7 @@ const WDEF = {
   grenade: { cat: 5, cd: 50, toss: 'grenade', range: 320, unit: 'grenades' },
   lrac: { cat: 5, cd: 90, dmg: 60, sp: 11, spread: 0, life: 90, boom: 130, unit: 'roquettes', shake: 8 },
   mortier: { cat: 5, cd: 60, toss: 'mortier', range: 560, unit: 'fusées' },
+  artifice: { cat: 5, cd: 35, sky: true, unit: 'fusées' },
 };
 const AMMO = WEAP.filter((w) => !WDEF[w].melee);
 /** Touche T avec la pétanque : pointer, tirer ou lancer le cochonnet. */
@@ -126,6 +136,25 @@ function addWanted(n, why, min = 0) {
   }
   if (S.wanted >= 3) obj('w3');
 }
+/** Passage à la 6e étoile, cachée : l'armée remplace la police (quête du bouton rouge, ou 5 étoiles tenues longtemps). */
+function goArmy(why) {
+  if (S.over || !S.running || S.wanted >= MAX_WANTED) return;
+  S.wanted = MAX_WANTED;
+  S.heat = Math.max(S.heat, HEAT_STARS[5]);
+  S.calm = 0;
+  S.search = false;
+  S.hot5 = 0;
+  S.copT = 0;
+  S.blockT = 200;
+  const P = pp();
+  S.lkx = P.x;
+  S.lky = P.y;
+  toast('🚨 ' + why);
+  toast(DISPATCH[MAX_WANTED].label);
+  sfxAlert();
+  setTimeout(sfxAlert, 300);
+  S.shake = Math.max(S.shake || 0, 10);
+}
 const MELEE_WORDS = {
   fists: ['PAF !', 'POW !', 'BIM !'],
   baguette: ['CRAC !', 'CROUSTI !', 'SHBLAM !'],
@@ -183,6 +212,10 @@ function tryFire() {
   if (!free) player.ammo[w]--;
   player.cd = def.cd;
   sfxWeapon(w);
+  if (def.sky) {
+    launchFirework(player.x + fx * 8, player.y + fy * 8, fx, fy);
+    return;
+  }
   if (def.toss) {
     // lancer en cloche vers le viseur, à portée limitée
     const t = isThirdPerson() ? aimTarget() : groundPoint(),
@@ -191,6 +224,7 @@ function tryFire() {
     throwNade(player.x + fx * 10, player.y + fy * 10, player.x + fx * d, player.y + fy * d, def.toss, mode);
     return;
   }
+  lightFlash(player.x + fx * 14, player.y + fy * 14, def.boom ? 70 : 45, def.boom ? 9 : 5, FLASH_COL.muzzle);
   for (let i = 0; i < (def.n || 1); i++)
     spawnBullet(
       player.x + fx * 12,
@@ -292,7 +326,7 @@ function updatePlayer(dt) {
       r = player.car ? 40 : 24;
     for (const p of S.peds)
       if (
-        (p.type === 'cop' || p.type === 'raid') &&
+        (p.type === 'cop' || p.type === 'raid' || p.type === 'mil') &&
         p.state === 'chase' &&
         !S.search &&
         hyp(p.x - P.x, p.y - P.y) < r
@@ -408,6 +442,18 @@ function vehicleAction() {
   }
 }
 
+/** Clignotants (-1 gauche, 1 droite) et warnings (2) : la même touche les coupe. */
+function toggleSignal(s) {
+  const c = player.car;
+  c.sig = c.sig === s ? 0 : s;
+  c.sigA = c.a;
+  if (s === 2) toast(c.sig ? '⚠️ Warnings allumés' : '⚠️ Warnings éteints');
+}
+function toggleBeam() {
+  const c = player.car;
+  c.beam = !c.beam;
+  toast(c.beam ? '💡 Pleins phares' : '💡 Feux de croisement');
+}
 function honkPlayer() {
   sfxHonk(1);
   const c = player.car;
@@ -419,6 +465,9 @@ function honkPlayer() {
 }
 
 export {
+  goArmy,
+  toggleBeam,
+  toggleSignal,
   BOUL_LABEL,
   cycleBoulMode,
   addWanted,

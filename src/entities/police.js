@@ -1,13 +1,15 @@
 // Véhicules de police : apparition, navigation, poursuite, fouille et barrages.
 import { S, player, pp, viewR } from '../core/state.js';
 import { PI, angDiff, clamp, hyp, pick, rand, ri } from '../core/utils.js';
-import { COP_SAY, CRS_SAY, makePed, say } from './peds.js';
+import { COP_SAY, CRS_SAY, MIL_SAY, makePed, say } from './peds.js';
+import { FLASH_COL, lightFlash, spawnBullet } from '../systems/effects.js';
+import { sfxBoom } from '../audio/audio.js';
 import { carPhysics } from './carPhysics.js';
 import { MODELS, makeCar } from './vehicles.js';
 import { navTarget } from '../world/navigation.js';
 import { collideCircle, insideSolid } from '../world/city.js';
 import { HALF_ROAD, LANE, NB, ORIGIN, RC, RING, SEG, WORLD } from '../world/layout.js';
-import { searchPoint } from '../systems/wanted.js';
+import { searchPoint, searchSpread } from '../systems/wanted.js';
 
 /* police */
 function roadPointNear(P, dmin, dmax) {
@@ -40,11 +42,11 @@ function spawnCopCar(model) {
   return c;
 }
 /** Agents à bord : quatre du RAID, trois CRS, ou un ou deux policiers. */
-const crewOf = (m) => (m.raid ? 'raid' : m.crs ? 'crs' : 'cop');
+const crewOf = (m) => (m.army ? 'mil' : m.raid ? 'raid' : m.crs ? 'crs' : 'cop');
 function deploy(c) {
   c.deployed = true;
   const type = crewOf(c.m),
-    n = type === 'raid' ? 4 : type === 'crs' ? 3 : ri(1, 2),
+    n = type === 'mil' ? 6 : type === 'raid' ? 4 : type === 'crs' ? 3 : ri(1, 2),
     lx = Math.sin(c.a),
     ly = -Math.cos(c.a);
   for (let i = 0; i < n; i++) {
@@ -56,7 +58,7 @@ function deploy(c) {
     p.state = 'chase';
     p.van = true;
     collideCircle(p, 0, 0, 7);
-    if (i === 0) say(p, pick(c.m.crs ? CRS_SAY : COP_SAY));
+    if (i === 0) say(p, pick(c.m.army ? MIL_SAY : c.m.crs ? CRS_SAY : COP_SAY));
     S.peds.push(p);
   }
 }
@@ -64,9 +66,19 @@ function updCopCar(c, dt) {
   const real = pp();
   if (c.block) {
     // barrage : la voiture reste en travers, gyrophares allumés, jusqu'à ce que le joueur soit loin
-    c.siren = S.wanted > 0;
+    c.siren = S.wanted > 0 && !c.m.army && !c.m.beton;
     carPhysics(c, 0, 0, true, dt);
     if (hyp(real.x - c.x, real.y - c.y) > (S.wanted ? 1800 : 1300)) c.remove = true;
+    return;
+  }
+  if (S.wanted === 0 && S.patrolT > 0 && !c.m.army) {
+    // patrouille après t'avoir perdu : les voitures ratissent le quartier au pas, sans sirène
+    c.siren = false;
+    const P = searchPoint(c, S.lkx, S.lky, Math.random, 900),
+      nav = navTarget(c, P),
+      tx = nav ? nav.x : P.x,
+      ty = nav ? nav.y : P.y;
+    carPhysics(c, 0.42, clamp(angDiff(c.a, Math.atan2(ty - c.y, tx - c.x)) * 2.2, -1, 1), false, dt);
     return;
   }
   if (S.wanted === 0) {
@@ -75,9 +87,10 @@ function updCopCar(c, dt) {
     if (hyp(real.x - c.x, real.y - c.y) > 1300) c.remove = true;
     return;
   }
-  c.siren = true;
+  c.siren = !c.m.army;
+  if (c.m.tank) tankFire(c, real, dt);
   // fouille : chaque voiture tourne autour de la dernière position connue, sans foncer sur le joueur
-  const P = S.search ? searchPoint(c, S.lkx, S.lky) : real;
+  const P = S.search ? searchPoint(c, S.lkx, S.lky, Math.random, searchSpread(S.calm)) : real;
   const d = hyp(P.x - c.x, P.y - c.y),
     nav = navTarget(c, P),
     tx = nav ? nav.x : P.x,
@@ -86,6 +99,8 @@ function updCopCar(c, dt) {
   let thr = 1,
     steer = clamp(diff * 2.2, -1, 1);
   if (S.search) thr = 0.55;
+  else if (c.m.tank && d < 420 && !nav)
+    thr = c.fwd > 0.2 ? -1 : 0; // le char s'arrête pour tirer
   else if (!player.car && d < 170 && !nav) {
     thr = c.fwd > 0.3 ? -1 : 0;
     if (Math.abs(c.fwd) < 0.7 && !c.deployed) deploy(c);
@@ -102,6 +117,22 @@ function updCopCar(c, dt) {
     }
   } else c.stuck = 0;
   carPhysics(c, thr, steer, false, dt);
+}
+
+/** Char : obus explosif quand le joueur est dans l'axe du canon, à portée et en vue. */
+function tankFire(c, P, dt) {
+  c.gunCd = (c.gunCd ?? 120) - dt;
+  const d = hyp(P.x - c.x, P.y - c.y),
+    aim = Math.atan2(P.y - c.y, P.x - c.x);
+  if (c.gunCd > 0 || S.search || d > 950 || d < 90 || Math.abs(angDiff(c.a, aim)) > 0.3) return;
+  c.gunCd = rand(200, 260);
+  const mx = c.x + Math.cos(c.a) * c.m.l * 0.75,
+    my = c.y + Math.sin(c.a) * c.m.l * 0.75;
+  spawnBullet(mx, my, aim + rand(-0.03, 0.03), 13, 'cop', 80, 80);
+  S.bullets[S.bullets.length - 1].boom = 150;
+  lightFlash(mx, my, 160, 12, FLASH_COL.fire);
+  if (d < 1200) sfxBoom(Math.max(0.3, 1 - d / 1200));
+  S.shake = Math.max(S.shake || 0, 6);
 }
 
 /**
@@ -131,6 +162,18 @@ function roadblock(model) {
       Object.assign(v, { cop: true, siren: true, block: true, deployed: true });
       S.cars.push(v);
     }
+    // barrage militaire : une rangée de blocs de béton en travers de la rue, devant les véhicules
+    if (MODELS[model].army)
+      for (let q = -2; q <= 2; q++) {
+        const g = makeCar(
+          'beton',
+          horiz ? at - dir * 70 : RC(k) + q * 30,
+          horiz ? RC(k) + q * 30 : at - dir * 70,
+          horiz ? PI / 2 : 0,
+        );
+        Object.assign(g, { cop: true, block: true, deployed: true, locked: true, siren: false });
+        S.cars.push(g);
+      }
     const type = crewOf(MODELS[model]);
     for (const s of [-1, 1]) {
       const p = makePed(type, bx + (horiz ? dir * 30 : s * 45), by + (horiz ? s * 45 : dir * 30));

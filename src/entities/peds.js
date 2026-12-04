@@ -1,15 +1,15 @@
 // Piétons : civils, manifestants, CRS, policiers et RAID.
-import { sfxGun, sfxHit } from '../audio/audio.js';
+import { sfxGun, sfxHit, sfxWeapon } from '../audio/audio.js';
 import { M, S, player, pp, viewR } from '../core/state.js';
 import { PI, TAU, angDiff, clamp, hyp, pick, rand, ri } from '../core/utils.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { navTarget } from '../world/navigation.js';
 import { carDamage } from './vehicles.js';
-import { popText, spawnBullet, throwNade } from '../systems/effects.js';
+import { FLASH_COL, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
 import { PARVIS_WALK, blocks, collideCircle, los, nearestBlock, nearestS, perimPos } from '../world/city.js';
 import { NB, ORIGIN, RC, RING } from '../world/layout.js';
-import { DISPATCH, searchPoint } from '../systems/wanted.js';
+import { DISPATCH, searchPoint, searchSpread } from '../systems/wanted.js';
 import { BRIDGE_WALKS } from '../world/seine.js';
 import { QUAY_WALKS } from '../world/quais.js';
 import { PEDESTRIAN_WALKS } from '../world/roads.js';
@@ -72,6 +72,7 @@ const CIV_IDLE = [
   "T'as vu le prix du beurre ?",
 ];
 const CRS_SAY = ['DISPERSEZ-VOUS !', 'RECULEZ !', 'ON NE BOUGE PAS !'];
+const MIL_SAY = ['Contact !', 'Feu à volonté !', 'Cible en vue !', 'Rompez !', 'Vigipirate, niveau max !'];
 const COP_SAY = ['Police ! Pas un geste !', 'Vos papiers !', 'Contrôle de police !', 'Arrêtez-vous !'];
 function makePed(type, x, y) {
   const p = {
@@ -81,7 +82,7 @@ function makePed(type, x, y) {
     a: Math.random() * TAU,
     vx: 0,
     vy: 0,
-    hp: type === 'raid' ? 220 : type === 'crs' ? 140 : type === 'cop' ? 80 : 40,
+    hp: type === 'mil' ? 260 : type === 'raid' ? 220 : type === 'crs' ? 140 : type === 'cop' ? 80 : 40,
     state: 'walk',
     t: Math.random() * 100,
     timer: 0,
@@ -138,6 +139,12 @@ function makePed(type, x, y) {
     p.shirt = '#151515';
     p.pants = '#151515';
   }
+  if (type === 'mil') {
+    p.state = 'chase';
+    p.shirt = pick(['#4b5320', '#55603a']);
+    p.pants = '#3e4530';
+    p.rocket = Math.random() < 0.25; // un sur quatre porte un lance-roquettes
+  }
   return p;
 }
 function say(p, s) {
@@ -165,7 +172,7 @@ function scare(p, tx, ty) {
     if (Math.random() < 0.25) say(p, pick(CIV_SAY));
   }
 }
-const LAW = new Set(['cop', 'crs', 'raid']);
+const LAW = new Set(['cop', 'crs', 'raid', 'mil']);
 const isLaw = (p) => LAW.has(p.type);
 function copsNear(e, r) {
   for (const c of S.cars) if (c.cop && !c.wreck && hyp(c.x - e.x, c.y - e.y) < r) return true;
@@ -177,7 +184,8 @@ const COP_SEES = 840, // ~60 m, sans bâtiment entre les deux
 /** Un agent ou une voiture de police voit-il le joueur (distance et aucun immeuble entre les deux) ? */
 function copSees(P) {
   for (const c of S.cars)
-    if (c.cop && !c.wreck && hyp(c.x - P.x, c.y - P.y) < COP_SEES && los(c.x, c.y, P.x, P.y)) return true;
+    if (c.cop && !c.wreck && !c.m.beton && hyp(c.x - P.x, c.y - P.y) < COP_SEES && los(c.x, c.y, P.x, P.y))
+      return true;
   for (const p of S.peds)
     if (
       isLaw(p) &&
@@ -219,7 +227,7 @@ function updCall(dt) {
 function hitPed(p, dmg, kx, ky, src, kt) {
   if (p.state === 'dead') return;
   const alive = p.hp > 0;
-  p.hp -= p.type === 'raid' ? dmg * 0.5 : p.type === 'crs' ? dmg * 0.6 : dmg;
+  p.hp -= p.type === 'raid' || p.type === 'mil' ? dmg * 0.5 : p.type === 'crs' ? dmg * 0.6 : dmg;
   p.vx = kx;
   p.vy = ky;
   p.spin = rand(-0.25, 0.25);
@@ -474,22 +482,44 @@ function updCop(p, dt) {
     if (!S.search && los(p.x, p.y, P.x, P.y)) fire(p, hyp(P.x - p.x, P.y - p.y));
     return;
   }
-  chaseP(p, dt, p.type === 'raid' ? 1.8 : 1.95);
+  chaseP(p, dt, p.type === 'raid' || p.type === 'mil' ? 1.8 : 1.95);
 }
 /** Tir selon le niveau : pistolet à partir de 2 étoiles, rafales de fusil d'assaut pour le RAID. */
 function fire(p, dP) {
   const lvl = DISPATCH[S.wanted];
   if (!lvl.shoot || p.cd > 0) return;
   const P = pp(),
-    raid = p.type === 'raid';
+    raid = p.type === 'raid' || p.type === 'mil';
+  if (p.rocket && dP > 120 && dP < 650) {
+    // roquette : lente, explose à l'impact
+    const a = Math.atan2(P.y - p.y, P.x - p.x) + rand(-0.05, 0.05);
+    spawnBullet(p.x + Math.cos(a) * 12, p.y + Math.sin(a) * 12, a, 9, 'cop', 40, 80);
+    S.bullets[S.bullets.length - 1].boom = 110;
+    lightFlash(p.x + Math.cos(a) * 12, p.y + Math.sin(a) * 12, 70, 9, FLASH_COL.muzzle);
+    p.cd = rand(170, 230);
+    if (dP < 700) sfxWeapon('lrac');
+    return;
+  }
   if (dP > (raid ? 520 : 360)) return;
   const a0 = Math.atan2(P.y - p.y, P.x - p.x);
-  for (let k = 0; k < (raid ? 3 : 1); k++) {
+  const mil = p.type === 'mil';
+  for (let k = 0; k < (mil ? 4 : raid ? 3 : 1); k++) {
     const a = a0 + rand(-0.13, 0.13);
-    spawnBullet(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, a, raid ? 14 : 12, 'cop', raid ? 12 : 9);
+    spawnBullet(
+      p.x + Math.cos(a) * 10,
+      p.y + Math.sin(a) * 10,
+      a,
+      raid ? 14 : 12,
+      'cop',
+      mil ? 13 : raid ? 12 : 9,
+    );
   }
+  lightFlash(p.x + Math.cos(a0) * 12, p.y + Math.sin(a0) * 12, 45, 5, FLASH_COL.muzzle);
   p.cd = raid ? rand(60, 80) : S.wanted >= 3 ? rand(40, 60) : rand(55, 85);
-  if (dP < 600) sfxGun(raid ? 0.6 : 0.45);
+  if (dP < 600) {
+    if (raid) sfxWeapon(p.type === 'mil' ? 'famas' : 'aa52');
+    else sfxGun(0.45);
+  }
 }
 function leave(p, dt) {
   const P = pp(),
@@ -510,7 +540,7 @@ function chaseP(p, dt, spd) {
   }
   // en fouille, chacun inspecte son coin autour de la dernière position connue, sans courir
   const search = S.search,
-    P = search ? searchPoint(p, S.lkx, S.lky) : pp(),
+    P = search ? searchPoint(p, S.lkx, S.lky, Math.random, searchSpread(S.calm) * 0.6) : pp(),
     nav = navTarget(p, P),
     tx = nav ? nav.x : P.x,
     ty = nav ? nav.y : P.y,
@@ -552,7 +582,7 @@ function chaseP(p, dt, spd) {
       if (dP < 600) sfxGun(0.3);
     }
   } else if (!nav) fire(p, dP);
-  if (Math.random() < 0.003) say(p, pick(p.type === 'crs' ? CRS_SAY : COP_SAY));
+  if (Math.random() < 0.003) say(p, pick(p.type === 'crs' ? CRS_SAY : p.type === 'mil' ? MIL_SAY : COP_SAY));
 }
 function spawnCiv(P, init) {
   for (let t = 0; t < 12; t++) {
@@ -605,6 +635,7 @@ function spawnCrs(slot, x, y) {
 
 export {
   CHANTS,
+  MIL_SAY,
   COP_SAY,
   CRS_SAY,
   copSees,

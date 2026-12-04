@@ -11,6 +11,7 @@ const S = {
   peds: [],
   bullets: [],
   parts: [],
+  fw: [], // feux d'artifice : fusées et étoiles, en 3D (z : altitude)
   texts: [],
   pickups: [],
   gas: [],
@@ -63,7 +64,18 @@ const player = {
   owned: { fists: true },
   cars: [], // modèles achetés à la concession
   boulMode: 'pointer',
-  ammo: { pistol: 0, shotgun: 0, frf2: 0, famas: 0, aa52: 0, petanque: 0, grenade: 0, lrac: 0, mortier: 0 },
+  ammo: {
+    pistol: 0,
+    shotgun: 0,
+    frf2: 0,
+    famas: 0,
+    aa52: 0,
+    petanque: 0,
+    grenade: 0,
+    lrac: 0,
+    mortier: 0,
+    artifice: 0,
+  },
   permis: 12,
   look: 'mariniere', // tenue achetée à la friperie
   homes: [], // biens immobiliers (loyers)

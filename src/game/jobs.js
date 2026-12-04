@@ -3,7 +3,7 @@
 import { sfxCoin } from '../audio/audio.js';
 import { S, player, pp } from '../core/state.js';
 import { fmt, hyp, pick, rand, ri } from '../core/utils.js';
-import { addWanted, enterCar, exitCar } from '../entities/player.js';
+import { addWanted, enterCar, exitCar, goArmy } from '../entities/player.js';
 import { MODELS, makeCar, spawnTraffic } from '../entities/vehicles.js';
 import { popText } from '../systems/effects.js';
 import {
@@ -112,6 +112,19 @@ const nameOf = (k) => MODELS[k]?.name || k;
 function startJob(kind) {
   if (S.job) return "!T'as déjà un boulot en cours.";
   const P = pp();
+  if (kind === 'nuke') {
+    const q = spot(P, 1200, 2600);
+    if (!q) return '!Le contact ne répond pas. Repasse plus tard.';
+    S.job = {
+      kind,
+      icon: '🕶️',
+      label: `Bouton rouge 1/3 : retrouve le barbouze (${q.name})`,
+      ...q,
+      t: 15 * MIN,
+      step: 0,
+    };
+    return "🕶️ « T'as entendu parler de la mallette ? » Un contact t'attend. Suis le GPS.";
+  }
   if (kind === 'grec') {
     const q = spot(P, 700, 1e9);
     if (!q) return '!Pas de commande pour le moment.';
@@ -279,6 +292,37 @@ function startJob(kind) {
 }
 
 const STEP = {
+  // quête du bouton rouge : le contact, le fourgon de l'armée et sa mallette, puis le bunker (6e étoile)
+  nuke(j, P, near) {
+    if (j.t <= 0) return fail('☢️ Le contact a disparu, la mallette aussi. Tant mieux, peut-être.');
+    if (!near) return;
+    if (j.step === 0) {
+      const q = spot(P, 1400, 2800);
+      if (!q) return;
+      const v = makeCar('vab', q.x, q.y, rand(0, Math.PI * 2));
+      Object.assign(v, { parked: true, locked: true });
+      S.cars.push(v);
+      Object.assign(j, q, {
+        step: 1,
+        van: v,
+        label: `Bouton rouge 2/3 : la mallette est dans un VAB (${q.name})`,
+      });
+      toast("🕶️ « Un VAB de l'armée est garé là-bas. La mallette est dedans. Tu ne m'as jamais vu. »");
+      return;
+    }
+    if (j.step === 1) {
+      const q = spot(P, 1600, 3200);
+      if (!q) return;
+      j.van.locked = false; // le VAB aussi, si tu veux
+      Object.assign(j, q, { step: 2, label: `Bouton rouge 3/3 : apporte la mallette au bunker (${q.name})` });
+      toast('💼 Mallette récupérée. Une alarme hurle : toute la police de Paris est à tes trousses !');
+      addWanted(3, 'Vol de la mallette nucléaire !', 5);
+      return;
+    }
+    S.job = null;
+    toast("🔴 Tu appuies sur le bouton rouge. Rien n'explose. Mais quelqu'un, quelque part, a très peur.");
+    goArmy('Le bouton rouge a été pressé !');
+  },
   tracts(j, P, near) {
     if (j.t <= 0) return fail('🗳️ Tu as jeté les tracts dans la Seine. Pas de paie.');
     if (!near) return;

@@ -36,7 +36,7 @@ let frameNo = 0;
 function render() {
   // carte d'ombres une image sur deux : le décor ne bouge pas, seules les ombres des voitures ont une image de retard
   sun.shadow.autoUpdate = false;
-  sun.shadow.needsUpdate = !sun.shadow.map || (frameNo++ & 1) === 0;
+  sun.shadow.needsUpdate = !sun.shadow.map || (sun.shadow.intensity > 0 && (frameNo++ & 1) === 0);
   const t0 = performance.now();
   sync3D();
   syncGps3D();

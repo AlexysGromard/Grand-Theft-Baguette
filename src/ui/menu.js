@@ -1,5 +1,5 @@
 // Écran titre (continuer / nouvelle partie), menu pause avec réglages, bandeau d'erreur.
-import { applyVolume, initAudio } from '../audio/audio.js';
+import { applyVolume, initAudio, pauseAudio } from '../audio/audio.js';
 import { applyRadioVolume } from '../audio/radio.js';
 import { moveKeys, onSettingsChange, setSetting, settings } from '../core/settings.js';
 import { K, S, cam, mouse, player } from '../core/state.js';
@@ -25,7 +25,7 @@ function controlsHTML() {
     ],
     [
       'Au volant',
-      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('C')} maintenu regarder derrière · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations)`,
+      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('C')} maintenu regarder derrière · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations) · ${kbd(m.sigL)} ${kbd('X')} clignotants · ${kbd('K')} warnings · ${kbd('L')} pleins phares · ${kbd('Espace')} + ${kbd(m.up)} burn · ${kbd('Maj')} wheeling (moto)`,
     ],
     [
       'Partout',
@@ -94,6 +94,7 @@ function syncForm() {
 
 function setPaused(v) {
   S.paused = v;
+  pauseAudio(v);
   $('pause').classList.toggle('hidden', !v);
   if (v) {
     closeWheel();

@@ -1,5 +1,5 @@
 // Projectiles, lacrymos, particules et textes flottants.
-import { sfxClack, sfxFirework, sfxNoise, sfxThud } from '../audio/audio.js';
+import { sfxBoom, sfxClack, sfxFirework, sfxNoise, sfxThud } from '../audio/audio.js';
 import { S, cam, player, pp } from '../core/state.js';
 import { TAU, hyp, pick, rand } from '../core/utils.js';
 import { isLaw, hitPed } from '../entities/peds.js';
@@ -10,6 +10,13 @@ import { UNITS_PER_METER } from '../world/layout.js';
 import { THROW, landBoule, pickBoules, stepBoules } from './petanque.js';
 
 /* projectiles & effets */
+// éclairs lumineux au sol (explosions, tirs, feux d'artifice), dessinés et éteints par render/three/daynight.js
+const FLASHES = [];
+const FLASH_COL = { fire: { r: 1, g: 0.55, b: 0.15 }, muzzle: { r: 1, g: 0.85, b: 0.45 } };
+/** k : intensité (1 = explosion). */
+function lightFlash(x, y, r, life, col = FLASH_COL.fire, k = 1) {
+  if (FLASHES.length < 40) FLASHES.push({ x, y, r, life, max: life, col, k });
+}
 function spawnBullet(x, y, a, sp, owner, dmg, life) {
   S.bullets.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: life || 45, owner, dmg });
 }
@@ -69,11 +76,78 @@ function updBullets(dt) {
     // roquette : explose à l'impact ou en bout de course
     if (b.boom && b.life <= 0 && !b.done) {
       b.done = true;
-      blast(b.x, b.y, b.boom, 'player');
+      blast(b.x, b.y, b.boom, b.owner === 'player' ? 'player' : 'boom');
     }
   }
 }
 const FIREWORKS = ['#ff4d6d', '#ffd23f', '#3fa7d6', '#7fe08a', '#c77dff', '#ffffff'];
+const rgb = (h) => ({
+  r: parseInt(h.slice(1, 3), 16) / 255,
+  g: parseInt(h.slice(3, 5), 16) / 255,
+  b: parseInt(h.slice(5, 7), 16) / 255,
+});
+/** Fusée de feu d'artifice : monte en biais vers où l'on vise, éclate en gerbe à 300-450 de haut. */
+function launchFirework(x, y, fx, fy) {
+  S.fw.push({
+    x,
+    y,
+    z: 20,
+    vx: fx * 2.2,
+    vy: fy * 2.2,
+    vz: 8.5,
+    fuse: rand(36, 46),
+    col: rgb(pick(FIREWORKS)),
+  });
+}
+function updFireworks(dt) {
+  const born = [];
+  for (const s of S.fw) {
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.z += s.vz * dt;
+    if (s.fuse !== undefined) {
+      s.vz -= 0.1 * dt;
+      s.fuse -= dt;
+      // traînée d'étincelles derrière la fusée
+      if (Math.random() < 0.8)
+        born.push({ x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: -0.5, life: 14, max: 14, col: rgb('#ffcc66') });
+      if (s.fuse <= 0) {
+        s.life = 0;
+        const two = Math.random() < 0.4 ? rgb(pick(FIREWORKS)) : s.col;
+        for (let i = 0; i < 90; i++) {
+          const u = rand(-1, 1),
+            t = rand(0, TAU),
+            r = Math.sqrt(1 - u * u),
+            v = rand(3.2, 4.2);
+          born.push({
+            x: s.x,
+            y: s.y,
+            z: s.z,
+            vx: r * Math.cos(t) * v,
+            vy: r * Math.sin(t) * v,
+            vz: u * v,
+            life: rand(80, 120),
+            max: 120,
+            col: i % 2 ? s.col : two,
+          });
+        }
+        lightFlash(s.x, s.y, 260, 35, s.col, 0.3); // reflet coloré au sol, discret
+        if (near(s.x, s.y)) {
+          sfxBoom(0.25);
+          sfxFirework();
+        }
+      }
+      continue;
+    }
+    const f = Math.pow(0.95, dt);
+    s.vx *= f;
+    s.vy *= f;
+    s.vz = s.vz * f - 0.035 * dt;
+    s.life -= dt;
+  }
+  S.fw = S.fw.filter((s) => (s.fuse !== undefined ? s.life !== 0 : s.life > 0)).concat(born);
+  if (S.fw.length > 800) S.fw.splice(0, S.fw.length - 800);
+}
 /** kind : absent = lacrymo des CRS ; sinon boule, grenade ou mortier, lancés par le joueur. */
 function throwNade(x, y, tx, ty, kind, mode) {
   const th = mode ? THROW[mode] : { dur: kind === 'mortier' ? 80 : 50, h: kind === 'mortier' ? 120 : 60 };
@@ -177,6 +251,7 @@ function popText(x, y, s, c, size) {
   S.texts.push({ x, y, s, c: c || '#fff', life: 60, size: size || 16 });
 }
 function updParts(dt) {
+  if (S.fw.length) updFireworks(dt);
   for (const p of S.parts) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
@@ -281,6 +356,10 @@ function updDebris(dt) {
 }
 
 export {
+  FLASHES,
+  FLASH_COL,
+  launchFirework,
+  lightFlash,
   popText,
   sparks,
   spawnBullet,

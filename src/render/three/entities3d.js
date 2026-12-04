@@ -14,6 +14,8 @@ import { RADIUS } from '../../systems/petanque.js';
 import { PROPS } from '../../world/props.js';
 import { hideStatic } from './staticMerge.js';
 import { LOOKS } from '../../systems/poi.js';
+import { daylight } from '../../systems/daynight.js';
+import { signalLit } from '../../entities/vehicles.js';
 
 /* ---------- voitures et piétons : pièces instanciées ---------- */
 // Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
@@ -55,7 +57,15 @@ const LIGHTS = {
   blueOff: color(0x1d2f66),
   redOn: color(0xff3030),
   redOff: color(0x5a1010),
+  tailNight: color(0xc41c1c), // feux de position la nuit
+  sig: color(0xffa21a),
 };
+/** Clignotants aux quatre coins : allumés seulement quand ils clignotent (rien à dessiner sinon). */
+function indicators(add, xf, xr, y, z, s = 1.3) {
+  for (const x of [xf, xr])
+    for (const sz of [-1, 1])
+      add('light', null, x, y, sz * z, s * 0.8, s, s * 1.3, 0, 0, { dyn: sz < 0 ? 'sigL' : 'sigR' });
+}
 
 const _p = new T.Vector3(),
   _s = new T.Vector3(),
@@ -116,6 +126,7 @@ function motoParts(c, col, parts, add) {
   add('box', '#26282c', L * 0.27, 17, 0, 1.2, 1.2, W * (moby ? 1.6 : 1.4)); // guidon
   add('light', '#fff6c2', L * 0.39, 14, 0, 1, moby ? 2 : 3, moby ? 2 : 3.4);
   add('light', null, -L * 0.43, 14, 0, 0.6, 1.5, 2.5, 0, 0, { dyn: 'tail' });
+  if (!velo) indicators(add, L * 0.38, -L * 0.42, 15.5, W * 0.38, 1);
   if (sport) {
     add('box', col, L * 0.3, 14, 0, L * 0.16, 8, W * 0.82, 0, 0.5); // carénage
     add('box', GLASS, L * 0.24, 19, 0, L * 0.06, 4, W * 0.6, 0, 0.7); // bulle
@@ -148,6 +159,7 @@ function scooterParts(c, col, parts, add) {
   add('box', '#2b2b2b', -L * 0.16, 10.5, 0, L * 0.36, 2, W * 0.6); // selle
   add('box', '#26282c', L * 0.33, 17, 0, 1.2, 1.2, W * 1.5); // guidon
   add('light', '#fff6c2', L * 0.37, 13, 0, 0.8, 2, 3);
+  indicators(add, L * 0.36, -L * 0.36, 11, W * 0.38, 1);
   for (const x of [-L * 0.34, L * 0.36]) {
     add('cyl', '#151515', x, 3.4, 0, 3.4, 2.2, 3.4, PI / 2);
     add('cyl', '#b9bec6', x, 3.4, 0, 1.8, 2.4, 1.8, PI / 2);
@@ -218,6 +230,12 @@ function carParts(c, col) {
   };
   const build = HEAVY[m.body] || carBody;
   const roofY = build({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads });
+  if (!dead && !m.army && !m.beton) {
+    // à la hauteur des feux arrière que le modèle vient de poser
+    const tail = parts.find((p) => p.dyn === 'tail'),
+      ty = tail ? tail.m.elements[13] : base + 8;
+    indicators(add, L / 2 + 0.4, -L / 2 - 0.5, ty + 1.6, Wd / 2 - 1.2);
+  }
   if (!dead && m.police) {
     const van = m.body === 'van',
       rx = van ? L / 2 - L * (m.nose || 0.15) - 5 : -L * 0.06,
@@ -665,6 +683,30 @@ const CUSTOM = {
 };
 /* utilitaires et poids lourds (+x = l'avant, +z = le côté droit, celui des portes du bus) */
 const HEAVY = {
+  /** Char Leclerc : chenilles et galets, caisse basse, tourelle et long canon. */
+  tank({ L, Wd, base, dead, col, add, tails }) {
+    const dark = shade(col, -0.22);
+    for (const sz of [-1, 1]) {
+      add('box', '#2a2a26', 0, base + 4, sz * (Wd / 2 - 4), L * 0.96, 8, 8); // chenille
+      for (let i = -3; i <= 3; i++)
+        add('cyl', '#3a3a34', i * L * 0.13, base + 3.5, sz * (Wd / 2 - 4), 3.4, 8.6, 3.4, PI / 2); // galets
+    }
+    add('box', col, 0, base + 11, 0, L, 7, Wd - 2); // caisse
+    add('box', dark, L / 2 - 6, base + 9, 0, 12, 4, Wd - 4); // glacis avant
+    add('box', col, -L * 0.08, base + 18, 0, L * 0.42, 7, Wd * 0.62); // tourelle
+    add('box', dark, -L * 0.27, base + 18, 0, L * 0.06, 5, Wd * 0.55); // panier arrière
+    add('cyl', dark, L * 0.4, base + 18.5, 0, 1.7, L * 0.66, 1.7, 0, PI / 2); // canon
+    add('cyl', '#222', L * 0.73, base + 18.5, 0, 2.3, 4, 2.3, 0, PI / 2); // frein de bouche
+    add('cyl', '#222', -L * 0.02, base + 23, Wd * 0.12, 1.4, 3, 1.4); // tourelleau
+    if (!dead) tails(base + 11, 1.6, 2, Wd / 2 - 3);
+  },
+  /** Bloc de béton de barrage (GBA) : base large, haut étroit, bandes rouges et blanches. */
+  beton({ L, Wd, col, add }) {
+    add('box', col, 0, 2, 0, L, 4, Wd);
+    add('box', col, 0, 7, 0, L, 6, Wd * 0.5);
+    for (let i = -2; i <= 2; i++)
+      add('box', i % 2 ? '#f2f2f2' : '#d63a30', (i * L) / 5, 8, Wd * 0.26, L / 5, 2, 0.3);
+  },
   /** Fourgon : capot court, pare-brise incliné, caisse haute (Kangoo, Trafic, Master, fourgon CRS). */
   van({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads }) {
     const bh = m.bh,
@@ -842,6 +884,10 @@ const HELD = {
     ['cyl', '#f2f2f2', 6.9, 14.6, 6.6, 2.5, 2, 2.5, 0, PI / 2 - 0.5],
     ['cyl', '#c8102e', 8.6, 15.5, 6.6, 2.5, 2, 2.5, 0, PI / 2 - 0.5],
   ],
+  artifice: [
+    ['cyl', '#ffd23f', 6, 16, 6.6, 1.6, 9, 1.6, 0, 0.3], // fusée tenue pointée vers le ciel
+    ['cyl', '#c8102e', 5.6, 21, 6.6, 1.7, 2, 1.7, 0, 0.3],
+  ],
   petanque: [['sphere', '#b9bec6', 5, 12, 6.6, 2, 2, 2]],
   grenade: [
     ['sphere', '#3b4a2a', 5, 12, 6.6, 1.8, 2.2, 1.8],
@@ -866,6 +912,12 @@ function pedParts(p, weapon) {
   } else if (p.type === 'cop') {
     add('cyl', '#1a2547', 0, 23.6, 0, 3.9, 2.2, 3.9);
     add('box', '#111', 3.6, 22.8, 0, 3, 0.8, 6);
+  } else if (p.type === 'mil') {
+    add('sphere', '#4f5a33', 0, 21.4, 0, 4.7, 4.4, 4.7); // casque
+    add('box', '#3e4530', 0, 13, 0, 5.8, 7, 10.8); // gilet de combat
+    if (p.rocket)
+      add('cyl', '#4a5a3a', 1, 22, -3.5, 2.4, 24, 2.4, 0, PI / 2); // lance-roquettes sur l'épaule
+    else add('box', '#1a1a1a', 7, 13, 3.5, 12, 2, 2); // FAMAS
   } else if (p.type === 'raid') {
     add('sphere', '#111', 0, 21.3, 0, 4.6, 4.6, 4.6); // casque
     add('box', '#1c2a38', 3.6, 21, 0, 1, 2.2, 5.5); // visière
@@ -873,7 +925,7 @@ function pedParts(p, weapon) {
     add('box', '#1a1a1a', 7, 13, 3.5, 13, 2, 2); // fusil d'assaut
   } else if (p.hat === 'beret') add('cyl', '#151515', -0.4, 23.6, 0, 4.3, 1.6, 4.3, 0, 0.15);
   else if (p.hairStyle !== 'chauve') add('sphere', p.hair || '#2b1d12', -0.8, 21.4, 0, 3.8, 3.8 * 0.8, 3.8);
-  if (p.hairStyle === 'long' && p.type !== 'crs' && p.type !== 'cop' && p.type !== 'raid')
+  if (p.hairStyle === 'long' && !['crs', 'cop', 'raid', 'mil'].includes(p.type))
     add('box', p.hair || '#2b1d12', -2.6, 18, 0, 2.6, 8, 7.2); // cheveux longs dans le dos
   // accessoires des passants (+x = devant eux, z = sur le côté)
   const ac = p.accColor;
@@ -980,7 +1032,7 @@ function drawPigeons() {
 }
 
 /** Place les pièces d'une voiture dans les réserves. */
-function drawCar(c, blink) {
+function drawCar(c, blink, night) {
   const col = c.wreck ? '#2b2623' : c.color,
     key =
       col + (c.tuned ? 't' : '') + (c.m.scooter ? (c.player ? 'p' + player.look : c.driver ? 'd' : '') : '');
@@ -991,23 +1043,30 @@ function drawCar(c, blink) {
   _q.setFromEuler(_e.set(0, -c.a, 0));
   _base.compose(_p.set(c.x, groundY(c.x, c.y, c.low), c.y), _q, _s.set(1, 1, 1));
   // caisse inclinée (roulis, tangage) autour de l'axe des roues ; les roues restent au sol
-  _q.setFromEuler(_e.set(c.roll || 0, 0, c.pitch || 0));
+  _q.setFromEuler(_e.set(c.roll || 0, 0, (c.pitch || 0) + (c.wheelie || 0)));
   _pivot.compose(_p.set(0, 0, 0), _q, _s.set(1, 1, 1));
-  // le scooter se couche autour de ses points de contact au sol, une voiture penche autour de ses essieux
-  const pivotY = c.m.scooter ? 0 : AXLE;
+  // le scooter se couche autour de ses points de contact au sol, une voiture penche autour de ses essieux ;
+  // en wheeling, la moto se cabre autour de sa roue arrière
+  const pivotY = c.m.scooter ? 0 : AXLE,
+    pivotX = c.wheelie ? -c.m.l * 0.36 : 0;
   _body
-    .makeTranslation(0, pivotY, 0)
+    .makeTranslation(pivotX, pivotY, 0)
     .multiply(_pivot)
-    .multiply(_unpivot.makeTranslation(0, -pivotY, 0));
+    .multiply(_unpivot.makeTranslation(-pivotX, -pivotY, 0));
   _bodyBase.multiplyMatrices(_base, _body);
+  const sig = signalLit(c) ? c.sig : 0;
   for (const part of c.__parts) {
     if (part.wheel) {
       POOL[part.pool].push(_world.multiplyMatrices(_base, wheelMatrix(c, part)), part.color);
       continue;
     }
     let col = part.color;
-    if (part.dyn === 'tail') col = c.brake ? LIGHTS.tailOn : LIGHTS.tailOff;
-    else if (part.dyn === 'blue') col = c.siren && blink ? LIGHTS.blueOn : LIGHTS.blueOff;
+    if (part.dyn === 'tail')
+      col = c.brake ? LIGHTS.tailOn : night && !c.wreck ? LIGHTS.tailNight : LIGHTS.tailOff;
+    else if (part.dyn === 'sigL' || part.dyn === 'sigR') {
+      if (!sig || (sig !== 2 && sig !== (part.dyn === 'sigL' ? -1 : 1))) continue;
+      col = LIGHTS.sig;
+    } else if (part.dyn === 'blue') col = c.siren && blink ? LIGHTS.blueOn : LIGHTS.blueOff;
     else if (part.dyn === 'red') col = c.siren && !blink ? LIGHTS.redOn : LIGHTS.redOff;
     POOL[part.pool].push(_world.multiplyMatrices(_bodyBase, part.m), col);
   }
@@ -1022,7 +1081,7 @@ const AXLE = 3.6,
 /** Matrice locale d'une roue (pneu ou barre d'enjoliveur) : braquage pour l'avant, rotation selon la vitesse. */
 function wheelMatrix(c, part) {
   const w = part.wheel,
-    steer = w.front ? c.wheelSteer || 0 : 0,
+    steer = w.front ? -(c.wheelSteer || 0) : 0, // rotation positive autour de y = vers la gauche de la voiture
     spin = -(c.wheelSpin || 0);
   _e.set(PI / 2, steer, spin, 'YZX');
   _q.setFromEuler(_e);
@@ -1069,6 +1128,15 @@ const emoPool = (e) =>
   ));
 const _ring = new T.Matrix4(),
   WHITE = new T.Color(1, 1, 1);
+// point rond et doux pour toutes les particules (sans texture, un point est un carré)
+const DOT = ctex(32, 32, (g) => {
+  const r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.5, 'rgba(255,255,255,.7)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 32, 32);
+});
 function mkPts(size, color, add, op) {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(new Float32Array(800 * 3), 3));
@@ -1077,6 +1145,7 @@ function mkPts(size, color, add, op) {
     new T.PointsMaterial({
       size,
       color,
+      map: DOT,
       transparent: true,
       opacity: op,
       depthWrite: false,
@@ -1094,6 +1163,40 @@ const PT = {
   gas: mkPts(18, 0xe3f0da, false, 0.3),
   bullet: mkPts(4, 0xfff2a0, true, 1),
 };
+// feux d'artifice : étoiles colorées (une couleur par point), qui pâlissent en tombant
+const fwGeo = new T.BufferGeometry();
+fwGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(800 * 3), 3));
+fwGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(800 * 3), 3));
+const fwPts = new T.Points(
+  fwGeo,
+  new T.PointsMaterial({
+    size: 14,
+    map: DOT,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    fog: false,
+  }),
+);
+fwPts.frustumCulled = false;
+scene.add(fwPts);
+function drawFireworks() {
+  const a = fwGeo.attributes.position.array,
+    col = fwGeo.attributes.color.array;
+  let n = 0;
+  for (const s of S.fw) {
+    if (n >= 800) break;
+    const k = s.fuse !== undefined ? 1 : Math.min(1, (s.life / s.max) * 1.6);
+    a.set([s.x, s.z, s.y], n * 3);
+    col.set([s.col.r * k, s.col.g * k, s.col.b * k], n * 3);
+    n++;
+  }
+  fwGeo.setDrawRange(0, n);
+  fwGeo.attributes.position.needsUpdate = true;
+  fwGeo.attributes.color.needsUpdate = true;
+  fwPts.visible = n > 0;
+}
 function fillPts(pts, list, fn) {
   const a = pts.geometry.attributes.position.array;
   let n = 0;
@@ -1205,11 +1308,12 @@ function drawBoats() {
 
 function sync3D() {
   FR++;
-  const blink = Math.floor(S.time / 8) % 2;
+  const blink = Math.floor(S.time / 8) % 2,
+    night = daylight(S.clock).day < 0.45;
   for (const pool of Object.values(POOL)) pool.begin();
   drawBoats();
   for (const c of S.cars)
-    if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink);
+    if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink, night);
   for (const p of S.peds) {
     if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
     if (!p.__parts) p.__parts = pedParts(p);
@@ -1237,6 +1341,7 @@ function sync3D() {
   }
   drawPigeons();
   drawBoules();
+  drawFireworks();
   drawDebris();
   for (const p of S.broken.splice(0)) hideStatic(PROPS.indexOf(p));
   for (const pool of Object.values(POOL)) pool.end();

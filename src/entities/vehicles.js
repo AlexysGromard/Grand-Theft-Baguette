@@ -1,5 +1,5 @@
 // Modèles de voitures, physique, collisions, dégâts et trafic.
-import { sfxBoom, sfxCrash, sfxHonk, sfxScrape, sfxThump } from '../audio/audio.js';
+import { sfxBeep, sfxBoom, sfxCrash, sfxHonk, sfxScrape, sfxThump } from '../audio/audio.js';
 import { K, S, cam, player, viewR } from '../core/state.js';
 import { PI, angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
@@ -10,7 +10,7 @@ import { hitPed, makePed, say, witnessBlast } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
 import { toast } from '../game/objectives.js';
-import { debris, popText, sparks } from '../systems/effects.js';
+import { debris, lightFlash, popText, sparks } from '../systems/effects.js';
 import { PROPS, TOUGH, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { ANG, DX, DY, KMH, LANE, NB, RC, RING } from '../world/layout.js';
@@ -564,6 +564,63 @@ const MODELS = {
     raid: true,
     colors: ['#151515'],
   },
+  // armée (6e étoile, cachée) : ni à vendre ni dans le trafic
+  vab: {
+    name: "VAB de l'armée de Terre",
+    nick: 'transport de troupes, lent mais increvable',
+    l: 46,
+    w: 20,
+    acc: 0.13,
+    kmh: 95,
+    turn: 0.036,
+    grip: 0.24,
+    mass: 9,
+    fragile: 0.22,
+    body: 'van',
+    bh: 21,
+    nose: 0.24,
+    sound: 'diesel',
+    roll: 0.7,
+    army: true,
+    colors: ['#4b5320'],
+  },
+  leclerc: {
+    name: 'Char Leclerc',
+    nick: '56 tonnes de mauvaise humeur',
+    l: 66,
+    w: 28,
+    acc: 0.1,
+    kmh: 70,
+    turn: 0.03,
+    grip: 0.35,
+    mass: 40,
+    fragile: 0.05,
+    body: 'tank',
+    bh: 12,
+    sound: 'diesel',
+    roll: 0.25,
+    army: true,
+    tank: true,
+    colors: ['#5b5e3a'],
+  },
+  // bloc de béton des barrages militaires (GBA) : posé, verrouillé, presque immobile
+  beton: {
+    name: 'Bloc de béton',
+    nick: 'GBA',
+    l: 26,
+    w: 9,
+    acc: 0,
+    kmh: 1,
+    turn: 0,
+    grip: 1,
+    mass: 60,
+    fragile: 0,
+    body: 'beton',
+    bh: 8,
+    sound: 'diesel',
+    beton: true,
+    colors: ['#b8b4aa'],
+  },
   // fourgon blindé des braquages (game/jobs.js) : ni à vendre ni dans le trafic
   fourgon: {
     name: 'Fourgon blindé',
@@ -933,6 +990,7 @@ function blast(x, y, R0, src, skip = null, report = src === 'player') {
     sfxBoom(1 - dc / 900);
   }
   popText(x, y - 20, 'BOUM !', '#ff9f1a', 26);
+  lightFlash(x, y, R0 * 3, 45);
   for (const p of S.peds) {
     if (p.state === 'dead') continue;
     const d = hyp(p.x - x, p.y - y);
@@ -1471,7 +1529,10 @@ function updCar(c, dt) {
     });
   if (c.ai) {
     if (c.ring) updRing(c, dt);
-    else updTraffic(c, dt);
+    else {
+      updTraffic(c, dt);
+      aiSignal(c);
+    }
     return;
   }
   if (c.player) {
@@ -1493,8 +1554,18 @@ function updCar(c, dt) {
       dt,
       STEERING[settings.steering] || 1,
     );
-    carPhysics(c, thr, steer, !!K.Space, dt);
+    carPhysics(c, thr, steer, !!K.Space, dt, !!(K.ShiftLeft || K.ShiftRight));
     updEngine(c, dt);
+    // le clignotant s'arrête de lui-même une fois le virage pris, quand le volant revient au centre
+    if (
+      (c.sig === -1 || c.sig === 1) &&
+      Math.abs(angDiff(c.sigA ?? c.a, c.a)) > 1.1 &&
+      Math.abs(c.inSteer || 0) < 0.15
+    )
+      c.sig = 0;
+    const lit = signalLit(c);
+    if (c.sig && lit !== c.sigWas) sfxBeep(lit ? 1750 : 1250, 0.025, 'square', 0.035); // tic-tac
+    c.sigWas = lit;
   } else if (c.cop) updCopCar(c, dt);
   else {
     carPhysics(c, 0, 0, false, dt);
@@ -1505,7 +1576,7 @@ function updCar(c, dt) {
   }
   carProps(c);
   carWalls(c);
-  if (Math.abs(c.lat) > 1.5 || (c.player && K.Space && Math.abs(c.fwd) > 2.5)) addSkid(c);
+  if (c.burn || Math.abs(c.lat) > 1.5 || (c.player && K.Space && Math.abs(c.fwd) > 2.5)) addSkid(c);
   else c.skid = null;
   if (c.player) {
     player.x = c.x;
@@ -1522,7 +1593,7 @@ function addSkid(c) {
     w = c.m.w * 0.38;
   const pts = [bx + lx * w, by + ly * w, bx - lx * w, by - ly * w];
   // fumée de pneus, d'autant plus dense que la voiture glisse (seulement près de la caméra)
-  const slide = Math.min(1, (Math.abs(c.lat) - 1) / 2.5 + (c.hb ? 0.4 : 0));
+  const slide = c.burn ? 1 : Math.min(1, (Math.abs(c.lat) - 1) / 2.5 + (c.hb ? 0.4 : 0));
   if (slide > 0 && hyp(c.x - cam.x, c.y - cam.y) < 900 && Math.random() < slide * 0.7)
     for (const k of [1, -1])
       S.parts.push({
@@ -1530,9 +1601,9 @@ function addSkid(c) {
         y: by + ly * w * k + rand(-2, 2),
         vx: rand(-0.3, 0.3) - c.vx * 0.1,
         vy: rand(-0.3, 0.3) - c.vy * 0.1,
-        life: 45,
-        max: 45,
-        size: rand(6, 10),
+        life: c.burn ? 80 : 45,
+        max: c.burn ? 80 : 45,
+        size: c.burn ? rand(10, 16) : rand(6, 10),
         type: 'tire',
       });
   if (c.skid) {
@@ -1542,9 +1613,20 @@ function addSkid(c) {
   c.skid = pts;
 }
 
+/** Clignotant allumé à cet instant (environ 1,5 clignotement par seconde, comme une vraie voiture). */
+const signalLit = (c) => !!c.sig && Math.floor(S.time / 20) % 2 === 0;
+/** Trafic : clignotant du côté du prochain virage, dans les derniers mètres avant le carrefour. */
+function aiSignal(c) {
+  if (c.circ || c.turn === undefined || c.trig === undefined) return (c.sig = 0);
+  const along = c.dir % 2 === 0 ? c.x : c.y,
+    soon = Math.abs(along - c.trig) < 260;
+  c.sig = !soon ? 0 : c.turn === (c.dir + 1) % 4 ? 1 : c.turn === (c.dir + 3) % 4 ? -1 : 0;
+}
+
 export {
   MODELS,
   TRAFFIC,
+  signalLit,
   blast,
   carCircles,
   carDamage,

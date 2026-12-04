@@ -9,6 +9,8 @@ import {
   honkPlayer,
   interact,
   selectCategory,
+  toggleBeam,
+  toggleSignal,
   vehicleAction,
 } from './entities/player.js';
 import { cycleView, isThirdPerson, mouseLook, view } from './game/view.js';
@@ -100,6 +102,13 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyC' && player.car && S.running) view.lookBack = true; // regarder derrière (maintenu)
   if (e.code === 'KeyH' && player.car && S.running) honkPlayer();
+  if (player.car && S.running && !S.over) {
+    // touches physiques : Z/X en QWERTY, W/X en AZERTY, en bas à gauche du clavier
+    if (e.code === 'KeyZ') toggleSignal(-1);
+    if (e.code === 'KeyX') toggleSignal(1);
+    if (e.code === 'KeyK') toggleSignal(2);
+    if (e.code === 'KeyL') toggleBeam();
+  }
   if (e.code === 'KeyR' && player.car && S.running && !S.over) openWheel('radio');
   if ((e.code === 'KeyP' || e.code === 'Escape') && S.running && !S.over) setPaused(true);
   if (k === 'm' && S.running) {

@@ -406,7 +406,10 @@ function drawCopSight() {
     }
   for (const p of S.peds)
     if (
-      (p.type === 'cop' || p.type === 'raid' || (p.type === 'crs' && p.state === 'chase')) &&
+      (p.type === 'cop' ||
+        p.type === 'raid' ||
+        p.type === 'mil' ||
+        (p.type === 'crs' && p.state === 'chase')) &&
       p.state !== 'dead'
     ) {
       ctx.moveTo(p.x + COP_SIGHT, p.y);

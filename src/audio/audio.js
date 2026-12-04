@@ -79,9 +79,12 @@ function sfxNoise(d, v, freq, type) {
   s.start(t);
   s.stop(t + d + 0.02);
 }
+/** Tir d'un agent, plus ou moins loin (v : volume). */
 const sfxGun = (v) => {
-  sfxNoise(0.14, 0.4 * v, 3200, 'highpass');
-  sfxBeep(140, 0.08, 'square', 0.18 * v, 50);
+  sfxNoise(0.05, 0.42 * v, 4500, 'highpass');
+  sfxNoise(0.14, 0.3 * v, 1000);
+  sfxBeep(170, 0.09, 'sine', 0.24 * v, 45);
+  setTimeout(() => sfxNoise(0.4, 0.06 * v, 650), 70);
 };
 const sfxShotgun = () => {
   sfxNoise(0.35, 0.55, 1600);
@@ -96,29 +99,39 @@ const WSND = {
     ['n', 0, 0.09, 0.1, 5000, 'highpass'],
     ['b', 0, 2200, 0.07, 'sine', 0.04, 1200],
   ],
+  // détonation en trois couches : claquement aigu, corps du coup, grave qui pousse ; puis l'écho des façades
   pistol: [
-    ['n', 0, 0.14, 0.4, 3200, 'highpass'],
-    ['b', 0, 140, 0.08, 'square', 0.18, 50],
+    ['n', 0, 0.05, 0.45, 4500, 'highpass'],
+    ['n', 0, 0.14, 0.32, 1000],
+    ['b', 0, 170, 0.09, 'sine', 0.26, 45],
+    ['n', 70, 0.45, 0.07, 650],
   ],
   shotgun: [
-    ['n', 0, 0.35, 0.55, 1600],
-    ['b', 0, 90, 0.15, 'square', 0.2, 40],
-    ['b', 260, 2200, 0.03, 'square', 0.05], // pompe : clac-clac
-    ['b', 340, 1600, 0.03, 'square', 0.05],
+    ['n', 0, 0.06, 0.5, 3500, 'highpass'],
+    ['n', 0, 0.38, 0.55, 750],
+    ['b', 0, 85, 0.2, 'sine', 0.32, 35],
+    ['n', 110, 0.8, 0.12, 500],
+    ['b', 330, 2200, 0.03, 'square', 0.05], // pompe : clac-clac
+    ['b', 410, 1600, 0.03, 'square', 0.05],
   ],
   frf2: [
-    ['n', 0, 0.2, 0.6, 5200, 'highpass'],
-    ['b', 0, 120, 0.14, 'square', 0.24, 40],
-    ['n', 90, 0.7, 0.16, 800], // écho entre les immeubles
-    ['b', 600, 1900, 0.03, 'square', 0.05], // culasse
+    ['n', 0, 0.07, 0.6, 5200, 'highpass'],
+    ['n', 0, 0.22, 0.45, 1300],
+    ['b', 0, 120, 0.14, 'sine', 0.3, 40],
+    ['n', 90, 0.9, 0.16, 700], // écho entre les immeubles
+    ['b', 650, 1900, 0.03, 'square', 0.05], // culasse
   ],
   famas: [
-    ['n', 0, 0.07, 0.3, 4200, 'highpass'],
-    ['b', 0, 230, 0.05, 'square', 0.11, 90],
+    ['n', 0, 0.04, 0.36, 5000, 'highpass'],
+    ['n', 0, 0.09, 0.24, 1300],
+    ['b', 0, 190, 0.06, 'sine', 0.17, 60],
+    ['n', 45, 0.25, 0.05, 700],
   ],
   aa52: [
-    ['n', 0, 0.12, 0.42, 2000],
-    ['b', 0, 95, 0.09, 'square', 0.2, 40],
+    ['n', 0, 0.05, 0.4, 3800, 'highpass'],
+    ['n', 0, 0.13, 0.36, 900],
+    ['b', 0, 110, 0.09, 'sine', 0.24, 40],
+    ['n', 50, 0.3, 0.07, 600],
   ],
   petanque: [['n', 0, 0.2, 0.07, 1200, 'bandpass']],
   grenade: [
@@ -129,6 +142,10 @@ const WSND = {
     ['b', 0, 70, 0.3, 'sine', 0.35, 30],
     ['n', 0, 0.6, 0.4, 1100, 'bandpass'],
     ['b', 0, 300, 0.7, 'sawtooth', 0.04, 1400], // la roquette qui file
+  ],
+  artifice: [
+    ['n', 0, 0.12, 0.25, 900], // allumage
+    ['b', 60, 500, 1, 'sine', 0.05, 2400], // sifflement de la fusée qui monte
   ],
   mortier: [
     ['b', 0, 130, 0.16, 'sine', 0.35, 50], // ploc du départ
@@ -263,6 +280,12 @@ function updAudio(dt = 1) {
 }
 
 /** Applique le volume général et la coupure du son (touche M). */
+/** Pause : tout le son s'arrête (moteur, sirène, radio), et reprend là où il en était. */
+function pauseAudio(on) {
+  if (!AC) return;
+  if (on) AC.suspend();
+  else AC.resume();
+}
 function applyVolume() {
   if (MG) MG.gain.setTargetAtTime(S.muted ? 0 : settings.volume, AC.currentTime, 0.02);
 }
@@ -272,6 +295,7 @@ export {
   MG,
   applyVolume,
   initAudio,
+  pauseAudio,
   sfxAlert,
   sfxBeep,
   sfxBoom,

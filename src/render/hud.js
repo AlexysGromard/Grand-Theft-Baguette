@@ -8,6 +8,7 @@ import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
 import { drawMinimap } from '../ui/minimap.js';
 import { KMH, UNITS_PER_METER } from '../world/layout.js';
+import { signalLit } from '../entities/vehicles.js';
 import { STAGES, stageOf } from '../systems/drunk.js';
 import { RADARS } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
@@ -115,6 +116,19 @@ function drawHUD() {
       ctx.arc(x, y + 3, 7, PI, 0);
       ctx.stroke();
     }
+  }
+  if (S.wanted > 5) {
+    // 6e étoile cachée : l'armée. Icône à part, qui pulse en kaki et rouge
+    const x = W - pad - 12 - 5 * 28 - 6,
+      y = pad + (player.armor > 0 ? 88 : 82),
+      k = 0.5 + 0.5 * Math.sin(S.time * 0.15);
+    ctx.fillStyle = `rgba(${Math.round(90 + 140 * k)},${Math.round(100 - 40 * k)},40,.9)`;
+    circ(x, y, 15);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    otext('☢️', x, y + 1, '18px system-ui', '#fff', '#000', 2);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
   }
   const wl =
     WLABEL[player.weapon] +
@@ -234,6 +248,15 @@ function drawHUD() {
     const R = tachoR(),
       tx = W - pad - R - 6;
     drawTacho(c, tx, H - pad - R - 24, R, kmh, lim && kmh > lim);
+    // témoins au-dessus du compteur : clignotants, warnings, pleins phares
+    const wy = H - pad - 2 * R - 34;
+    if (signalLit(c)) {
+      if (c.sig !== 1)
+        otext('◀', tx - R * 0.45, wy, `700 ${Math.round(R * 0.3)}px system-ui`, '#3ddc5a', '#000', 3);
+      if (c.sig !== -1)
+        otext('▶', tx + R * 0.45, wy, `700 ${Math.round(R * 0.3)}px system-ui`, '#3ddc5a', '#000', 3);
+    }
+    if (c.beam) otext('≡D', tx, wy, `800 ${Math.round(R * 0.22)}px system-ui`, '#4d8bff', '#000', 3);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
     otext(
@@ -257,6 +280,8 @@ function drawHUD() {
       );
     const d = nearDoor();
     if (d) hint = 'E — ' + d.name;
+    else if (c.burn) hint = '🔥 Burn ! Lâche Espace pour un départ canon';
+    else if (c.wheelieT > 30) hint = `🏍️ Wheeling ! ${(c.wheelieT / 60).toFixed(1)} s`;
   } else if (!S.over) {
     const d = nearDoor();
     if (d)

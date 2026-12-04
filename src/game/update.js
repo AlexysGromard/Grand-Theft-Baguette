@@ -17,9 +17,9 @@ import {
   updCall,
   updPed,
 } from '../entities/peds.js';
-import { addWanted, exitCar, updatePlayer } from '../entities/player.js';
+import { addWanted, exitCar, goArmy, updatePlayer } from '../entities/player.js';
 import { roadblock, spawnCopCar } from '../entities/police.js';
-import { DISPATCH, HEAT_STARS, SEARCH_AFTER, UNITS, searchTime } from '../systems/wanted.js';
+import { ARMY_AFTER, DISPATCH, HEAT_STARS, SEARCH_AFTER, UNITS, searchTime } from '../systems/wanted.js';
 import {
   MODELS,
   TRAFFIC,
@@ -130,7 +130,10 @@ function respawnWorld() {
     S.cars.push(Object.assign(makeCar('police', x, RC(RING + 2) - PARK, PI), { parked: true }));
   S.cars.push(Object.assign(makeCar('crs', 2200 + ORIGIN, 1712 + ORIGIN, 0), { parked: true }));
   S.cars.push(
-    Object.assign(makeCar('clio', 1420 + ORIGIN, RC(RING + 2) - PARK, PI, '#c8102e'), { parked: true }),
+    Object.assign(makeCar('clio', 1420 + ORIGIN, RC(RING + 2) - PARK, PI, '#c8102e'), {
+      parked: true,
+      sig: 2,
+    }), // en double file, warnings allumés
   );
   for (let i = 0; i < 30; i++) {
     const r = Math.floor(i / 5),
@@ -191,7 +194,7 @@ function population(dt) {
     if (lvl.block && !S.search && player.car) {
       S.blockT = (S.blockT ?? 300) - dt;
       if (S.blockT <= 0) {
-        const model = S.wanted >= 5 ? 'raid' : S.wanted >= 4 ? 'crs' : 'police';
+        const model = S.wanted >= 6 ? 'vab' : S.wanted >= 5 ? 'raid' : S.wanted >= 4 ? 'crs' : 'police';
         S.blockT = roadblock(model) ? lvl.block * 60 : 120;
       }
     }
@@ -262,8 +265,15 @@ function updBonneteur(dt) {
 function updWanted(dt) {
   if (S.wanted <= 0) {
     S.search = false;
+    if (S.patrolT > 0) S.patrolT -= dt;
     return;
   }
+  S.patrolT = 0;
+  // tenir longtemps à 5 étoiles sans se faire semer : l'armée prend le relais
+  if (S.wanted === 5 && !S.search) {
+    S.hot5 = (S.hot5 || 0) + dt;
+    if (S.hot5 > ARMY_AFTER) goArmy("Trois minutes de chaos à 5 étoiles : Paris appelle l'armée !");
+  } else if (S.wanted < 5) S.hot5 = 0;
   const P = pp();
   S.seeT = (S.seeT || 0) - dt;
   if (S.seeT <= 0) {
@@ -290,7 +300,10 @@ function updWanted(dt) {
     S.calm = SEARCH_AFTER;
     if (S.wanted === 0) {
       S.search = false;
-      toast("😎 Les flics ont lâché l'affaire.");
+      S.patrolT = 60 * 45; // les voitures restent patrouiller le quartier un moment
+      toast(
+        "😎 Les flics ont lâché l'affaire. Quelques patrouilles ratissent encore le coin, fais profil bas.",
+      );
       obj('seme');
     } else toast('Gyrophares : ' + S.wanted);
   }
@@ -443,7 +456,8 @@ function respawn() {
   S.crsAngry = 0;
   for (const c of S.cars) if (c.cop) c.remove = true;
   for (const p of S.peds)
-    if (p.type === 'cop' || p.type === 'raid' || (p.type === 'crs' && p.van)) p.remove = true;
+    if (p.type === 'cop' || p.type === 'raid' || p.type === 'mil' || (p.type === 'crs' && p.van))
+      p.remove = true;
   cam.x = player.x;
   cam.y = player.y;
 }

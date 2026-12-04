@@ -766,6 +766,22 @@ const ITEMS = {
       '🎆 Fusées × 5',
       400,
     ),
+    ...gun(
+      'artifice',
+      "🎇 Feux d'artifice",
+      '+10 fusées tirées vers le ciel. Aucun dégât, que du spectacle.',
+      150,
+      10,
+      '🎇 Fusées × 10',
+      80,
+    ),
+    {
+      l: '🕶️ Un tuyau « secret défense »',
+      d: "Le vendeur baisse la voix : une mallette, un fourgon de l'armée, un bouton rouge. Trois étapes, et après... la 6e étoile.",
+      p: 2000,
+      job: 'quête',
+      f: () => startJob('nuke'),
+    },
     {
       l: '🦺 Gilet pare-balles',
       d: 'Armure à 100.',

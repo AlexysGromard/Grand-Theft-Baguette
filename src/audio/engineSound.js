@@ -370,6 +370,28 @@ function createEngine(AC, out, noise, pop) {
   skidF.Q.value = 3;
   const skidG = gain(0);
   loop().connect(skidF).connect(skidG).connect(out);
+  // crissement de pneus : deux sifflements désaccordés qui vibrent (la gomme qui accroche et décroche),
+  // filtrés autour de 1 kHz ; au freinage appuyé, l'ABS le hache une douzaine de fois par seconde
+  const squeal = osc('sawtooth'),
+    squeal2 = osc('triangle'),
+    squealF = AC.createBiquadFilter(),
+    squealG = gain(0),
+    chop = gain(1),
+    wob = osc('sine'),
+    wobG = gain(40),
+    abs = osc('square'),
+    absG = gain(0);
+  squealF.type = 'bandpass';
+  squealF.Q.value = 5;
+  wob.frequency.value = 9;
+  abs.frequency.value = 12;
+  wob.connect(wobG);
+  wobG.connect(squeal.frequency);
+  wobG.connect(squeal2.frequency);
+  abs.connect(absG).connect(chop.gain);
+  squeal.connect(squealF);
+  squeal2.connect(squealF);
+  squealF.connect(squealG).connect(chop).connect(out);
 
   let profile = null,
     lastLoad = 0,
@@ -385,6 +407,7 @@ function createEngine(AC, out, noise, pop) {
       if (!c) {
         master.gain.setTargetAtTime(0, t, 0.08);
         skidG.gain.setTargetAtTime(0, t, 0.05);
+        squealG.gain.setTargetAtTime(0, t, 0.05);
         rumbleG.gain.setTargetAtTime(0, t, 0.05);
         return;
       }
@@ -434,14 +457,23 @@ function createEngine(AC, out, noise, pop) {
       rumbleG.gain.setTargetAtTime(tyres && c.cobbles ? Math.min(0.09, speed * 0.014) : 0, t, 0.06);
       if (!tyres) {
         skidG.gain.setTargetAtTime(0, t, 0.05);
+        squealG.gain.setTargetAtTime(0, t, 0.05);
         return;
       }
-      // crissement continu, proportionnel à la glisse
+      // crissement continu, proportionnel à la glisse ; pilage (freinage fort lancé) et burn aussi
       const slide = Math.min(1, Math.max(0, (Math.abs(c.lat || 0) - 1.1) / 2.5));
       const hb = c.brake && c.hb && speed > 2.5 ? 0.6 : 0;
-      const sk = Math.max(slide, hb);
+      const pile =
+        c.brake && !c.hb && (c.thr || 0) < -0.5 && speed > 2.2 ? Math.min(0.8, (speed - 2.2) / 3) : 0;
+      const sk = c.burn ? 1 : Math.max(slide, hb, pile);
       skidF.frequency.setTargetAtTime(1300 + speed * 90, t, 0.05);
-      skidG.gain.setTargetAtTime(0.07 * sk, t, 0.04);
+      skidG.gain.setTargetAtTime(0.045 * sk, t, 0.04);
+      const sf = c.burn ? 820 : 950 + speed * 25 + slide * 150;
+      squeal.frequency.setTargetAtTime(sf, t, 0.05);
+      squeal2.frequency.setTargetAtTime(sf * 1.31, t, 0.05);
+      squealF.frequency.setTargetAtTime(sf * 1.1, t, 0.05);
+      squealG.gain.setTargetAtTime(0.05 * sk * sk, t, 0.04);
+      absG.gain.setTargetAtTime(pile > slide ? 0.45 : 0, t, 0.05);
     },
   };
 }

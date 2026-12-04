@@ -90,8 +90,8 @@ function layout() {
 // Libellés des touches de déplacement (le jeu lit les touches physiques, quelle que soit la disposition).
 function moveKeys() {
   return layout() === 'azerty'
-    ? { up: 'Z', left: 'Q', down: 'S', right: 'D' }
-    : { up: 'W', left: 'A', down: 'S', right: 'D' };
+    ? { up: 'Z', left: 'Q', down: 'S', right: 'D', sigL: 'W' }
+    : { up: 'W', left: 'A', down: 'S', right: 'D', sigL: 'Z' };
 }
 
 export { moveKeys, onSettingsChange, sanitizeSettings, setSetting, settings };
