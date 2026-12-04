@@ -36,7 +36,9 @@ function refreshRoute() {
     P = pp();
   recalc = RECALC_FRAMES;
   lastKind = t && t.kind;
-  gps.route = t ? { ...findRoute(P.x, P.y, t.x, t.y), to: { x: t.x, y: t.y }, kind: t.kind } : null;
+  gps.route = t
+    ? { ...findRoute(P.x, P.y, t.x, t.y, !player.car), to: { x: t.x, y: t.y }, kind: t.kind }
+    : null;
   gps.turn = gps.route && nextTurn(gps.route.road, P.x, P.y);
   gps.version++;
 }

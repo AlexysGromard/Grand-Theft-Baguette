@@ -2,7 +2,7 @@
 // Tout est statique : construit avant la fusion de la ville (city3d.js), donc quelques appels GPU seulement.
 import * as T from 'three';
 import { TAU } from '../../core/utils.js';
-import { PROPS } from '../../world/props.js';
+import { PROPS, STREET_PROPS } from '../../world/props.js';
 import { ctex, mat } from './engine.js';
 
 const VERT = '#1f4a33', // vert « mobilier parisien »
@@ -144,7 +144,7 @@ const BUILD = {
 
 /** Construit tout le mobilier dans la scène (à appeler avant la fusion de la ville). */
 function buildProps(scene) {
-  for (const p of PROPS) {
+  for (const p of [...PROPS, ...STREET_PROPS]) {
     const g = new T.Group();
     BUILD[p.type](g);
     g.position.set(p.x, 0, p.y);

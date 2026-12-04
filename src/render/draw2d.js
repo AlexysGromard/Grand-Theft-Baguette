@@ -5,7 +5,7 @@ import { HALF_ROAD, LANE, NB, NR, RC, WORLD } from '../world/layout.js';
 import { blocks } from '../world/city.js';
 import { AXIS, LANES, LOOP, MEDIAN, ROAD, WALL1, ringPoint } from '../world/periph.js';
 import { AVENUE, AV_HALF, AV_ROAD, ETOILE_C, ISLAND, RING_R, RO } from '../world/etoile.js';
-import { roadOpen } from '../world/roads.js';
+import { PEDESTRIAN, pedestrianRect, roadOpen } from '../world/roads.js';
 import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
 
@@ -332,6 +332,14 @@ function drawEtoile() {
   ctx.stroke();
 }
 
+/** Rues piétonnes : pavées d'un trottoir à l'autre, sans marquage. */
+function drawPedestrian() {
+  for (const e of PEDESTRIAN) {
+    const r = pedestrianRect(e);
+    drawPaves(r.x0, r.y0, r.x1, r.y1);
+  }
+}
+
 /** La Seine : un trou dans le sol, l'eau coule plus bas (en 3D). */
 function cutRiver() {
   let x = -200;
@@ -429,6 +437,15 @@ function drawBlock(b) {
     circ(cx, cy, 80);
     ctx.fillStyle = '#78b65a';
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) circ(cx + sx * 170, cy + sy * 170, 60);
+  } else if (b.type === 'notredame') {
+    const N = b.nd;
+    drawPaves(I.x0, I.y0, N.fx, I.y1); // parvis
+    ctx.fillStyle = '#cfc6b3';
+    ctx.fillRect(N.fx, I.y0, I.x1 - N.fx, h);
+    ctx.fillStyle = '#6aa84f'; // square derrière le chevet
+    ctx.fillRect(N.apse[2] + 4, I.y0 + 40, I.x1 - N.apse[2] - 4, h - 80);
+    ctx.fillStyle = '#9c7a3c'; // point zéro des routes de France
+    circ((I.x0 + N.fx) / 2, N.cz, 9);
   } else if (b.type === 'trocadero') {
     const T = b.troca,
       [bx0, by0, bx1, by1] = T.basin;
@@ -748,6 +765,7 @@ export {
   cutRiver,
   drawBlock,
   drawEtoile,
+  drawPedestrian,
   drawPeriph,
   drawQuays,
   drawRoads,

@@ -6,6 +6,7 @@ import { blocks } from './city.js';
 import { RING } from './layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from './places.js';
 import { BRIDGES } from './seine.js';
+import { PEDESTRIAN, pedestrianRect } from './roads.js';
 
 const CURB = 10; // distance au bord du trottoir côté rue (les passants marchent au milieu, à 20)
 const FACADE = 31; // bande côté façade (terrasses)
@@ -139,4 +140,26 @@ function generateProps() {
 
 const PROPS = generateProps();
 
-export { METROS, PROPS };
+/** Terrasses de café installées sur la chaussée des rues piétonnes, de part et d'autre de la promenade. */
+function streetProps() {
+  const out = [];
+  for (const e of PEDESTRIAN) {
+    const r = pedestrianRect(e),
+      vertical = e.a[0] === e.b[0],
+      [a0, a1] = vertical ? [r.y0, r.y1] : [r.x0, r.x1],
+      mid = vertical ? (r.x0 + r.x1) / 2 : (r.y0 + r.y1) / 2;
+    for (let t = a0 + 60; t < a1 - 60; t += 42)
+      for (const s of [-1, 1]) {
+        const c = mid + s * 60;
+        out.push({
+          type: 'terrasse',
+          ...(vertical ? { x: c, y: t } : { x: t, y: c }),
+          a: vertical ? (s < 0 ? Math.PI : 0) : s < 0 ? -Math.PI / 2 : Math.PI / 2,
+        });
+      }
+  }
+  return out;
+}
+const STREET_PROPS = streetProps();
+
+export { METROS, PROPS, STREET_PROPS };

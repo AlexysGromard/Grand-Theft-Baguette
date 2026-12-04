@@ -7,6 +7,7 @@ import { gps, gpsHint } from '../game/gps.js';
 import { FOUNTAIN, blocks } from '../world/city.js';
 import { HALF_ROAD, NB, NR, RC, RING, WORLD } from '../world/layout.js';
 import { ARC, ETOILE_C, ISLAND, RO } from '../world/etoile.js';
+import { PEDESTRIAN, pedestrianRect } from '../world/roads.js';
 import { AXIS, CORNER_R, ROAD, WALL1 } from '../world/periph.js';
 import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
@@ -34,6 +35,7 @@ MAPC.width = MAPC.height = MAP_PX;
     seine: '#4a82b0',
     periph: '#6f8f4f',
     trocadero: '#d8d0c0',
+    notredame: '#d8d0c0',
     place: '#d8d0c0',
     cite: '#a8a59b',
     hopital: '#eef1f3',
@@ -64,6 +66,11 @@ MAPC.width = MAPC.height = MAP_PX;
         m.fillRect(I.x0, cy - 18, I.x1 - I.x0, 36);
         m.fillStyle = '#4a90c2';
         m.fillRect(cx - FOUNTAIN, cy - FOUNTAIN, 2 * FOUNTAIN, 2 * FOUNTAIN);
+      } else if (b.type === 'notredame') {
+        const N = b.nd;
+        m.fillStyle = '#e8e0cc';
+        for (const r of [...N.towers, N.front, N.nave, ...N.aisles, N.transept, N.apse])
+          m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
       } else if (b.type === 'trocadero') {
         const [bx0, by0, bx1, by1] = b.troca.basin;
         m.fillStyle = '#e8e0cc';
@@ -123,6 +130,12 @@ MAPC.width = MAPC.height = MAP_PX;
       2 * HALF_ROAD,
       RIVER.y1 - RIVER.y0 + (br.cars ? 80 : 0),
     );
+  }
+  // rues piétonnes
+  m.fillStyle = '#cdbf96';
+  for (const e of PEDESTRIAN) {
+    const r = pedestrianRect(e);
+    m.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
   }
   // place de l'Étoile : anneau et terre-plein de l'Arc
   m.fillStyle = '#3b3e45';
