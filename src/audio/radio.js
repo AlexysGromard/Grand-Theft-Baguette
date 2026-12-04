@@ -1,14 +1,15 @@
-// Autoradio : « Radio Musette » (valse d'accordéon générée en direct) et « Paname Info »
-// (flash info lu par la synthèse vocale du navigateur, qui commente aussi tes exploits).
+// Autoradio : « Radio Musette » (valse d'accordéon générée en direct), « Paname Info » (flash info,
+// pubs, trafic, qui commente aussi tes exploits) et « Allô Paname » (libre antenne). Les voix sont des
+// fichiers pré-générés (voir radioScript.js), passés dans un filtre de poste radio.
 import { AC, MG } from './audio.js';
+import { playLines } from './voice.js';
+import { PANAME_ROTATION, callSegment, musetteLine, panameSegment, wantedFlash } from './radioScript.js';
 import { S, player } from '../core/state.js';
 import { settings, setSetting } from '../core/settings.js';
 import { pick } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
-import { JOKES, NEWS } from '../ui/shop.js';
 import { ZN } from '../world/layout.js';
 
-const hasSpeech = typeof window.speechSynthesis !== 'undefined';
 const STATIONS = [
   { id: 'off', name: 'Radio éteinte', label: 'Éteinte', icon: '📴', desc: 'Le silence, enfin.' },
   {
@@ -18,17 +19,20 @@ const STATIONS = [
     icon: '🪗',
     desc: 'Valses et guinguettes',
   },
-  ...(hasSpeech
-    ? [
-        {
-          id: 'info',
-          name: 'Paname Info 🎙️',
-          label: 'Paname Info',
-          icon: '🎙️',
-          desc: 'Actu, trafic, avis de recherche',
-        },
-      ]
-    : []),
+  {
+    id: 'info',
+    name: 'Paname Info 🎙️',
+    label: 'Paname Info',
+    icon: '🎙️',
+    desc: 'Actu, trafic, avis de recherche',
+  },
+  {
+    id: 'allo',
+    name: 'Allô Paname 📞',
+    label: 'Allô Paname',
+    icon: '📞',
+    desc: 'Libre antenne : les auditeurs râlent',
+  },
 ];
 
 let RG = null; // gain de la radio, branché sur le gain maître
@@ -123,7 +127,7 @@ function newSong() {
   stepInBar = 0;
 }
 
-function voice(type, freq, t, dur, vol, cutoff, detune = 0) {
+function voice(type, freq, t, dur, vol, cutoff, detune = 0, out = RG) {
   const o = AC.createOscillator(),
     f = AC.createBiquadFilter(),
     g = AC.createGain();
@@ -138,7 +142,7 @@ function voice(type, freq, t, dur, vol, cutoff, detune = 0) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(f);
   f.connect(g);
-  g.connect(RG);
+  g.connect(out);
   o.start(t);
   o.stop(t + dur + 0.02);
   return o;
@@ -164,78 +168,203 @@ function scheduleStep(t) {
   for (const ev of m.mel) if (ev.step === stepInBar && ev.note) accordion(ev.note, t, ev.len * EIGHTH * 0.95);
   if (++stepInBar === 6) {
     stepInBar = 0;
-    if (++bar >= song.length) newSong();
+    if (++bar >= song.length) {
+      newSong();
+      if (Math.random() < 0.6) interlude(t + EIGHTH * 2);
+    }
   }
 }
+// Entre deux valses, l'animateur glisse un mot ; la musique reprend après lui.
+let talkingUntil = 0;
+function interlude(at) {
+  talkingUntil = Infinity;
+  const token = talkToken;
+  playLines(musetteLine(), routeLine, 0, (t) => Math.max(0, at - t)).then((h) => {
+    if (token !== talkToken) return h?.stop();
+    current = h;
+    talkingUntil = h ? h.end + 0.4 : 0;
+    nextTime = Math.max(at, talkingUntil);
+  });
+}
 function tickMusic() {
+  if (AC.currentTime < talkingUntil) return;
   // reprise après une pause : on ne rattrape pas le retard d'un coup
   if (nextTime < AC.currentTime) nextTime = AC.currentTime + 0.05;
-  while (nextTime < AC.currentTime + 0.25) {
+  while (nextTime < AC.currentTime + 0.25 && talkingUntil !== Infinity) {
     scheduleStep(nextTime);
     nextTime += EIGHTH;
   }
 }
 
-/* ---------- Paname Info : synthèse vocale ---------- */
-let speechToken = 0,
-  speaking = false,
-  nextSpeechAt = 0,
-  segment = 0;
-const frVoice = () => speechSynthesis.getVoices().find((v) => /^fr(-|_|$)/i.test(v.lang));
+/* ---------- graphe audio ---------- */
+// RG : volume de la station. DUCK : baisse la radio pendant les consignes du GPS.
+// TALK : filtre de poste radio et compresseur pour les voix. PHONE : son de téléphone (auditeurs).
+let DUCK = null,
+  TALK = null,
+  PHONE = null,
+  BED = null,
+  GPSG = null;
+function filter(type, freq, gain = 0, Q = 0.7) {
+  const f = AC.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.gain.value = gain;
+  f.Q.value = Q;
+  return f;
+}
+function chain(...nodes) {
+  for (let i = 0; i < nodes.length - 1; i++) nodes[i].connect(nodes[i + 1]);
+  return nodes[0];
+}
+function ensureGraph() {
+  if (RG) return;
+  RG = AC.createGain();
+  RG.gain.value = 0;
+  DUCK = AC.createGain();
+  chain(RG, DUCK, MG);
+  const comp = AC.createDynamicsCompressor();
+  comp.threshold.value = -24;
+  comp.ratio.value = 4;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.25;
+  const makeup = AC.createGain();
+  makeup.gain.value = 1.6;
+  TALK = chain(
+    filter('highpass', 120),
+    filter('peaking', 2800, 4, 1),
+    filter('lowpass', 7000),
+    comp,
+    makeup,
+    RG,
+  );
+  const clip = AC.createWaveShaper();
+  clip.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(3 * (i / 128 - 1)) / Math.tanh(3));
+  PHONE = chain(filter('highpass', 380), filter('lowpass', 3200), clip, TALK);
+  BED = AC.createGain();
+  BED.gain.value = 0;
+  BED.connect(RG);
+  GPSG = AC.createGain();
+  GPSG.gain.value = 1.3;
+  GPSG.connect(MG);
+}
+const routeLine = (line) => (line.fx === 'phone' ? PHONE : TALK);
 
-function bulletin() {
-  const c = player.car;
-  if (S.wanted > 0 && c && segment % 2 === 1)
-    return `Flash spécial. La police recherche activement un individu au volant d'une ${c.m.name}, aperçu dans le secteur ${S.zone || 'de Paname'}. Niveau d'alerte : ${S.wanted} gyrophare${S.wanted > 1 ? 's' : ''}. Prudence.`;
-  const now = new Date();
-  const items = [
-    () => `Paname Info, il est ${now.getHours()} heures ${now.getMinutes()}. ${pick(NEWS)}`,
-    () =>
-      `Info trafic : ça bouchonne sévère du côté de ${pick(ZN.flat())}. Et attention, les radars sont de sortie.`,
-    () => 'Météo : grand soleil sur Paname. Grève des nuages reconduite jusqu’à nouvel ordre.',
-    () => 'Publicité. Baguette Express : votre tradition livrée en moins de dix minutes. Ou presque.',
-    () => `La blague du jour. ${pick(JOKES)}`,
-    () => pick(NEWS),
-  ];
-  return items[segment % items.length]();
+/* ---------- Paname Info : fond musical sous la voix ---------- */
+// Boucle la mineur / fa / do / sol, basse sur les temps et accord tenu à chaque mesure.
+const BED_BEAT = 60 / 104,
+  BED_CHORDS = [
+    [45, [57, 60, 64]],
+    [41, [57, 60, 65]],
+    [48, [55, 60, 64]],
+    [43, [55, 59, 62]],
+  ],
+  BED_IDLE = 0.8,
+  BED_UNDER = 0.28;
+let bedNext = 0,
+  bedBeat = 0;
+function tickBed() {
+  if (bedNext < AC.currentTime) bedNext = AC.currentTime + 0.05;
+  while (bedNext < AC.currentTime + 0.25) {
+    const [bass, tones] = BED_CHORDS[Math.floor(bedBeat / 4) % 4];
+    voice('triangle', midi(bass), bedNext, BED_BEAT * 0.7, 0.16, 700, 0, BED);
+    if (bedBeat % 4 === 0)
+      for (const n of tones) voice('sine', midi(n), bedNext, BED_BEAT * 3.8, 0.035, 2000, 0, BED);
+    if (bedBeat % 2 === 1) voice('square', midi(96), bedNext, 0.03, 0.006, 9000, 0, BED);
+    bedBeat++;
+    bedNext += BED_BEAT;
+  }
+}
+function setBed(level, at) {
+  BED.gain.setTargetAtTime(level, Math.max(at, AC.currentTime), 0.15);
 }
 
-function speak() {
-  const token = ++speechToken;
-  speaking = true;
-  sfxJingle();
-  const u = new SpeechSynthesisUtterance(bulletin());
-  segment++;
-  u.lang = 'fr-FR';
-  const v = frVoice();
-  if (v) u.voice = v;
-  u.rate = 1.08;
-  u.volume = S.muted ? 0 : Math.min(1, settings.volume * settings.radioVolume * 2);
-  u.onend = u.onerror = () => {
-    if (token !== speechToken) return;
-    speaking = false;
-    nextSpeechAt = performance.now() + 2500;
-  };
-  setTimeout(() => token === speechToken && speechSynthesis.speak(u), 700);
+/* ---------- stations parlées ---------- */
+const ZONES = [...new Set(ZN.flat())];
+let talkToken = 0,
+  current = null, // répliques en cours, pour pouvoir les couper
+  busy = false,
+  nextTalkAt = 0,
+  rotation = 0,
+  flashNext = true,
+  call = Math.floor(Math.random() * 100);
+
+function nextSegment(id) {
+  if (id === 'allo') return { intro: sfxRing, lines: callSegment(call++) };
+  if (S.wanted > 0 && flashNext) {
+    flashNext = false;
+    const car = player.car ? player.car.m.name : null;
+    return { intro: sfxJingle, lines: wantedFlash(car, S.zone || pick(ZONES), S.wanted) };
+  }
+  flashNext = true;
+  const kind = PANAME_ROTATION[rotation++ % PANAME_ROTATION.length];
+  const lines = panameSegment(kind, { hour: new Date().getHours(), zone: pick(ZONES) });
+  return { intro: kind === 'titres' ? sfxJingle : null, lines };
 }
-function sfxJingle() {
-  if (!AC) return;
-  const t = AC.currentTime;
+
+function talk(id) {
+  busy = true;
+  const token = ++talkToken,
+    seg = nextSegment(id);
+  // le jingle ou la sonnerie ne part qu'une fois les fichiers prêts, la voix enchaîne derrière
+  const intro = seg.intro && ((t) => (token === talkToken ? seg.intro(t) : 0));
+  playLines(seg.lines, routeLine, 0.35, intro).then((h) => {
+    if (token !== talkToken) return h?.stop();
+    busy = false;
+    if (!h) {
+      // fichiers introuvables : on réessaie plus tard sans boucler à chaque image
+      nextTalkAt = AC.currentTime + 3;
+      return;
+    }
+    current = h;
+    if (id === 'info') {
+      setBed(BED_UNDER, h.start - 0.2);
+      setBed(BED_IDLE, h.end + 0.2);
+    }
+    nextTalkAt = h.end + (id === 'info' ? 2.5 : 1.5);
+  });
+}
+
+function sfxJingle(t) {
   [72, 76, 79, 84].forEach((n, i) => voice('triangle', midi(n), t + i * 0.11, 0.25, 0.12, 3000));
+  return 0.75;
+}
+// sonnerie de téléphone : deux trains de 440 + 480 Hz, entendus à travers le filtre téléphone
+function sfxRing(t) {
+  for (const k of [0, 1])
+    for (const f of [440, 480]) {
+      const o = AC.createOscillator(),
+        g = AC.createGain();
+      o.frequency.value = f;
+      const t0 = t + k * 0.9;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.08, t0 + 0.02);
+      g.gain.setValueAtTime(0.08, t0 + 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.6);
+      chain(o, g, PHONE);
+      o.start(t0);
+      o.stop(t0 + 0.65);
+    }
+  return 2;
 }
 
 /* ---------- voix du GPS ---------- */
-/** Consigne GPS : coupe le flash info en cours (il reprendra au bulletin suivant). */
-function gpsSay(text) {
-  if (!hasSpeech || S.muted || !settings.gpsVoice) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'fr-FR';
-  const v = frVoice();
-  if (v) u.voice = v;
-  u.rate = 1.05;
-  u.volume = Math.min(1, settings.volume * 2);
-  speechSynthesis.speak(u);
+let gpsToken = 0,
+  gpsCurrent = null;
+/** Consigne GPS (réplique de radioScript.js) : la radio baisse le temps de la phrase. */
+function gpsSay(line) {
+  if (!AC || S.muted || !settings.gpsVoice) return;
+  ensureGraph();
+  const token = ++gpsToken;
+  playLines([line], () => GPSG).then((h) => {
+    if (!h) return;
+    if (token !== gpsToken) return h.stop();
+    gpsCurrent?.stop();
+    gpsCurrent = h;
+    const now = AC.currentTime;
+    DUCK.gain.cancelScheduledValues(now);
+    DUCK.gain.setTargetAtTime(0.3, now, 0.05);
+    DUCK.gain.setTargetAtTime(1, h.end, 0.2);
+  });
 }
 
 /* ---------- pilotage ---------- */
@@ -244,33 +373,36 @@ function startStation() {
   if (id === 'musette') {
     newSong();
     nextTime = AC.currentTime + 0.1;
-  } else if (id === 'info') {
-    speaking = false;
-    nextSpeechAt = 0;
+  } else {
+    busy = false;
+    nextTalkAt = 0;
+    if (id === 'info') {
+      bedNext = AC.currentTime + 0.1;
+      BED.gain.cancelScheduledValues(AC.currentTime);
+      setBed(BED_IDLE, AC.currentTime);
+    }
   }
   RG.gain.cancelScheduledValues(AC.currentTime);
   RG.gain.setTargetAtTime(settings.radioVolume, AC.currentTime, 0.05);
 }
 function stopAll() {
-  if (RG) {
-    RG.gain.cancelScheduledValues(AC.currentTime);
-    RG.gain.setTargetAtTime(0, AC.currentTime, 0.03);
-  }
-  if (hasSpeech) {
-    speechToken++;
-    speaking = false;
-    speechSynthesis.cancel();
-  }
+  if (!RG) return;
+  const now = AC.currentTime;
+  RG.gain.cancelScheduledValues(now);
+  RG.gain.setTargetAtTime(0, now, 0.03);
+  BED.gain.cancelScheduledValues(now);
+  BED.gain.setTargetAtTime(0, now, 0.03);
+  talkToken++;
+  current?.stop();
+  current = null;
+  busy = false;
+  talkingUntil = 0;
 }
 
 /** Appelée à chaque frame, même en pause (pour couper la radio). */
 function updRadio() {
   if (!AC) return;
-  if (!RG) {
-    RG = AC.createGain();
-    RG.gain.value = 0;
-    RG.connect(MG);
-  }
+  ensureGraph();
   const want = S.running && !!player.car && !S.over && !S.paused && !S.shop;
   if (want !== active) {
     active = want;
@@ -285,7 +417,10 @@ function updRadio() {
   if (!active) return;
   const id = station().id;
   if (id === 'musette') tickMusic();
-  else if (id === 'info' && !speaking && performance.now() >= nextSpeechAt) speak();
+  else if (id !== 'off') {
+    if (id === 'info') tickBed();
+    if (!busy && AC.currentTime >= nextTalkAt) talk(id);
+  }
 }
 
 function applyRadioVolume() {

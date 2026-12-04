@@ -1,5 +1,6 @@
 // Boutiques : catalogue, achats, interface et livraisons du grec.
 import { sfxCoin } from '../audio/audio.js';
+import { JOKES, NEWS } from '../audio/radioScript.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { exitCar, heal } from '../entities/player.js';
@@ -9,22 +10,6 @@ import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
 import { landBlocks, perimPos } from '../world/city.js';
 
 /* boutiques UI */
-const NEWS = [
-  'Grève SNCF : les trains roulent… en théorie.',
-  'Le prix de la baguette atteint un record historique.',
-  'Un Parisien sourit dans le métro : enquête ouverte.',
-  'Les radars de Paname ont flashé 12 000 fois ce matin.',
-  'Manif place de la République : les merguez sont prêtes.',
-  'Un touriste trouve le musée fermé un mardi. Stupeur.',
-  "Pénurie de beurre : les croissants en état d'urgence.",
-  'Un livreur à vélo bat le record du périph à contresens.',
-];
-const JOKES = [
-  'Quel est le comble pour un boulanger ? Être dans le pétrin.',
-  "Que dit un escargot sur le dos d'une tortue ? « Youhouuu ! »",
-  'Pourquoi les plongeurs plongent-ils en arrière ? Sinon ils tombent dans le bateau.',
-  'Que fait une fraise sur un cheval ? Tagada tagada.',
-];
 const SHOPDESC = {
   boulangerie: 'Ça sent bon le pain chaud. La boulangère te juge un peu.',
   tabac: 'Loto, jeux à gratter et commérages au comptoir.',
@@ -403,4 +388,4 @@ function closeShop() {
 }
 document.getElementById('sclose').onclick = closeShop;
 
-export { JOKES, NEWS, buy, closeShop, openShop, updJob };
+export { buy, closeShop, openShop, updJob };

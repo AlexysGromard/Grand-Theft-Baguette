@@ -1,0 +1,7 @@
+Voix de la radio et du GPS de Grand Theft Baguette
+
+Fichiers générés par synthèse vocale (tools/radio-voices.mjs), textes originaux du jeu.
+
+- Présentatrice de Paname Info : Kokoro-82M (Apache 2.0, hexgrad), voix ff_siwis, entraînée sur la
+  SIWIS French Speech Synthesis Database (Honnet, Lazaridis, Garner et Yamagishi, 2017, CC BY 4.0).
+- Autres voix : Qwen3-TTS (Apache 2.0, équipe Qwen d'Alibaba), voix créées à partir d'une description.
