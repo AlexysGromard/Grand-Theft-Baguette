@@ -1,7 +1,7 @@
 // Boutiques : catalogue, achats, interface et livraisons du grec.
 import { sfxCoin } from '../audio/audio.js';
 import { JOKES, NEWS } from '../audio/radioScript.js';
-import { S, mouse, player, pp } from '../core/state.js';
+import { S, player, pp, releaseInput } from '../core/state.js';
 import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { exitCar, heal } from '../entities/player.js';
 import { obj, toast } from '../game/objectives.js';
@@ -270,7 +270,7 @@ const shopEl = document.getElementById('shop'),
 const isOwned = (it) => !!it.own && !!player.owned[it.own];
 function openShop(sh) {
   S.shop = sh;
-  mouse.down = false;
+  releaseInput();
   renderShop();
   shopEl.classList.remove('hidden');
 }

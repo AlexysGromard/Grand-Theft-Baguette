@@ -62,6 +62,11 @@ const M = { x: 1820 + ORIGIN, dir: 1, pause: 0, chantT: 120, nadeT: 300 };
 const mouse = { x: 0, y: 0, down: false };
 const K = {};
 const pp = () => player.car || player;
+/** Relâche tout à l'ouverture d'un menu : sinon une touche enfoncée resterait « collée ». */
+function releaseInput() {
+  for (const k in K) K[k] = false;
+  mouse.down = false;
+}
 const viewR = () => 950;
 
-export { K, M, S, cam, mouse, player, pp, viewR };
+export { K, M, S, cam, mouse, player, pp, releaseInput, viewR };

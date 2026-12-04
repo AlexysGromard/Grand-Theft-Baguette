@@ -1,6 +1,6 @@
 // Grande carte plein écran (touche G) : quartiers, légende, repère GPS posé au clic. Le jeu est en pause.
 import { H, W, ctx } from '../core/canvas.js';
-import { S, mouse, player, pp } from '../core/state.js';
+import { S, mouse, player, pp, releaseInput } from '../core/state.js';
 import { TAU } from '../core/utils.js';
 import { clearWaypoint, gps, setWaypoint } from '../game/gps.js';
 import { toast } from '../game/objectives.js';
@@ -72,7 +72,7 @@ function layout() {
 function openMap() {
   if (!S.running || S.over || S.shop || S.paused) return;
   closeWheel();
-  mouse.down = false;
+  releaseInput();
   S.mapOpen = true;
 }
 function closeMap() {

@@ -76,6 +76,7 @@ function addRemote(p, id, cb) {
 
 let sdk = null; // client Colyseus, chargé à la demande : le solo n'a pas à le télécharger
 let myName = '';
+let onlineMode = false; // partie en ligne choisie, même pendant une reconnexion
 let leaving = false;
 
 /** Ouvre une session : reprise de sa place avec `token` si le serveur la garde encore, sinon nouvelle place. */
@@ -85,6 +86,9 @@ async function connect(token) {
     token ? client.reconnect(token) : client.joinById(ROOM, { name: myName }),
     8000,
   );
+  // le SDK insiste jusqu'à une minute par défaut ; ~6 s suffisent (la place est gardée 15 s), ensuite
+  // rejoin() prend le relais, y compris quand le serveur a redémarré et ne connaît plus notre jeton
+  r.reconnection.maxRetries = 5;
   room = r;
   remotes.clear();
   const cb = sdk.Callbacks.get(r);
@@ -148,6 +152,7 @@ async function joinOnline(name) {
   sdk = await import('@colyseus/sdk');
   try {
     await connect();
+    onlineMode = true;
   } catch (err) {
     room = null;
     const full = /locked|full/i.test(err?.message || '');
@@ -211,4 +216,6 @@ function updRemotes(now, dt) {
   }
 }
 
-export { joinOnline, remotes, sendState, updRemotes };
+const isOnline = () => onlineMode;
+
+export { isOnline, joinOnline, remotes, sendState, updRemotes };
