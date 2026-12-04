@@ -22,7 +22,9 @@ function landingSpot() {
   for (let tries = 0; tries < 20; tries++) {
     const r = Math.random();
     let x, y;
-    const open = blocks.flat().filter((b) => b.type === 'place' || b.type === 'parc');
+    const open = blocks
+      .flat()
+      .filter((b) => b.type === 'place' || b.type === 'parc' || b.type === 'notredame');
     if (r < 0.4) {
       const b = pick(open),
         I = b.in;

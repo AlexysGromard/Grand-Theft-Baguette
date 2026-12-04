@@ -13,7 +13,7 @@ import {
   spawnManif,
   updPed,
 } from '../entities/peds.js';
-import { exitCar, updatePlayer } from '../entities/player.js';
+import { addWanted, exitCar, updatePlayer } from '../entities/player.js';
 import { spawnCopCar } from '../entities/police.js';
 import {
   TRAFFIC,
@@ -31,6 +31,7 @@ import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../ui/shop.js';
 import { insideSolid, nearestBlock } from '../world/city.js';
 import { landmarkAt } from '../world/etoile.js';
+import { pedestrianAt } from '../world/roads.js';
 import { porteAt } from '../world/periph.js';
 import { bridgeAt } from '../world/seine.js';
 import { CELL, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../world/layout.js';
@@ -171,10 +172,26 @@ function updRadars(dt) {
     }
   }
 }
+// rouler dans une rue piétonne : au bout d'un moment, quelqu'un appelle la police
+function updPedestrianZone(dt) {
+  const c = player.car;
+  if (c && Math.abs(c.fwd || 0) > 0.4 && pedestrianAt(c.x, c.y)) {
+    S.pedT = (S.pedT || 0) + dt;
+    if (S.pedT > 90) {
+      S.pedT = -600; // une seule plainte par passage
+      addWanted(1, 'Rue piétonne ! Un riverain a appelé la police.');
+    }
+  } else if (S.pedT > 0) S.pedT = 0;
+  else if (S.pedT < 0) S.pedT = Math.min(0, S.pedT + dt);
+}
 function updZone() {
   const P = pp(),
     spot = porteAt(P.x, P.y) || bridgeAt(P.x, P.y),
-    name = landmarkAt(P.x, P.y) || (spot ? spot.name : nearestBlock(P.x, P.y).name);
+    rue = pedestrianAt(P.x, P.y),
+    name =
+      landmarkAt(P.x, P.y) ||
+      (rue && rue.name + ' (piétonne)') ||
+      (spot ? spot.name : nearestBlock(P.x, P.y).name);
   if (name !== S.zone) {
     S.zone = name;
     S.zoneT = 220;
@@ -305,6 +322,7 @@ function update(dt) {
     updWanted(dt);
     updRadars(dt);
     updZone();
+    updPedestrianZone(dt);
     updJob(dt);
     updGps(dt);
     updSave();

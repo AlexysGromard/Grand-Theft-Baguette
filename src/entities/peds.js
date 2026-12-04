@@ -7,9 +7,10 @@ import { navTarget } from '../world/navigation.js';
 import { carDamage } from './vehicles.js';
 import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
-import { blocks, collideCircle, nearestBlock, nearestS, perimPos } from '../world/city.js';
+import { PARVIS_WALK, blocks, collideCircle, nearestBlock, nearestS, perimPos } from '../world/city.js';
 import { NB, ORIGIN, RC, RING } from '../world/layout.js';
 import { BRIDGE_WALKS } from '../world/seine.js';
+import { PEDESTRIAN_WALKS } from '../world/roads.js';
 
 /* ================= PIÉTONS ================= */
 const SKINS = ['#f1c9a5', '#e0ac80', '#c68863', '#8d5a3b', '#5e3a24', '#f5d6b8'];
@@ -445,6 +446,12 @@ function spawnCiv(P, init) {
     let b = blocks[clamp(pb.by + ri(-1, 1), 0, NB - 1)][clamp(pb.bx + ri(-1, 1), 0, NB - 1)];
     // côté Seine, les passants se promènent sur les ponts
     if (b.type === 'seine') b = pick(BRIDGE_WALKS);
+    // touristes sur le parvis, flâneurs dans les rues piétonnes
+    if (b.type === 'notredame' && Math.random() < 0.7) b = PARVIS_WALK;
+    else if (Math.random() < 0.25) {
+      const w = PEDESTRIAN_WALKS.find((q) => hyp(q.pr.x0 - P.x, q.pr.y0 - P.y) < 1100);
+      if (w) b = w;
+    }
     if (b.type === 'periph') continue;
     const s = rand(0, b.pr.P),
       q = perimPos(b.pr, s),

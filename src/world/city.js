@@ -3,6 +3,7 @@ import { clamp, hyp, mulberry } from '../core/utils.js';
 import { BT, CELL, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
 import { isRing, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
+import { PEDESTRIAN, pedestrianRect, rectWalk } from './roads.js';
 import { ARC_PIERS, AVENUE, AV_HALF, AV_ROAD, ETOILE_C, RO, blockShift } from './etoile.js';
 
 // un tirage seedé par bloc : changer un quartier ne redistribue pas les arbres et les toits des autres
@@ -12,6 +13,8 @@ const rpick = (a) => a[Math.floor(R() * a.length)];
 
 const blocks = [];
 const FOUNTAIN = 46; // demi-côté du bassin des jardins
+const BOLLARD_SPAN = 69, // les potelets couvrent la chaussée, à 11 des trottoirs
+  BOLLARD_STEP = 23; // 18 de passage entre deux : moins qu'une voiture, plus qu'un scooter
 function perimPos(pr, s) {
   s = ((s % pr.P) + pr.P) % pr.P;
   if (s < pr.w) return [pr.x0 + s, pr.y0];
@@ -189,6 +192,43 @@ function buildBlocks() {
         for (const r of b.solids.filter((q) => q.talus))
           for (let k = 0; k < ((r.x1 - r.x0) * (r.y1 - r.y0)) / 9000; k++)
             b.ptrees.push([rr(r.x0 + 16, r.x1 - 16), rr(r.y0 + 16, r.y1 - 16), rr(13, 20)]);
+      } else if (t === 'notredame') {
+        // la cathédrale, axe est-ouest, façade et tours face au parvis (à l'ouest)
+        const cz = (I.y0 + I.y1) / 2,
+          fx = I.x0 + 170;
+        const N = {
+          fx,
+          cz,
+          towers: [
+            [fx, cz - 75, fx + 55, cz - 22],
+            [fx, cz + 22, fx + 55, cz + 75],
+          ],
+          front: [fx, cz - 22, fx + 55, cz + 22],
+          nave: [fx + 55, cz - 45, fx + 300, cz + 45],
+          aisles: [
+            [fx + 55, cz - 78, fx + 300, cz - 45],
+            [fx + 55, cz + 45, fx + 300, cz + 78],
+          ],
+          transept: [fx + 185, cz - 100, fx + 235, cz + 100],
+          apse: [fx + 300, cz - 40, fx + 335, cz + 40],
+          piers: [], // culées des arcs-boutants
+        };
+        for (let x = fx + 80; x < fx + 300; x += 50)
+          if (x < fx + 180 || x > fx + 240)
+            for (const s of [-1, 1]) N.piers.push([x - 5, cz + s * 112 - 5, x + 5, cz + s * 112 + 5]);
+        b.nd = N;
+        // obstacles sans recouvrement : la nef, puis les bras du transept et les bas-côtés de part et d'autre
+        const [tx0, , tx1] = N.transept;
+        const parts = [...N.towers, N.front, N.nave, N.apse, ...N.piers];
+        for (const s of [-1, 1]) {
+          parts.push(s < 0 ? [tx0, cz - 100, tx1, cz - 45] : [tx0, cz + 45, tx1, cz + 100]);
+          const [, ay0, , ay1] = N.aisles[s < 0 ? 0 : 1];
+          parts.push([fx + 55, ay0, tx0, ay1], [tx1, ay0, fx + 300, ay1]);
+        }
+        for (const r of parts) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
+        // arbres de part et d'autre du parvis
+        for (let x = I.x0 + 30; x < fx - 20; x += 45)
+          for (const z of [I.y0 + 25, I.y1 - 25]) b.ptrees.push([x, z, rr(13, 17)]);
       } else if (t === 'trocadero') {
         // palais de Chaillot : deux ailes au nord qui s'ouvrent vers la Seine, bassin au milieu des jardins
         const cx = (I.x0 + I.x1) / 2;
@@ -233,6 +273,27 @@ for (let x = ETOILE_C.x + RO + 60; x < RC(AVENUE.i1) - HALF_ROAD - 30; x += 70)
     const y = ETOILE_C.y + s * (AV_ROAD + (AV_HALF - AV_ROAD) / 2);
     nearestBlock(x, y + s * 60).ptrees.push([x, y, 15]);
   }
+// potelets aux deux bouts des rues piétonnes : passants et scooters passent, les voitures non
+for (const e of PEDESTRIAN) {
+  const r = pedestrianRect(e),
+    vertical = e.a[0] === e.b[0];
+  for (const end of [0, 1]) {
+    const along = vertical ? (end ? r.y1 - 12 : r.y0 + 12) : end ? r.x1 - 12 : r.x0 + 12;
+    for (let t = -BOLLARD_SPAN; t <= BOLLARD_SPAN; t += BOLLARD_STEP) {
+      const [x, y] = vertical ? [(r.x0 + r.x1) / 2 + t, along] : [along, (r.y0 + r.y1) / 2 + t];
+      nearestBlock(x, y).solids.push({ x0: x - 2.5, y0: y - 2.5, x1: x + 2.5, y1: y + 2.5, bollard: true });
+    }
+  }
+}
+// tour du parvis de Notre-Dame, pour les touristes
+const ndBlock = blocks.flat().find((b) => b.type === 'notredame');
+const PARVIS_WALK = rectWalk(
+  ndBlock.in.x0 + 30,
+  ndBlock.nd.cz - 150,
+  ndBlock.nd.fx - 30,
+  ndBlock.nd.cz + 150,
+  'Parvis de Notre-Dame',
+);
 const landBlocks = blocks.flat().filter((b) => b.type !== 'seine' && b.type !== 'periph');
 function blockAt(x, y) {
   const bx = Math.floor(x / SEG),
@@ -345,7 +406,9 @@ function closestOnSeg(px, py, ax, ay, bx, by) {
 }
 
 export {
+  BOLLARD_STEP,
   FOUNTAIN,
+  PARVIS_WALK,
   blockAt,
   blocks,
   closestOnSeg,

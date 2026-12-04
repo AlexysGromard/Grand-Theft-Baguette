@@ -4,12 +4,17 @@ import { clamp, hyp } from '../core/utils.js';
 import { NR, RC, SEG } from './layout.js';
 import { roadOpen } from './roads.js';
 
+// itinéraire en cours de calcul : à pied, les rues piétonnes sont permises
+let onFoot = false;
+const open = (i, j, ni, nj) => roadOpen(i, j, ni, nj, onFoot);
+
 const N = NR; // carrefours par axe
 const id = (i, j) => j * N + i;
 const node = (n) => ({ x: RC(n % N), y: RC(Math.floor(n / N)) });
 
 /** Point de chaussée le plus proche (sur l'axe d'une rue), avec les deux carrefours qui encadrent ce tronçon. */
-function snapToRoad(x, y) {
+function snapToRoad(x, y, foot = onFoot) {
+  onFoot = foot;
   const lo = RC(0),
     hi = RC(N - 1);
   // rue horizontale la plus proche
@@ -22,8 +27,8 @@ function snapToRoad(x, y) {
     vy = clamp(y, lo, hi),
     jv = clamp(Math.floor((vy - lo) / SEG), 0, N - 2);
   const v = { x: RC(kv), y: vy, a: id(kv, jv), b: id(kv, jv + 1) };
-  const hOk = roadOpen(ih, kh, ih + 1, kh),
-    vOk = roadOpen(kv, jv, kv, jv + 1);
+  const hOk = open(ih, kh, ih + 1, kh),
+    vOk = open(kv, jv, kv, jv + 1);
   if (hOk && vOk) return hyp(h.x - x, h.y - y) <= hyp(v.x - x, v.y - y) ? h : v;
   if (hOk || vOk) return hOk ? h : v;
   return nearestOpen(x, y); // au milieu du périph ou de la Seine : la rue ouverte la plus proche
@@ -34,12 +39,12 @@ function nearestOpen(x, y) {
     bd = Infinity;
   for (let k = 0; k < N; k++)
     for (let t = 0; t < N - 1; t++) {
-      if (roadOpen(t, k, t + 1, k)) {
+      if (open(t, k, t + 1, k)) {
         const p = { x: clamp(x, RC(t), RC(t + 1)), y: RC(k), a: id(t, k), b: id(t + 1, k) },
           d = hyp(p.x - x, p.y - y);
         if (d < bd) [best, bd] = [p, d];
       }
-      if (roadOpen(k, t, k, t + 1)) {
+      if (open(k, t, k, t + 1)) {
         const p = { x: RC(k), y: clamp(y, RC(t), RC(t + 1)), a: id(k, t), b: id(k, t + 1) },
           d = hyp(p.x - x, p.y - y);
         if (d < bd) [best, bd] = [p, d];
@@ -52,18 +57,19 @@ function neighbors(n) {
   const i = n % N,
     j = Math.floor(n / N),
     out = [];
-  if (i > 0 && roadOpen(i, j, i - 1, j)) out.push(id(i - 1, j));
-  if (i < N - 1 && roadOpen(i, j, i + 1, j)) out.push(id(i + 1, j));
-  if (j > 0 && roadOpen(i, j, i, j - 1)) out.push(id(i, j - 1));
-  if (j < N - 1 && roadOpen(i, j, i, j + 1)) out.push(id(i, j + 1));
+  if (i > 0 && open(i, j, i - 1, j)) out.push(id(i - 1, j));
+  if (i < N - 1 && open(i, j, i + 1, j)) out.push(id(i + 1, j));
+  if (j > 0 && open(i, j, i, j - 1)) out.push(id(i, j - 1));
+  if (j < N - 1 && open(i, j, i, j + 1)) out.push(id(i, j + 1));
   return out;
 }
 
 /**
- * Itinéraire par les rues entre deux points quelconques.
+ * Itinéraire par les rues entre deux points quelconques (foot : à pied, rues piétonnes comprises).
  * Renvoie { road, len } : road = points sur la chaussée (départ, carrefours..., arrivée), len = longueur par la route.
  */
-function findRoute(fx, fy, tx, ty) {
+function findRoute(fx, fy, tx, ty, foot = false) {
+  onFoot = foot;
   const s = snapToRoad(fx, fy),
     e = snapToRoad(tx, ty);
   const d = (p, q) => hyp(p.x - q.x, p.y - q.y);

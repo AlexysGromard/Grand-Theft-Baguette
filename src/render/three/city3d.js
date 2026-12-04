@@ -6,6 +6,7 @@ import {
   cutRiver,
   drawBlock,
   drawEtoile,
+  drawPedestrian,
   drawPeriph,
   drawQuays,
   drawRoads,
@@ -219,6 +220,7 @@ function blockRoofTex(b) {
           drawQuays();
           drawPeriph();
           drawRoads(-200, -200, WORLD + 200, WORLD + 200);
+          drawPedestrian();
           drawEtoile();
           cutRiver();
         });
@@ -568,6 +570,110 @@ function buildBridge(br, stone) {
         scene.add(m);
       }
     }
+}
+
+/* Notre-Dame, et les potelets des rues piétonnes */
+{
+  const b = blocks.flat().find((q) => q.type === 'notredame'),
+    N = b.nd,
+    { fx, cz } = N,
+    stone = M6(mat('#d8d0bf'), mat('#cfc6b3')),
+    dark = M6(mat('#cfc6b3'), mat('#bfb6a3')),
+    lead = M6(mat('#8a929d'), mat('#8a929d')),
+    shadow = M6(mat('#555'), mat('#555'));
+  const R = (r, y0, h, m = stone, slope) => addBox(r[0], r[1], r[2], r[3], y0, h, m, 0, 0, false, slope);
+  // les deux tours de la façade, couronnées d'une balustrade et de pinacles
+  for (const t of N.towers) {
+    R(t, 0, 250);
+    R([t[0] - 2, t[1] - 2, t[2] + 2, t[3] + 2], 250, 8, dark);
+    for (const [px, pz] of [
+      [t[0] + 4, t[1] + 4],
+      [t[2] - 4, t[1] + 4],
+      [t[0] + 4, t[3] - 4],
+      [t[2] - 4, t[3] - 4],
+    ])
+      addBox(px - 3, pz - 3, px + 3, pz + 3, 258, 18, dark);
+  }
+  R(N.front, 0, 200);
+  R([fx + 10, cz - 18, fx + 55, cz + 18], 200, 26, lead, { z0: 16, z1: 16 }); // pignon
+  // galerie des rois et portails sur la façade
+  addBox(fx - 2, N.towers[0][1], fx + 1, N.towers[1][3], 110, 10, dark);
+  for (const [z, w] of [
+    [cz, 15],
+    [cz - 48, 11],
+    [cz + 48, 11],
+  ])
+    addBox(fx - 1.5, z - w, fx + 1, z + w, 0, 62, shadow);
+  // nef et bas-côtés, toits en plomb
+  R(N.nave, 0, 150);
+  R(N.nave, 150, 55, lead, { z0: 44, z1: 44 });
+  for (const a of N.aisles) {
+    R(a, 0, 95);
+    R(a, 95, 4, lead);
+  }
+  R(N.transept, 0, 150);
+  R(N.transept, 150, 50, lead, { x0: 24, x1: 24 });
+  R(N.apse, 0, 140);
+  R(N.apse, 140, 45, lead, { z0: 38, z1: 38 });
+  addBox(N.apse[2], cz - 26, N.apse[2] + 17, cz + 26, 0, 125, stone); // chevet
+  // fenêtres hautes le long de la nef
+  for (let x = fx + 70; x < fx + 295; x += 26)
+    if (x < N.transept[0] - 8 || x > N.transept[2] + 8)
+      for (const s of [-1, 1]) addBox(x - 3, cz + s * 45 - 0.5, x + 3, cz + s * 45 + 0.5, 105, 34, shadow);
+  // flèche à la croisée
+  const sx = (N.transept[0] + N.transept[2]) / 2;
+  addBox(sx - 8, cz - 8, sx + 8, cz + 8, 150, 70, lead);
+  const spire = new T.Mesh(new T.ConeGeometry(10, 190, 8), lead[0]);
+  spire.position.set(sx, 220 + 95, cz);
+  spire.castShadow = true;
+  scene.add(spire);
+  // arcs-boutants : de chaque culée au haut du mur de la nef
+  for (const p of N.piers) {
+    const px = (p[0] + p[2]) / 2,
+      pz = (p[1] + p[3]) / 2;
+    addBox(p[0], p[1], p[2], p[3], 0, 112, stone);
+    const tz = cz + Math.sign(pz - cz) * 45,
+      dz = tz - pz,
+      dy = 136 - 108,
+      fly = new T.Mesh(box(4, 5, Math.hypot(dz, dy)), stone[0]);
+    fly.position.set(px, (108 + 136) / 2, (pz + tz) / 2);
+    fly.rotation.x = -Math.atan2(dy, dz);
+    fly.castShadow = true;
+    scene.add(fly);
+  }
+  // rosaces : vitraux en étoile, sur la façade et au bout des bras du transept
+  const rose = new T.MeshLambertMaterial({
+    map: ctex(128, 128, (g, w) => {
+      const c = w / 2;
+      g.fillStyle = '#2b2f5a';
+      g.fillRect(0, 0, w, w);
+      for (let k = 0; k < 16; k++) {
+        g.fillStyle = ['#3d5fb8', '#b8323d', '#d9a531', '#3d8f6a'][k % 4];
+        g.beginPath();
+        g.moveTo(c, c);
+        g.arc(c, c, c - 4, (k / 16) * Math.PI * 2, ((k + 0.6) / 16) * Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = '#d9a531';
+      g.beginPath();
+      g.arc(c, c, 12, 0, Math.PI * 2);
+      g.fill();
+    }),
+  });
+  for (const [x, y, z, ry, r] of [
+    [fx - 1.2, 150, cz, -Math.PI / 2, 17],
+    [sx, 112, N.transept[1] - 1.2, Math.PI, 16],
+    [sx, 112, N.transept[3] + 1.2, 0, 16],
+  ]) {
+    const m = new T.Mesh(new T.CircleGeometry(r, 24), rose);
+    m.position.set(x, y, z);
+    m.rotation.y = ry;
+    scene.add(m);
+  }
+  // potelets
+  for (const row of blocks)
+    for (const q of row)
+      for (const r of q.solids) if (r.bollard) addBox(r.x0, r.y0, r.x1, r.y1, 0, 13, shadow);
 }
 
 /* ville */
