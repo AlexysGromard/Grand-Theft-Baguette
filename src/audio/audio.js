@@ -139,6 +139,7 @@ const SOUNDS = {
   thump: sfxThump,
 };
 on('sfx', (name, args, at) => {
+  if (!Object.hasOwn(SOUNDS, name)) return;
   if (at && hyp(at.x - cam.x, at.y - cam.y) >= at.range) return;
   SOUNDS[name](...args);
 });

@@ -462,22 +462,22 @@ function carPairs() {
           carDamage(b, (imp - 2.2) * 5);
           sparks((a.x + b.x) / 2, (a.y + b.y) / 2, imp);
           if (a.player || b.player) sfxCrash(imp);
-          for (const pl of [a.player, b.player]) if (pl) pl.shake = Math.max(pl.shake, imp * 1.5);
+          if (a.player) a.player.shake = Math.max(a.player.shake, imp * 1.5);
+          if (b.player) b.player.shake = Math.max(b.player.shake, imp * 1.5);
         }
-        if (imp > 1.5)
-          for (const [mine, o] of [
-            [a, b],
-            [b, a],
-          ]) {
-            const pl = mine.player;
-            if (pl && o.cop && pl.ramCd <= 0) {
-              addWanted(pl, 1, "Refus d'obtempérer !");
-              pl.ramCd = 120;
-            }
-          }
+        if (imp > 1.5) {
+          ramCop(a.player, b);
+          ramCop(b.player, a);
+        }
       }
     }
   }
+}
+/** Un joueur qui percute une voiture de police : refus d'obtempérer. */
+function ramCop(pl, o) {
+  if (!pl || !o.cop || pl.ramCd > 0) return;
+  addWanted(pl, 1, "Refus d'obtempérer !");
+  pl.ramCd = 120;
 }
 function carPeds() {
   for (const c of S.cars) {
@@ -501,14 +501,15 @@ function carPeds() {
         d = hyp(dx, dy);
       if (d < rad) {
         if (lethal && p.state !== 'knock') {
+          const guilty = culprit(c);
           hitPed(
             p,
             sp * 15,
             c.vx * 1.15 + (dx / (d || 1)) * 1.5,
             c.vy * 1.15 + (dy / (d || 1)) * 1.5,
-            culprit(c) ? 'player' : 'car',
+            guilty ? 'player' : 'car',
             0,
-            culprit(c),
+            guilty,
           );
           const slow = p.type === 'crs' ? 0.8 : 0.93;
           c.vx *= slow;

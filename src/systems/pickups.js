@@ -24,15 +24,20 @@ function spawnWorldCash() {
     world: true,
   });
 }
+/** Joueur en jeu assez près de l'objet pour le ramasser, ou null. */
+function collector(k) {
+  for (const pl of S.players) {
+    const P = posOf(pl),
+      r = pl.car ? 30 : 20;
+    if (!pl.over && Math.abs(k.x - P.x) < r && Math.abs(k.y - P.y) < r) return pl;
+  }
+  return null;
+}
 function updPickups(dt) {
   for (const k of S.pickups) {
     k.t += dt;
     k.life -= dt;
-    const pl = S.players.find((q) => {
-      const P = posOf(q),
-        r = q.car ? 30 : 20;
-      return !q.over && Math.abs(k.x - P.x) < r && Math.abs(k.y - P.y) < r;
-    });
+    const pl = collector(k);
     if (pl) {
       k.life = 0;
       if (k.kind === 'cash') {

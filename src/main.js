@@ -27,7 +27,8 @@ function frame(now) {
     const online = isOnline();
     if (online || (!S.paused && !S.shop && !S.mapOpen)) {
       const scale = online ? 1 : timeScale();
-      advance(dt, readInput, scale);
+      readInput();
+      advance(dt, scale);
       updLocal(dt * scale);
     }
     // en ligne, les autres continuent de bouger même quand notre jeu est en pause

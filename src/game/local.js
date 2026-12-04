@@ -1,18 +1,18 @@
 // Ce qui ne concerne que le joueur de ce navigateur : ses commandes, lues au clavier, à la souris et à la
 // caméra, et les réactions aux événements de la simulation.
+import { sfxBoom, updAudio } from '../audio/audio.js';
 import { on } from '../core/events.js';
 import { settings } from '../core/settings.js';
 import { K, S, cam, mouse, player, pp } from '../core/state.js';
+import { hyp } from '../core/utils.js';
+import { aimTarget, mouseGround } from '../render/three/camera.js';
+import { openShop } from '../ui/shop.js';
 import { ORIGIN } from '../world/layout.js';
 import { updGps } from './gps.js';
 import { updSave } from './save.js';
-import { hyp } from '../core/utils.js';
-import { sfxBoom, updAudio } from '../audio/audio.js';
-import { aimTarget, mouseGround } from '../render/three/camera.js';
-import { openShop } from '../ui/shop.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
 
-/** Remplit player.cmd avant chaque image de simulation. */
+/** Remplit player.cmd une fois par image, avant la simulation. */
 function readInput() {
   const c = player.cmd,
     fwd = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),
@@ -24,7 +24,8 @@ function readInput() {
   c.run = !!(K.ShiftLeft || K.ShiftRight);
   c.steering = settings.steering;
   c.yaw = viewYaw();
-  c.look = false;
+  c.look = c.aiming = c.turn = false;
+  c.mx = c.my = 0;
   // moveYaw garde un repère d'une image à l'autre : on ne l'appelle que lorsque le joueur marche
   if (!S.running || S.over || player.car) return;
   const tps = isThirdPerson();

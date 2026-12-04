@@ -48,20 +48,20 @@ const MAX_STEPS = 8; // au-delà (onglet en arrière-plan, gros ralentissement),
 let lag = 0;
 
 /**
- * Fait avancer la simulation de `dt` images réelles par pas fixes, en appelant before() avant chacun.
+ * Fait avancer la simulation de `dt` images réelles par pas fixes. Renvoie le nombre de pas joués.
  * scale : ralenti du solo (roue d'armes) ; on garde 120 pas par seconde réelle, chacun plus court, pour que
  * le ralenti reste fluide. En ligne, scale vaut toujours 1.
  */
-function advance(dt, before, scale = 1) {
+function advance(dt, scale = 1) {
   lag += dt;
   let n = 0;
   while (lag >= STEP && n < MAX_STEPS) {
-    before();
     update(STEP * scale);
     lag -= STEP;
     n++;
   }
   if (n === MAX_STEPS) lag = 0;
+  return n;
 }
 
 function respawnWorld() {

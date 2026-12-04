@@ -69,14 +69,12 @@ describe('simulation hors navigateur', () => {
     const sim = await import('../src/game/update.js');
     const count = (fps) => {
       let steps = 0;
-      for (let i = 0; i < fps; i++) sim.advance(60 / fps, () => steps++);
+      for (let i = 0; i < fps; i++) steps += sim.advance(60 / fps);
       return steps;
     };
     for (const fps of [60, 120, 144]) expect(Math.abs(count(fps) - 120)).toBeLessThanOrEqual(1);
     // gros à-coup (onglet en arrière-plan) : on ne rattrape pas tout d'un coup
-    let steps = 0;
-    sim.advance(300, () => steps++);
-    expect(steps).toBeLessThanOrEqual(8);
+    expect(sim.advance(300)).toBeLessThanOrEqual(8);
   });
 
   it('rejoue exactement la même partie avec la même graine', async () => {

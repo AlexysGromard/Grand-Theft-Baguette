@@ -27,6 +27,8 @@ const S = {
  * ou reçues du réseau. fwd, strafe : touches de direction (-1, 0, 1) ; mx, my : direction de marche dans le
  * monde ; look : point (lookX, lookY) vers lequel se tourner ; turn : se tourner dans le sens de la marche ;
  * yaw : cap de la caméra (sortie de voiture) ; steering : réglage de direction (voir STEERING).
+ * La simulation leur fait confiance : venues du réseau, elles doivent d'abord être validées (nombres finis
+ * et bornés, booléens), comme les états dans net/protocol.js.
  */
 const idleCmd = () => ({
   fwd: 0,
