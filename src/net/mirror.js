@@ -1,8 +1,15 @@
 // En ligne : la ville vient du serveur. On reconstruit ses voitures, passants et objets dans S.cars, S.peds et
 // S.pickups pour que le rendu reste le même qu'en solo, et on lisse leurs mouvements entre deux instantanés.
-import { S } from '../core/state.js';
+import { emit } from '../core/events.js';
+import { S, player } from '../core/state.js';
+import { hyp } from '../core/utils.js';
 import { makePed } from '../entities/peds.js';
-import { carFx, makeCar } from '../entities/vehicles.js';
+import { carCircles, carFx, makeCar } from '../entities/vehicles.js';
+import { toast } from '../game/objectives.js';
+import { popText, sparks } from '../systems/effects.js';
+import { insideSolid } from '../world/city.js';
+import { readFx } from './fx.js';
+import { COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
 import { BOATS } from '../systems/boats.js';
 import { lerpAngle } from './interp.js';
 import { SNAP_HZ, readCarLook, readPedLook, readPickup, readRow } from './snapshot.js';
@@ -108,11 +115,101 @@ function applySnapshot(m, now) {
       // les bateaux avancent aussi en local ; on ne recale que s'ils ont dérivé
       if (b && Number.isInteger(x) && Math.abs(b.x - x / 4) > 30) b.x = x / 4;
     });
+  if (m.me) applyPersonal(readPersonal(m.me));
+  if (Array.isArray(m.fx)) for (const e of m.fx) applyFx(readFx(e));
   // les voitures et passants sans état reçu (apparence seule) attendent leur première position ; la voiture
   // d'un autre joueur est dessinée avec lui, à partir de ce qu'il envoie (plus frais que l'instantané)
   S.cars = [...cars.values()].filter((e) => e.__own || (e.__buf.length && !e.driven));
   S.peds = [...peds.values()].filter((e) => e.__buf.length);
   S.pickups = [...picks.values()];
+}
+
+/** Vie, argent, étoiles, armes, messages, mort et réapparition : c'est le serveur qui en décide. */
+function applyPersonal(me) {
+  if (!me) return;
+  const pl = player;
+  for (const k of [...COUNTS, ...LEVELS]) pl[k] = me[k];
+  for (const k of FADES) pl[k] = Math.max(pl[k], me[k]);
+  pl.owned = me.owned;
+  pl.ammo = me.ammo;
+  if (!pl.owned[pl.weapon]) pl.weapon = 'fists';
+  for (const s of me.toasts) toast(s);
+  if (me.big) pl.big = me.big;
+  const was = pl.over;
+  if (me.over) {
+    pl.over = { type: me.over.type, t: me.over.t };
+    if (!was) emit('playerDown', pl);
+  } else if (was) {
+    pl.over = null;
+    pl.x = me.x;
+    pl.y = me.y;
+    emit('respawn', pl);
+  }
+}
+
+/** Effet envoyé par le serveur : pour l'oeil et l'oreille seulement, il ne touche à rien. */
+function applyFx(f) {
+  if (!f) return;
+  const { x, y } = f;
+  switch (f.kind) {
+    case 'bullet':
+      S.bullets.push({ x, y, vx: f.vx, vy: f.vy, life: f.life, owner: f.owner, dmg: 0 });
+      break;
+    case 'text':
+      popText(x, y, f.s, f.c, f.size);
+      break;
+    case 'part':
+      S.parts.push({ x, y, vx: f.vx, vy: f.vy, life: f.life, max: f.max, size: f.size, type: f.type });
+      break;
+    case 'nade':
+      S.nades.push({ x0: x, y0: y, x1: f.x1, y1: f.y1, t: 0, dur: f.dur });
+      break;
+    case 'gas':
+      S.gas.push({ x, y, r: 10, max: f.max, life: f.life });
+      break;
+    case 'boom':
+      emit('explosion', x, y);
+      break;
+    case 'sound':
+      emit('sfx', f.name, f.args, f.range ? { x, y, range: f.range } : undefined);
+      break;
+  }
+}
+
+/**
+ * Balles, grenades et nuages reçus : ils avancent comme sur le serveur, sans dégâts (le serveur les compte).
+ * Une balle s'arrête sur un mur, une voiture ou un passant pour ne pas traverser ce qu'elle a touché là-bas.
+ */
+function updEffects(dt) {
+  for (const b of S.bullets) {
+    for (let st = 0; st < 2 && b.life > 0; st++) {
+      b.x += (b.vx * dt) / 2;
+      b.y += (b.vy * dt) / 2;
+      if (insideSolid(b.x, b.y, true)) {
+        b.life = 0;
+        sparks(b.x, b.y, 2);
+      } else if (S.peds.some((p) => p.state !== 'dead' && hyp(p.x - b.x, p.y - b.y) < 10)) b.life = 0;
+      else if (
+        S.cars.some(
+          (c) =>
+            c !== player.car &&
+            Math.abs(c.x - b.x) < 30 &&
+            Math.abs(c.y - b.y) < 30 &&
+            carCircles(c).some((q) => hyp(q[0] - b.x, q[1] - b.y) < c.m.w / 2 + 1),
+        )
+      )
+        b.life = 0;
+    }
+    b.life -= dt;
+  }
+  S.bullets = S.bullets.filter((b) => b.life > 0);
+  for (const n of S.nades) n.t += dt;
+  S.nades = S.nades.filter((n) => n.t < n.dur);
+  for (const g of S.gas) {
+    g.life -= dt;
+    g.r += (g.max - g.r) * 0.03 * dt;
+  }
+  S.gas = S.gas.filter((g) => g.life > 0);
 }
 
 function setPos(e, s) {
@@ -173,4 +270,4 @@ function releaseCar(c) {
   c.__own = false;
 }
 
-export { applySnapshot, mirrorActive, releaseCar, resetMirror, takeCar, updMirror };
+export { applySnapshot, mirrorActive, releaseCar, resetMirror, takeCar, updEffects, updMirror };

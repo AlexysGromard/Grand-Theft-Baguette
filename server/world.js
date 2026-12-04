@@ -1,8 +1,11 @@
 // La ville du serveur : la même simulation qu'en solo (src/), qui tourne ici pour tous les joueurs.
 // Chaque navigateur calcule les déplacements de son joueur ; le serveur les vérifie et décide de tout le reste.
+import { on } from '../src/core/events.js';
 import { S, makePlayer, posOf } from '../src/core/state.js';
 import { vehicleAction } from '../src/entities/player.js';
 import { advance, respawnWorld } from '../src/game/update.js';
+import { collectFx, fxFor, soundFx } from '../src/net/fx.js';
+import { personalOf } from '../src/net/personal.js';
 import { makeView, snapshotFor } from '../src/net/snapshot.js';
 import { BOATS } from '../src/systems/boats.js';
 import { insideSolid } from '../src/world/city.js';
@@ -18,6 +21,14 @@ S.players.length = 0; // pas de joueur local sur le serveur
 S.running = true;
 respawnWorld();
 
+// effets apparus depuis le dernier instantané (tirs, sons, explosions...), vidés à chaque envoi
+let fx = [];
+on('sfx', (name, args, at) => {
+  const e = soundFx(name, args, at);
+  if (e) fx.push(e);
+});
+on('explosion', (x, y) => fx.push(['b', Math.round(x * 4), Math.round(y * 4)]));
+
 let last = performance.now();
 let slowest = 0;
 /** Fait avancer la ville ; elle reste figée tant que personne n'est connecté. */
@@ -27,6 +38,9 @@ function tick() {
   last = now;
   if (!S.players.length) return;
   advance(dt);
+  collectFx(S, fx);
+  // filet de sécurité si personne ne reçoit d'instantané (le serveur reste seul avec un joueur coupé)
+  if (fx.length > 5000) fx = [];
   slowest = Math.max(slowest, performance.now() - now);
 }
 
@@ -103,9 +117,29 @@ function carAction(pl, want) {
   return { id: 0, x: pl.x, y: pl.y, a: pl.a };
 }
 
-/** Instantané de la ville autour du joueur, depuis son précédent. */
+/** Instantané de la ville autour du joueur, depuis son précédent, avec son état et les effets proches. */
 function snapshot(pl, t) {
-  return snapshotFor(pl.view, posOf(pl), S, BOATS, t);
+  const P = posOf(pl),
+    m = snapshotFor(pl.view, P, S, BOATS, t);
+  m.me = personalOf(pl);
+  m.fx = fxFor(fx, P, pl);
+  return m;
+}
+
+/** Après l'envoi des instantanés à tous les joueurs : les effets ont été distribués. */
+function clearFx() {
+  fx = [];
+}
+
+/** Commandes du joueur reçues avec sa position : tir et arme choisie (seulement parmi celles qu'il a). */
+function commandFromClient(pl, v) {
+  pl.cmd.fire = v.fire;
+  if (Object.hasOwn(pl.owned, v.weapon) && pl.owned[v.weapon]) pl.weapon = v.weapon;
+}
+
+/** Joueur coupé du réseau : il ne garde pas le doigt sur la gâchette en attendant de revenir. */
+function idle(pl) {
+  pl.cmd.fire = false;
 }
 
 /** Après une reconnexion, le navigateur a tout oublié : on lui renverra toute la ville autour de lui. */
@@ -113,4 +147,16 @@ function resetView(pl) {
   pl.view = makeView();
 }
 
-export { addPlayer, carAction, moveFromClient, removePlayer, resetView, snapshot, takeSlowest, tick };
+export {
+  addPlayer,
+  carAction,
+  clearFx,
+  commandFromClient,
+  idle,
+  moveFromClient,
+  removePlayer,
+  resetView,
+  snapshot,
+  takeSlowest,
+  tick,
+};

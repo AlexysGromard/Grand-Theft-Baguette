@@ -1,5 +1,5 @@
 // Boucle de simulation : population, nettoyage, recherche, mort / arrestation. Sans navigateur (voir game/local.js).
-import { sfxAlert, sfxBeep } from '../core/sfx.js';
+import { sfxFor } from '../core/sfx.js';
 import { emit } from '../core/events.js';
 import { M, S, player, posOf, viewR } from '../core/state.js';
 import { hyp, mulberry, PI, pick, rand, rnd } from '../core/utils.js';
@@ -304,14 +304,14 @@ function wasted(pl) {
   }
   pl.over = { type: 'dead', t: 220 };
   emit('playerDown', pl);
-  sfxBeep(300, 0.6, 'sawtooth', 0.15, 80);
+  sfxFor(pl, 'beep', 300, 0.6, 'sawtooth', 0.15, 80);
 }
 function busted(pl) {
   if (pl.over) return;
   if (pl.car) exitCar(pl);
   pl.over = { type: 'busted', t: 220 };
   emit('playerDown', pl);
-  sfxAlert();
+  sfxFor(pl, 'alert');
 }
 function respawn(pl) {
   const t = pl.over.type;
@@ -346,10 +346,11 @@ function respawn(pl) {
   emit('respawn', pl);
 }
 /** Minuteries personnelles : messages, secousses, délais entre deux plaintes. */
-function updPersonal(pl, dt) {
+/** serverDecides : en ligne, dans le navigateur, c'est le serveur qui fait réapparaître le joueur. */
+function updPersonal(pl, dt, serverDecides = false) {
   if (pl.over) {
     pl.over.t -= dt;
-    if (pl.over.t <= 0) respawn(pl);
+    if (pl.over.t <= 0 && !serverDecides) respawn(pl);
   }
   pl.flash = Math.max(0, pl.flash - 0.03 * dt);
   pl.shake = Math.max(0, pl.shake - 0.5 * dt);

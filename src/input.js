@@ -3,7 +3,15 @@ import { applyVolume } from './audio/audio.js';
 import { H, W, cv } from './core/canvas.js';
 import { K, S, mouse, player } from './core/state.js';
 import { clamp } from './core/utils.js';
-import { WEAP, cycleWeapon, honkPlayer, interact, selectWeapon, vehicleAction } from './entities/player.js';
+import {
+  WEAP,
+  cycleWeapon,
+  honkPlayer,
+  interact,
+  nearDoor,
+  selectWeapon,
+  vehicleAction,
+} from './entities/player.js';
 import { cycleView, isThirdPerson, mouseLook, view } from './game/view.js';
 import { isLocked, lockUnavailable, onUnexpectedUnlock, releaseLock, requestLock } from './ui/pointer.js';
 import { toast } from './game/objectives.js';
@@ -52,7 +60,11 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code))
     e.preventDefault();
   if (e.repeat) return;
-  if (e.code === 'KeyE') interact(player);
+  // en ligne, l'argent et les armes sont tenus par le serveur : les boutiques passeront par lui (#69, étape 4)
+  if (e.code === 'KeyE') {
+    if (isOnline() && nearDoor(player)) toast('🚧 Les boutiques en ligne arrivent bientôt.');
+    else if (!isOnline()) interact(player);
+  }
   if (/^Digit[1-4]$/.test(e.code)) selectWeapon(player, WEAP[+e.code.slice(5) - 1]);
   // en ligne, c'est le serveur qui choisit la voiture et fait monter ou descendre
   if (e.code === 'KeyF') {

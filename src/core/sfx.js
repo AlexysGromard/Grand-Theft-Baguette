@@ -21,13 +21,22 @@ const sfxAlert = sound('alert'),
 
 /** Son entendu seulement si l'auditeur (la caméra) est à moins de `range` du point (x, y). */
 const sfxNear = (x, y, range, name, ...args) => emit('sfx', name, args, { x, y, range });
+/** Son qui ne concerne que le joueur `pl` (alerte, pièce ramassée...), où qu'il soit. */
+const sfxFor = (pl, name, ...args) => emit('sfx', name, args, { pl });
+/**
+ * Choc de la voiture que conduit `pl`. En ligne, son navigateur calcule lui-même ces chocs et les entend
+ * tout de suite : le serveur ne les lui renvoie pas.
+ */
+const sfxDriver = (pl, name, ...args) => emit('sfx', name, args, { pl, own: true });
 
 export {
   sfxAlert,
   sfxBeep,
   sfxCoin,
   sfxCrash,
+  sfxDriver,
   sfxFlash,
+  sfxFor,
   sfxGun,
   sfxHit,
   sfxHonk,

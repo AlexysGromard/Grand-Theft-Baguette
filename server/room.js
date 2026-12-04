@@ -9,6 +9,9 @@ import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   addPlayer,
   carAction,
+  clearFx,
+  commandFromClient,
+  idle,
   moveFromClient,
   removePlayer,
   resetView,
@@ -56,12 +59,14 @@ class ParisRoom extends Room {
         v = sanitizeState(msg);
       if (!p || !pl || !v) return;
       const fix = moveFromClient(pl, v);
+      commandFromClient(pl, v);
       // position impossible : le joueur est remis là où le serveur l'a vu en dernier
       if (fix) client.send('pos', fix);
       // la voiture affichée chez les autres est celle que le serveur a donnée, pas celle que le client annonce
       const pub = { ...v, x: pl.x, y: pl.y, car: pl.car?.model || '', color: pl.car?.color || '' };
-      delete pub.vx; // la vitesse ne sert qu'au serveur
+      delete pub.vx; // la vitesse et le tir ne servent qu'au serveur
       delete pub.vy;
+      delete pub.fire;
       Object.assign(p, pub);
     },
     // monter (1) ou descendre (0) de voiture : le serveur choisit la voiture et la place du joueur
@@ -97,6 +102,7 @@ class ParisRoom extends Room {
       const pl = this.sims.get(client.sessionId);
       if (pl) client.send('w', snapshot(pl, t));
     }
+    clearFx();
   }
 
   onJoin(client, options) {
@@ -114,7 +120,9 @@ class ParisRoom extends Room {
   }
 
   async onDrop(client, code) {
-    const name = this.state.players.get(client.sessionId)?.name;
+    const name = this.state.players.get(client.sessionId)?.name,
+      pl = this.sims.get(client.sessionId);
+    if (pl) idle(pl);
     // un client éjecté (trop de messages, message inconnu) ne garde pas sa place
     if (code === CloseCode.CONSENTED || code === CloseCode.WITH_ERROR) {
       console.log(`x ${name} coupé (code ${code})`);

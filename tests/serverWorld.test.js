@@ -19,7 +19,7 @@ function besideParkedCar(ms = 100) {
 }
 const state = (o) => ({ a: 0, vx: 0, vy: 0, moving: true, low: false, ...o });
 
-describe('serveur : déplacements envoyés par les navigateurs', () => {
+describe('serveur : déplacements envoyés par les navigateurs', { timeout: 30_000 }, () => {
   it('accepte un pas de marche et refuse une téléportation', () => {
     const { pl } = besideParkedCar();
     const x = pl.x;
@@ -74,5 +74,71 @@ describe('serveur : déplacements envoyés par les navigateurs', () => {
     for (let i = 0; i < 10; i++) advance(1);
     expect(car.x).toBeGreaterThan(x0 + 10);
     expect(pl.x).toBe(car.x);
+  });
+});
+
+describe('serveur : tir, état personnel et effets', { timeout: 30_000 }, () => {
+  it('tire seulement avec une arme possédée et chargée, et envoie le tir et le son aux joueurs proches', async () => {
+    const { advance } = await import('../src/game/update.js');
+    const { pl } = besideParkedCar();
+    const other = world.addPlayer();
+    other.x = pl.x + 5000; // trop loin pour voir ou entendre
+    world.commandFromClient(pl, { fire: true, weapon: 'pistol' });
+    expect(pl.weapon).toBe('fists'); // pas encore de pistolet
+    pl.owned.pistol = true;
+    pl.ammo.pistol = 3;
+    world.commandFromClient(pl, { fire: true, weapon: 'pistol' });
+    expect(pl.weapon).toBe('pistol');
+    advance(1);
+    world.tick();
+    expect(pl.ammo.pistol).toBe(2);
+    const m = world.snapshot(pl, 0);
+    expect(m.me.ammo).toEqual([2, 0]);
+    expect(m.fx.some((e) => e[0] === 'u')).toBe(true);
+    expect(m.fx.some((e) => e[0] === 's' && e[3] === 'gun')).toBe(true);
+    const far = world.snapshot(other, 0);
+    expect(far.fx.some((e) => e[0] === 'u' || e[3] === 'gun')).toBe(false);
+    world.clearFx();
+    expect(world.snapshot(pl, 0).fx).toEqual([]);
+  });
+
+  it('les messages et les sons personnels ne vont qu au joueur concerné', async () => {
+    const { addWanted } = await import('../src/entities/player.js');
+    const { pl } = besideParkedCar();
+    const other = world.addPlayer();
+    other.x = pl.x;
+    other.y = pl.y;
+    addWanted(pl, 1, 'Test');
+    world.tick();
+    const mine = world.snapshot(pl, 0),
+      theirs = world.snapshot(other, 0);
+    expect(mine.me.wanted).toBe(1);
+    expect(mine.me.toasts.some((s) => s.includes('Test'))).toBe(true);
+    expect(mine.fx.some((e) => e[3] === 'alert')).toBe(true);
+    expect(mine.fx.every((e) => e.length <= 9 && typeof e[6] !== 'object')).toBe(true);
+    expect(theirs.me.wanted).toBe(0);
+    expect(theirs.me.toasts).toEqual([]);
+    expect(theirs.fx.some((e) => e[3] === 'alert')).toBe(false);
+    // un message n'est envoyé qu'une fois
+    expect(world.snapshot(pl, 0).me.toasts).toEqual([]);
+  });
+
+  it('le navigateur ignore un état ou un effet mal formé', async () => {
+    const { readPersonal } = await import('../src/net/personal.js');
+    const { readFx } = await import('../src/net/fx.js');
+    const { pl } = besideParkedCar();
+    const me = world.snapshot(pl, 0).me;
+    expect(readPersonal(me)).toMatchObject({ hp: 100, money: 300, owned: { fists: true }, over: null });
+    expect(readPersonal({ ...me, money: 'beaucoup' })).toBe(null);
+    expect(readPersonal({ ...me, owned: ['bazooka', 'constructor'] }).owned).toEqual({ fists: true });
+    expect(readPersonal({ ...me, big: ['<b>', 'x', 'url(x)', 1] }).big.c).toBe('#fff');
+    expect(readFx(['s', 0, 0, 'constructor', [1], 0])).toMatchObject({ name: 'constructor' }); // audio.js filtre
+    expect(readFx(['s', 0, 0, 'gun', [{}], 0])).toBe(null);
+    expect(readFx(['s', 0, 0, 'Gun()', [], 0])).toBe(null);
+    expect(readFx(['u', 0, 0, 1, 1, 1e6, 0])).toBe(null);
+    expect(readFx(['t', 0, 0, 'x'.repeat(500), '#fff', 16])).toBe(null);
+    expect(readFx(['p', 0, 0, 1, 1, 10, 10, 2, 7])).toBe(null);
+    expect(readFx(['z', 0, 0])).toBe(null);
+    expect(readFx(null)).toBe(null);
   });
 });

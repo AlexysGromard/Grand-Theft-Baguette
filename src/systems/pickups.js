@@ -1,5 +1,5 @@
 // Objets à ramasser : billets, merguez, munitions.
-import { sfxCoin } from '../core/sfx.js';
+import { sfxFor } from '../core/sfx.js';
 import { S, nextId, posOf } from '../core/state.js';
 import { rand, ri, rnd } from '../core/utils.js';
 import { heal } from '../entities/player.js';
@@ -44,11 +44,11 @@ function updPickups(dt) {
       if (k.kind === 'cash') {
         pl.money += k.v;
         popText(k.x, k.y - 10, `+${k.v} €`, '#7fe08a');
-        sfxCoin();
+        sfxFor(pl, 'coin');
       } else if (k.kind === 'merguez') {
         heal(pl, 15);
         popText(k.x, k.y - 10, 'Merguez ! +15 PV', '#ffb26b');
-        sfxCoin();
+        sfxFor(pl, 'coin');
       } else if (k.kind === 'ammo') {
         if (pl.owned.pistol) {
           pl.ammo.pistol += k.v;
@@ -57,7 +57,7 @@ function updPickups(dt) {
           pl.money += 10;
           popText(k.x, k.y - 10, '+10 €', '#7fe08a');
         }
-        sfxCoin();
+        sfxFor(pl, 'coin');
       }
     }
   }

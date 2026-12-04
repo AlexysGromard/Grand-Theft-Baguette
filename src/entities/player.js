@@ -1,5 +1,5 @@
 // Joueur : armes, tir, déplacements, voitures et interactions.
-import { sfxAlert, sfxBeep, sfxGun, sfxHonk, sfxNoise, sfxShotgun } from '../core/sfx.js';
+import { sfxFor, sfxNear } from '../core/sfx.js';
 import { emit } from '../core/events.js';
 import { S, posOf } from '../core/state.js';
 import { angDiff, hyp, pick, rand, rnd } from '../core/utils.js';
@@ -12,6 +12,8 @@ import { SHOPS } from '../world/places.js';
 
 /* ================= JOUEUR ================= */
 const WEAP = ['fists', 'baguette', 'pistol', 'shotgun'];
+// armes de mêlée : délai entre deux coups (images à 60 i/s)
+const MELEE_CD = { fists: 20, baguette: 26 };
 const WLABEL = {
   fists: '👊 Poings',
   baguette: '🥖 Baguette',
@@ -53,7 +55,7 @@ function addWanted(pl, n, why) {
   pl.calm = 0;
   if (pl.wanted > b) {
     toast('🚨 ' + why, pl);
-    sfxAlert();
+    sfxFor(pl, 'alert');
   }
   if (pl.wanted >= 3) obj('w3', pl);
 }
@@ -64,7 +66,7 @@ function tryFire(pl) {
     fx = Math.cos(a),
     fy = Math.sin(a);
   if (w === 'fists' || w === 'baguette') {
-    pl.cd = w === 'baguette' ? 26 : 20;
+    pl.cd = MELEE_CD[w];
     pl.swing = 10;
     let hit = false;
     const reach = w === 'baguette' ? 38 : 28;
@@ -85,7 +87,7 @@ function tryFire(pl) {
         );
       }
     }
-    sfxNoise(0.08, hit ? 0.3 : 0.08, hit ? 700 : 2500);
+    sfxNear(pl.x, pl.y, 400, 'noise', 0.08, hit ? 0.3 : 0.08, hit ? 700 : 2500);
     if (w === 'baguette' && hit) {
       pl.bagDur--;
       if (pl.bagDur <= 0) {
@@ -98,7 +100,7 @@ function tryFire(pl) {
   }
   if (pl.ammo[w] <= 0) {
     pl.cd = 20;
-    sfxBeep(200, 0.05, 'square', 0.1);
+    sfxFor(pl, 'beep', 200, 0.05, 'square', 0.1);
     toast("Plus de munitions ! Direction l'armurerie de la Cité.", pl);
     return;
   }
@@ -106,12 +108,12 @@ function tryFire(pl) {
   if (w === 'pistol') {
     pl.cd = 13;
     spawnBullet(pl.x + fx * 12, pl.y + fy * 12, a + rand(-0.04, 0.04), 15, 'player', 26, 0, pl);
-    sfxGun(1);
+    sfxNear(pl.x, pl.y, 900, 'gun', 1);
   } else {
     pl.cd = 48;
     for (let i = 0; i < 7; i++)
       spawnBullet(pl.x + fx * 12, pl.y + fy * 12, a + rand(-0.22, 0.22), rand(12, 15), 'player', 15, 22, pl);
-    sfxShotgun();
+    sfxNear(pl.x, pl.y, 900, 'shotgun');
     pl.shake = Math.max(pl.shake, 4);
   }
   S.parts.push({
@@ -218,7 +220,7 @@ function enterCar(pl, c) {
   emit('vehicleChange', pl);
   toast(`🚗 ${c.m.name} — « ${c.m.nick} »`, pl);
   obj('vol', pl);
-  sfxBeep(300, 0.06, 'square', 0.08);
+  sfxFor(pl, 'beep', 300, 0.06, 'square', 0.08);
 }
 function exitCar(pl) {
   const camYaw = pl.cmd.yaw,
@@ -274,8 +276,8 @@ function vehicleAction(pl) {
 }
 
 function honkPlayer(pl) {
-  sfxHonk(1);
   const c = pl.car;
+  sfxNear(c.x, c.y, 600, 'honk', 1);
   c.say = 'POUET POUET !';
   c.sayT = 50;
   for (const p of S.peds)
@@ -284,6 +286,7 @@ function honkPlayer(pl) {
 }
 
 export {
+  MELEE_CD,
   WEAP,
   WLABEL,
   addWanted,

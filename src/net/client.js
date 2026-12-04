@@ -26,6 +26,7 @@ const remotes = new Map();
 let room = null;
 let lastSend = 0;
 let lastCarAsk = 0;
+let firing = false; // un clic bref entre deux envois compte quand même
 let usedColors = 0;
 
 // en dev, Vite relaie /ws vers le serveur local ; en ligne, c'est le proxy du VPS
@@ -116,7 +117,11 @@ async function connect(token) {
   remotes.clear();
   leaveCar(); // nouvelle session : le serveur nous connaît à pied
   resetMirror();
-  r.onMessage('w', (m) => applySnapshot(m, performance.now()));
+  r.onMessage('w', (m) => {
+    applySnapshot(m, performance.now());
+    // sorti de voiture par le serveur (mort, arrestation)
+    if (player.car && m?.me?.car === 0) leaveCar();
+  });
   // le serveur a refusé notre position (trop loin, dans un mur) : on reprend la sienne
   r.onMessage('pos', (m) => {
     if (!m || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
@@ -266,6 +271,7 @@ function requestCar() {
 /** Envoie l'état du joueur local, au rythme du protocole. */
 function sendState(now) {
   // pendant une reconnexion, le socket n'est pas ouvert : un envoi lèverait une erreur à chaque image
+  firing ||= player.cmd.fire;
   if (!room?.connection.isOpen || now - lastSend < 1000 / SEND_HZ - 2) return;
   lastSend = now;
   const P = pp(),
@@ -281,9 +287,11 @@ function sendState(now) {
     moving: car ? Math.hypot(car.vx, car.vy) > 0.05 : player.moving,
     vx: car ? car.vx : 0,
     vy: car ? car.vy : 0,
+    fire: firing && !S.over,
     dead: S.over?.type === 'dead',
     low: !!P.low,
   });
+  firing = false;
 }
 
 /** Position affichée de chaque joueur distant, recalculée une fois par image. */

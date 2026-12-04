@@ -1,6 +1,6 @@
 // Modèles de voitures, physique, collisions, dégâts et trafic.
 import { emit } from '../core/events.js';
-import { sfxCrash, sfxNear, sfxScrape, sfxThump } from '../core/sfx.js';
+import { sfxDriver, sfxFor, sfxNear } from '../core/sfx.js';
 import { S, cam, nextId, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd, shade } from '../core/utils.js';
 import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
@@ -292,13 +292,13 @@ function carWalls(c, dt) {
       sparks(px, py, imp);
     }
     if (c.player) {
-      if (imp > 1.2) sfxCrash(imp);
-      else if (imp > 0.5) sfxThump(imp);
+      if (imp > 1.2) sfxDriver(c.player, 'crash', imp);
+      else if (imp > 0.5) sfxDriver(c.player, 'thump', imp);
       // secousse proportionnelle au choc (coupée par le réglage « secousses »)
       c.player.shake = Math.max(c.player.shake, imp * 1.4);
     }
   }
-  if (c.player && c.scraping > 1 && rnd() < 0.3 * dt) sfxScrape(c.scraping);
+  if (c.player && c.scraping > 1 && rnd() < 0.3 * dt) sfxDriver(c.player, 'scrape', c.scraping);
 }
 /** Le joueur responsable de ce qui arrive à cette voiture : son conducteur, ou le dernier à l'avoir touchée. */
 const culprit = (c) => c.player || c.lastHitBy || null;
@@ -468,7 +468,7 @@ function carPairs(own = null) {
           carDamage(a, (imp - 2.2) * 5);
           carDamage(b, (imp - 2.2) * 5);
           sparks((a.x + b.x) / 2, (a.y + b.y) / 2, imp);
-          if (a.player || b.player) sfxCrash(imp);
+          for (const pl of [a.player, b.player]) if (pl) sfxDriver(pl, 'crash', imp);
           if (a.player) a.player.shake = Math.max(a.player.shake, imp * 1.5);
           if (b.player) b.player.shake = Math.max(b.player.shake, imp * 1.5);
         }
@@ -523,7 +523,7 @@ function carPeds() {
           c.vy *= slow;
           if (c.player) {
             c.player.shake = Math.max(c.player.shake, 3);
-            sfxThump();
+            sfxFor(c.player, 'thump');
           }
         } else {
           const n = d || 1;

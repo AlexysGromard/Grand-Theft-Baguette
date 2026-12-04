@@ -11,8 +11,9 @@ import { ORIGIN } from '../world/layout.js';
 import { updGps } from './gps.js';
 import { updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
-import { walk } from '../entities/player.js';
+import { MELEE_CD, walk } from '../entities/player.js';
 import { carPairs, updCar } from '../entities/vehicles.js';
+import { updEffects } from '../net/mirror.js';
 import { updBoats } from '../systems/boats.js';
 import { updParts } from '../systems/effects.js';
 import { updPigeons } from '../systems/pigeons.js';
@@ -89,7 +90,14 @@ function updCamera(dt) {
  */
 function predict(dt) {
   S.time += dt;
+  // coup de poing ou de baguette : le bras part tout de suite, au rythme du serveur qui décide s'il touche
+  player.cd = Math.max(0, player.cd - dt);
+  if (player.swing > 0) player.swing -= dt;
   if (S.running && !S.over) {
+    if (!player.car && player.cmd.fire && player.cd <= 0 && Object.hasOwn(MELEE_CD, player.weapon)) {
+      player.cd = MELEE_CD[player.weapon];
+      player.swing = 10;
+    }
     if (!player.car) walk(player, dt);
     else {
       updCar(player.car, dt);
@@ -99,7 +107,8 @@ function predict(dt) {
   updPigeons(dt);
   updBoats(dt);
   updParts(dt);
-  updPersonal(player, dt);
+  updEffects(dt);
+  updPersonal(player, dt, true);
 }
 
 /** Après la simulation : caméra, vue, sons continus, GPS et sauvegarde du joueur local. */

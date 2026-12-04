@@ -1,5 +1,5 @@
 // Objectifs, messages à l'écran et radars (flash).
-import { sfxCoin, sfxFlash } from '../core/sfx.js';
+import { sfxCoin, sfxFor } from '../core/sfx.js';
 import { S, player } from '../core/state.js';
 import { addWanted } from '../entities/player.js';
 
@@ -47,7 +47,7 @@ function flashed(pl, kmh, lim) {
   pl.money -= paid;
   pl.permis = Math.max(0, pl.permis - pts);
   pl.flash = 1;
-  sfxFlash();
+  sfxFor(pl, 'flash');
   bigMsg(
     '📸 FLASHÉ !',
     `${Math.round(kmh)} km/h au lieu de ${lim} — −${pts} pt${pts > 1 ? 's' : ''}, −${fine} €`,

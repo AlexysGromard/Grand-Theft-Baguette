@@ -52,6 +52,7 @@ function sanitizeState(m) {
     color: car && typeof m.color === 'string' && COLOR_RE.test(m.color) ? m.color : '',
     weapon: typeof m.weapon === 'string' && WEAPON_RE.test(m.weapon) ? m.weapon : 'fists',
     moving: m.moving === true,
+    fire: m.fire === true,
     dead: m.dead === true,
     low: m.low === true, // sur un quai bas
     vx: speed(m.vx),
