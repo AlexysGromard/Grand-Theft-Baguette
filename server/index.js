@@ -15,6 +15,10 @@ const server = defineServer({
   greet: false,
 });
 
+// Par défaut, n'importe quel client peut créer des salles par HTTP : elles ne se fermeraient jamais
+// (autoDispose désactivé) et satureraient la mémoire. La seule salle est créée ici, au démarrage.
+matchMaker.controller.exposedMethods = ['joinById', 'reconnect'];
+
 await server.listen(PORT, HOST);
 await matchMaker.createRoom(ROOM, {});
 console.log(`Serveur de jeu prêt sur ${HOST}:${PORT}`);

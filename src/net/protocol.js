@@ -18,6 +18,17 @@ function playerName(raw) {
   return sanitizeName(raw) || 'Anonyme';
 }
 
+/** Pseudo libre parmi `taken` : « Zoé », puis « Zoé 2 »... pour qu'on ne puisse pas se faire passer pour un autre. */
+function uniqueName(name, taken) {
+  const used = new Set(Array.from(taken, (n) => n.toLowerCase()));
+  if (!used.has(name.toLowerCase())) return name;
+  const base = Array.from(name).slice(0, 13).join('');
+  for (let i = 2; ; i++) {
+    const n = `${base} ${i}`;
+    if (!used.has(n.toLowerCase())) return n;
+  }
+}
+
 /**
  * État envoyé par un joueur, nettoyé avant d'être relayé aux autres. Renvoie null si le message est
  * inutilisable. Le modèle de véhicule et l'arme ne sont vérifiés que sur leur forme : le client qui
@@ -43,4 +54,4 @@ function sanitizeState(m) {
   };
 }
 
-export { INTERP_DELAY, MAX_PLAYERS, ROOM, SEND_HZ, playerName, sanitizeState };
+export { INTERP_DELAY, MAX_PLAYERS, ROOM, SEND_HZ, playerName, sanitizeState, uniqueName };

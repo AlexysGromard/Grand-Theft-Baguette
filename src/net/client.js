@@ -28,8 +28,6 @@ let usedColors = 0;
 // en dev, Vite relaie /ws vers le serveur local ; en ligne, c'est le proxy du VPS
 const endpoint = () => `${location.protocol}//${location.host}/ws`;
 
-const online = () => room !== null;
-
 function withTimeout(promise, ms) {
   return Promise.race([
     promise,
@@ -109,7 +107,8 @@ async function joinOnline(name) {
 
 /** Envoie l'état du joueur local, au rythme du protocole. */
 function sendState(now) {
-  if (!room || now - lastSend < 1000 / SEND_HZ - 2) return;
+  // pendant une reconnexion, le socket n'est pas ouvert : un envoi lèverait une erreur à chaque image
+  if (!room?.connection.isOpen || now - lastSend < 1000 / SEND_HZ - 2) return;
   lastSend = now;
   const P = pp(),
     car = player.car;
@@ -134,7 +133,8 @@ function updRemotes(now, dt) {
     if (!s) continue;
     if (!WEAP.includes(s.weapon)) s.weapon = 'fists';
     if (s.car) {
-      const model = MODELS[s.car] ? s.car : 'clio';
+      // Object.hasOwn : un nom comme « constructor » viendrait sinon du prototype et ferait planter l'affichage
+      const model = Object.hasOwn(MODELS, s.car) ? s.car : 'clio';
       if (!r.car || r.car.model !== model || (s.color && r.car.color !== s.color)) {
         r.car = makeCar(model, s.x, s.y, s.a, s.color || undefined);
         r.car.driver = true;
@@ -152,4 +152,4 @@ function updRemotes(now, dt) {
   }
 }
 
-export { joinOnline, online, remotes, sendState, updRemotes };
+export { joinOnline, remotes, sendState, updRemotes };

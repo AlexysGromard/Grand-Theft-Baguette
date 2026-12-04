@@ -1,8 +1,8 @@
 // La partie en ligne : une seule salle « paris » de 10 places, créée au démarrage du serveur.
 // Étape 1 : le serveur ne fait que relayer l'état de chaque joueur, après validation.
-import { Room } from '@colyseus/core';
+import { CloseCode, Room } from '@colyseus/core';
 import { schema, t } from '@colyseus/schema';
-import { MAX_PLAYERS, ROOM, playerName, sanitizeState } from '../src/net/protocol.js';
+import { MAX_PLAYERS, ROOM, playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
 
 const Player = schema(
   {
@@ -21,6 +21,9 @@ const Player = schema(
   'Player',
 );
 const ParisState = schema({ players: t.map(Player) }, 'ParisState');
+
+// délai pour revenir après une coupure réseau (tunnel, wifi qui saute) avant de perdre sa place
+const RECONNECT_S = 15;
 
 class ParisRoom extends Room {
   maxClients = MAX_PLAYERS;
@@ -43,12 +46,24 @@ class ParisRoom extends Room {
 
   onJoin(client, options) {
     const p = new Player();
-    p.name = playerName(options?.name);
+    p.name = uniqueName(
+      playerName(options?.name),
+      [...this.state.players.values()].map((o) => o.name),
+    );
     p.car = '';
     p.color = '';
     p.weapon = 'fists';
     this.state.players.set(client.sessionId, p);
     console.log(`+ ${p.name} (${this.clients.length}/${MAX_PLAYERS})`);
+  }
+
+  async onDrop(client, code) {
+    if (code === CloseCode.CONSENTED) return;
+    try {
+      await this.allowReconnection(client, RECONNECT_S);
+    } catch {
+      /* pas revenu à temps : onLeave libère la place */
+    }
   }
 
   onLeave(client) {

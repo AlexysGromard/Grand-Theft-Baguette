@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Track } from '../src/net/interp.js';
-import { playerName, sanitizeState } from '../src/net/protocol.js';
+import { playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
 import { sanitizeName } from '../src/game/saveFormat.js';
 import { WORLD } from '../src/world/layout.js';
 
@@ -11,6 +11,17 @@ describe('pseudo', () => {
     expect(sanitizeName('  Jean\u0000  <b>Mi  ')).toBe('Jean bMi');
     expect(sanitizeName('x'.repeat(40))).toHaveLength(16);
     expect(sanitizeName('Zoé 🥖')).toBe('Zoé 🥖');
+  });
+  it('coupe par caractère sans casser un emoji', () => {
+    const s = sanitizeName('a'.repeat(15) + '🥖🥖');
+    expect(Array.from(s)).toHaveLength(16);
+    expect(s.endsWith('🥖')).toBe(true);
+  });
+  it('rend un pseudo déjà pris unique, sans tenir compte de la casse', () => {
+    expect(uniqueName('Zoé', ['Bob'])).toBe('Zoé');
+    expect(uniqueName('zoé', ['Zoé'])).toBe('zoé 2');
+    expect(uniqueName('Zoé', ['Zoé', 'Zoé 2'])).toBe('Zoé 3');
+    expect(Array.from(uniqueName('x'.repeat(16), ['x'.repeat(16)])).length).toBeLessThanOrEqual(16);
   });
   it('refuse ce qui n est pas du texte', () => {
     expect(sanitizeName(42)).toBe('');
