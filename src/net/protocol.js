@@ -12,6 +12,7 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const MODEL_RE = /^[a-z0-9]{1,12}$/;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const WEAPON_RE = /^[a-z]{1,12}$/;
+const MAX_SPEED = 20;
 
 /** Pseudo propre, ou un nom par défaut. */
 function playerName(raw) {
@@ -40,6 +41,8 @@ function sanitizeState(m) {
   const clamp = (v) => Math.min(WORLD, Math.max(0, v));
   const a = Math.atan2(Math.sin(m.a), Math.cos(m.a));
   const car = typeof m.car === 'string' && MODEL_RE.test(m.car) ? m.car : '';
+  // vitesse de la voiture (unités par image) : bornée, la plus rapide dépasse à peine 10
+  const speed = (v) => (num(v) ? Math.min(MAX_SPEED, Math.max(-MAX_SPEED, v)) : 0);
   return {
     t: m.t,
     x: clamp(m.x),
@@ -51,6 +54,8 @@ function sanitizeState(m) {
     moving: m.moving === true,
     dead: m.dead === true,
     low: m.low === true, // sur un quai bas
+    vx: speed(m.vx),
+    vy: speed(m.vy),
   };
 }
 

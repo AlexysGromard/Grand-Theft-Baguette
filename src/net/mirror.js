@@ -2,7 +2,7 @@
 // S.pickups pour que le rendu reste le même qu'en solo, et on lisse leurs mouvements entre deux instantanés.
 import { S } from '../core/state.js';
 import { makePed } from '../entities/peds.js';
-import { makeCar } from '../entities/vehicles.js';
+import { carFx, makeCar } from '../entities/vehicles.js';
 import { BOATS } from '../systems/boats.js';
 import { lerpAngle } from './interp.js';
 import { SNAP_HZ, readCarLook, readPedLook, readPickup, readRow } from './snapshot.js';
@@ -43,6 +43,14 @@ function applyRows(rows, map, isCar, t) {
     const e = o && map.get(o.id);
     if (!e) continue;
     const { x, y, a, ...rest } = o;
+    if (e.__own) {
+      // notre voiture : le navigateur la conduit, le serveur garde la main sur son état
+      e.hp = o.hp;
+      e.wreck = o.wreck;
+      e.burning = o.burning ? 1 : 0;
+      remember(e, t, { x, y, a });
+      continue;
+    }
     Object.assign(e, rest);
     if (isCar) {
       e.sayT = e.say ? 2 : 0;
@@ -71,7 +79,7 @@ function applySnapshot(m, now) {
     const v = readCarLook(l);
     if (!v || cars.has(v.id)) continue;
     const c = makeCar(v.model, 0, 0, 0, v.color);
-    Object.assign(c, { id: v.id, rider: v.rider || c.rider, tuned: v.tuned, __buf: [] });
+    Object.assign(c, { id: v.id, rider: v.rider || c.rider, tuned: v.tuned, mirrored: true, __buf: [] });
     cars.set(v.id, c);
   }
   for (const l of m.np || []) {
@@ -89,6 +97,7 @@ function applySnapshot(m, now) {
     if (k) picks.set(k.id, { ...k, t: Math.random() * 10, life: 1e9 });
   }
   for (const id of m.g || []) {
+    if (cars.get(id)?.__own) continue;
     cars.delete(id);
     peds.delete(id);
     picks.delete(id);
@@ -99,8 +108,9 @@ function applySnapshot(m, now) {
       // les bateaux avancent aussi en local ; on ne recale que s'ils ont dérivé
       if (b && Number.isInteger(x) && Math.abs(b.x - x / 4) > 30) b.x = x / 4;
     });
-  // les voitures et passants sans état reçu (apparence seule) attendent leur première position
-  S.cars = [...cars.values()].filter((e) => e.__buf.length);
+  // les voitures et passants sans état reçu (apparence seule) attendent leur première position ; la voiture
+  // d'un autre joueur est dessinée avec lui, à partir de ce qu'il envoie (plus frais que l'instantané)
+  S.cars = [...cars.values()].filter((e) => e.__own || (e.__buf.length && !e.driven));
   S.peds = [...peds.values()].filter((e) => e.__buf.length);
   S.pickups = [...picks.values()];
 }
@@ -133,6 +143,8 @@ function updMirror(now, dt) {
   if (!active) return;
   const t = now - offset - DELAY;
   for (const c of S.cars) {
+    if (c.__own) continue;
+    carFx(c, dt);
     const ox = c.x,
       oy = c.y;
     place(c, t);
@@ -148,4 +160,17 @@ function updMirror(now, dt) {
 
 const mirrorActive = () => active;
 
-export { applySnapshot, mirrorActive, resetMirror, updMirror };
+/** La voiture `id` du serveur, que le joueur local va conduire, ou null si on ne l'a pas encore reçue. */
+function takeCar(id) {
+  const c = cars.get(id);
+  if (!c) return null;
+  c.__own = true;
+  return c;
+}
+
+/** La voiture rendue au serveur : elle reprend les positions qu'il envoie. */
+function releaseCar(c) {
+  c.__own = false;
+}
+
+export { applySnapshot, mirrorActive, releaseCar, resetMirror, takeCar, updMirror };

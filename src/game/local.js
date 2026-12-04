@@ -12,6 +12,7 @@ import { updGps } from './gps.js';
 import { updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
 import { walk } from '../entities/player.js';
+import { carPairs, updCar } from '../entities/vehicles.js';
 import { updBoats } from '../systems/boats.js';
 import { updParts } from '../systems/effects.js';
 import { updPigeons } from '../systems/pigeons.js';
@@ -88,7 +89,13 @@ function updCamera(dt) {
  */
 function predict(dt) {
   S.time += dt;
-  if (S.running && !S.over && !player.car) walk(player, dt);
+  if (S.running && !S.over) {
+    if (!player.car) walk(player, dt);
+    else {
+      updCar(player.car, dt);
+      carPairs(player.car);
+    }
+  }
   updPigeons(dt);
   updBoats(dt);
   updParts(dt);

@@ -6,7 +6,16 @@ import { originAllowed } from './origin.js';
 import { schema, t } from '@colyseus/schema';
 import { MAX_PLAYERS, ROOM, playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
-import { addPlayer, moveFromClient, removePlayer, resetView, snapshot, takeSlowest, tick } from './world.js';
+import {
+  addPlayer,
+  carAction,
+  moveFromClient,
+  removePlayer,
+  resetView,
+  snapshot,
+  takeSlowest,
+  tick,
+} from './world.js';
 
 const Player = schema(
   {
@@ -49,7 +58,18 @@ class ParisRoom extends Room {
       const fix = moveFromClient(pl, v);
       // position impossible : le joueur est remis là où le serveur l'a vu en dernier
       if (fix) client.send('pos', fix);
-      Object.assign(p, v, { x: pl.x, y: pl.y });
+      // la voiture affichée chez les autres est celle que le serveur a donnée, pas celle que le client annonce
+      const pub = { ...v, x: pl.x, y: pl.y, car: pl.car?.model || '', color: pl.car?.color || '' };
+      delete pub.vx; // la vitesse ne sert qu'au serveur
+      delete pub.vy;
+      Object.assign(p, pub);
+    },
+    // monter (1) ou descendre (0) de voiture : le serveur choisit la voiture et la place du joueur
+    f(client, want) {
+      const pl = this.sims.get(client.sessionId);
+      if (!pl || (want !== 0 && want !== 1)) return;
+      const r = carAction(pl, want === 1);
+      if (r) client.send('car', r);
     },
   };
 

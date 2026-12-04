@@ -1,11 +1,12 @@
 // Connexion au serveur de jeu : envoi de l'état du joueur, réception et lissage des autres joueurs.
+import { emit } from '../core/events.js';
 import { S, player, pp } from '../core/state.js';
 import { MODELS, makeCar } from '../entities/vehicles.js';
 import { WEAP } from '../entities/player.js';
 import { toast } from '../game/objectives.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
-import { applySnapshot, resetMirror } from './mirror.js';
+import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
 
 // couleurs de maillot des autres joueurs (le joueur local garde sa marinière)
 const PALETTE = [
@@ -24,6 +25,7 @@ const SKINS = ['#f1c9a5', '#e0ac80', '#c68863', '#8d5a3b'];
 const remotes = new Map();
 let room = null;
 let lastSend = 0;
+let lastCarAsk = 0;
 let usedColors = 0;
 
 // en dev, Vite relaie /ws vers le serveur local ; en ligne, c'est le proxy du VPS
@@ -112,13 +114,38 @@ async function connect(token) {
   r.reconnection.maxRetries = 5;
   room = r;
   remotes.clear();
+  leaveCar(); // nouvelle session : le serveur nous connaît à pied
   resetMirror();
   r.onMessage('w', (m) => applySnapshot(m, performance.now()));
   // le serveur a refusé notre position (trop loin, dans un mur) : on reprend la sienne
   r.onMessage('pos', (m) => {
-    if (!m || !Number.isFinite(m.x) || !Number.isFinite(m.y) || player.car) return;
+    if (!m || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
+    const c = player.car;
+    if (m.car !== undefined) {
+      if (!c || c.id !== m.car) return;
+      c.x = m.x;
+      c.y = m.y;
+      if (Number.isFinite(m.a)) c.a = m.a;
+      c.vx = c.vy = 0;
+    } else if (c) return;
     player.x = m.x;
     player.y = m.y;
+  });
+  r.onMessage('car', (m) => {
+    if (!m || !Number.isInteger(m.id) || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
+    if (m.id === 0) return leaveCar(m.x, m.y);
+    if (player.car) return;
+    const c = takeCar(m.id);
+    // voiture pas encore reçue (très rare) : on en redescend plutôt que de conduire à l'aveugle
+    if (!c) return r.send('f', 0);
+    const fin = (v) => (Number.isFinite(v) ? v : 0);
+    Object.assign(c, { x: m.x, y: m.y, a: fin(m.a), vx: fin(m.vx), vy: fin(m.vy), fwd: 0 });
+    c.player = player;
+    c.driver = true;
+    player.car = c;
+    player.x = c.x;
+    player.y = c.y;
+    emit('vehicleChange', player);
   });
   const cb = sdk.Callbacks.get(r);
   cb.onAdd('players', (p, id) => {
@@ -133,7 +160,10 @@ async function connect(token) {
     toast('Connexion perdue, reconnexion...');
   });
   r.onReconnect(() => {
-    resetMirror(); // le serveur renvoie toute la ville autour de nous
+    // le serveur renvoie toute la ville autour de nous ; on repart à pied, lui aussi
+    leaveCar();
+    r.send('f', 0);
+    resetMirror();
     toast('Reconnecté !');
   });
   r.onLeave((code) => {
@@ -204,6 +234,35 @@ async function joinOnline(name) {
   }
 }
 
+/** Sort le joueur local de sa voiture, à la place donnée par le serveur s'il y en a une. */
+function leaveCar(x, y) {
+  const c = player.car;
+  if (!c) return;
+  c.player = false;
+  c.driver = false;
+  c.skid = null;
+  releaseCar(c);
+  player.car = null;
+  if (x !== undefined) {
+    player.x = x;
+    player.y = y;
+  } else {
+    player.x = c.x;
+    player.y = c.y;
+  }
+  const yaw = player.cmd.yaw;
+  player.a = yaw;
+  emit('vehicleChange', player, yaw);
+}
+
+/** Touche F en ligne : on demande au serveur de monter ou de descendre (il répond par « car »). */
+function requestCar() {
+  const now = performance.now();
+  if (!room?.connection.isOpen || S.over || now - lastCarAsk < 250) return;
+  lastCarAsk = now;
+  room.send('f', player.car ? 0 : 1);
+}
+
 /** Envoie l'état du joueur local, au rythme du protocole. */
 function sendState(now) {
   // pendant une reconnexion, le socket n'est pas ouvert : un envoi lèverait une erreur à chaque image
@@ -220,6 +279,8 @@ function sendState(now) {
     color: car ? car.color : '',
     weapon: player.weapon,
     moving: car ? Math.hypot(car.vx, car.vy) > 0.05 : player.moving,
+    vx: car ? car.vx : 0,
+    vy: car ? car.vy : 0,
     dead: S.over?.type === 'dead',
     low: !!P.low,
   });
@@ -259,4 +320,4 @@ function updRemotes(now, dt) {
 
 const isOnline = () => onlineMode;
 
-export { isOnline, joinOnline, remotes, sendState, updRemotes };
+export { isOnline, joinOnline, remotes, requestCar, sendState, updRemotes };
