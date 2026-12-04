@@ -12,6 +12,7 @@ import { buy, closeShop } from './ui/shop.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 import { togglePerfOverlay } from './render/quality.js';
+import { jumpBoat } from './systems/boats.js';
 
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
@@ -52,6 +53,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') interact();
   if (/^Digit[1-4]$/.test(e.code)) selectWeapon(WEAP[+e.code.slice(5) - 1]);
   if (e.code === 'KeyF') vehicleAction();
+  if (e.code === 'Space' && !player.car && S.running && !S.over) {
+    const said = jumpBoat();
+    if (said) toast(said);
+  }
   if (e.code === 'KeyG') openMap();
   if (e.code === 'Tab' && S.running && !S.over) openWheel('weapon');
   if (e.code === 'KeyV' && S.running) {

@@ -8,7 +8,8 @@ const QUAY = SIDEWALK; // trottoir du quai, entre la rue et le parapet
 const RIVER = { y0: SEINE_ROW * SEG + CELL + QUAY, y1: (SEINE_ROW + 1) * SEG - QUAY };
 const RIVER_MID = (RIVER.y0 + RIVER.y1) / 2;
 const DECK_HALF = HALF_ROAD + SIDEWALK; // demi-largeur d'un tablier : chaussée et deux trottoirs
-const WATER_DEPTH = 42; // l'eau coule sous le niveau des rues (~3 m)
+const WATER_DEPTH = 90; // fond du lit, sous le niveau des rues (l'eau est plus haut, voir quais.js)
+const QUAI_BAS = 60; // les quais bas bordent l'eau des deux côtés
 
 // k : rue prolongée par le pont (réseau routier) ; le pont d'Iéna est piéton, dans l'axe de la tour Eiffel.
 // Les ponts du périph portent l'anneau, hors du réseau de rues. half : demi-largeur du tablier.
@@ -51,8 +52,22 @@ function waterRects(bx) {
       b <= s || a >= e ? [[s, e]] : [...(a > s ? [[s, a]] : []), ...(b < e ? [[b, e]] : [])],
     );
   }
-  return spans.map(([s, e]) => ({ x0: s, y0: RIVER.y0, x1: e, y1: RIVER.y1, water: true }));
+  return spans.map(([s, e]) => ({
+    x0: s,
+    y0: RIVER.y0 + QUAI_BAS,
+    x1: e,
+    y1: RIVER.y1 - QUAI_BAS,
+    water: true,
+  }));
 }
+
+/** Piles d'un pont dans l'eau : au bord des quais bas (et au milieu pour le Pont Neuf), les bateaux passent entre. */
+const PIER_HALF = 18;
+const bridgePiers = (br) => [
+  RIVER.y0 + QUAI_BAS + 32,
+  RIVER.y1 - QUAI_BAS - 32,
+  ...(br.kind === 'pierre' ? [RIVER_MID] : []),
+];
 
 /** Boucle de promenade sur les trottoirs d'un pont (les passants traversent la chaussée aux deux bouts). */
 function bridgeWalk(br) {
@@ -74,12 +89,15 @@ export {
   BRIDGES,
   BRIDGE_WALKS,
   DECK_HALF,
+  PIER_HALF,
+  QUAI_BAS,
   QUAY,
   RIVER,
   RIVER_MID,
   SEINE_ROW,
   WATER_DEPTH,
   bridgeAt,
+  bridgePiers,
   edgeOpen,
   onDeck,
   waterRects,

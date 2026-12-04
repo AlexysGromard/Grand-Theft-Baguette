@@ -40,6 +40,7 @@ import { updSave } from './save.js';
 import { updGps } from './gps.js';
 import { updView } from './view.js';
 import { updPigeons } from '../systems/pigeons.js';
+import { updBoats } from '../systems/boats.js';
 
 /* ================= BOUCLE ================= */
 function respawnWorld() {
@@ -318,6 +319,7 @@ function update(dt) {
   updParts(dt);
   updPickups(dt);
   updPigeons(dt);
+  updBoats(dt);
   if (S.running) {
     updWanted(dt);
     updRadars(dt);

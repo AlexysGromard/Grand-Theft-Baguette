@@ -10,6 +10,7 @@ import { spawnPickup } from '../systems/pickups.js';
 import { PARVIS_WALK, blocks, collideCircle, nearestBlock, nearestS, perimPos } from '../world/city.js';
 import { NB, ORIGIN, RC, RING } from '../world/layout.js';
 import { BRIDGE_WALKS } from '../world/seine.js';
+import { QUAY_WALKS } from '../world/quais.js';
 import { PEDESTRIAN_WALKS } from '../world/roads.js';
 
 /* ================= PIÉTONS ================= */
@@ -445,7 +446,7 @@ function spawnCiv(P, init) {
     const pb = nearestBlock(P.x, P.y);
     let b = blocks[clamp(pb.by + ri(-1, 1), 0, NB - 1)][clamp(pb.bx + ri(-1, 1), 0, NB - 1)];
     // côté Seine, les passants se promènent sur les ponts
-    if (b.type === 'seine') b = pick(BRIDGE_WALKS);
+    if (b.type === 'seine') b = Math.random() < 0.5 ? pick(BRIDGE_WALKS) : pick(QUAY_WALKS);
     // touristes sur le parvis, flâneurs dans les rues piétonnes
     if (b.type === 'notredame' && Math.random() < 0.7) b = PARVIS_WALK;
     else if (Math.random() < 0.25) {
@@ -459,6 +460,7 @@ function spawnCiv(P, init) {
     if ((!init && d < viewR() + 40) || d > 1400) continue;
     const p = makePed('civ', q[0], q[1]);
     p.blk = b;
+    if (b.low) p.low = true; // promeneur des quais bas
     p.s = s;
     p.dirS = Math.random() < 0.5 ? 1 : -1;
     S.peds.push(p);

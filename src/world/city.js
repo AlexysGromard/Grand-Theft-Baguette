@@ -3,6 +3,7 @@ import { clamp, hyp, mulberry } from '../core/utils.js';
 import { BT, CELL, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
 import { isRing, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
+import { clampLow, levelAt, openingAt, stripAt, stripSolids } from './quais.js';
 import { PEDESTRIAN, pedestrianRect, rectWalk } from './roads.js';
 import { ARC_PIERS, AVENUE, AV_HALF, AV_ROAD, ETOILE_C, RO, blockShift } from './etoile.js';
 
@@ -185,6 +186,9 @@ function buildBlocks() {
         b.solids.push({ x0: cx - FOUNTAIN, y0: cy - FOUNTAIN, x1: cx + FOUNTAIN, y1: cy + FOUNTAIN });
       } else if (t === 'seine') {
         for (const r of waterRects(bx)) b.solids.push(r);
+        // quais bas : la chute depuis le quai haut, rangée dans chaque colonne qu'elle traverse
+        for (const r of stripSolids())
+          if (r.x1 > bx * SEG - 1 && r.x0 < (bx + 1) * SEG + (bx === NB - 1 ? CELL : 1)) b.solids.push(r);
         if (isRing(bx, by)) for (const r of periphSolids(bx, by, true)) b.solids.push(r);
       } else if (t === 'periph') {
         for (const r of periphSolids(bx, by, false)) b.solids.push(r);
@@ -311,11 +315,17 @@ function solidsAt(x, y) {
   return nearestBlock(x, y).solids;
 }
 /** overWater : les balles passent au-dessus de la Seine. */
-function insideSolid(x, y, overWater = false) {
+/** overWater : au-dessus de la Seine et des quais bas (balles). low : au niveau des quais bas. */
+function insideSolid(x, y, overWater = false, low = false) {
   if (x < 0 || y < 0 || x > WORLD || y > WORLD) return true;
+  if (low && !stripAt(x, y) && !openingAt(x, y)) return true;
   const ss = solidsAt(x, y);
-  for (const s of ss)
-    if (x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1 && !(overWater && s.water)) return true;
+  for (const s of ss) {
+    if (x <= s.x0 || x >= s.x1 || y <= s.y0 || y >= s.y1) continue;
+    if (overWater && (s.water || s.drop)) continue;
+    if (low && s.high) continue;
+    return true;
+  }
   return false;
 }
 function los(x0, y0, x1, y1) {
@@ -328,12 +338,17 @@ function los(x0, y0, x1, y1) {
   return true;
 }
 function collideCircle(o, ox, oy, r) {
+  if (o.boat) return null; // à bord d'un bateau : c'est lui qui tient le joueur (voir boats.js)
+  // en bas sur les quais bas, en haut ailleurs (voir quais.js) ; on ne crée le drapeau qu'au besoin
+  const low = levelAt(o.x, o.y, o.low);
+  if (low || o.low) o.low = low;
   let px = o.x + ox,
     py = o.y + oy,
     hn = null;
   const ss = solidsAt(px, py);
   for (let i = 0; i < ss.length; i++) {
     const s = ss[i];
+    if (o.low && s.high) continue;
     const cx = clamp(px, s.x0, s.x1),
       cy = clamp(py, s.y0, s.y1);
     const dx = px - cx,
@@ -375,6 +390,15 @@ function collideCircle(o, ox, oy, r) {
     o.x += nx * pen;
     o.y += ny * pen;
     hn = hn ? { nx: hn.nx + nx, ny: hn.ny + ny } : { nx, ny };
+  }
+  if (o.low) {
+    // en bas, on reste sur le quai : le mur ne se grimpe qu'en haut des rampes
+    const c = clampLow(px, py, r);
+    if (c) {
+      o.y += c.y - py;
+      py = c.y;
+      hn = { nx: 0, ny: c.ny };
+    }
   }
   if (px < r) {
     o.x += r - px;
