@@ -26,6 +26,7 @@ const SHOPS = [
   { kind: 'fripes', name: 'Fripes « Chez Lulu »', bx: 5, by: 4, side: 'W', off: 0.5 },
   { kind: 'immo', name: 'Agence « Century 22 »', bx: 5, by: 1, side: 'S', off: 0.5 },
   { kind: 'musee', name: 'Musée du Louvre-Baguette', bx: 0, by: 1, side: 'E', off: 0.5 },
+  { kind: 'interim', name: 'Agence « Pôle Boulot »', bx: 3, by: 5, side: 'N', off: 0.5 },
 ];
 for (const s of SHOPS) {
   const b = blocks[s.by][s.bx];
@@ -60,6 +61,7 @@ const SHOPSTYLE = {
   fripes: { c: '#8e44ad', c2: '#f4d03f', t: 'FRIPES', ic: '👕' },
   immo: { c: '#1b1b1b', c2: '#c9a227', t: 'IMMOBILIER', ic: '🏠' },
   musee: { c: '#3b3b3b', c2: '#d4af37', t: 'MUSÉE', ic: '🖼️' },
+  interim: { c: '#e67e22', c2: '#fff', t: 'PÔLE BOULOT', ic: '💼' },
 };
 // sens de circulation à droite : place de stationnement devant la porte, dans le sens des voitures garées
 const CURB = { S: [0, 1, PI], N: [0, -1, 0], E: [1, 0, PI / 2], W: [-1, 0, -PI / 2] };

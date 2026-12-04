@@ -174,7 +174,7 @@ function drawHUD() {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     otext(
-      `🛵 Livraison : ${Math.round(d / UNITS_PER_METER)} m · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · ${j.reward} €`,
+      `${j.icon} ${j.label} : ${Math.round(d / UNITS_PER_METER)} m · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}${j.reward ? ` · ${fmt(j.reward)} €` : ''}`,
       mx,
       my - 10,
       '700 15px system-ui',

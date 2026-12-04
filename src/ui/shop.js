@@ -1,17 +1,16 @@
-// Boutiques : catalogue, achats, interface et livraisons du grec.
+// Boutiques : catalogue, achats et interface (les boulots sont dans game/jobs.js).
 import { sfxCoin } from '../audio/audio.js';
 import { S, mouse, player, pp } from '../core/state.js';
-import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
+import { fmt, pick, shade } from '../core/utils.js';
 import { WDEF, addWanted, exitCar, heal } from '../entities/player.js';
 import { copsNear } from '../entities/peds.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { MODELS, makeCar } from '../entities/vehicles.js';
-import { obj, toast } from '../game/objectives.js';
-import { popText } from '../systems/effects.js';
+import { obj } from '../game/objectives.js';
 import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
 import { openCasino } from './casino.js';
-import { blocks, perimPos } from '../world/city.js';
-import { KMH, NB } from '../world/layout.js';
+import { RACE_STAKE, RACE_WIN, startJob } from '../game/jobs.js';
+import { KMH } from '../world/layout.js';
 import { curbSpot } from '../world/places.js';
 
 /* boutiques UI */
@@ -44,6 +43,7 @@ const SHOPDESC = {
   autoecole: 'Affiche « 98 % de réussite ». Personne ne sait sur combien.',
   fripes: 'Ça sent la naphtaline. Lulu a un œil pour les tenues discrètes.',
   immo: "Vitrine pleine d'annonces. « Charmant 9 m² sous les toits, coup de cœur. »",
+  interim: 'Des offres partout. « Chauffeur, discrétion exigée. » « Convoyeur, pas de questions. »',
   musee: 'Gardiens fatigués, alarmes approximatives. La Joconde est au premier.',
 };
 /** Change de tenue : sans flic en vue, la police perd ta trace (-2 étoiles). */
@@ -159,9 +159,40 @@ const ITEMS = {
     ownHome: k,
     f: () => {
       player.homes.push(k);
+      obj('proprio');
       return `Félicitations, propriétaire ! +${fmt(h.rent)} € par minute.`;
     },
   })),
+  interim: [
+    {
+      l: '🚕 Course VTC',
+      d: 'Va chercher un client et dépose-le. Il note ta conduite : chaque bosse coûte une étoile.',
+      p: 0,
+      job: '+ course',
+      f: () => startJob('vtc'),
+    },
+    {
+      l: '🏎️ Convoyage sur commande',
+      d: "Un « collectionneur » veut une voiture de luxe précise. Trouve-la, livre-la aux docks sans l'abîmer.",
+      p: 0,
+      job: '+ commission',
+      f: () => startJob('convoi'),
+    },
+    {
+      l: '🏁 Course de rue',
+      d: `Mise ${RACE_STAKE} €. Passe par 5 carrefours avant la fin du chrono et repars avec ${fmt(RACE_WIN)} €.`,
+      p: RACE_STAKE,
+      job: true,
+      f: () => startJob('course'),
+    },
+    {
+      l: '💰 Braquage de fourgon blindé',
+      d: 'Un fourgon roule en ville. Arrête-le, les sacs de billets tombent. 4 étoiles garanties.',
+      p: 0,
+      job: '4 ⭐ + 💰',
+      f: () => startJob('fourgon'),
+    },
+  ],
   musee: [
     {
       l: "🎫 Billet d'entrée",
@@ -184,6 +215,7 @@ const ITEMS = {
         player.money += 25000;
         S.louvreT = 60 * 60 * 10;
         addWanted(4, 'Vol de la Joconde ! Toutes les unités !');
+        obj('joconde');
         return 'Tu ressors avec la Joconde sous le bras. Cours !';
       },
     },
@@ -450,12 +482,8 @@ const ITEMS = {
       l: '🛵 Livrer une commande',
       d: "Amène le sandwich au client avant la fin du chrono. Plus c'est loin, plus ça paie.",
       p: 0,
-      job: true,
-      f: () => {
-        if (S.job) return "!T'as déjà une livraison en cours.";
-        startJob();
-        return 'Commande en main ! Suis le GPS. 🛵';
-      },
+      job: '+ pourboire',
+      f: () => startJob('grec'),
     },
   ],
   hopital: [
@@ -616,7 +644,8 @@ function priceText(it, owned) {
         : '✔ Possédé';
   }
   if (it.price) return player.car ? '+' + fmt(resale(player.car)) + ' €' : '-';
-  if (it.job) return S.job ? 'en cours' : '+ pourboire';
+  if (it.job && S.job) return 'en cours';
+  if (it.job && !it.p) return it.job;
   return it.p ? fmt(it.p) + ' €' : 'Gratuit';
 }
 function renderShop() {
@@ -696,42 +725,6 @@ function buy(i) {
   renderShop();
   smsg.textContent = r || pick(['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !']);
 }
-function startJob() {
-  const P = pp();
-  for (let t = 0; t < 60; t++) {
-    const b = blocks[ri(0, NB - 1)][ri(0, NB - 1)],
-      q = perimPos(b.pr, rand(0, b.pr.P)),
-      d = hyp(q[0] - P.x, q[1] - P.y);
-    if (d < 700) continue;
-    S.job = {
-      x: q[0],
-      y: q[1],
-      t: Math.round(d / 2.6 + 900),
-      reward: Math.round(40 + d * 0.12),
-      name: b.name,
-    };
-    return;
-  }
-}
-function updJob(dt) {
-  const j = S.job;
-  if (!j || S.over) return;
-  j.t -= dt;
-  const P = pp();
-  if (hyp(j.x - P.x, j.y - P.y) < 40) {
-    const bonus = Math.round(j.t / 60) * 2;
-    player.money += j.reward + bonus;
-    popText(j.x, j.y - 16, `+${j.reward + bonus} €`, '#7fe08a', 22);
-    toast(`🛵 Livré à ${j.name} ! ${j.reward} € + ${bonus} € de pourboire`);
-    sfxCoin();
-    obj('livraison');
-    S.job = null;
-    S.jobs = (S.jobs || 0) + 1;
-  } else if (j.t <= 0) {
-    toast('🥶 Trop tard, le grec est froid. Client furieux, pas de paie.');
-    S.job = null;
-  }
-}
 function closeShop() {
   S.shop = null;
   shopEl.classList.add('hidden');
@@ -739,4 +732,4 @@ function closeShop() {
 }
 document.getElementById('sclose').onclick = closeShop;
 
-export { JOKES, NEWS, buy, closeShop, openShop, shopTab, updJob };
+export { JOKES, NEWS, buy, closeShop, openShop, shopTab };

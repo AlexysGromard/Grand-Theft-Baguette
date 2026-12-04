@@ -540,6 +540,25 @@ const MODELS = {
     bh: 31,
     colors: ['#e9ecef'],
   },
+  // fourgon blindé des braquages (game/jobs.js) : ni à vendre ni dans le trafic
+  fourgon: {
+    name: 'Fourgon blindé',
+    nick: 'trois tonnes de blindage et de billets',
+    l: 52,
+    w: 22,
+    acc: 0.1,
+    max: 7,
+    turn: 0.042,
+    grip: 0.2,
+    mass: 3.5,
+    fragile: 0.35,
+    sound: 'diesel',
+    roll: 1.2,
+    body: 'van',
+    bh: 18,
+    nose: 0.16,
+    colors: ['#8a8f99'],
+  },
   // deux-roues français : du cyclomoteur de grand-père à la moto à moteur V8
   mobylette: {
     cat: 'moto',
@@ -1077,8 +1096,9 @@ function planTurn(c) {
   if (nd === d || nd === (d + 2) % 4) c.trig = d === 0 || d === 2 ? RC(i) : RC(j);
   else c.trig = d === 0 || d === 2 ? RC(i) - DY[nd] * LANE : RC(j) + DX[nd] * LANE;
 }
-function spawnTraffic(P, init) {
-  for (let t = 0; t < 20; t++) {
+function spawnTraffic(P, init, forced, range) {
+  const [lo, hi] = range || [init ? 0 : viewR() + 60, 1500];
+  for (let t = 0; t < (forced ? 200 : 20); t++) {
     const i = ri(0, NB),
       j = ri(0, NB),
       d = ri(0, 3),
@@ -1089,8 +1109,8 @@ function spawnTraffic(P, init) {
       x = RC(i) + DX[d] * tt - DY[d] * LANE,
       y = RC(j) + DY[d] * tt + DX[d] * LANE;
     const dd = hyp(x - P.x, y - P.y);
-    if ((!init && dd < viewR() + 60) || dd > 1500) continue;
-    const model = pick(TRAFFIC),
+    if (dd < lo || dd > hi) continue;
+    const model = forced || pick(TRAFFIC),
       gap = 45 + MODELS[model].l / 2;
     if (S.cars.some((c) => Math.abs(c.x - x) < gap + c.m.l / 2 && Math.abs(c.y - y) < gap + c.m.l / 2))
       continue;
@@ -1104,7 +1124,7 @@ function spawnTraffic(P, init) {
     c.cur = c.spd;
     planTurn(c);
     S.cars.push(c);
-    return;
+    return c;
   }
 }
 function updTraffic(c, dt) {

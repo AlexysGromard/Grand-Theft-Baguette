@@ -31,7 +31,7 @@ import {
   updParts,
 } from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
-import { updJob } from '../ui/shop.js';
+import { updJob } from './jobs.js';
 import { blocks, nearestBlock } from '../world/city.js';
 import { CELL, HALF_ROAD, KMH, NB, PARK, RC, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../world/places.js';
@@ -156,7 +156,7 @@ function population(dt) {
 function cleanup() {
   const P = pp();
   S.cars = S.cars.filter((c) => {
-    if (c === player.car) return true;
+    if (c === player.car || c === S.job?.van) return true;
     if (c.remove) return false;
     const d = hyp(c.x - P.x, c.y - P.y);
     if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;

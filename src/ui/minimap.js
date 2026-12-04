@@ -122,9 +122,9 @@ function pois() {
     list.push({
       x: S.job.x,
       y: S.job.y,
-      icon: '🥙',
+      icon: S.job.icon,
       bg: '#1f9e4f',
-      label: 'Livraison',
+      label: S.job.label,
       edge: true,
       big: true,
     });
