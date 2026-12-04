@@ -24,7 +24,7 @@ import {
   newShoe,
   quizShuffle,
   makeRace,
-  playBonneteau,
+  bonneteauRound,
   rouletteColor,
   rouletteGain,
   runRace,
@@ -442,21 +442,47 @@ const tierce = {
 };
 
 /* ---------- bonneteau ---------- */
-const BN = { phase: 'idle', queen: 0, choice: null, stake: 0, line: '', swaps: [] };
+// at* : quelle carte (0 = dame, 1 = 7, 2 = 9) occupe chaque place, au départ, après le mélange, et au dévoilement
+const BN = {
+  phase: 'idle',
+  round: null,
+  at0: [1, 0, 2],
+  atEnd: [1, 0, 2],
+  atFinal: [1, 0, 2],
+  choice: null,
+  stake: 0,
+  line: '',
+  played: 0,
+};
 const CARD_X = [130, 280, 430];
+const CARD_FACE = [
+  ['D ♥', '#c8102e'],
+  ['7 ♣', '#111'],
+  ['9 ♠', '#111'],
+];
+const SHOW = 0.3; // part de l'animation où la dame est montrée face visible
 const BN_LINES = [
   'Regarde bien, regarde bien...',
   'Elle est où la dame ?',
   'Facile, facile !',
-  'Rapide, hein ?',
+  'Suis la rouge !',
 ];
+const swapAt = (at, [a, b]) => ([at[a], at[b]] = [at[b], at[a]]);
 const bonneteau = {
   tab: '🃏 Bonneteau',
   side() {
     side.append(
-      el('h3', '', 'Trouve la dame'),
-      el('p', '', `Mise, il mélange, tu montres la dame de cœur : x${BONNETEAU.pay} si tu la trouves.`),
-      el('p', 'fine', 'Trois cartes sur un carton, à Barbès. Tout le monde sait comment ça finit.'),
+      el('h3', '', 'Suis la dame'),
+      el(
+        'p',
+        '',
+        `Mise : il te montre la dame de cœur, mélange, et tu montres où elle est. x${BONNETEAU.pay} si tu la trouves.`,
+      ),
+      el(
+        'p',
+        'fine',
+        'Trois cartes sur un carton, à Barbès. Le bonneteur a des doigts de fée. Et des copains qui guettent.',
+      ),
     );
   },
   ready: () => (BN.phase === 'choose' ? 'Montre une carte (clic ou 1, 2, 3).' : ''),
@@ -476,35 +502,36 @@ const bonneteau = {
     toast('🃏 Le bonneteur garde ta mise. Fallait choisir.');
   },
   play(stake) {
+    const R = (BN.round = bonneteauRound(BN.played++ === 0));
     BN.stake = stake;
     BN.phase = 'shuffle';
     BN.choice = null;
-    BN.line = pick(BN_LINES);
-    BN.swaps = Array.from({ length: 7 }, () => {
-      const a = Math.floor(Math.random() * 3);
-      return [a, (a + 1 + Math.floor(Math.random() * 2)) % 3];
-    });
-    animate(2100, () => {
+    BN.line = 'La voilà, la dame de cœur. ' + pick(BN_LINES);
+    BN.at0 = [1, 2].toSpliced(R.start, 0, 0);
+    BN.atEnd = [...BN.at0];
+    for (const s of R.swaps) swapAt(BN.atEnd, s);
+    BN.atFinal = [...BN.atEnd];
+    if (R.cheat) swapAt(BN.atFinal, [R.seen, R.queen]);
+    animate(3400, () => {
       BN.phase = 'choose';
       C.busy = true; // la mise est sur le carton tant qu'on n'a pas choisi
+      BN.line = pick(BN_LINES);
       say('Où est la dame ? Clique sur une carte (1, 2, 3).');
     });
   },
   choose(i) {
     if (BN.phase !== 'choose') return;
+    const R = BN.round,
+      won = R.queen === i;
     BN.choice = i;
-    BN.queen = playBonneteau(i);
     BN.phase = 'reveal';
     C.busy = false;
-    BN.line =
-      BN.queen === i
-        ? 'Ah... bien joué, toi.'
-        : pick(['Pas de chance, chef !', 'Elle était juste là !', 'On rejoue ?']);
-    pay(
-      BN.stake,
-      BN.queen === i ? BONNETEAU.pay : 0,
-      `Raté, la dame était en ${BN.queen + 1}. -${fmt(BN.stake)} €`,
-    );
+    BN.line = won
+      ? 'Ah... bien joué, toi. On rejoue ?'
+      : R.cheat && i === R.seen
+        ? "Tu l'avais bien suivie... mais le bonneteur a un tour de main."
+        : pick(['Pas de chance, chef !', 'Elle était juste là !', 'Trop rapide pour toi ?']);
+    pay(BN.stake, won ? BONNETEAU.pay : 0, `Raté, la dame était en ${R.queen + 1}. -${fmt(BN.stake)} €`);
   },
   draw(t) {
     g.fillStyle = '#3a2a1a';
@@ -513,48 +540,50 @@ const bonneteau = {
     g.fillRect(40, 60, W - 80, 200);
     g.fillStyle = '#9a7442';
     g.fillRect(40, 250, W - 80, 10);
-    // pendant le mélange, les cartes échangent leurs places deux à deux
-    // les cartes n'ont pas d'identité : seul l'emplacement montré compte (le tirage est truqué de toute façon)
-    const pos = [0, 1, 2];
-    let xs = [...CARD_X];
-    if (BN.phase === 'shuffle' && C.anim) {
-      const n = BN.swaps.length,
-        k = Math.min(n - 1, Math.floor(t * n)),
-        f = t * n - k;
-      for (let s = 0; s < k; s++) {
-        const [a, b] = BN.swaps[s];
-        [pos[a], pos[b]] = [pos[b], pos[a]];
-      }
-      xs = pos.map((p) => CARD_X[p]);
-      const [a, b] = BN.swaps[k];
-      xs[a] = lerp(CARD_X[pos[a]], CARD_X[pos[b]], ease(f));
-      xs[b] = lerp(CARD_X[pos[b]], CARD_X[pos[a]], ease(f));
+    const shuffling = BN.phase === 'shuffle' && C.anim,
+      at = [...(BN.phase === 'reveal' ? BN.atFinal : shuffling ? BN.at0 : BN.atEnd)],
+      x = [],
+      lift = [0, 0, 0];
+    let face = BN.phase === 'reveal' || (shuffling && t < SHOW);
+    for (let s = 0; s < 3; s++) x[at[s]] = CARD_X[s];
+    if (shuffling && t >= SHOW) {
+      // les échanges sont les vrais : en suivant la dame des yeux, on sait où elle est (sauf tour de main)
+      const sw = BN.round.swaps,
+        u = (t - SHOW) / (1 - SHOW),
+        k = Math.min(sw.length - 1, Math.floor(u * sw.length)),
+        f = ease(u * sw.length - k);
+      for (let s = 0; s < k; s++) swapAt(at, sw[s]);
+      for (let s = 0; s < 3; s++) x[at[s]] = CARD_X[s];
+      const [a, b] = sw[k];
+      x[at[a]] = lerp(CARD_X[a], CARD_X[b], f);
+      x[at[b]] = lerp(CARD_X[b], CARD_X[a], f);
+      lift[at[a]] = -Math.sin(Math.PI * f) * 18;
+      lift[at[b]] = Math.sin(Math.PI * f) * 10;
+      face = false;
     }
-    for (let i = 0; i < 3; i++) {
-      const x = BN.phase === 'shuffle' ? xs[i] : CARD_X[i],
-        y = 95;
-      const face = BN.phase === 'reveal';
+    g.textAlign = 'center';
+    for (let c = 0; c < 3; c++) {
+      const y = 95 + lift[c],
+        slot = at.indexOf(c),
+        picked = BN.phase === 'reveal' && BN.choice === slot;
       g.fillStyle = face ? '#fdfaf2' : '#1d3f8f';
-      g.fillRect(x - 42, y, 84, 120);
-      g.strokeStyle = BN.choice === i ? '#ffd23f' : '#111';
-      g.lineWidth = BN.choice === i ? 5 : 2;
-      g.strokeRect(x - 42, y, 84, 120);
-      g.textAlign = 'center';
+      g.fillRect(x[c] - 42, y, 84, 120);
+      g.strokeStyle = picked ? '#ffd23f' : '#111';
+      g.lineWidth = picked ? 5 : 2;
+      g.strokeRect(x[c] - 42, y, 84, 120);
       if (face) {
-        const queen = i === BN.queen;
-        g.fillStyle = queen ? '#c8102e' : '#111';
+        g.fillStyle = CARD_FACE[c][1];
         g.font = '400 40px Anton, Impact, sans-serif';
-        g.fillText(queen ? 'D ♥' : i === (BN.queen + 1) % 3 ? '7 ♣' : '9 ♠', x, y + 72);
-      } else {
-        g.fillStyle = '#e9e1c8';
-        g.font = 'bold 15px system-ui';
-        g.fillText(String(i + 1), x, y + 66);
+        g.fillText(CARD_FACE[c][0], x[c], y + 72);
       }
     }
+    // numéros des places, fixes sous le carton (ce sont eux que l'on montre)
+    g.fillStyle = '#e9e1c8';
+    g.font = 'bold 16px system-ui';
+    for (let s = 0; s < 3; s++) g.fillText(String(s + 1), CARD_X[s], 240);
     if (BN.line) {
       g.fillStyle = '#fff';
       g.font = 'italic 16px system-ui';
-      g.textAlign = 'center';
       g.fillText('« ' + BN.line + ' »', W / 2, 40);
     }
   },

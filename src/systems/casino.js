@@ -144,11 +144,21 @@ function tierceOdds(race, [a, b, c]) {
 }
 
 /* ---------- bonneteau (truqué) ---------- */
-const BONNETEAU = { win: 0.2, pay: 2 };
-/** Le joueur montre une carte : on lui laisse gagner une fois sur cinq. Renvoie où était la dame. */
-function playBonneteau(choice, r = Math.random) {
-  if (r() < BONNETEAU.win) return choice;
-  return (choice + 1 + Math.floor(r() * 2)) % 3;
+// La dame part d'une place visible et les échanges sont réels : on peut la suivre des yeux. Mais le bonneteur
+// a un tour de main : une fois sur deux environ, il la glisse ailleurs au dernier moment. Jamais à la première
+// partie, pour appâter le pigeon. Même en suivant parfaitement : 45 % x2 = 0,9, la maison gagne.
+const BONNETEAU = { pay: 2, cheat: 0.55, swaps: 7 };
+/** Une manche. first : première partie à cette table. Renvoie le départ, les échanges (places) et l'arrivée. */
+function bonneteauRound(first, r = Math.random) {
+  const start = Math.floor(r() * 3),
+    swaps = Array.from({ length: BONNETEAU.swaps }, () => {
+      const a = Math.floor(r() * 3);
+      return [a, (a + 1 + Math.floor(r() * 2)) % 3];
+    });
+  let seen = start;
+  for (const [a, b] of swaps) seen = seen === a ? b : seen === b ? a : seen;
+  const cheat = !first && r() < BONNETEAU.cheat;
+  return { start, swaps, seen, queen: cheat ? (seen + 1 + Math.floor(r() * 2)) % 3 : seen, cheat };
 }
 
 /* ---------- vingt-et-un (blackjack) : le seul jeu où bien jouer réduit l'avantage de la maison ---------- */
@@ -315,7 +325,7 @@ export {
   WHEEL,
   jackpot,
   makeRace,
-  playBonneteau,
+  bonneteauRound,
   rouletteColor,
   rouletteGain,
   runRace,

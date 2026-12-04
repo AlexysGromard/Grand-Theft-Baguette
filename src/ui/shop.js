@@ -1,6 +1,6 @@
 // Boutiques : catalogue, achats et interface (les boulots sont dans game/jobs.js).
 import { sfxBeep, sfxCoin } from '../audio/audio.js';
-import { S, cam, mouse, player, pp } from '../core/state.js';
+import { S, mouse, player, pp } from '../core/state.js';
 import { fmt, pick, ri, shade } from '../core/utils.js';
 import { WDEF, addWanted, exitCar, heal } from '../entities/player.js';
 import { copsNear } from '../entities/peds.js';
@@ -13,8 +13,13 @@ import { openCasino } from './casino.js';
 import { RACE_STAKE, RACE_WIN, startJob } from '../game/jobs.js';
 import { KMH } from '../world/layout.js';
 import { curbSpot } from '../world/places.js';
-import { STATIONS } from '../world/props.js';
 import { openBank } from './bank.js';
+import { malus, priceTTC, r2, tvaRate } from '../systems/fisc.js';
+import { nextLevy } from '../game/taxes.js';
+import { priceMult } from '../systems/events.js';
+import { weekday } from '../systems/daynight.js';
+import { openMetro } from './bigmap.js';
+import { openGuide } from './guide.js';
 
 /* boutiques UI */
 const NEWS = [
@@ -51,6 +56,12 @@ const SHOPDESC = {
   prefecture: 'Guichet 12 fermé, guichet 3 en pause, guichet 7 « bientôt ». Ambiance.',
   caviste: 'Le caviste te regarde par-dessus ses lunettes : « On est sur quel budget ? »',
   velib: 'Une borne, des vélos bleus, et un écran qui affiche « Hors service » depuis 2019.',
+  impots: () => {
+    const f = player.fisc;
+    return `Ticket n°${ri(300, 999)}, on appelle le 12. Prochain prélèvement dans ${Math.ceil(nextLevy())} min. Revenus à déclarer : ${fmt(f.income)} €.${f.debt ? ` Dette : ${fmt(f.debt)} €.` : ''}`;
+  },
+  offshore: () =>
+    `Moquette épaisse, pas de plaque sur la porte. Ton compte aux Caïmans : ${fmt(player.fisc.offshore)} €. ${player.fisc.declared < 1 ? 'Déclaration « optimisée » en cours.' : ''}`,
   metro: 'Odeur de croissant tiède et de pneu chaud. Un accordéoniste attaque « Les Champs-Élysées ».',
   musee: 'Gardiens fatigués, alarmes approximatives. La Joconde est au premier.',
 };
@@ -119,7 +130,28 @@ function gun(w, l, d, p, n, ammoL, ammoP) {
 }
 const ITEMS = {
   cafe: [
+    {
+      l: "🙏 « S'il vous plaît ! »",
+      d: 'Le mot magique. Sans lui, le serveur ne te voit pas.',
+      p: 0,
+      f: () => {
+        S.polite = true;
+        return pick(['« Je vous écoute. »', 'Le serveur daigne tourner la tête. Victoire.']);
+      },
+    },
     { l: '☕ Petit noir', d: '+10 PV. Serré, au comptoir, debout.', p: 2, f: () => heal(10) },
+    {
+      l: '🫒 Apéro en terrasse',
+      d: '+20 PV. Rosé, planche de charcuterie, refaire le monde. Deux verres.',
+      p: 14,
+      f: () => {
+        heal(20);
+        return booze(
+          2,
+          'Apéro improvisé : à 19 h, vous avez réglé la dette publique et la réforme des retraites.',
+        );
+      },
+    },
     { l: '🥪 Croque-monsieur', d: '+40 PV. Béchamel comprise.', p: 7, f: () => heal(40) },
     {
       l: '🍺 Demi pression',
@@ -214,6 +246,143 @@ const ITEMS = {
       return `Félicitations, propriétaire ! +${fmt(h.rent)} € par minute.`;
     },
   })),
+  impots: () => {
+    const f = player.fisc,
+      a = f.last;
+    return [
+      {
+        l: '📊 Ma situation fiscale',
+        d: `Revenus à déclarer : ${fmt(f.income)} €. TVA payée : ${fmt(f.tva)} €. URSSAF : ${fmt(f.cotis)} €.`,
+        p: 0,
+        f: () =>
+          `Depuis le début, tu as versé ${fmt(f.paid)} € au Trésor public. Réductions d'impôt en attente : ${fmt(f.credit)} €. Le Livret A et les gains du casino ne sont pas imposables, profites-en.`,
+      },
+      {
+        l: "📄 Mon dernier avis d'imposition",
+        d: a
+          ? `Total : ${fmt(a.total)} €, tranche à ${Math.round(a.rate * 100)} %.`
+          : 'Pas encore reçu. Ça viendra, ça vient toujours.',
+        p: 0,
+        f: () =>
+          a
+            ? `Revenus déclarés ${fmt(a.base)} € : impôt sur le revenu ${fmt(a.ir)} € (taux marginal ${Math.round(a.rate * 100)} %), taxe foncière ${fmt(a.fonciere)} €, taxe d'habitation (résidences secondaires, +60 % zone tendue) ${fmt(a.habitation)} €, IFI ${fmt(a.ifi)} €.`
+            : 'Rien pour le moment. Profite, ça ne durera pas.',
+      },
+      {
+        l: '💶 Régler ma dette fiscale',
+        d: f.debt
+          ? 'Majorations comprises. Le guichet accepte le liquide, à contrecoeur.'
+          : 'Tu es à jour. Bravo, citoyen modèle.',
+        p: f.debt,
+        f: () => {
+          if (!f.debt) return '!Rien à payer. Reviens quand tu seras endetté.';
+          f.paid = r2(f.paid + f.debt);
+          f.debt = 0;
+          return "Dette soldée. L'huissier range sa sacoche.";
+        },
+      },
+      {
+        l: '🤝 Don aux Restos du Coeur',
+        d: "1 000 € donnés, 750 € de réduction sur l'impôt sur le revenu (amendement Coluche).",
+        p: 1000,
+        f: () => {
+          f.credit = r2(f.credit + 750);
+          return 'Merci pour eux. Ça se retrouvera sur ton prochain avis.';
+        },
+      },
+      ...(f.declared < 1
+        ? [
+            {
+              l: '😇 Rectifier ma déclaration',
+              d: 'Tu déclares tout, spontanément. Pas de majoration, le guichetier verse une larme.',
+              p: 0,
+              f: () => {
+                f.declared = 1;
+                return 'Déclaration rectifiée. Le risque de contrôle retombe.';
+              },
+            },
+          ]
+        : []),
+      {
+        l: '📖 Tout comprendre à mes impôts',
+        d: 'Le guide complet : barème, TVA, flat tax, taxes locales, niches. Gratuit, sans rendez-vous.',
+        p: 0,
+        f: () => {
+          const sh = S.shop;
+          closeShop();
+          openGuide(sh, 'impots');
+        },
+      },
+      {
+        l: '☎️ Appeler le 0 809 401 401',
+        d: "Service gratuit + prix de l'appel. Temps d'attente estimé : oui.",
+        p: 0,
+        f: () =>
+          pick([
+            "Musique d'attente : Vivaldi, Les Quatre Saisons. Les quatre. En entier.",
+            '« Votre appel est important pour nous. » Il est 17 h 01 : fermé.',
+            'On te conseille de prendre rendez-vous en ligne. Le site est en maintenance.',
+            "Un conseiller décroche : « C'est pas mon service, je vous transfère. » Bip bip bip.",
+          ]),
+      },
+    ];
+  },
+  offshore: () => {
+    const f = player.fisc;
+    return [
+      ...[1000, 10000, 100000].map((v) => ({
+        l: `🏝️ Virer ${fmt(v)} € aux îles Caïmans`,
+        d: 'Commission du cabinet : 5 %. Invisible pour le fisc... tant que personne ne regarde.',
+        p: v * 1.05,
+        f: () => {
+          f.offshore = r2(f.offshore + v);
+          return `Virement parti via Chypre, le Luxembourg et un cousin. Solde aux Caïmans : ${fmt(f.offshore)} €.`;
+        },
+      })),
+      {
+        l: '🧳 Rapatrier le magot',
+        d: `Solde aux Caïmans : ${fmt(f.offshore)} €. Rapatriement : 5 % de commission, en petites coupures.`,
+        p: 0,
+        f: () => {
+          if (!f.offshore) return '!Ton compte offshore est vide. Comme ta conscience ?';
+          const back = r2(f.offshore * 0.95);
+          f.offshore = 0;
+          player.money = r2(player.money + back);
+          return `${fmt(back)} € en liquide dans une valise. Discret.`;
+        },
+      },
+      f.declared < 1
+        ? {
+            l: '😇 Arrêter de frauder',
+            d: 'Tu déclares à nouveau tous tes revenus.',
+            p: 0,
+            f: () => {
+              f.declared = 1;
+              return 'Le cabinet range ton dossier dans « clients perdus ».';
+            },
+          }
+        : {
+            l: '🕶️ « Oublier » 70 % de mes revenus',
+            d: "Le cabinet remplit ta déclaration. L'impôt fond, le risque de contrôle grimpe. Majoration de 80 % si ça tombe.",
+            p: 2000,
+            f: () => {
+              f.declared = 0.3;
+              return 'Ta déclaration est « optimisée ». Ne fais pas de vagues.';
+            },
+          },
+      {
+        l: '🌴 Défiscalisation Girardin outre-mer',
+        d: "Tu finances une centrale solaire en Guadeloupe : 10 000 € qui donnent 11 000 € de réduction d'impôt. Si le montage tient.",
+        p: 10000,
+        f: () => {
+          if (Math.random() < 0.2)
+            return 'Le promoteur a disparu avec la centrale. Tu viens de financer ses vacances.';
+          f.credit = r2(f.credit + 11000);
+          return 'Montage validé ! 11 000 € de réduction sur ton prochain impôt sur le revenu.';
+        },
+      },
+    ];
+  },
   interim: [
     {
       l: '🎲 Mission surprise',
@@ -221,6 +390,36 @@ const ITEMS = {
       p: 0,
       job: '+ €',
       f: () => startJob('surprise'),
+    },
+    {
+      l: '🗳️ Distribution de tracts',
+      d: 'Cinq quartiers, une boîte aux lettres chacun. À pied, ça muscle.',
+      p: 0,
+      job: '+ 260 €',
+      f: () => startJob('tracts'),
+    },
+    {
+      l: '🎬 Figurant de cinéma',
+      d: 'Rejoins le plateau et ne bouge plus pendant 15 s. Le rôle de ta vie.',
+      p: 0,
+      job: '+ 320 €',
+      f: () => startJob('figurant'),
+    },
+    {
+      l: '🚚 Déménageur',
+      d: "L'utilitaire chargé t'attend devant. Chaque bosse abîme le piano, et ta paie.",
+      p: 0,
+      job: '+ course',
+      leave: true,
+      f: () => startJob('demenagement'),
+    },
+    {
+      l: '🚲 Livreur à vélo',
+      d: "Un Vélib' t'attend devant. Pédale vite, le client note.",
+      p: 0,
+      job: '+ course',
+      leave: true,
+      f: () => startJob('ubereats'),
     },
     {
       l: '📦 Coursier',
@@ -231,9 +430,10 @@ const ITEMS = {
     },
     {
       l: '🚕 Course VTC',
-      d: 'Va chercher un client et dépose-le. Il note ta conduite : chaque bosse coûte une étoile.',
+      d: "Va chercher un client et dépose-le. Pas de voiture ? La tienne (ou celle de l'agence) t'attend devant.",
       p: 0,
       job: '+ course',
+      leave: true,
       f: () => startJob('vtc'),
     },
     {
@@ -245,9 +445,10 @@ const ITEMS = {
     },
     {
       l: '🏁 Course de rue',
-      d: `Mise ${RACE_STAKE} €. Passe par 5 carrefours avant la fin du chrono et repars avec ${fmt(RACE_WIN)} €.`,
+      d: `Mise ${RACE_STAKE} €. 5 carrefours, les deux prochains affichés. ${fmt(RACE_WIN)} € au temps de référence (80 km/h de moyenne), jusqu'au double si tu vas plus vite, moins si tu traînes.`,
       p: RACE_STAKE,
       job: true,
+      leave: true,
       f: () => startJob('course'),
     },
     {
@@ -281,6 +482,19 @@ const ITEMS = {
     },
   ],
   prefecture: [
+    {
+      l: "🪪 Refaire sa carte d'identité",
+      d: 'Pièces à fournir : justificatif de domicile de moins de 3 mois. Et le reste.',
+      p: 0,
+      f: () => {
+        S.prefTries = (S.prefTries || 0) + 1;
+        if (S.prefTries === 1) return '!Il manque un justificatif de domicile de moins de 3 mois.';
+        if (S.prefTries === 2)
+          return '!Celui-ci date de 3 mois et 2 jours. Revenez avec un justificatif de moins de 3 mois.';
+        S.prefTries = 0;
+        return 'Dossier complet ! Retrait dans 4 mois, sur rendez-vous. La photo est ratée.';
+      },
+    },
     {
       l: '🎟️ Prendre un ticket',
       d: "Pour patienter dans la joie et l'allégresse.",
@@ -355,6 +569,15 @@ const ITEMS = {
   ],
   musee: [
     {
+      l: '🔺 Entrée par la Pyramide',
+      d: 'La grande file devant la Pyramide. Une heure, au moins.',
+      p: 17,
+      f: () => {
+        S.clock += 1;
+        return "Une heure de queue... à la mauvaise entrée. Un gardien t'envoie au Carrousel, où il n'y avait personne.";
+      },
+    },
+    {
       l: "🎫 Billet d'entrée",
       d: 'Culture. Il y a un peu de monde devant la Joconde.',
       p: 17,
@@ -381,6 +604,18 @@ const ITEMS = {
     },
   ],
   boulangerie: [
+    {
+      l: '👑 Galette des rois',
+      d: 'Frangipane. Une chance sur six de tomber sur la fève.',
+      p: 16,
+      f: () => {
+        if (Math.random() < 1 / 6) {
+          player.money += 500;
+          return 'La fève ! Couronne en carton sur la tête, et 500 € de la tombola du quartier.';
+        }
+        return pick(["Pas de fève. Quelqu'un a triché, c'est sûr.", 'Pas de fève, mais une dent en moins.']);
+      },
+    },
     {
       l: '🥖 Baguette tradition',
       d: 'Arme de mêlée. Croustillante et redoutable.',
@@ -701,37 +936,23 @@ const outItems = () =>
     },
   }));
 // listes calculées à l'ouverture : la concession suit MODELS, le garage les voitures possédées
-const METRO_SAY = [
-  'Accident de voyageur à la station précédente. Tu arrives quand même.',
-  'Un musicien a joué tout le trajet. Tu as donné une pièce, par lassitude.',
-  "Ça sentait la frite dans le wagon. Personne n'a avoué.",
-  'Tu as fait le trajet debout, le nez dans un aisselle. Bienvenue.',
-  'Contrôleurs à la sortie. Heureusement, tu avais un ticket.',
+const RUDE = [
+  "!Le serveur passe trois fois sans te voir. Un petit « s'il vous plaît », peut-être ?",
+  "!« Je ne suis pas un chien, monsieur. » Essaie avec « s'il vous plaît ».",
+  '!Le serveur essuie le même verre depuis 5 minutes. Il attend la formule de politesse.',
 ];
-/** Le métro : un ticket pour n'importe quelle autre station, la plus proche en premier. */
-const metroItems = () =>
-  STATIONS.filter((s) => s !== S.shop)
-    .map((s) => ({ s, d: Math.hypot(s.dx - S.shop.dx, s.dy - S.shop.dy) }))
-    .sort((a, b) => a.d - b.d)
-    .map(({ s, d }) => ({
-      l: '🚇 ' + s.station,
-      d: `Environ ${Math.max(2, Math.round(d / 600))} min de trajet. Ticket t+ valable 1 h 30, en théorie.`,
-      p: 2,
-      leave: true,
-      f: () => {
-        player.x = cam.x = s.dx;
-        player.y = cam.y = s.dy;
-        return `🚇 Arrivée à ${s.station}. ${pick(METRO_SAY)}`;
-      },
-    }));
+const politeOnly = (list) =>
+  list.map((it, i) => (i === 0 ? it : { ...it, f: () => (S.polite ? it.f() : pick(RUDE)) }));
 const items = (kind) =>
-  kind === 'metro'
-    ? metroItems()
-    : kind === 'concession'
-      ? [...carItems(), ...outItems().map((it) => ({ ...it, tab: '🔑 Mes voitures' }))]
-      : kind === 'garage'
-        ? [...ITEMS.garage, ...outItems()]
-        : ITEMS[kind];
+  kind === 'concession'
+    ? [...carItems(), ...outItems().map((it) => ({ ...it, tab: '🔑 Mes voitures' }))]
+    : kind === 'garage'
+      ? [...ITEMS.garage, ...outItems()]
+      : kind === 'cafe'
+        ? politeOnly(ITEMS.cafe)
+        : typeof ITEMS[kind] === 'function'
+          ? ITEMS[kind]()
+          : ITEMS[kind];
 const shopEl = document.getElementById('shop'),
   stabs = document.getElementById('stabs'),
   slist = document.getElementById('slist'),
@@ -743,8 +964,20 @@ const isOwned = (it) =>
   (!!it.ownHome && player.homes.includes(it.ownHome)) ||
   (!!it.look && player.look === it.look);
 function openShop(sh) {
+  if (S.event?.closed?.includes(sh.kind))
+    return toast(`${S.event.icon} « Fermé pour congés annuels, réouverture le 1er septembre. »`);
+  if (sh.kind === 'boulangerie' && weekday(S.day) === 0)
+    return toast('🥖 Fermé le lundi. Évidemment. Il y en a une autre à deux rues... fermée aussi ?');
+  if (sh.kind === 'fripes' && S.event?.id === 'soldes' && !S.event.queued) {
+    S.event.queued = true;
+    S.clock += 1;
+    toast('🏷️ Premier jour des soldes : une heure de file, des coudes et un pull à 70 %.');
+  }
+  S.polite = false;
   if (sh.kind === 'casino' || sh.kind === 'bonneteau') return openCasino(sh);
   if (sh.kind === 'banque') return openBank(sh);
+  if (sh.kind === 'metro') return openMetro(sh);
+  if (sh.kind === 'services') return openGuide(sh);
   S.shop = sh;
   S.shopTab = null;
   mouse.down = false;
@@ -836,7 +1069,22 @@ function priceText(it, owned) {
   if (it.price) return player.car ? '+' + fmt(resale(player.car)) + ' €' : '-';
   if (it.job && S.job) return 'en cours';
   if (it.job && !it.p) return it.job;
-  return it.p ? fmt(it.p) + ' €' : 'Gratuit';
+  return it.p ? fmt(costOf(it).ttc) + ' €' : 'Gratuit';
+}
+/** Prix à payer : taxes comprises pour un achat ; un boulot, une mise ou un virement ne prennent pas de TVA. */
+const costOf = (it) => {
+  if (it.job || it.price) return priceTTC(it.p, 0);
+  const rate = tvaRate(S.shop.kind),
+    // soldes et pénuries : seulement sur ce qui se vend (pas sur une dette d'impôt)
+    m = it.ownHome || !rate ? 1 : priceMult(S.event, S.shop.kind, rate === 0.2);
+  return priceTTC(r2(it.p * m), rate, it.ownCar ? malus(MODELS[it.ownCar]) : 0);
+};
+/** Ligne de taxes sous un article (vide si rien n'est taxé). */
+function taxLine(it) {
+  const c = costOf(it);
+  if (!it.p || (!c.tva && !c.extra)) return '';
+  const what = S.shop.kind === 'immo' ? 'frais de notaire' : 'TVA';
+  return `HT ${fmt(c.ht)} € + ${what} ${fmt(tvaRate(S.shop.kind) * 100)} %${c.extra ? ` + malus écolo ${fmt(c.extra)} €` : ''}`;
 }
 function renderShop() {
   const sh = S.shop,
@@ -844,7 +1092,8 @@ function renderShop() {
   document.getElementById('sname').textContent = sh.name;
   document.getElementById('smoney').textContent = fmt(player.money) + ' €';
   document.getElementById('sdesc').textContent =
-    SHOPDESC[sh.kind] + (sh.kind === 'garage' && !player.car ? ' (Reviens en voiture, champion.)' : '');
+    (typeof SHOPDESC[sh.kind] === 'function' ? SHOPDESC[sh.kind]() : SHOPDESC[sh.kind]) +
+    (sh.kind === 'garage' && !player.car ? ' (Reviens en voiture, champion.)' : '');
   stabs.replaceChildren(
     ...tabs.map((t) => {
       const b = el('button', 'tab' + (t === tab ? ' on' : ''), t);
@@ -859,7 +1108,7 @@ function renderShop() {
   slist.replaceChildren(
     ...list.map((it, i) => {
       const owned = isOwned(it),
-        poor = !owned && player.money < it.p,
+        poor = !owned && player.money < costOf(it).ttc,
         b = el('button', 'item' + (owned ? ' owned' : '') + (poor ? ' poor' : ''));
       b.disabled = owned || poor || (it.car && !player.car);
       // icône : champ dédié, ou premier mot du libellé quand c'est un emoji
@@ -871,6 +1120,8 @@ function renderShop() {
         el('span', 'k', i < 9 ? String(i + 1) : ''),
       );
       b.append(top, el('span', 'nm', hasEmoji ? rest.join(' ') : it.l), el('small', null, it.d));
+      const tl = taxLine(it);
+      if (tl) b.append(el('small', 'tx', tl));
       if (it.stats) {
         const st = el('div', 'stats');
         for (const [label, v, txt] of it.stats) {
@@ -901,16 +1152,22 @@ function buy(i) {
     smsg.textContent = 'Viens avec une voiture, champion.';
     return;
   }
-  if (player.money < it.p) {
+  const c = costOf(it);
+  if (player.money < c.ttc) {
     smsg.textContent = "T'as pas les sous, mon grand.";
     return;
   }
-  const r = it.f();
+  let r = it.f();
   if (typeof r === 'string' && r[0] === '!') {
     smsg.textContent = r.slice(1);
     return;
   }
-  player.money -= it.p;
+  player.money = r2(player.money - c.ttc);
+  player.fisc.tva = r2(player.fisc.tva + c.tva);
+  if (c.tva || c.extra)
+    r =
+      (r || pick(['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !'])) +
+      ` (dont ${fmt(c.tva)} € de ${S.shop.kind === 'immo' ? 'frais de notaire' : 'TVA'}${c.extra ? ` et ${fmt(c.extra)} € de malus écologique` : ''})`;
   sfxCoin();
   if (it.leave) {
     closeShop();

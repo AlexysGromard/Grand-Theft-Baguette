@@ -23,7 +23,48 @@ let level = null,
   windowMs = 0,
   windowFrames = 0,
   cooldown = 0;
-const stats = { fps: 0, ms: 0, calls: 0, triangles: 0, visible: false };
+// mode debug (F3) : temps CPU par étape, temps GPU (si le navigateur l'expose), historique des images
+const stats = {
+  fps: 0,
+  ms: 0,
+  worst: 0,
+  calls: 0,
+  triangles: 0,
+  upd: 0,
+  r3d: 0,
+  r2d: 0,
+  gpu: null,
+  hist: new Float32Array(150),
+  histI: 0,
+  visible: false,
+};
+let worstRun = 0;
+const ema = (a, b) => a + (b - a) * 0.08;
+/** Temps CPU (ms) de la simulation et des rendus 3D et 2D de cette image. */
+function recordTimes(upd, r3d, r2d) {
+  stats.upd = ema(stats.upd, upd);
+  stats.r3d = ema(stats.r3d, r3d);
+  stats.r2d = ema(stats.r2d, r2d);
+}
+
+// temps GPU réel du rendu 3D : une requête à la fois, lue quelques images plus tard
+const gl = renderer.getContext(),
+  timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+let query = null;
+function gpuBegin() {
+  if (!timer || !stats.visible || query) return false;
+  query = gl.createQuery();
+  gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+  return true;
+}
+function gpuEnd(started) {
+  if (started) gl.endQuery(timer.TIME_ELAPSED_EXT);
+  if (!query || started || !gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) return;
+  if (!gl.getParameter(timer.GPU_DISJOINT_EXT))
+    stats.gpu = ema(stats.gpu ?? 0, gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6);
+  gl.deleteQuery(query);
+  query = null;
+}
 
 function apply(name) {
   if (name === level) return;
@@ -56,6 +97,8 @@ function applyQualitySetting() {
 function qualityTick(frameMs) {
   windowMs += frameMs;
   windowFrames++;
+  stats.hist[stats.histI++ % stats.hist.length] = frameMs;
+  worstRun = Math.max(worstRun, frameMs);
   if (windowMs >= 500) {
     stats.fps = (windowFrames * 1000) / windowMs;
     stats.ms = windowMs / windowFrames;
@@ -76,6 +119,8 @@ function qualityTick(frameMs) {
   if (windowMs >= WINDOW_MS) {
     windowMs = 0;
     windowFrames = 0;
+    stats.worst = worstRun;
+    worstRun = 0;
   }
 }
 
@@ -99,7 +144,10 @@ function setQuality(value) {
 
 export {
   applyQualitySetting,
+  gpuBegin,
+  gpuEnd,
   qualityLabel,
+  recordTimes,
   qualityTick,
   recordRenderInfo,
   setQuality,

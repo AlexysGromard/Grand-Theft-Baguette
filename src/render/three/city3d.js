@@ -17,7 +17,7 @@ import {
 import { box, ctex, mat, scene, worldUV } from './engine.js';
 import { seeThrough } from './seeThrough.js';
 import { BillboardPool, InstancePool } from './instancing.js';
-import { mergeStatic } from './staticMerge.js';
+import { cullTiles, mergeStatic } from './staticMerge.js';
 import { FOUNTAIN, blocks } from '../../world/city.js';
 import { CELL, RC, SEG, WORLD } from '../../world/layout.js';
 import {
@@ -179,6 +179,41 @@ const WALLS = {
     }),
   ],
 };
+// fenêtres allumées la nuit (daynight.js règle l'intensité) : une texture couvre 4 x 4 travées, environ une
+// fenêtre sur deux éclairée, quelques télés bleutées
+const WINDOW_MATS = [];
+function litWindows(mats, [x0, y0, x1, y1], seed) {
+  mats.forEach((m, n) => {
+    let s = seed + n * 7919;
+    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    m.emissiveMap = ctex(
+      256,
+      256,
+      (g) => {
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 4; i++)
+          for (let j = 0; j < 4; j++) {
+            if (rnd() < 0.5) continue;
+            const X = i * 64,
+              Y = j * 64;
+            g.fillStyle = rnd() < 0.15 ? '#8fb4ff' : rnd() < 0.5 ? '#ffd890' : '#ffb860';
+            g.fillRect(X + x0, Y + y0, x1 - x0, y1 - y0);
+            g.fillStyle = '#000'; // meneau et petits bois
+            g.fillRect(X + (x0 + x1) / 2 - 1, Y + y0, 2, y1 - y0);
+            g.fillRect(X + x0, Y + (y0 + y1) / 2 - 1, x1 - x0, 2);
+          }
+      },
+      true,
+    );
+    m.emissiveMap.repeat.set(0.25, 0.25);
+    m.emissive.setScalar(0);
+    WINDOW_MATS.push(m);
+  });
+}
+litWindows(WALLS.haussmann, [20, 8, 44, 54], 11);
+litWindows(WALLS.faubourg, [23, 14, 41, 48], 23);
+litWindows(WALLS.brique, [17, 12, 47, 50], 37);
 // mur mitoyen (pignon) : enduit aveugle, quelques traces
 const mPignon = tile((g, w, h) => {
   g.fillStyle = '#d3c8b2';
@@ -1132,6 +1167,50 @@ for (const [i, j] of ROUNDS) {
   f.position.set(RC(i), 5, RC(j));
   scene.add(f);
 }
+// Arbres, cheminées, paraboles : des milliers d'instances sur toute la carte, dessinées deux fois par image
+// (vue et ombres). Au-delà du brouillard elles sont invisibles : on n'envoie au GPU que celles à portée,
+// recalculées quand la caméra a assez bougé.
+const NEAR_R = 3200, // fin du brouillard (2 900) plus une marge
+  NEAR_STEP = 250,
+  nearSets = [];
+let nearX = Infinity,
+  nearZ = Infinity;
+function nearOnly(mesh, r = NEAR_R) {
+  const n = mesh.count,
+    all = mesh.instanceMatrix.array.slice(0, n * 16),
+    col = mesh.instanceColor?.array.slice(0, n * 3);
+  mesh.frustumCulled = false; // la sphère englobante couvrirait toute la ville
+  nearSets.push({ mesh, all, col, n, r2: r * r });
+}
+/** À chaque image, avec la position de la caméra. */
+function cullStatic(x, z) {
+  if (Math.hypot(x - nearX, z - nearZ) < NEAR_STEP) return;
+  nearX = x;
+  nearZ = z;
+  cullTiles(x, z, NEAR_R);
+  for (const { mesh, all, col, n, r2 } of nearSets) {
+    const m = mesh.instanceMatrix,
+      c = mesh.instanceColor;
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = all[i * 16 + 12] - x,
+        dz = all[i * 16 + 14] - z;
+      if (dx * dx + dz * dz > r2) continue;
+      m.array.set(all.subarray(i * 16, i * 16 + 16), k * 16);
+      if (c) c.array.set(col.subarray(i * 3, i * 3 + 3), k * 3);
+      k++;
+    }
+    mesh.count = k;
+    m.clearUpdateRanges();
+    m.addUpdateRange(0, k * 16);
+    m.needsUpdate = true;
+    if (c) {
+      c.clearUpdateRanges();
+      c.addUpdateRange(0, k * 3);
+      c.needsUpdate = true;
+    }
+  }
+}
 {
   const M4 = new T.Matrix4(),
     Q = new T.Quaternion(),
@@ -1159,9 +1238,20 @@ for (const [i, j] of ROUNDS) {
     Cc.setHSL(0.27 + Math.random() * 0.06, 0.45, 0.3 + Math.random() * 0.1);
     crown.setColorAt(i, Cc);
   });
-  trunk.castShadow = crown.castShadow = true;
+  trunk.castShadow = true;
   crown.receiveShadow = true;
-  scene.add(trunk, crown);
+  // ombre des feuillages : une copie à 20 faces, vue du seul soleil (calque 1, comme le décor fusionné) et
+  // limitée aux arbres proches, la caméra d'ombre ne couvrant que 750 unités autour du joueur
+  const crownShadow = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 0),
+    new T.MeshBasicMaterial(),
+    allTrees.length,
+  );
+  crownShadow.instanceMatrix.array.set(crown.instanceMatrix.array);
+  crownShadow.castShadow = true;
+  crownShadow.layers.set(1);
+  scene.add(trunk, crown, crownShadow);
+  nearOnly(crownShadow, 1500);
   const ch = new T.InstancedMesh(
     new T.BoxGeometry(9, 14, 6).translate(0, 7, 0),
     mat('#a5553b'),
@@ -1183,6 +1273,7 @@ for (const [i, j] of ROUNDS) {
     di.setMatrixAt(i, M4);
   });
   scene.add(di);
+  for (const m of [trunk, crown, ch, di]) nearOnly(m);
 }
 /* drapeau tricolore au-dessus de l'entrée du commissariat */
 {
@@ -1372,4 +1463,4 @@ const cityStats = mergeStatic(
   scene.children.filter((o) => !existing.has(o)),
 );
 
-export { cityStats, occluders, shopRings, waterTex };
+export { WINDOW_MATS, cityStats, cullStatic, occluders, shopRings, waterTex };

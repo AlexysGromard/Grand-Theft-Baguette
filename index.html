@@ -89,6 +89,20 @@
       </div>
     </div>
 
+    <div id="guide" class="ov hidden">
+      <div class="card guide">
+        <div class="shead">
+          <h2>📖 Guide de Paname</h2>
+        </div>
+        <div id="gtabs"></div>
+        <div id="gbody"></div>
+        <div class="sfoot">
+          <span class="fine">Maison France Services : un guichet, zéro attente. C'est un jeu.</span>
+          <button id="gclose" class="ghost">Fermer (Échap)</button>
+        </div>
+      </div>
+    </div>
+
     <div id="pause" class="ov hidden">
       <div class="card pause">
         <div class="shead">
@@ -136,11 +150,30 @@
             </select>
           </label>
           <label
+            >Images par seconde (max)
+            <select id="set-fpscap">
+              <option value="30">30</option>
+              <option value="60">60</option>
+              <option value="120">120</option>
+              <option value="144">144</option>
+              <option value="0">Illimité (fréquence de l'écran)</option>
+            </select>
+          </label>
+          <label
             >Direction (voiture, clavier)
             <select id="set-steering">
               <option value="soft">Douce</option>
               <option value="normal">Normale</option>
               <option value="sharp">Vive</option>
+            </select>
+          </label>
+          <label
+            >Impôts prélevés
+            <select id="set-taxevery">
+              <option value="5">toutes les 5 min (enfer fiscal)</option>
+              <option value="15">toutes les 15 min</option>
+              <option value="30">toutes les 30 min</option>
+              <option value="60">toutes les heures (paradis fiscal)</option>
             </select>
           </label>
           <label
@@ -156,6 +189,7 @@
           <label class="check"><input id="set-shake" type="checkbox" /> Tremblements d'écran</label>
           <label class="check"><input id="set-gpsvoice" type="checkbox" /> Voix du GPS en voiture</label>
         </div>
+        <button id="openguide" class="ghost">📖 Guide du jeu : impôts, banque, boulots, événements</button>
         <p class="fine">La partie est sauvegardée automatiquement sur ce navigateur.</p>
         <button id="restart" class="danger">Recommencer la partie</button>
       </div>

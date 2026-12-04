@@ -9,6 +9,8 @@ import { MODELS } from '../entities/vehicles.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { COMPANIES } from '../systems/market.js';
+import { freshFisc } from '../systems/fisc.js';
+import { RATE0 } from '../systems/finance.js';
 
 const KEY = 'gtb.save.v1';
 // 2 : Paris décalé de deux cases pour faire place au périph et à la banlieue ; 3 : une case de plus (grande banlieue)
@@ -34,6 +36,12 @@ const FRESH = structuredClone({
   bank: player.bank,
   livret: player.livret,
   shares: player.shares,
+  cost: player.cost,
+  fisc: player.fisc,
+  ldds: player.ldds,
+  loans: player.loans,
+  bonds: player.bonds,
+  av: player.av,
 });
 
 let disabled = false;
@@ -63,7 +71,16 @@ function snapshot() {
     bank: player.bank,
     livret: player.livret,
     shares: player.shares,
+    cost: player.cost,
+    fisc: { ...player.fisc, last: null },
+    ldds: player.ldds,
+    loans: player.loans,
+    bonds: player.bonds,
+    av: player.av,
     market: S.market ? S.market.price : S.marketSaved,
+    rate: S.rate,
+    day: S.day,
+    clock: S.clock,
     objectives: OBJ.filter((o) => o.done).map((o) => o.id),
     jobs: S.jobs || 0,
   };
@@ -113,10 +130,19 @@ function applyState(d) {
     bank: d.bank,
     livret: d.livret,
     shares: { ...d.shares },
+    cost: { ...d.cost },
+    fisc: { ...freshFisc(), ...d.fisc },
+    ldds: d.ldds,
+    loans: structuredClone(d.loans),
+    bonds: structuredClone(d.bonds),
+    av: { ...d.av },
   });
   // les cours repartent des derniers connus (le marché est recréé à la première cotation)
   S.market = null;
   S.marketSaved = d.market;
+  S.rate = d.rate;
+  S.day = d.day;
+  S.clock = d.clock;
   const shift = d.map < 2 ? ORIGIN : d.map < MAP_VERSION ? SEG : 0,
     x = d.x + shift,
     y = d.y + shift;
@@ -147,7 +173,7 @@ function resetGame() {
   } catch {
     /* rien à effacer */
   }
-  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0 });
+  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0, rate: RATE0, day: 2, clock: 9 });
 }
 
 /** Sauvegarde automatique toutes les 5 s, appelée à chaque frame de simulation. */

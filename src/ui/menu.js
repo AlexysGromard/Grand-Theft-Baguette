@@ -10,6 +10,7 @@ import { closeWheel } from './wheel.js';
 import { isThirdPerson } from '../game/view.js';
 import { requestLock } from './pointer.js';
 import { setQuality } from '../render/quality.js';
+import { openGuide } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
 const kbd = (k) => `<kbd>${k}</kbd>`;
@@ -85,6 +86,8 @@ function syncForm() {
   $('set-autocam').checked = settings.autoCam;
   $('set-quality').value = settings.quality;
   $('set-steering').value = settings.steering;
+  $('set-taxevery').value = settings.taxEvery;
+  $('set-fpscap').value = settings.fpsCap;
   $('set-shake').checked = settings.shake;
   $('set-gpsvoice').checked = settings.gpsVoice;
 }
@@ -121,8 +124,11 @@ $('set-invert').onchange = (e) => setSetting('invertY', e.target.checked);
 $('set-autocam').onchange = (e) => setSetting('autoCam', e.target.checked);
 $('set-quality').onchange = (e) => setQuality(e.target.value);
 $('set-steering').onchange = (e) => setSetting('steering', e.target.value);
+$('set-taxevery').onchange = (e) => setSetting('taxEvery', e.target.value);
+$('set-fpscap').onchange = (e) => setSetting('fpsCap', e.target.value);
 $('set-shake').onchange = (e) => setSetting('shake', e.target.checked);
 $('set-gpsvoice').onchange = (e) => setSetting('gpsVoice', e.target.checked);
+$('openguide').onclick = () => openGuide(null);
 $('restart').onclick = () => {
   if (!confirm('Recommencer depuis le début ? Ta progression (argent, armes, objectifs) sera effacée.'))
     return;

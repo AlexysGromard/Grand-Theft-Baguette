@@ -6,7 +6,7 @@ import { clamp, rand } from '../../core/utils.js';
 import { AIM, currentView, isThirdPerson, view, viewYaw } from '../../game/view.js';
 import { occluders } from './city3d.js';
 import { setSeeThrough } from './seeThrough.js';
-import { TV, TV2, camLook, camPos, camera, renderer, sun } from './engine.js';
+import { SUN_DIR, TV, TV2, camLook, camPos, camera, renderer, sun } from './engine.js';
 import { drunkLevel, wobble } from '../../systems/drunk.js';
 import { settings } from '../../core/settings.js';
 import { ORIGIN } from '../../world/layout.js';
@@ -145,7 +145,7 @@ function cam3D() {
     camera.rotateY(wobble(lvl, t * 0.5 + 3) * 0.05);
   }
   drunkFilter(lvl, t);
-  sun.position.set(camLook.x + 380, 720, camLook.z + 260);
+  sun.position.copy(SUN_DIR).multiplyScalar(854).add(camLook);
   sun.target.position.copy(camLook);
 }
 

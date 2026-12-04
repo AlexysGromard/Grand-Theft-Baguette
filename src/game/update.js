@@ -44,6 +44,10 @@ import {
 } from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from './jobs.js';
+import { declare, updTaxes } from './taxes.js';
+import { updEvents } from './events.js';
+import { updCliches } from './cliches.js';
+import { HOURS_PER_FRAME } from '../systems/daynight.js';
 import { blocks, insideSolid, nearestBlock } from '../world/city.js';
 import { landmarkAt } from '../world/etoile.js';
 import { pedestrianAt } from '../world/roads.js';
@@ -233,7 +237,8 @@ function updRent(dt) {
   S.rentT = 0;
   const r = rentOf(player.homes);
   player.money += r;
-  toast(`🏠 Loyers encaissés : +${fmt(r)} €`);
+  declare(r);
+  toast(`🏠 Loyers encaissés : +${fmt(r)} € (à déclarer, évidemment)`);
 }
 /** Le bonneteur de Barbès tient sa table quand le joueur passe dans le coin (sauf s'il a été chassé). */
 function updBonneteur(dt) {
@@ -299,8 +304,9 @@ function updRadars(dt) {
       cr = r.ax === 'h' ? c.y - r.y : c.x - r.x;
     if (Math.abs(al) < 20 && Math.abs(cr) < r.half) {
       const kmh = Math.abs(c.fwd) * KMH;
-      if (kmh > r.lim + 0.5) {
-        flashed(kmh, r.lim);
+      const lim = r.lim + (S.event?.radar || 0);
+      if (kmh > lim + 0.5) {
+        flashed(kmh, lim);
         r.cd = 90;
       }
     }
@@ -443,6 +449,11 @@ function respawn() {
 }
 function update(dt) {
   S.time += dt;
+  S.clock += dt * HOURS_PER_FRAME;
+  while (S.clock >= 24) {
+    S.clock -= 24;
+    S.day++;
+  }
   if (S.running && !S.over) updatePlayer(dt);
   for (const c of S.cars) {
     updCar(c, dt);
@@ -472,6 +483,9 @@ function update(dt) {
     updZone();
     updPedestrianZone(dt);
     updJob(dt);
+    updTaxes(dt);
+    updEvents(dt);
+    updCliches(dt);
     updGps(dt);
     updSave();
   }

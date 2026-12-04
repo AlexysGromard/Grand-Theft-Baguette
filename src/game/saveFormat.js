@@ -40,13 +40,56 @@ function sanitizeSave(raw, known) {
   // Bourse : actions détenues et derniers cours, seulement pour les entreprises connues
   const rawShares = isPlainObject(raw.shares) ? raw.shares : {},
     rawMarket = isPlainObject(raw.market) ? raw.market : {},
+    rawCost = isPlainObject(raw.cost) ? raw.cost : {},
     shares = {},
+    cost = {},
     market = {};
   for (const id of known.companies || []) {
     const n = int(rawShares[id], 0, 1e7, 0);
-    if (n) shares[id] = n;
+    if (n) {
+      shares[id] = n;
+      cost[id] = num(rawCost[id], 0, 1e12, 0);
+    }
     if (Number.isFinite(rawMarket[id])) market[id] = num(rawMarket[id], 0.01, 1e7, 1);
   }
+
+  // dossier fiscal : des nombres bornés ; seules deux façons de déclarer, honnête (1) ou « optimisée » (0,3)
+  const rf = isPlainObject(raw.fisc) ? raw.fisc : {},
+    fisc = { declared: rf.declared === 0.3 ? 0.3 : 1 };
+  for (const k of ['t', 'income', 'tva', 'cotis', 'debt', 'paid', 'credit', 'offshore', 'audits'])
+    fisc[k] = num(rf[k], 0, 1e12, 0);
+  fisc.gains = num(rf.gains, -1e12, 1e12, 0); // une moins-value est négative
+
+  // crédits, OAT, assurance vie : listes bornées, chaque champ borné
+  const list = (v, max) => (Array.isArray(v) ? v.filter(isPlainObject).slice(0, max) : []);
+  const loans = list(raw.loans, 20)
+    .map((l) => ({
+      amount: num(l.amount, 0, 1e9, 0),
+      rate: num(l.rate, 0, 1, 0),
+      r: num(l.r, 0, 1, 0),
+      n: int(l.n, 1, 100, 1),
+      left: int(l.left, 0, 100, 0),
+      due: num(l.due, 0, 1e9, 0),
+      pay: num(l.pay, 0, 1e9, 0),
+      late: l.late === true,
+    }))
+    .filter((l) => l.left > 0 && l.due > 0);
+  const bonds = list(raw.bonds, 100)
+    .map((b) => ({
+      qty: int(b.qty, 0, 1e5, 0),
+      rate: num(b.rate, 0, 1, 0),
+      age: num(b.age, 0, 30, 0),
+      paid: int(b.paid, 0, 6, 0),
+    }))
+    .filter((b) => b.qty > 0 && b.paid < 6);
+  const ra = isPlainObject(raw.av) ? raw.av : {},
+    av = {
+      value: num(ra.value, 0, 1e10, 0),
+      paid: num(ra.paid, 0, 1e10, 0),
+      risk: int(ra.risk, 0, 2, 0),
+      age: num(ra.age, 0, 1e6, 0),
+      t: num(ra.t, 0, 5, 0),
+    };
 
   return {
     v: 1,
@@ -68,10 +111,20 @@ function sanitizeSave(raw, known) {
     bagDur: int(raw.bagDur, 0, 15, 0),
     bank: num(raw.bank, 0, 1e9, 0),
     livret: num(raw.livret, 0, 1e9, 0),
+    ldds: num(raw.ldds, 0, 1e9, 0),
+    loans,
+    bonds,
+    av,
     shares,
+    cost,
     market,
+    fisc,
     objectives,
     jobs: int(raw.jobs, 0, 1e6, 0),
+    // taux directeur et calendrier : sans eux, recharger remettrait le marché des OAT à zéro
+    rate: num(raw.rate, 0.005, 0.09, 0.035),
+    day: int(raw.day, 0, 1e6, 2),
+    clock: num(raw.clock, 0, 23.99, 9),
   };
 }
 

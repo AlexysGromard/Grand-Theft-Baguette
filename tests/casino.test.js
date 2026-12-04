@@ -12,7 +12,8 @@ import {
   SLOTS,
   jackpot,
   makeRace,
-  playBonneteau,
+  BONNETEAU,
+  bonneteauRound,
   rouletteGain,
   runRace,
   slotGain,
@@ -75,11 +76,19 @@ describe('casino', () => {
     expect(runRace(race, r).slice().sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it('bonneteau : truqué, une fois sur cinq', () => {
+  it('bonneteau : la dame suit les échanges, la première partie est honnête, la maison gagne', () => {
     const r = mulberry(11);
     let won = 0;
-    for (let k = 0; k < 5000; k++) if (playBonneteau(k % 3, r) === k % 3) won++;
-    expect(won / 5000).toBeCloseTo(0.2, 1);
+    for (let k = 0; k < 5000; k++) {
+      const m = bonneteauRound(k === 0, r);
+      let q = m.start;
+      for (const [a, b] of m.swaps) q = q === a ? b : q === b ? a : q;
+      expect(m.seen).toBe(q);
+      if (k === 0) expect(m.queen).toBe(m.seen);
+      if (m.queen === m.seen) won++; // joueur qui suit parfaitement
+    }
+    expect(won / 5000).toBeCloseTo(1 - BONNETEAU.cheat, 1);
+    expect((won / 5000) * BONNETEAU.pay).toBeLessThan(1);
   });
 });
 

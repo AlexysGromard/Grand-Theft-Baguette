@@ -32,12 +32,70 @@ const valid = {
   bank: 0,
   livret: 0,
   shares: {},
+  cost: {},
   market: {},
+  fisc: {
+    declared: 1,
+    t: 0,
+    income: 0,
+    tva: 0,
+    cotis: 0,
+    debt: 0,
+    paid: 0,
+    credit: 0,
+    offshore: 0,
+    audits: 0,
+    gains: 0,
+  },
+  ldds: 0,
+  loans: [],
+  bonds: [],
+  av: { value: 0, paid: 0, risk: 0, age: 0, t: 0 },
   objectives: ['vol', 'grec'],
   jobs: 2,
+  rate: 0.041,
+  day: 13,
+  clock: 18.5,
 };
 
 describe('sanitizeSave', () => {
+  it('garde le dossier fiscal sans valeur absurde ni troisième façon de déclarer', () => {
+    const s = sanitizeSave(
+      { ...valid, fisc: { declared: 0.01, debt: -5, offshore: 1e20, income: 'mille' } },
+      known,
+    );
+    expect(s.fisc).toMatchObject({ declared: 1, debt: 0, offshore: 1e12, income: 0 });
+    expect(sanitizeSave({ ...valid, fisc: { declared: 0.3 } }, known).fisc.declared).toBe(0.3);
+  });
+
+  it('borne le taux directeur et le calendrier', () => {
+    const s = sanitizeSave({ ...valid, rate: 5, day: -3, clock: 'midi' }, known);
+    expect([s.rate, s.day, s.clock]).toEqual([0.09, 0, 9]);
+  });
+
+  it('borne crédits, obligations et assurance vie', () => {
+    const s = sanitizeSave(
+      {
+        ...valid,
+        loans: [
+          { amount: 1e4, rate: 0.05, r: 0.02, n: 4, left: 3, due: 7000, pay: 2600, late: 'oui' },
+          { left: 0, due: 50 },
+          'x',
+        ],
+        bonds: [{ qty: 3, rate: 0.04, age: 99, paid: 2 }, { qty: -1 }],
+        av: { value: -5, paid: 100, risk: 7 },
+        fisc: { gains: -250 },
+      },
+      known,
+    );
+    expect(s.loans).toEqual([
+      { amount: 1e4, rate: 0.05, r: 0.02, n: 4, left: 3, due: 7000, pay: 2600, late: false },
+    ]);
+    expect(s.bonds).toEqual([{ qty: 3, rate: 0.04, age: 30, paid: 2 }]);
+    expect(s.av).toEqual({ value: 0, paid: 100, risk: 2, age: 0, t: 0 });
+    expect(s.fisc.gains).toBe(-250);
+  });
+
   it('garde la banque et la Bourse, sans entreprise inconnue ni valeur absurde', () => {
     const s = sanitizeSave(
       {

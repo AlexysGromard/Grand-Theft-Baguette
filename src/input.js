@@ -18,6 +18,7 @@ import { setPaused } from './ui/menu.js';
 import { buy, closeShop, shopTab } from './ui/shop.js';
 import { casinoKey, casinoOpen, closeCasino } from './ui/casino.js';
 import { bankOpen, closeBank } from './ui/bank.js';
+import { closeGuide, guideOpen } from './ui/guide.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 import { togglePerfOverlay } from './render/quality.js';
@@ -28,6 +29,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'F3') {
     e.preventDefault(); // F3 = « rechercher » dans le navigateur
     if (!e.repeat) togglePerfOverlay();
+    return;
+  }
+  if (guideOpen()) {
+    if (e.code === 'Escape') {
+      closeGuide();
+      if (!S.paused) relockAfter(e);
+    }
     return;
   }
   if (casinoOpen()) {
@@ -127,7 +135,11 @@ cv.addEventListener('mousedown', (e) => {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
   }
-  if (S.mapOpen) return mapClick(e.button);
+  if (S.mapOpen) {
+    mapClick(e.button);
+    if (!S.mapOpen) relockAfter(e); // trajet en métro : on repart directement
+    return;
+  }
   // en 3e personne, le premier clic sert à capturer la souris (pas de tir)
   if (wantLock() && !isLocked() && !wheelOpen() && !lockUnavailable()) return requestLock();
   if (e.button === 2) view.aiming = true;

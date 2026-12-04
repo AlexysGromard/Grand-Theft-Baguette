@@ -108,6 +108,7 @@ function hurtPlayer(d, quiet) {
  */
 function addWanted(n, why, min = 0) {
   if (S.over || !S.running) return;
+  n *= S.event?.wanted ?? 1; // manif : la police a d'autres chats à fouetter
   const b = S.wanted;
   // étoiles retirées ailleurs (garage, préfecture, fouille ratée) : la chaleur repart du bas du niveau
   if (starsOf(S.heat) > S.wanted) S.heat = HEAT_STARS[S.wanted];
@@ -423,6 +424,7 @@ export {
   addWanted,
   AMMO,
   cycleWeapon,
+  enterCar,
   exitCar,
   heal,
   honkPlayer,

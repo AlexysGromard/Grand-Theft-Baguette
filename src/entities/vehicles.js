@@ -4,6 +4,7 @@ import { K, S, cam, player, viewR } from '../core/state.js';
 import { PI, angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
 import { drunkLevel, wobble } from '../systems/drunk.js';
+import { sundayJam } from '../systems/daynight.js';
 import { settings } from '../core/settings.js';
 import { hitPed, makePed, say, witnessBlast } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
@@ -1289,7 +1290,10 @@ function updTraffic(c, dt) {
   c.cur += clamp((block ? 0 : c.spd) - c.cur, -0.22 * dt, 0.06 * dt);
   if (block && c.cur < 0.15) {
     c.stuck += dt;
-    if ((block > 1 || who === player.car) && c.stuck > 60 && c.sayT <= 0 && Math.random() < 0.03) honkAt(c);
+    // derrière le joueur, le Parisien klaxonne dans la demi-seconde
+    if (who === player.car && c.stuck > 30 && c.sayT <= 0 && Math.random() < 0.15)
+      honkAt(c, pick(["ALLEZ, C'EST VERT !", 'POUET ! On dort ?', 'Avance, toi !']));
+    else if (block > 1 && c.stuck > 60 && c.sayT <= 0 && Math.random() < 0.03) honkAt(c);
     if (c.stuck > 240 && block === 1 && who !== player.car) {
       c.ghost = 90;
       c.stuck = 0;
@@ -1354,7 +1358,9 @@ function updRing(c, dt) {
     fx = Math.cos(c.a),
     fy = Math.sin(c.a);
   // bouchons : des zones lentes qui glissent le long de l'anneau
-  let want = Math.sin(R.s / 2600 + S.time * 0.0007) > 0.82 ? 1.1 : R.want,
+  // retour de week-end (événement ou dimanche soir) : tout l'anneau roule au pas
+  const jam = S.event?.jam || sundayJam(S.day, S.clock);
+  let want = jam || Math.sin(R.s / 2600 + S.time * 0.0007) > 0.82 ? 1.1 : R.want,
     block = 0;
   if (c.ghost > 0) c.ghost -= dt;
   else {
@@ -1405,8 +1411,8 @@ function updRing(c, dt) {
   c.a += angDiff(c.a, a) * Math.min(1, 0.4 * dt);
 }
 
-function honkAt(c) {
-  c.say = 'POUET POUET !';
+function honkAt(c, say = 'POUET POUET !') {
+  c.say = say;
   c.sayT = 70;
   if (hyp(c.x - cam.x, c.y - cam.y) < 500) sfxHonk(0.5);
 }

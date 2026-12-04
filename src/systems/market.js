@@ -41,6 +41,7 @@ const HIST = 120; // points gardés pour le graphique
 const FEE = 0.005; // courtage : 0,5 %, 1 € minimum
 const LIVRET_CAP = 22950; // le vrai plafond du Livret A
 const LIVRET_RATE = 0.03; // par an ; un an de jeu = 12 minutes, les intérêts tombent chaque mois (une minute)
+const LDDS_CAP = 12000; // Livret de développement durable et solidaire : même taux, plafond plus bas
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const gauss = (rnd) => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
@@ -97,6 +98,12 @@ function stepMarket(mk, rnd) {
 }
 
 /** Ordre de bourse : coût (achat) ou recette (vente) d'un nombre d'actions, frais compris. */
+/** Vente de qty actions sur have détenues, au prix de revient total cost : part du coût et plus-value réalisée. */
+function sale(cost, have, qty, total) {
+  const basis = r2((cost * qty) / have);
+  return { basis, gain: r2(total - basis) };
+}
+
 function order(price, qty, buying) {
   const gross = r2(price * qty),
     fee = r2(Math.max(1, gross * FEE));
@@ -114,9 +121,11 @@ function maxBuy(price, cash) {
 const livretInterest = (bal) => r2((bal * LIVRET_RATE) / 12);
 
 export {
+  sale,
   COMPANIES,
   FEE,
   HIST,
+  LDDS_CAP,
   LIVRET_CAP,
   LIVRET_RATE,
   SECTORS,

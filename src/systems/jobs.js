@@ -13,7 +13,14 @@ const convoyPay = (price, hp) => Math.round(price * 0.45 * (0.3 + (0.7 * Math.ma
 const courierPay = (len, fragile) => Math.round((50 + len * 0.08) * (fragile ? 1.5 : 1));
 
 /** Temps accordé (images) pour un parcours de longueur len : il faut rouler vite sans être une hypercar. */
-const raceTime = (len) => Math.round(len / 4.2 + 300);
+// course de rue : le temps de référence est le parcours à 80 km/h de moyenne ; plus vite, c'est du bonus
+const RACE_KMH = 80;
+const RACE_LIMIT = 1.6; // au-delà de 1,6 fois la référence, le rival a gagné
+/** Temps de référence (images) d'un parcours de len unités ; kmh : conversion vitesse par image -> km/h. */
+const racePar = (len, kmh) => Math.round(len / (RACE_KMH / kmh));
+/** Prime selon le chrono : la mise de base à la référence, jusqu'à x2 en avance, 40 % au pire. */
+const racePrize = (base, elapsed, par) =>
+  Math.round(base * Math.min(2, Math.max(0.4, 1 + (1 - elapsed / par) * 1.5)));
 
 /**
  * Parcours de course : n carrefours [i, j] de la grille 0..nb, chacun à 2 ou 3 rues du précédent,
@@ -35,4 +42,4 @@ function raceRoute(i, j, nb, rnd, n = 6) {
   return pts;
 }
 
-export { convoyPay, courierPay, raceRoute, raceTime, vtcFare };
+export { RACE_KMH, RACE_LIMIT, convoyPay, courierPay, racePar, racePrize, raceRoute, vtcFare };

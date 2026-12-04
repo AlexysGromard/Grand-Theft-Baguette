@@ -114,6 +114,11 @@ const SHOPS = [
     ['banque', 'La Banque Postière', 10, 7, 'N'],
     ['banque', "Caisse d'Épargne-Moi", 6, 9, 'E'],
     ['banque', 'LCL (Le Crédit Lourd)', 1, 4, 'E'],
+    ['impots', 'Ministère des Finances (Bercy)', 4, 7, 'W'],
+    ['impots', 'Centre des Finances Publiques du 13e', 10, 10, 'S'],
+    ['services', 'Maison France Services', 7, 4, 'S'],
+    ['services', 'Maison France Services (Nation)', 9, 6, 'W'],
+    ['offshore', 'Cabinet « Optimisation & Discrétion »', 0, 0, 'S'],
   ].map(([kind, name, bx, by, side]) => ({ kind, name, bx, by, side, off: 0.5 })),
 ];
 for (const s of SHOPS) {
@@ -155,6 +160,9 @@ const SHOPSTYLE = {
   caviste: { c: '#6b1d2a', c2: '#e9d3a0', t: 'CAVISTE', ic: '🍷' },
   velib: { c: '#3b7dd8', c2: '#fff', t: "VÉLIB'", ic: '🚲' },
   banque: { c: '#0b5d3b', c2: '#f2e6c9', t: 'BANQUE', ic: '🏦' },
+  impots: { c: '#000091', c2: '#fff', t: 'FINANCES PUBLIQUES', ic: '🧾' },
+  offshore: { c: '#1a1a1a', c2: '#c9a227', t: 'CONSEIL', ic: '🏝️' },
+  services: { c: '#2e5aac', c2: '#fff', t: 'FRANCE SERVICES', ic: '📖' },
 };
 // sens de circulation à droite : place de stationnement devant la porte, dans le sens des voitures garées
 const CURB = { S: [0, 1, PI], N: [0, -1, 0], E: [1, 0, PI / 2], W: [-1, 0, -PI / 2] };

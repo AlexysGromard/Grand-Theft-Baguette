@@ -1,5 +1,7 @@
 // État global du jeu : monde (S), joueur, caméra, manif, souris, clavier.
 import { ORIGIN } from '../world/layout.js';
+import { freshFisc } from '../systems/fisc.js';
+import { RATE0, freshAV } from '../systems/finance.js';
 
 /* ================= ÉTAT ================= */
 const S = {
@@ -21,6 +23,10 @@ const S = {
   toasts: [],
   big: null,
   time: 0,
+  clock: 9, // heure du jour (systems/daynight.js)
+  day: 2, // jour de la partie, 0 = lundi : on commence un mercredi
+  event: null, // événement parisien en cours (game/events.js)
+  rate: RATE0, // taux directeur (systems/finance.js), recalculé à chaque cotation
   wanted: 0,
   heat: 0, // points de recherche accumulés (systems/wanted.js)
   search: false, // hors de vue : les flics fouillent autour de lkx, lky
@@ -74,7 +80,13 @@ const player = {
   bagDur: 0,
   bank: 0, // compte courant
   livret: 0, // Livret A
+  ldds: 0, // Livret de développement durable et solidaire
+  loans: [], // crédits en cours (systems/finance.js)
+  bonds: [], // lots d'OAT : { qty, rate, age, paid }
+  av: freshAV(), // assurance vie
   shares: {}, // actions : id de l'entreprise -> nombre
+  cost: {}, // prix de revient des actions (pour la flat tax sur les plus-values)
+  fisc: freshFisc(),
 };
 const cam = { x: player.x, y: player.y };
 const M = { x: 1820 + ORIGIN, dir: 1, pause: 0, chantT: 120, nadeT: 300 };

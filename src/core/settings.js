@@ -15,6 +15,8 @@ const DEFAULTS = {
   station: 'musette', // station de l'autoradio
   gpsVoice: true, // consignes vocales du GPS en voiture
   steering: 'normal', // réactivité de la direction au clavier : 'soft' | 'normal' | 'sharp'
+  taxEvery: '30', // minutes de jeu entre deux prélèvements d'impôts
+  fpsCap: '120', // images par seconde au maximum ('0' : pas de limite, celle de l'écran)
 };
 
 // Valeurs autorisées pour les réglages à choix.
@@ -25,6 +27,8 @@ const CHOICES = {
   carView: ['top', 'chase', 'chaseFar', 'hood'],
   quality: ['auto', 'high', 'medium', 'low'],
   steering: ['soft', 'normal', 'sharp'],
+  taxEvery: ['5', '15', '30', '60'],
+  fpsCap: ['30', '60', '120', '144', '0'],
 };
 
 /**

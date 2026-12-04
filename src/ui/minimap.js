@@ -13,7 +13,9 @@ import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
 import { rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
-import { PROPS } from '../world/props.js';
+import { PROPS, STATIONS } from '../world/props.js';
+import { LINES } from '../world/metro.js';
+import { dateText } from '../systems/daynight.js';
 
 const COP_SIGHT = 840; // portée de copSees() (peds.js) : hors de vue, les étoiles finissent par retomber
 const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
@@ -206,8 +208,63 @@ function porteXY(p) {
   return p.side === 'N' || p.side === 'S' ? { x: RC(p.k), y: axis } : { x: axis, y: RC(p.k) };
 }
 /** Lieux affichés sur les cartes. `edge` : reste visible au bord de la minimap quand il est hors champ. */
+const SHOP_LABEL = {
+  boulangerie: 'Boulangerie',
+  tabac: 'Tabac-presse',
+  armurerie: 'Armurerie',
+  garage: 'Garage',
+  grec: 'Grec',
+  hopital: 'Hôpital',
+  concession: 'Concession',
+  casino: 'Casino',
+  bonneteau: 'Bonneteau',
+  cafe: 'Café',
+  pharmacie: 'Pharmacie',
+  autoecole: 'Auto-école',
+  fripes: 'Fripes',
+  immo: 'Immobilier',
+  musee: 'Musée',
+  interim: 'Agence de boulots',
+  fromagerie: 'Fromagerie',
+  prefecture: 'Préfecture',
+  caviste: 'Caviste',
+  velib: "Vélib'",
+  banque: 'Banque et Bourse',
+  impots: 'Impôts',
+  offshore: 'Conseil « fiscal »',
+  services: 'France Services (guide)',
+};
+/** Catégories filtrables : [id, icône, couleur, libellé]. */
+const CATEGORIES = [
+  ...Object.keys(SHOPSTYLE)
+    .filter((k) => SHOPS.some((s) => s.kind === k))
+    .map((k) => [k, SHOPSTYLE[k].ic, SHOPSTYLE[k].c, SHOP_LABEL[k] || k]),
+  ['metro', '🚇', '#1f4a33', 'Métro'],
+  ['radar', '📸', '#3a3d44', 'Radar'],
+  ['police', '🚔', '#22305a', 'Commissariat'],
+  ['manif', '✊', '#ef4135', 'Manif'],
+];
+/** Catégories cochées sur la grande carte ; vide = tout afficher. */
+const mapFilter = new Set();
+
+const STATION_AT = Object.fromEntries(STATIONS.map((s) => [s.station, s]));
+/** Lignes de métro, en coordonnées du monde (le contexte est déjà à l'échelle de la carte). */
+function drawMetroLines(w) {
+  ctx.save();
+  ctx.lineWidth = w;
+  ctx.lineJoin = ctx.lineCap = 'round';
+  for (const l of LINES) {
+    ctx.strokeStyle = l.c;
+    ctx.beginPath();
+    l.stops.forEach((n, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, STATION_AT[n].dx, STATION_AT[n].dy));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function pois() {
   const list = SHOPS.map((s) => ({
+    cat: s.kind,
     x: s.dx,
     y: s.dy,
     icon: SHOPSTYLE[s.kind].ic,
@@ -215,12 +272,27 @@ function pois() {
     label: s.name,
   }));
   for (const r of RADARS)
-    list.push({ x: r.x, y: r.y, icon: '📸', bg: '#3a3d44', label: `Radar ${r.lim}`, small: true });
+    list.push({
+      cat: 'radar',
+      x: r.x,
+      y: r.y,
+      icon: '📸',
+      bg: '#3a3d44',
+      label: `Radar ${r.lim}`,
+      small: true,
+    });
   for (const m of PROPS)
     if (m.type === 'metro')
-      list.push({ x: m.x, y: m.y, icon: '🚇', bg: '#1f4a33', label: `Métro ${m.name}` });
-  list.push({ x: POLICE_DOOR.x, y: POLICE_DOOR.y, icon: '🚔', bg: '#22305a', label: 'Commissariat central' });
-  list.push({ x: M.x, y: RC(RING + 2), icon: '✊', bg: '#ef4135', label: 'La manif' });
+      list.push({ cat: 'metro', x: m.x, y: m.y, icon: '🚇', bg: '#1f4a33', label: `Métro ${m.name}` });
+  list.push({
+    cat: 'police',
+    x: POLICE_DOOR.x,
+    y: POLICE_DOOR.y,
+    icon: '🚔',
+    bg: '#22305a',
+    label: 'Commissariat central',
+  });
+  list.push({ cat: 'manif', x: M.x, y: RC(RING + 2), icon: '✊', bg: '#ef4135', label: 'La manif' });
   if (S.job)
     list.push({
       x: S.job.x,
@@ -234,6 +306,15 @@ function pois() {
   for (const c of S.cars)
     if (c.owned && c !== player.car)
       list.push({ x: c.x, y: c.y, icon: '🔑', bg: '#c9a227', label: c.m.name, small: true });
+  if (S.job?.next)
+    list.push({
+      x: S.job.next.x,
+      y: S.job.next.y,
+      icon: '🏁',
+      bg: '#666',
+      label: 'Checkpoint suivant',
+      edge: true,
+    });
   if (gps.waypoint)
     list.push({
       x: gps.waypoint.x,
@@ -244,7 +325,22 @@ function pois() {
       edge: true,
       big: true,
     });
-  return list;
+  if (!mapFilter.size) return list;
+  // filtre : seulement les catégories choisies, accrochées au bord de la minimap pour montrer la direction
+  return list.filter((p) => !p.cat || mapFilter.has(p.cat)).map((p) => (p.cat ? { ...p, edge: true } : p));
+}
+
+/** Petite pastille de texte sur la minimap. */
+function pill(x, y, s, align = 'left') {
+  ctx.font = '600 11px system-ui';
+  const w = ctx.measureText(s).width + 10;
+  ctx.fillStyle = 'rgba(0,0,0,.62)';
+  rrPath(align === 'left' ? x : x - w, y, w, 17, 6);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(s, (align === 'left' ? x : x - w) + 5, y + 9);
 }
 
 function icon(x, y, emoji, bg, r = 9) {
@@ -367,6 +463,7 @@ function drawMinimap(x, y, size) {
   ctx.translate(-P.x, -P.y);
   ctx.drawImage(MAPC, 0, 0, WORLD, WORLD);
   drawCopSight();
+  if (mapFilter.has('metro')) drawMetroLines(5 / k);
   drawRoute(7 / k);
   ctx.restore();
 
@@ -407,6 +504,19 @@ function drawMinimap(x, y, size) {
     ctx.fillText('N', nx, ny + 0.5);
   }
 
+  pill(x + 5, y + 5, (S.clock >= 7 && S.clock < 20 ? '☀️ ' : '🌙 ') + dateText(S.day, S.clock));
+  if (S.event) pill(x + 5, y + 25, `${S.event.icon} ${S.event.name}`);
+  if (mapFilter.size)
+    pill(
+      x + size - 5,
+      y + size - 22,
+      '🔎 ' +
+        CATEGORIES.filter(([c]) => mapFilter.has(c))
+          .map(([, ic]) => ic)
+          .join(' '),
+      'right',
+    );
+
   // prochaine consigne du GPS
   if (gps.turn && gps.route) {
     const txt = gpsHint();
@@ -426,4 +536,18 @@ function drawMinimap(x, y, size) {
   ctx.stroke();
 }
 
-export { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawMinimap, drawRoute, icon, playerArrow, pois, porteXY };
+export {
+  CATEGORIES,
+  MAPC,
+  ROUTE_COLOR,
+  copDots,
+  drawCopSight,
+  drawMetroLines,
+  drawMinimap,
+  drawRoute,
+  icon,
+  mapFilter,
+  playerArrow,
+  pois,
+  porteXY,
+};

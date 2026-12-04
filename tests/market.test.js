@@ -9,10 +9,19 @@ import {
   maxBuy,
   newMarket,
   order,
+  sale,
   stepMarket,
 } from '../src/systems/market.js';
 
 describe('bourse', () => {
+  it('impose seulement la plus-value sur la part vendue (prix de revient moyen)', () => {
+    const buy = order(100, 10, true),
+      sell = order(150, 4, false),
+      s = sale(buy.total, 10, 4, sell.total);
+    expect(s.basis).toBe(Math.round(buy.total * 40) / 100);
+    expect(s.gain).toBeCloseTo(4 * 150 - sell.fee - (4 * 100 + buy.fee * 0.4), 2);
+  });
+
   it('entre 10 et 20 entreprises, chacune dans un secteur connu', () => {
     expect(COMPANIES.length).toBeGreaterThanOrEqual(10);
     expect(COMPANIES.length).toBeLessThanOrEqual(20);
