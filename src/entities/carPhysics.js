@@ -94,7 +94,7 @@ function carPhysics(c, thr, steer, hb, dt) {
   c.cobbles = onCobbles(b, c.x, c.y);
   if (
     b &&
-    (b.type === 'parc' || b.type === 'cite') &&
+    (b.type === 'parc' || b.type === 'jardin' || b.type === 'cite') &&
     c.x > b.x0 + 20 &&
     c.x < b.x1 - 20 &&
     c.y > b.y0 + 20 &&

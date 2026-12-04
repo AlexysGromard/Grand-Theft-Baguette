@@ -2,11 +2,11 @@
 import * as T from 'three';
 import { withCtx } from '../../core/canvas.js';
 import { PI, TAU } from '../../core/utils.js';
-import { drawBlock, drawRoads, drawShopFront, drawStreetDetails } from '../draw2d.js';
+import { drawBlock, drawRoads, drawShopFront, drawStreetDetails, resetGroundRng } from '../draw2d.js';
 import { box, ctex, mat, scene, worldUV } from './engine.js';
 import { seeThrough } from './seeThrough.js';
 import { mergeStatic } from './staticMerge.js';
-import { blocks } from '../../world/city.js';
+import { FOUNTAIN, blocks } from '../../world/city.js';
 import { HALF_ROAD, RC, WORLD } from '../../world/layout.js';
 import { RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { buildProps } from './props3d.js';
@@ -173,24 +173,32 @@ function blockRoofTex(b) {
 
 /* sol : on réutilise le plan 2D comme texture */
 {
-  const GS = 4096,
-    gk = GS / WORLD;
-  const gtex = ctex(GS, GS, (g) => {
-    g.scale(gk, gk);
-    withCtx(g, () => {
-      g.fillStyle = '#3c3d42';
-      g.fillRect(0, 0, WORLD, WORLD);
-      drawStreetDetails(); // asphalte, caniveaux, bouches d'égout
-      for (const row of blocks) for (const b of row) drawBlock(b);
-      for (const s of SHOPS) drawShopFront(s);
-      drawRoads(-200, -200, WORLD + 200, WORLD + 200);
-    });
-  });
-  const ground = new T.Mesh(new T.PlaneGeometry(WORLD, WORLD), new T.MeshLambertMaterial({ map: gtex }));
-  ground.rotation.x = -PI / 2;
-  ground.position.set(WORLD / 2, 0, WORLD / 2);
-  ground.receiveShadow = true;
-  scene.add(ground);
+  // découpé en tuiles : une seule texture deviendrait floue sur toute la ville (~1 px par unité ici)
+  const TILES = 2,
+    GS = 3072,
+    span = WORLD / TILES,
+    gk = GS / span;
+  for (let ty = 0; ty < TILES; ty++)
+    for (let tx = 0; tx < TILES; tx++) {
+      resetGroundRng();
+      const gtex = ctex(GS, GS, (g) => {
+        g.scale(gk, gk);
+        g.translate(-tx * span, -ty * span);
+        withCtx(g, () => {
+          g.fillStyle = '#3c3d42';
+          g.fillRect(0, 0, WORLD, WORLD);
+          drawStreetDetails(); // asphalte, caniveaux, bouches d'égout
+          for (const row of blocks) for (const b of row) drawBlock(b);
+          for (const s of SHOPS) drawShopFront(s);
+          drawRoads(-200, -200, WORLD + 200, WORLD + 200);
+        });
+      });
+      const ground = new T.Mesh(new T.PlaneGeometry(span, span), new T.MeshLambertMaterial({ map: gtex }));
+      ground.rotation.x = -PI / 2;
+      ground.position.set((tx + 0.5) * span, 0, (ty + 0.5) * span);
+      ground.receiveShadow = true;
+      scene.add(ground);
+    }
   const outer = new T.Mesh(new T.PlaneGeometry(30000, 30000), mat('#56664a'));
   outer.rotation.x = -PI / 2;
   outer.position.set(WORLD / 2, -1, WORLD / 2);
@@ -328,6 +336,12 @@ for (const row of blocks)
           );
         }
       }
+    } else if (b.type === 'jardin') {
+      const [cx, cz] = b.fountain,
+        F = FOUNTAIN;
+      addBox(cx - F, cz - F, cx + F, cz + F, 0, 9, M6(mat('#bfb6a3'), mat('#cfc6b3')));
+      addBox(cx - F + 6, cz - F + 6, cx + F - 6, cz + F - 6, 9, 0.5, M6(mat('#4a90c2'), mat('#4a90c2')));
+      addBox(cx - 5, cz - 5, cx + 5, cz + 5, 9, 20, M6(mat('#bfb6a3'), mat('#cfc6b3')));
     } else if (b.type === 'place') {
       const [cx, cz] = b.statue;
       addBox(cx - 22, cz - 22, cx + 22, cz + 22, 0, 18, M6(mat('#bfb6a3'), mat('#cfc6b3')));

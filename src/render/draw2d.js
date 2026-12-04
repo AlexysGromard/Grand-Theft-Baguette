@@ -1,7 +1,7 @@
 // Dessin 2D du plan de la ville (sert de texture au sol 3D et aux toits).
 import { ctx } from '../core/canvas.js';
 import { TAU, mulberry } from '../core/utils.js';
-import { HALF_ROAD, LANE, RC } from '../world/layout.js';
+import { HALF_ROAD, LANE, NB, NR, RC } from '../world/layout.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
 
 /* ================= RENDU ================= */
@@ -95,7 +95,12 @@ function drawHausRoof(b, roof) {
   }
 }
 // détails du sol : tirages déterministes (même carte à chaque chargement)
-const GR = mulberry(4242);
+// tirages du décor peint au sol ; remis à zéro avant chaque dessin pour que les tuiles se raccordent
+let gSeed = mulberry(4242);
+const GR = () => gSeed();
+function resetGroundRng() {
+  gSeed = mulberry(4242);
+}
 
 /** Trottoir : dalles, bordure en pierre claire côté rue. */
 function drawSidewalk(b) {
@@ -130,8 +135,8 @@ function drawSidewalk(b) {
 
 /** Rues : taches d'asphalte, caniveaux, bouches d'égout (dessiné une fois dans la texture du sol). */
 function drawStreetDetails() {
-  for (let k = 0; k < 6; k++)
-    for (let sg = 0; sg < 5; sg++)
+  for (let k = 0; k < NR; k++)
+    for (let sg = 0; sg < NB; sg++)
       for (const horiz of [true, false]) {
         // tronçon de rue entre deux carrefours ; (along, across) -> (x, y)
         const a0 = RC(sg) + HALF_ROAD,
@@ -250,6 +255,15 @@ function drawBlock(b) {
     ctx.fillStyle = '#78b65a';
     ctx.fillRect(cx - 150, cy - 150, 300, 300);
     drawEiffel(cx, cy);
+  } else if (b.type === 'jardin') {
+    ctx.fillStyle = '#6aa84f';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#d9caa2'; // allées en croix et rond-point autour du bassin
+    ctx.fillRect(cx - 18, I.y0, 36, h);
+    ctx.fillRect(I.x0, cy - 18, w, 36);
+    circ(cx, cy, 80);
+    ctx.fillStyle = '#78b65a';
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) circ(cx + sx * 170, cy + sy * 170, 60);
   } else if (b.type === 'place') {
     // pavés en rangées décalées, teintes légèrement variées
     ctx.fillStyle = '#bdb4a2';
@@ -275,7 +289,7 @@ function drawBlock(b) {
       }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    otext('PLACE DE LA RÉPUBLIQUE', cx, I.y1 - 40, '26px ' + AF, 'rgba(90,80,60,.5)');
+    otext(b.name.toUpperCase(), cx, I.y1 - 40, '26px ' + AF, 'rgba(90,80,60,.5)');
   } else if (b.type === 'cite') {
     const L = b.cite;
     ctx.fillStyle = '#a8a59b';
@@ -481,10 +495,10 @@ function drawShopFront(s) {
 }
 function drawRoads(vx0, vy0, vx1, vy1) {
   ctx.fillStyle = 'rgba(255,255,255,.78)';
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < NR; k++) {
     const y = RC(k);
     if (y < vy0 - 80 || y > vy1 + 80) continue;
-    for (let sg = 0; sg < 5; sg++) {
+    for (let sg = 0; sg < NB; sg++) {
       const xa = RC(sg) + HALF_ROAD,
         xb = RC(sg + 1) - HALF_ROAD;
       if (xb < vx0 || xa > vx1) continue;
@@ -497,10 +511,10 @@ function drawRoads(vx0, vy0, vx1, vy1) {
       }
     }
   }
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < NR; k++) {
     const x = RC(k);
     if (x < vx0 - 80 || x > vx1 + 80) continue;
-    for (let sg = 0; sg < 5; sg++) {
+    for (let sg = 0; sg < NB; sg++) {
       const ya = RC(sg) + HALF_ROAD,
         yb = RC(sg + 1) - HALF_ROAD;
       if (yb < vy0 || ya > vy1) continue;
@@ -558,4 +572,4 @@ function drawRoads(vx0, vy0, vx1, vy1) {
   }
 }
 
-export { AF, circ, drawBlock, drawRoads, drawShopFront, drawStreetDetails, otext, rrPath };
+export { AF, circ, drawBlock, drawRoads, drawShopFront, drawStreetDetails, otext, resetGroundRng, rrPath };

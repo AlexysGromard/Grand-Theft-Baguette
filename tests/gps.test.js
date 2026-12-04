@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findRoute, nextTurn, snapToRoad } from '../src/world/gps.js';
 import { insideSolid } from '../src/world/city.js';
-import { RC, SEG } from '../src/world/layout.js';
+import { NB, RC, SEG } from '../src/world/layout.js';
 import { SHOPS } from '../src/world/places.js';
 
 const pathLen = (pts) => pts.slice(1).reduce((s, p, k) => s + Math.hypot(p.x - pts[k].x, p.y - pts[k].y), 0);
@@ -37,6 +37,12 @@ describe('findRoute', () => {
     const r = findRoute(RC(0), RC(0), RC(3), RC(2));
     expect(r.len).toBeCloseTo(5 * SEG);
     expect(pathLen(r.road)).toBeCloseTo(r.len);
+  });
+
+  it("traverse toute la ville, d'un coin à l'autre", () => {
+    const r = findRoute(RC(0), RC(0), RC(NB), RC(NB));
+    expect(r.len).toBeCloseTo(2 * NB * SEG);
+    expect(r.road.at(-1)).toMatchObject({ x: RC(NB), y: RC(NB) });
   });
 
   it('reste toujours sur la chaussée (jamais dans un immeuble)', () => {

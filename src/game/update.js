@@ -22,7 +22,7 @@ import { throwNade, updBullets, updGas, updNades, updParts } from '../systems/ef
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../ui/shop.js';
 import { nearestBlock } from '../world/city.js';
-import { CELL, HALF_ROAD, KMH, PARK, RC, SEG } from '../world/layout.js';
+import { CELL, HALF_ROAD, KMH, NB, NR, PARK, RC, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
 import { updSave } from './save.js';
 import { updGps } from './gps.js';
@@ -34,13 +34,13 @@ function respawnWorld() {
   const Rp = mulberry(77);
   for (let n = 0; n < 60; n++) {
     const h = Rp() < 0.5,
-      k = Math.floor(Rp() * 6),
-      seg = Math.floor(Rp() * 5),
+      k = Math.floor(Rp() * NR),
+      seg = Math.floor(Rp() * NB),
       al = seg * SEG + CELL + 40 + Rp() * (SEG - CELL - 80),
       side = Rp() < 0.5 ? -1 : 1,
       off = side * PARK;
     if (h && k === 2 && seg === 2) continue;
-    if ((k === 0 && side < 0) || (k === 5 && side > 0)) continue;
+    if ((k === 0 && side < 0) || (k === NB && side > 0)) continue;
     const x = h ? al : RC(k) + off,
       y = h ? RC(k) + off : al,
       a = h ? (side > 0 ? 0 : PI) : side > 0 ? -PI / 2 : PI / 2;

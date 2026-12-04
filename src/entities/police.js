@@ -6,13 +6,13 @@ import { carPhysics } from './carPhysics.js';
 import { makeCar } from './vehicles.js';
 import { navTarget } from '../world/navigation.js';
 import { collideCircle } from '../world/city.js';
-import { LANE, RC, WORLD } from '../world/layout.js';
+import { LANE, NB, RC, WORLD } from '../world/layout.js';
 
 /* police */
 function roadPointNear(P, dmin, dmax) {
   for (let t = 0; t < 50; t++) {
     const h = Math.random() < 0.5,
-      k = ri(0, 5),
+      k = ri(0, NB),
       al = rand(80, WORLD - 80),
       lane = pick([-1, 1]) * LANE;
     const x = h ? al : RC(k) + lane,
