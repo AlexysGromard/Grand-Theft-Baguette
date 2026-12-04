@@ -127,7 +127,18 @@ Le détail (nommage des branches, Conventional Commits, versions) est dans [CONT
 Le workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) :
 
 - sur chaque push (`main`, `dev`) et chaque pull request : lint, formatage, tests unitaires et build ;
-- sur `main` uniquement : envoi du dossier `dist/` sur le VPS en `rsync` (SSH), dans `${PROJECT_PATH}/grand-theft-baguette/`.
+- sur chaque push et chaque pull request : construction de l'image Docker du serveur de jeu, démarrage, et test de fumée (`tools/smoke-server.mjs` : deux joueurs se voient, création de salle et autres sites refusés) ;
+- sur `main` uniquement : d'abord le serveur de jeu (sources envoyées en `rsync` dans `${PROJECT_PATH}/grand-theft-baguette-server/`, puis `docker compose up -d --build --wait` sur le VPS), ensuite le dossier `dist/` dans `${PROJECT_PATH}/grand-theft-baguette/`.
+
+### Serveur de jeu sur le VPS (une seule fois)
+
+Prérequis : Docker avec le plugin `docker compose` (v2), et l'utilisateur SSH de la CI dans le groupe `docker`.
+
+1. Créer `${PROJECT_PATH}/grand-theft-baguette-server/.env` à partir de [`.env.example`](.env.example) : `ALLOWED_ORIGINS` = l'adresse publique du jeu (par exemple `https://gtb.mon-domaine.fr`). La CI refuse de déployer sans ce fichier et ne l'écrase jamais.
+2. Ajouter à nginx les blocs de [`server/nginx.conf.example`](server/nginx.conf.example) (relais `/ws` vers `127.0.0.1:2567`, WebSocket, limites par IP), puis `sudo nginx -t && sudo systemctl reload nginx`. Derrière Cloudflare, décommenter `real_ip_header CF-Connecting-IP` avec les plages de Cloudflare.
+3. Le conteneur n'écoute que sur `127.0.0.1`, tourne sans droits root, en lecture seule, redémarre seul (`restart: unless-stopped`) et garde 30 Mo de logs au plus (`docker compose logs -f game`).
+
+Tester le conteneur en local : `ALLOWED_ORIGINS=http://localhost:5173 docker compose up -d --build --wait`, puis `node tools/smoke-server.mjs http://127.0.0.1:2567 http://localhost:5173`.
 
 Secrets à définir dans l'environnement GitHub **VPS** (Settings → Environments) : `VPS_SSH_KEY`, `VPS_USER`, `VPS_HOST`, `VPS_PORT`, `PROJECT_PATH`, et de préférence `VPS_KNOWN_HOSTS` (sortie de `ssh-keyscan -p <port> <hôte>`) pour que la clé du serveur soit vérifiée.
 

@@ -1,0 +1,44 @@
+# Relais nginx vers le serveur de jeu (docker compose, port 2567 sur 127.0.0.1).
+# Le jeu se connecte à https://<domaine>/ws : ces blocs vont dans le server { } qui sert déjà le site.
+
+# --- Dans le bloc http { } (une seule fois, par exemple dans /etc/nginx/conf.d/gtb-zones.conf) ---
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+limit_req_zone  $binary_remote_addr zone=gtb_join:1m rate=2r/s;
+limit_conn_zone $binary_remote_addr zone=gtb_conn:1m;
+
+# Derrière Cloudflare, $binary_remote_addr serait l'IP de Cloudflare : sans ces lignes, les limites
+# par IP s'appliqueraient à tous les joueurs à la fois. Plages à jour : https://www.cloudflare.com/ips/
+# set_real_ip_from 173.245.48.0/20;
+# ... (une ligne par plage IPv4 et IPv6)
+# real_ip_header CF-Connecting-IP;
+
+# --- Dans le bloc server { } du site ---
+# connexion à la partie (requête HTTP courte) : quelques essais par seconde suffisent
+location /ws/matchmake/ {
+    limit_req zone=gtb_join burst=10 nodelay;
+    client_max_body_size 4k;
+    proxy_pass http://127.0.0.1:2567/matchmake/;
+    proxy_set_header Host $host;
+    proxy_set_header Origin $http_origin;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+
+# partie en cours (WebSocket longue durée)
+location /ws/ {
+    limit_conn gtb_conn 12;
+    client_max_body_size 4k;
+    proxy_pass http://127.0.0.1:2567/;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Host $host;
+    proxy_set_header Origin $http_origin;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_read_timeout 1h;
+    proxy_send_timeout 1h;
+}

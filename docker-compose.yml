@@ -1,0 +1,31 @@
+# Serveur de jeu multijoueur. Le site lui-même reste un dossier statique servi par nginx.
+# Sur le VPS : un fichier .env à côté de ce fichier (voir .env.example), puis `docker compose up -d --build`.
+name: grand-theft-baguette
+
+services:
+  game:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: grand-theft-baguette-server
+    container_name: gtb_game
+    environment:
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?ALLOWED_ORIGINS manquant, par exemple https://mon-domaine.fr}
+    # seulement sur la machine : c'est nginx qui est exposé et relaie /ws vers ce port
+    ports:
+      - '127.0.0.1:${GAME_PORT:-2567}:2567'
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 200
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'

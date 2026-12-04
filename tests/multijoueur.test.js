@@ -3,6 +3,7 @@ import { Track } from '../src/net/interp.js';
 import { playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
 import { sanitizeName } from '../src/game/saveFormat.js';
 import { WORLD } from '../src/world/layout.js';
+import { originAllowed, parseOrigins } from '../server/origin.js';
 
 const st = (t, x, y, extra = {}) => ({ t, x, y, a: 0, car: '', ...extra });
 
@@ -91,5 +92,21 @@ describe('interpolation des autres joueurs', () => {
     tr.push({ ...st(100, 0, 0), a: -Math.PI + 0.1 }, 100);
     const a = tr.sample(150, 100).a;
     expect(Math.abs(Math.cos(a) + 1)).toBeLessThan(1e-9); // au milieu : exactement vers l'arrière
+  });
+});
+
+describe('origines autorisées sur le serveur', () => {
+  it('lit une liste séparée par des virgules, sans / final', () => {
+    expect([...parseOrigins(' https://a.fr/, https://b.fr ')]).toEqual(['https://a.fr', 'https://b.fr']);
+    expect(parseOrigins('')).toBeNull();
+    expect(parseOrigins(undefined)).toBeNull();
+  });
+  it('refuse les autres sites, accepte le jeu et les programmes sans origine', () => {
+    const ok = parseOrigins('https://gtb.fr');
+    expect(originAllowed('https://gtb.fr', ok)).toBe(true);
+    expect(originAllowed('https://pirate.example', ok)).toBe(false);
+    expect(originAllowed('https://gtb.fr.pirate.example', ok)).toBe(false);
+    expect(originAllowed(undefined, ok)).toBe(true);
+    expect(originAllowed('https://pirate.example', null)).toBe(true); // développement
   });
 });

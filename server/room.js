@@ -1,6 +1,8 @@
 // La partie en ligne : une seule salle « paris » de 10 places, créée au démarrage du serveur.
 // Étape 1 : le serveur ne fait que relayer l'état de chaque joueur, après validation.
-import { CloseCode, Room } from '@colyseus/core';
+import { CloseCode, Room, ServerError } from '@colyseus/core';
+import { ALLOWED } from './guard.js';
+import { originAllowed } from './origin.js';
 import { schema, t } from '@colyseus/schema';
 import { MAX_PLAYERS, ROOM, playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
 
@@ -39,6 +41,12 @@ class ParisRoom extends Room {
       if (p && v) Object.assign(p, v);
     },
   };
+
+  // appelé sur la requête HTTP de connexion, avant de réserver une place
+  static onAuth(token, options, context) {
+    if (!originAllowed(context.headers.get('origin'), ALLOWED)) throw new ServerError(403, 'origine refusée');
+    return true;
+  }
 
   onCreate() {
     this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie

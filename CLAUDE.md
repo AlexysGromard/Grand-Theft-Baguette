@@ -28,7 +28,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `net/` : multijoueur côté navigateur. `protocol.js` (pur, partagé avec le serveur) valide les messages,
   `interp.js` lisse le mouvement des autres joueurs, `client.js` gère la connexion (SDK chargé à la demande)
 - `server/` (hors `src/`) : serveur de jeu Colyseus, avec son propre `package.json` (Node 22+). `npm run server`,
-  `npm run bot` pour de faux joueurs
+  `npm run bot` pour de faux joueurs. En production : `docker-compose.yml` à la racine, déployé par la CI avec
+  `src/` et `server/*.js` (sauf `bot.js`) : un fichier ailleurs devra être ajouté au job `deploy` et à `.dockerignore`
 - `audio/` : sons synthétisés et radio. Textes et voix de la radio et du GPS dans `radioScript.js` ; les voix sont
   des mp3 pré-générés (`public/voice/`) : après une modif de texte, `npm run voices` (Mac Apple Silicon, uv, ffmpeg)
 
