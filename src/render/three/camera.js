@@ -8,6 +8,7 @@ import { occluders } from './city3d.js';
 import { setSeeThrough } from './seeThrough.js';
 import { TV, TV2, camLook, camPos, camera, sun } from './engine.js';
 import { settings } from '../../core/settings.js';
+import { ORIGIN } from '../../world/layout.js';
 
 /* ---------- 3e personne : épaule, poursuite, capot ---------- */
 const PIVOT = new T.Vector3(),
@@ -83,8 +84,8 @@ function topDown() {
   cur.col = cur.dist; // repart à la bonne distance la prochaine fois
   if (!S.running) {
     const a = S.time * 0.0016;
-    TV.set(1950 + Math.cos(a) * 620, 400, 1680 + Math.sin(a) * 620);
-    TV2.set(1950, 30, 1650);
+    TV.set(1950 + ORIGIN + Math.cos(a) * 620, 400, 1680 + ORIGIN + Math.sin(a) * 620);
+    TV2.set(1950 + ORIGIN, 30, 1650 + ORIGIN);
     camPos.lerp(TV, 0.05);
     camLook.lerp(TV2, 0.05);
   } else {

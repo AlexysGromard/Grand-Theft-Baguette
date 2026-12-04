@@ -1,4 +1,5 @@
 // État global du jeu : monde (S), joueur, caméra, manif, souris, clavier.
+import { ORIGIN } from '../world/layout.js';
 
 /* ================= ÉTAT ================= */
 const S = {
@@ -35,8 +36,8 @@ const S = {
   allDone: false,
 };
 const player = {
-  x: 1526,
-  y: 1526,
+  x: 1526 + ORIGIN,
+  y: 1526 + ORIGIN,
   a: 0,
   hp: 100,
   armor: 0,
@@ -57,7 +58,7 @@ const player = {
   bagDur: 0,
 };
 const cam = { x: player.x, y: player.y };
-const M = { x: 1820, dir: 1, pause: 0, chantT: 120, nadeT: 300 };
+const M = { x: 1820 + ORIGIN, dir: 1, pause: 0, chantT: 120, nadeT: 300 };
 const mouse = { x: 0, y: 0, down: false };
 const K = {};
 const pp = () => player.car || player;

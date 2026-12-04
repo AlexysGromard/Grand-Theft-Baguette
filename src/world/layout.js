@@ -7,7 +7,9 @@ const UNITS_PER_METER = 14;
 const CELL = 160, // largeur d'une rue (~11,5 m : deux voies + stationnement des deux côtés)
   HALF_ROAD = CELL / 2,
   SEG = 768, // une rue + un pâté de maisons
-  NB = 8, // pâtés par côté
+  NB = 12, // cases par côté : 8 pour Paris, puis le périph et la banlieue de chaque côté
+  RING = 2, // anneaux autour de Paris (périph, banlieue)
+  ORIGIN = RING * SEG, // coin nord-ouest de Paris
   NR = NB + 1, // rues (et carrefours) par côté
   WORLD = SEG * NB + CELL,
   LANE = 26, // axe d'une voie de circulation, depuis le milieu de la rue
@@ -18,18 +20,19 @@ const RC = (k) => k * SEG + HALF_ROAD;
 const DX = [1, 0, -1, 0],
   DY = [0, 1, 0, -1],
   ANG = [0, PI / 2, PI, -PI / 2];
-// Rive droite au nord (rangées 0 à 4), la Seine (rangée 5, voir seine.js), rive gauche au sud.
-const BT = [
+// La grille : la banlieue (anneau extérieur), le périphérique (anneau suivant), puis Paris en 8 x 8.
+// Dans Paris : rive droite au nord, la Seine (voir seine.js), rive gauche au sud.
+const PARIS_BT = [
   ['haus', 'jardin', 'haus', 'haus', 'haus', 'haus', 'haus', 'jardin'],
   ['haus', 'haus', 'haus', 'police', 'haus', 'haus', 'jardin', 'haus'],
   ['hopital', 'haus', 'place', 'haus', 'haus', 'place', 'haus', 'haus'],
-  ['haus', 'garage', 'haus', 'cite', 'cite', 'haus', 'place', 'haus'],
-  ['haus', 'haus', 'trocadero', 'cite', 'cite', 'haus', 'haus', 'haus'],
+  ['haus', 'garage', 'haus', 'haus', 'haus', 'haus', 'place', 'haus'],
+  ['haus', 'haus', 'trocadero', 'haus', 'haus', 'haus', 'haus', 'haus'],
   ['seine', 'seine', 'seine', 'seine', 'seine', 'seine', 'seine', 'seine'],
   ['haus', 'haus', 'parc', 'haus', 'jardin', 'haus', 'haus', 'haus'],
   ['haus', 'haus', 'haus', 'haus', 'haus', 'jardin', 'haus', 'haus'],
 ];
-const ZN = [
+const PARIS_ZN = [
   [
     'Saint-Germain',
     'Parc Monceau',
@@ -64,8 +67,8 @@ const ZN = [
     'Montparnasse',
     'Garage du Rond-Point',
     'Gare du Nord',
-    'Cité des Tilleuls',
-    'Cité des Tilleuls',
+    'Arts et Métiers',
+    'Le Temple',
     'Les Gobelins',
     "Place d'Italie",
     'Tolbiac',
@@ -74,13 +77,13 @@ const ZN = [
     'Quartier Latin',
     'Bercy',
     'Trocadéro',
-    'Cité des Tilleuls',
-    'Cité des Tilleuls',
+    'Passy',
+    'La Muette',
     'Butte-aux-Cailles',
     'Austerlitz',
     'Bibliothèque',
   ],
-  Array(NB).fill('La Seine'),
+  Array(8).fill('La Seine'),
   [
     'Grenelle',
     'Javel',
@@ -102,8 +105,87 @@ const ZN = [
     'Maison-Blanche',
   ],
 ];
-const CITE = {
-  '3,3': (a, b, c, d) => ({
+// Banlieue, dans le sens des aiguilles d'une montre depuis le coin nord-ouest : [type, commune, plan de cité]
+const BANLIEUE = [
+  ['haus', 'Levallois-Perret'],
+  ['haus', 'Clichy'],
+  ['cite', 'Saint-Ouen', 2],
+  ['haus', 'Saint-Ouen'],
+  ['cite', 'Saint-Denis', 1],
+  ['cite', 'Saint-Denis', 3],
+  ['cite', 'Aubervilliers', 0],
+  ['haus', 'Aubervilliers'],
+  ['jardin', 'Parc de La Courneuve'],
+  ['cite', 'La Courneuve', 2],
+  ['haus', 'Pantin'],
+  ['haus', 'Les Lilas'],
+  ['cite', 'Bagnolet', 3],
+  ['haus', 'Bagnolet'],
+  ['cite', 'Montreuil', 0],
+  ['haus', 'Montreuil'],
+  ['haus', 'Saint-Mandé'],
+  ['jardin', 'Bois de Vincennes'],
+  ['seine', 'La Seine'],
+  ['haus', 'Charenton'],
+  ['cite', 'Ivry-sur-Seine', 1],
+  ['cite', 'Vitry-sur-Seine', 2],
+  ['haus', 'Vitry-sur-Seine'],
+  ['cite', 'Le Kremlin-Bicêtre', 3],
+  ['haus', 'Gentilly'],
+  ['cite', 'Arcueil', 0],
+  ['haus', 'Montrouge'],
+  ['haus', 'Malakoff'],
+  ['cite', 'Vanves', 2],
+  ['haus', 'Issy-les-Moulineaux'],
+  ['haus', 'Issy-les-Moulineaux'],
+  ['haus', 'Boulogne-Billancourt'],
+  ['jardin', 'Parc de Saint-Cloud'],
+  ['haus', 'Boulogne-Billancourt'],
+  ['haus', 'Boulogne-Billancourt'],
+  ['haus', 'Boulogne-Billancourt'],
+  ['haus', 'Auteuil'],
+  ['seine', 'La Seine'],
+  ['jardin', 'Bois de Boulogne'],
+  ['jardin', 'Bois de Boulogne'],
+  ['haus', 'Neuilly-sur-Seine'],
+  ['haus', 'Neuilly-sur-Seine'],
+  ['haus', 'Levallois-Perret'],
+  ['haus', 'Levallois-Perret'],
+];
+/** Cases d'un anneau (distance r au bord), dans le sens des aiguilles d'une montre depuis le coin nord-ouest. */
+function ringCells(r) {
+  const lo = r,
+    hi = NB - 1 - r,
+    out = [];
+  for (let x = lo; x <= hi; x++) out.push([x, lo]);
+  for (let y = lo + 1; y <= hi; y++) out.push([hi, y]);
+  for (let x = hi - 1; x >= lo; x--) out.push([x, hi]);
+  for (let y = hi - 1; y > lo; y--) out.push([lo, y]);
+  return out;
+}
+const BT = Array.from({ length: NB }, () => Array(NB).fill('periph')),
+  ZN = Array.from({ length: NB }, () => Array(NB).fill('Boulevard périphérique')),
+  CITE_AT = {};
+for (let y = 0; y < 8; y++)
+  for (let x = 0; x < 8; x++) {
+    BT[y + RING][x + RING] = PARIS_BT[y][x];
+    ZN[y + RING][x + RING] = PARIS_ZN[y][x];
+  }
+ringCells(0).forEach(([x, y], i) => {
+  const [t, name, plan] = BANLIEUE[i];
+  BT[y][x] = t;
+  ZN[y][x] = name;
+  if (t === 'cite') CITE_AT[x + ',' + y] = plan;
+});
+// le périph enjambe la Seine : ses deux cases sur la rivière sont de l'eau (avec un pont, voir seine.js)
+for (const x of [RING - 1, NB - RING]) {
+  BT[RING + 5][x] = 'seine';
+  ZN[RING + 5][x] = 'La Seine';
+}
+
+// plans de cités (barres, tours, terrains), réutilisés dans plusieurs communes
+const CITE = [
+  (a, b, c, d) => ({
     bars: [
       [a + 40, b + 40, c - 40, b + 120],
       [a + 40, b + 200, a + 120, d - 40],
@@ -112,7 +194,7 @@ const CITE = {
     stade: [c - 260, d - 210, c - 40, d - 50],
     grass: [[a + 160, d - 160, a + 320, d - 40]],
   }),
-  '4,3': (a, b, c, d) => ({
+  (a, b, c, d) => ({
     bars: [
       [a + 180, b + 40, c - 40, b + 120],
       [c - 120, b + 180, c - 40, d - 40],
@@ -121,7 +203,7 @@ const CITE = {
     grass: [[a + 180, b + 170, c - 160, b + 330]],
     shop: [a, (b + d) / 2 - 60, a + 110, (b + d) / 2 + 60],
   }),
-  '3,4': (a, b, c, d) => ({
+  (a, b, c, d) => ({
     bars: [
       [a + 40, b + 60, a + 130, d - 60],
       [a + 200, b + 60, c - 40, b + 140],
@@ -129,7 +211,7 @@ const CITE = {
     ],
     stade: [a + 240, b + 210, c - 80, d - 210],
   }),
-  '4,4': (a, b, c, d) => ({
+  (a, b, c, d) => ({
     bars: [
       [a + 60, b + 60, a + 180, b + 180],
       [c - 180, b + 60, c - 60, b + 180],
@@ -139,13 +221,14 @@ const CITE = {
     basket: [a + 240, b + 250, c - 240, d - 250],
     grass: [[a + 230, b + 60, c - 230, b + 200]],
   }),
-};
+];
 
 export {
   ANG,
   BT,
   CELL,
   CITE,
+  CITE_AT,
   DX,
   DY,
   HALF_ROAD,
@@ -153,8 +236,10 @@ export {
   LANE,
   NB,
   NR,
+  ORIGIN,
   PARK,
   RC,
+  RING,
   SEG,
   SIDEWALK,
   UNITS_PER_METER,

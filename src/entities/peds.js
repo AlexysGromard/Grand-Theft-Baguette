@@ -8,7 +8,7 @@ import { carDamage } from './vehicles.js';
 import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
 import { blocks, collideCircle, nearestBlock, nearestS, perimPos } from '../world/city.js';
-import { NB, RC } from '../world/layout.js';
+import { NB, ORIGIN, RC, RING } from '../world/layout.js';
 import { BRIDGE_WALKS } from '../world/seine.js';
 
 /* ================= PIÉTONS ================= */
@@ -325,7 +325,7 @@ function updManif(p, dt) {
   const r = Math.floor(p.slot / 5),
     c = p.slot % 5,
     tx = M.x - M.dir * r * 24 + p.jx,
-    ty = RC(2) + (c - 2) * 18 + p.jy,
+    ty = RC(RING + 2) + (c - 2) * 18 + p.jy,
     dx = tx - p.x,
     dy = ty - p.y,
     d = hyp(dx, dy);
@@ -445,6 +445,7 @@ function spawnCiv(P, init) {
     let b = blocks[clamp(pb.by + ri(-1, 1), 0, NB - 1)][clamp(pb.bx + ri(-1, 1), 0, NB - 1)];
     // côté Seine, les passants se promènent sur les ponts
     if (b.type === 'seine') b = pick(BRIDGE_WALKS);
+    if (b.type === 'periph') continue;
     const s = rand(0, b.pr.P),
       q = perimPos(b.pr, s),
       d = hyp(q[0] - P.x, q[1] - P.y);
@@ -473,8 +474,8 @@ function spawnManif(slot, x, y) {
 function spawnCrs(slot, x, y) {
   const p = makePed('crs', x, y);
   p.slot = slot;
-  p.hx = 2288;
-  p.hy = 1548 + slot * 15;
+  p.hx = 2288 + ORIGIN;
+  p.hy = 1548 + ORIGIN + slot * 15;
   p.a = PI;
   S.peds.push(p);
   return p;

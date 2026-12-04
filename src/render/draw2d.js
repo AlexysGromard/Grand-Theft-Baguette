@@ -2,7 +2,10 @@
 import { ctx } from '../core/canvas.js';
 import { TAU, mulberry } from '../core/utils.js';
 import { HALF_ROAD, LANE, NB, NR, RC, WORLD } from '../world/layout.js';
-import { BRIDGES, DECK_HALF, RIVER, SEINE_ROW, edgeOpen } from '../world/seine.js';
+import { blocks } from '../world/city.js';
+import { AXIS, LANES, LOOP, MEDIAN, ROAD, WALL1, ringPoint } from '../world/periph.js';
+import { roadOpen } from '../world/roads.js';
+import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { RADARS, ROUNDS, SHOPSTYLE } from '../world/places.js';
 
 /* ================= RENDU ================= */
@@ -139,7 +142,7 @@ function drawStreetDetails() {
   for (let k = 0; k < NR; k++)
     for (let sg = 0; sg < NB; sg++)
       for (const horiz of [true, false]) {
-        if (!horiz && !edgeOpen(k, sg, k, sg + 1)) continue;
+        if (horiz ? !roadOpen(sg, k, sg + 1, k) : !roadOpen(k, sg, k, sg + 1)) continue;
         // tronçon de rue entre deux carrefours ; (along, across) -> (x, y)
         const a0 = RC(sg) + HALF_ROAD,
           a1 = RC(sg + 1) - HALF_ROAD,
@@ -205,21 +208,88 @@ function drawQuays() {
     ctx.fillRect(-200, y0 === qy0 ? y0 : y1 - 5, WORLD + 400, 5);
   }
   for (const br of BRIDGES) {
+    if (br.kind === 'periph') continue; // peint avec le périph
     if (br.cars) {
       ctx.fillStyle = '#bab5aa';
-      ctx.fillRect(br.x - DECK_HALF, qy0, 2 * DECK_HALF, qy1 - qy0);
+      ctx.fillRect(br.x - br.half, qy0, 2 * br.half, qy1 - qy0);
       ctx.fillStyle = '#3c3d42';
       ctx.fillRect(br.x - HALF_ROAD, qy0, 2 * HALF_ROAD, qy1 - qy0);
-    } else drawPaves(br.x - DECK_HALF, RIVER.y0, br.x + DECK_HALF, RIVER.y1);
+    } else drawPaves(br.x - br.half, RIVER.y0, br.x + br.half, RIVER.y1);
   }
+}
+
+// points de l'anneau, calculés une fois par décalage (le sol est dessiné en plusieurs tuiles)
+const STEP = 8,
+  RING_PTS = new Map();
+function ringPts(off) {
+  if (!RING_PTS.has(off)) {
+    const pts = [];
+    for (let s = 0; s <= LOOP; s += STEP) pts.push(ringPoint(s, off));
+    RING_PTS.set(off, pts);
+  }
+  return RING_PTS.get(off);
+}
+
+/** Le périphérique : talus, chaussée, marquages et losanges de la voie de covoiturage. */
+function drawPeriph() {
+  const { x0, y0, x1, y1 } = AXIS;
+  ctx.fillStyle = '#6f8f4f';
+  for (const row of blocks)
+    for (const b of row) if (b.type === 'periph') ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  // chaussée (bandes droites ; les coins sont des carrés que les voies traversent en courbe)
+  for (const [w, c] of [
+    [WALL1, '#8d8a83'], // bas-côtés jusqu'aux glissières
+    [ROAD, '#3a3b40'],
+  ]) {
+    ctx.fillStyle = c;
+    ctx.fillRect(x0 - w, y0 - w, x1 - x0 + 2 * w, 2 * w);
+    ctx.fillRect(x0 - w, y1 - w, x1 - x0 + 2 * w, 2 * w);
+    ctx.fillRect(x0 - w, y0 - w, 2 * w, y1 - y0 + 2 * w);
+    ctx.fillRect(x1 - w, y0 - w, 2 * w, y1 - y0 + 2 * w);
+  }
+  // marquages le long de l'anneau : lignes de rive continues, séparations de voies en tirets
+  const along = (off, dash, gap, width) => {
+    const pts = ringPts(off);
+    ctx.beginPath();
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (dash && (i * STEP) % (dash + gap) > dash) continue;
+      ctx.moveTo(pts[i].x, pts[i].y);
+      ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+    }
+    ctx.lineWidth = width;
+    ctx.stroke();
+  };
+  ctx.strokeStyle = 'rgba(255,255,255,.8)';
+  for (const sg of [-1, 1]) {
+    along(sg * (ROAD - 5), 0, 0, 3);
+    along(sg * (MEDIAN + 6), 0, 0, 3);
+    for (const k of [0, 1]) along(sg * (LANES[k] + 20), 24, 30, 3);
+  }
+  // losanges de la voie réservée au covoiturage (la plus proche du terre-plein)
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  for (const sg of [-1, 1])
+    for (let s = 0; s < LOOP; s += 260) {
+      const p = ringPoint(s, sg * LANES[0]);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.a);
+      ctx.beginPath();
+      ctx.moveTo(-22, 0);
+      ctx.lineTo(0, -7);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(0, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 }
 
 /** La Seine : un trou dans le sol, l'eau coule plus bas (en 3D). */
 function cutRiver() {
   let x = -200;
   for (const br of [...BRIDGES].sort((a, b) => a.x - b.x)) {
-    ctx.clearRect(x, RIVER.y0, br.x - DECK_HALF - x, RIVER.y1 - RIVER.y0);
-    x = br.x + DECK_HALF;
+    ctx.clearRect(x, RIVER.y0, br.x - br.half - x, RIVER.y1 - RIVER.y0);
+    x = br.x + br.half;
   }
   ctx.clearRect(x, RIVER.y0, WORLD + 200 - x, RIVER.y1 - RIVER.y0);
 }
@@ -553,7 +623,7 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     for (let sg = 0; sg < NB; sg++) {
       const xa = RC(sg) + HALF_ROAD,
         xb = RC(sg + 1) - HALF_ROAD;
-      if (xb < vx0 || xa > vx1) continue;
+      if (xb < vx0 || xa > vx1 || !roadOpen(sg, k, sg + 1, k)) continue;
       for (let x = xa + 34; x < xb - 34; x += 38) ctx.fillRect(x, y - 1.5, 20, 3);
       for (let yy = y - HALF_ROAD + 8; yy < y + HALF_ROAD - 14; yy += 13) {
         ctx.globalAlpha = 0.65 + GR() * 0.35; // peinture plus ou moins usée
@@ -569,7 +639,7 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     for (let sg = 0; sg < NB; sg++) {
       const ya = RC(sg) + HALF_ROAD,
         yb = RC(sg + 1) - HALF_ROAD;
-      if (yb < vy0 || ya > vy1 || !edgeOpen(k, sg, k, sg + 1)) continue;
+      if (yb < vy0 || ya > vy1 || !roadOpen(k, sg, k, sg + 1)) continue;
       for (let y = ya + 34; y < yb - 34; y += 38) ctx.fillRect(x - 1.5, y, 3, 20);
       for (let xx = x - HALF_ROAD + 8; xx < x + HALF_ROAD - 14; xx += 13) {
         ctx.globalAlpha = 0.65 + GR() * 0.35;
@@ -600,8 +670,8 @@ function drawRoads(vx0, vy0, vx1, vy1) {
     circ(x - 3, y + 8, 3);
   }
   for (const r of RADARS) {
-    const bx = r.ax === 'h' ? r.x : r.x + HALF_ROAD + 10,
-      by = r.ax === 'h' ? r.y + HALF_ROAD + 10 : r.y;
+    const bx = r.ax === 'h' ? r.x : r.x + r.off,
+      by = r.ax === 'h' ? r.y + r.off : r.y;
     if (bx < vx0 - 60 || bx > vx1 + 60 || by < vy0 - 60 || by > vy1 + 60) continue;
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     ctx.fillRect(bx - 5, by - 5, 14, 14);
@@ -629,6 +699,7 @@ export {
   circ,
   cutRiver,
   drawBlock,
+  drawPeriph,
   drawQuays,
   drawRoads,
   drawShopFront,

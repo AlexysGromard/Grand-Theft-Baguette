@@ -1,7 +1,7 @@
 // Modèles de voitures, physique, collisions, dégâts et trafic.
 import { sfxBoom, sfxCrash, sfxHonk, sfxScrape, sfxThump } from '../audio/audio.js';
 import { K, S, cam, player, viewR } from '../core/state.js';
-import { angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
+import { PI, angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
 import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
 import { settings } from '../core/settings.js';
 import { hitPed, makePed, say } from './peds.js';
@@ -10,8 +10,9 @@ import { deploy, updCopCar } from './police.js';
 import { toast } from '../game/objectives.js';
 import { popText, sparks } from '../systems/effects.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
-import { ANG, DX, DY, LANE, NB, RC } from '../world/layout.js';
-import { edgeOpen } from '../world/seine.js';
+import { ANG, DX, DY, LANE, NB, RC, RING } from '../world/layout.js';
+import { LANES, ringNearest, ringPoint } from '../world/periph.js';
+import { roadOpen } from '../world/roads.js';
 
 /* ================= VÉHICULES ================= */
 const MODELS = {
@@ -542,7 +543,8 @@ function carPeds() {
 /* trafic */
 // tronçon de la manif, ou rue qui s'arrête au bord de la Seine
 const segBlocked = (i, j, d) =>
-  (j === 2 && ((i === 2 && d === 0) || (i === 3 && d === 2))) || !edgeOpen(i, j, i + DX[d], j + DY[d]);
+  (j === RING + 2 && ((i === RING + 2 && d === 0) || (i === RING + 3 && d === 2))) ||
+  !roadOpen(i, j, i + DX[d], j + DY[d]);
 function planTurn(c) {
   const i = c.ti,
     j = c.tj,
@@ -665,13 +667,90 @@ function updTraffic(c, dt) {
     }
     c.ti += DX[c.dir];
     c.tj += DY[c.dir];
-    if (c.ti < 0 || c.ti > 5 || c.tj < 0 || c.tj > 5) {
+    if (c.ti < 0 || c.ti > NB || c.tj < 0 || c.tj > NB) {
       c.remove = true;
       return;
     }
     planTurn(c);
   }
 }
+/* circulation du périph : chaque voiture suit l'anneau dans sa voie */
+function spawnRingCar(P, init) {
+  const near = ringNearest(P.x, P.y);
+  if (near.d > 1500) return;
+  for (let t = 0; t < 12; t++) {
+    const dir = Math.random() < 0.5 ? 1 : -1,
+      off = dir * LANES[ri(0, 2)],
+      s = near.s + rand(-1400, 1400),
+      q = ringPoint(s, off),
+      dd = hyp(q.x - P.x, q.y - P.y);
+    if ((!init && dd < viewR() + 60) || dd > 1500) continue;
+    if (S.cars.some((c) => Math.abs(c.x - q.x) < 90 && Math.abs(c.y - q.y) < 90)) continue;
+    const c = makeCar(pick(TRAFFIC), q.x, q.y, q.a + (dir > 0 ? 0 : PI));
+    c.ai = true;
+    c.driver = true;
+    c.ring = { s, dir, off, want: rand(3.4, 4.9) }; // ~60 à 90 km/h
+    c.cur = c.ring.want;
+    S.cars.push(c);
+    return;
+  }
+}
+function updRing(c, dt) {
+  const R = c.ring,
+    fx = Math.cos(c.a),
+    fy = Math.sin(c.a);
+  // bouchons : des zones lentes qui glissent le long de l'anneau
+  let want = Math.sin(R.s / 2600 + S.time * 0.0007) > 0.82 ? 1.1 : R.want,
+    block = 0;
+  if (c.ghost > 0) c.ghost -= dt;
+  else {
+    for (const o of S.cars) {
+      if (o === c) continue;
+      const rx = o.x - c.x,
+        ry = o.y - c.y;
+      if (Math.abs(rx) > 170 || Math.abs(ry) > 170) continue;
+      const ah = rx * fx + ry * fy;
+      if (ah <= 0 || Math.abs(-rx * fy + ry * fx) > (c.m.w + o.m.w) / 2) continue;
+      const gap = ah - (c.m.l + o.m.l) / 2;
+      if (gap < 25) {
+        block = 1;
+        want = 0;
+        break;
+      }
+      if (gap < 120) want = Math.min(want, Math.max(0, Math.abs(o.fwd ?? o.cur ?? 0)) * 0.95);
+    }
+    if (!player.car) {
+      const rx = player.x - c.x,
+        ry = player.y - c.y,
+        ah = rx * fx + ry * fy;
+      if (ah > 0 && ah < c.m.l / 2 + 40 && Math.abs(-rx * fy + ry * fx) < c.m.w / 2 + 8) {
+        block = 3;
+        want = 0;
+      }
+    }
+  }
+  c.cur += clamp(want - c.cur, -0.25 * dt, 0.05 * dt);
+  if (block && c.cur < 0.15) {
+    c.stuck += dt;
+    if (c.stuck > 60 && c.sayT <= 0 && Math.random() < 0.02) honkAt(c);
+    if (c.stuck > 240 && block === 1) {
+      c.ghost = 90;
+      c.stuck = 0;
+    }
+  } else c.stuck = Math.max(0, c.stuck - dt);
+  R.s += R.dir * c.cur * dt;
+  const q = ringPoint(R.s, R.off),
+    a = q.a + (R.dir > 0 ? 0 : PI);
+  c.x = q.x;
+  c.y = q.y;
+  c.vx = Math.cos(a) * c.cur;
+  c.vy = Math.sin(a) * c.cur;
+  c.fwd = c.cur;
+  c.lat = 0;
+  c.brake = want < c.cur - 0.05;
+  c.a += angDiff(c.a, a) * Math.min(1, 0.4 * dt);
+}
+
 function honkAt(c) {
   c.say = 'POUET POUET !';
   c.sayT = 70;
@@ -730,7 +809,8 @@ function updCar(c, dt) {
       type: 'smoke',
     });
   if (c.ai) {
-    updTraffic(c, dt);
+    if (c.ring) updRing(c, dt);
+    else updTraffic(c, dt);
     return;
   }
   if (c.player) {
@@ -793,4 +873,15 @@ function addSkid(c) {
   c.skid = pts;
 }
 
-export { TRAFFIC, carCircles, carDamage, carPairs, carPeds, makeCar, spawnTraffic, updCar, wake };
+export {
+  TRAFFIC,
+  carCircles,
+  carDamage,
+  carPairs,
+  carPeds,
+  makeCar,
+  spawnRingCar,
+  spawnTraffic,
+  updCar,
+  wake,
+};

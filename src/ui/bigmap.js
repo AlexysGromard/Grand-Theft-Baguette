@@ -29,6 +29,7 @@ const DISTRICTS = (() => {
   const m = new Map();
   for (const row of blocks)
     for (const b of row) {
+      if (b.type === 'periph') continue; // l'anneau entoure tout : pas d'étiquette au milieu de Paris
       const e = m.get(b.name) || { x: 0, y: 0, n: 0 };
       e.x += (b.x0 + b.x1) / 2;
       e.y += (b.y0 + b.y1) / 2;
