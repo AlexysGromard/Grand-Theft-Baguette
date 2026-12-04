@@ -2,7 +2,9 @@
 import { sfxCoin } from '../audio/audio.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
-import { WDEF, exitCar, heal } from '../entities/player.js';
+import { WDEF, addWanted, exitCar, heal } from '../entities/player.js';
+import { copsNear } from '../entities/peds.js';
+import { HOMES, LOOKS } from '../systems/poi.js';
 import { MODELS, makeCar } from '../entities/vehicles.js';
 import { obj, toast } from '../game/objectives.js';
 import { popText } from '../systems/effects.js';
@@ -37,7 +39,24 @@ const SHOPDESC = {
   grec: 'Salade, tomate, oignon ? Évidemment.',
   hopital: "Temps d'attente aux urgences : 6 h. Mais pour toi, c'est rapide.",
   concession: 'Moquette épaisse, café offert. Le vendeur a déjà repéré ton survêtement.',
+  cafe: 'Le patron essuie un verre. Les habitués refont le monde au comptoir.',
+  pharmacie: 'La croix verte clignote. La pharmacienne a vu pire que toi.',
+  autoecole: 'Affiche « 98 % de réussite ». Personne ne sait sur combien.',
+  fripes: 'Ça sent la naphtaline. Lulu a un œil pour les tenues discrètes.',
+  immo: "Vitrine pleine d'annonces. « Charmant 9 m² sous les toits, coup de cœur. »",
+  musee: 'Gardiens fatigués, alarmes approximatives. La Joconde est au premier.',
 };
+/** Change de tenue : sans flic en vue, la police perd ta trace (-2 étoiles). */
+function wear(k) {
+  if (player.look === k) return '!Tu la portes déjà.';
+  player.look = k;
+  if (S.wanted > 0 && !copsNear(pp(), 650)) {
+    S.wanted = Math.max(0, S.wanted - 2);
+    S.calm = 0;
+    return "Méconnaissable ! Les flics cherchent quelqu'un d'autre.";
+  }
+  return 'Ça te va très bien.';
+}
 function scratch() {
   const w = drawScratch();
   if (!w) return 'Perdu ! Retente ta chance... ou pas.';
@@ -79,6 +98,96 @@ function gun(w, l, d, p, n, ammoL, ammoP) {
   return it;
 }
 const ITEMS = {
+  cafe: [
+    { l: '☕ Petit noir', d: '+10 PV. Serré, au comptoir, debout.', p: 2, f: () => heal(10) },
+    { l: '🥪 Croque-monsieur', d: '+40 PV. Béchamel comprise.', p: 7, f: () => heal(40) },
+    {
+      l: '🍻 Tournée générale',
+      d: "-1 étoile : les habitués jurent qu'ils ne t'ont jamais vu.",
+      p: 300,
+      f: () => {
+        if (!S.wanted) return '!Personne ne te cherche. Garde tes sous.';
+        if (copsNear(pp(), 650)) return '!Pas devant les flics, voyons.';
+        S.wanted--;
+        S.calm = 0;
+        return 'Santé ! Les habitués te couvrent.';
+      },
+    },
+  ],
+  pharmacie: [
+    { l: '💊 Doliprane 1000', d: '+25 PV. Le remède à tout.', p: 4, f: () => heal(25) },
+    {
+      l: '🩹 Trousse de secours',
+      d: 'Tous tes PV. Pansements, compresses et bonne humeur.',
+      p: 45,
+      f: () => heal(100),
+    },
+  ],
+  autoecole: [
+    {
+      l: '🚦 Stage de récupération de points',
+      d: '+4 points. Deux jours à regarder des diapos sur les ronds-points.',
+      p: 250,
+      f: () => {
+        if (player.permis >= 12) return '!Ton permis est déjà plein.';
+        player.permis = Math.min(12, player.permis + 4);
+        return `Permis : ${player.permis} points.`;
+      },
+    },
+    {
+      l: '🪪 Permis tout neuf',
+      d: '12 points. Ne pose pas de questions sur le moniteur.',
+      p: 1200,
+      f: () => {
+        if (player.permis >= 12) return '!Ton permis est déjà plein.';
+        player.permis = 12;
+        return 'Permis : 12 points. Tout neuf, ou presque.';
+      },
+    },
+  ],
+  fripes: Object.entries(LOOKS).map(([k, o]) => ({
+    l: '👕 ' + o.l,
+    d: 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
+    p: o.p,
+    look: k,
+    f: () => wear(k),
+  })),
+  immo: Object.entries(HOMES).map(([k, h]) => ({
+    l: '🏠 ' + h.l,
+    d: `Loyer : +${fmt(h.rent)} € par minute.`,
+    p: h.p,
+    ownHome: k,
+    f: () => {
+      player.homes.push(k);
+      return `Félicitations, propriétaire ! +${fmt(h.rent)} € par minute.`;
+    },
+  })),
+  musee: [
+    {
+      l: "🎫 Billet d'entrée",
+      d: 'Culture. Il y a un peu de monde devant la Joconde.',
+      p: 17,
+      f: () =>
+        pick([
+          'Tu as vu la Joconde de loin, derrière 300 téléphones.',
+          'La Victoire de Samothrace te regarde de haut.',
+          'Tu as surtout vu la boutique de souvenirs.',
+        ]),
+    },
+    {
+      l: '🖼️ Voler la Joconde',
+      d: '+25 000 € (un collectionneur attend), et 4 étoiles aux fesses.',
+      p: 0,
+      f: () => {
+        if (S.louvreT > 0)
+          return `!Elle est en restauration. Reviens dans ${Math.ceil(S.louvreT / 3600)} min.`;
+        player.money += 25000;
+        S.louvreT = 60 * 60 * 10;
+        addWanted(4, 'Vol de la Joconde ! Toutes les unités !');
+        return 'Tu ressors avec la Joconde sous le bras. Cours !';
+      },
+    },
+  ],
   boulangerie: [
     {
       l: '🥖 Baguette tradition',
@@ -378,18 +487,7 @@ const carItems = () =>
     .map((k) => {
       const m = MODELS[k];
       return {
-        icon:
-          m.body === 'bus'
-            ? '🚌'
-            : m.cat === 'lourd'
-              ? '🚛'
-              : m.cat
-                ? '🚐'
-                : m.scooter
-                  ? '🛵'
-                  : m.tier >= 3
-                    ? '🏎️'
-                    : '🚗',
+        icon: iconOf(m),
         l: m.name,
         d: `« ${m.nick} »`,
         tab: m.cat ? CATS[m.cat] : '⭐'.repeat(m.tier) + ' ' + TIER[m.tier],
@@ -423,7 +521,10 @@ const shopEl = document.getElementById('shop'),
   smsg = document.getElementById('smsg');
 /** Arme déjà possédée : on ne la revend pas (les munitions s'achètent à part). */
 const isOwned = (it) =>
-  (!!it.own && !!player.owned[it.own]) || (!!it.ownCar && player.cars.includes(it.ownCar));
+  (!!it.own && !!player.owned[it.own]) ||
+  (!!it.ownCar && player.cars.includes(it.ownCar)) ||
+  (!!it.ownHome && player.homes.includes(it.ownHome)) ||
+  (!!it.look && player.look === it.look);
 function openShop(sh) {
   if (sh.kind === 'casino' || sh.kind === 'bonneteau') return openCasino(sh);
   S.shop = sh;
@@ -433,7 +534,21 @@ function openShop(sh) {
   shopEl.classList.remove('hidden');
 }
 const TIER = ['', 'Populaire', 'Familiale', 'Sportive', 'Premium', 'Hypercar'];
-const CATS = { util: '🚐 Utilitaires', lourd: '🚛 Poids lourds' };
+const iconOf = (m) =>
+  m.body === 'bus'
+    ? '🚌'
+    : m.cat === 'lourd'
+      ? '🚛'
+      : m.cat === 'util'
+        ? '🚐'
+        : m.moto
+          ? '🏍️'
+          : m.scooter
+            ? '🛵'
+            : m.tier >= 3
+              ? '🏎️'
+              : '🚗';
+const CATS = { moto: '🏍️ Deux-roues', util: '🚐 Utilitaires', lourd: '🚛 Poids lourds' };
 const CAT = { 1: '🔪 Mêlée', 2: '🔫 Pistolets', 3: '🎯 Fusils', 4: '🪖 Automatiques', 5: '💣 Explosifs' };
 const bar = (v) => Math.max(0.06, Math.min(1, v));
 /** Barres de caractéristiques, relatives au meilleur véhicule du jeu. */
@@ -494,7 +609,11 @@ const el = (tag, cls, text) => {
 function priceText(it, owned) {
   if (owned) {
     const w = it.own;
-    return w && WDEF[w] && !WDEF[w].melee ? `✔ ${player.ammo[w]} ${WDEF[w].unit}` : '✔ Possédé';
+    return w && WDEF[w] && !WDEF[w].melee
+      ? `✔ ${player.ammo[w]} ${WDEF[w].unit}`
+      : it.look
+        ? '✔ Sur toi'
+        : '✔ Possédé';
   }
   if (it.price) return player.car ? '+' + fmt(resale(player.car)) + ' €' : '-';
   if (it.job) return S.job ? 'en cours' : '+ pourboire';
@@ -556,7 +675,7 @@ function buy(i) {
   const it = shelf().list[i];
   if (!it) return;
   if (isOwned(it)) {
-    smsg.textContent = "Tu l'as déjà. Les munitions sont juste en dessous.";
+    smsg.textContent = it.own ? "Tu l'as déjà. Les munitions sont juste en dessous." : "Tu l'as déjà.";
     return;
   }
   if (it.car && !player.car) {

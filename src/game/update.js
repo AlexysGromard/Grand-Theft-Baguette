@@ -1,7 +1,8 @@
 // Boucle de simulation : population, nettoyage, recherche, caméra, mort / arrestation.
 import { sfxAlert, sfxBeep, updAudio } from '../audio/audio.js';
 import { M, S, cam, mouse, player, pp, viewR } from '../core/state.js';
-import { PI, hyp, mulberry, pick, rand } from '../core/utils.js';
+import { PI, fmt, hyp, mulberry, pick, rand } from '../core/utils.js';
+import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import {
   CHANTS,
   CRS_SAY,
@@ -169,6 +170,16 @@ function cleanup() {
     return true;
   });
   S.bullets = S.bullets.filter((b) => b.life > 0);
+}
+/** Loyers des biens achetés à l'agence, encaissés chaque minute de jeu. */
+function updRent(dt) {
+  if (!player.homes.length) return;
+  S.rentT = (S.rentT || 0) + dt;
+  if (S.rentT < RENT_EVERY) return;
+  S.rentT = 0;
+  const r = rentOf(player.homes);
+  player.money += r;
+  toast(`🏠 Loyers encaissés : +${fmt(r)} €`);
 }
 /** Le bonneteur de Barbès tient sa table quand le joueur passe dans le coin (sauf s'il a été chassé). */
 function updBonneteur(dt) {
@@ -343,6 +354,8 @@ function update(dt) {
   updNades(dt);
   updBoules(dt);
   updBonneteur(dt);
+  updRent(dt);
+  if (S.louvreT > 0) S.louvreT -= dt;
   updDebris(dt);
   updGas(dt);
   updParts(dt);

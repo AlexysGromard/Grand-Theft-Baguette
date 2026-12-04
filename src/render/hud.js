@@ -330,8 +330,20 @@ const REDLINE = {
   super: 8500,
   diesel: 4500,
   truck: 2600,
+  moto: 11500,
+  electric: 16000,
 };
-const IDLE = { small: 900, scooter: 1500, city: 800, sport: 900, super: 1000, diesel: 750, truck: 600 };
+const IDLE = {
+  small: 900,
+  scooter: 1500,
+  city: 800,
+  sport: 900,
+  super: 1000,
+  diesel: 750,
+  truck: 600,
+  moto: 1300,
+  electric: 500,
+};
 const DIAL_FROM = Math.PI * 0.75, // aiguille au repos : en bas à gauche
   DIAL_SWEEP = Math.PI * 1.5; // 270 degrés, ouvert vers le bas
 let needle = 0;

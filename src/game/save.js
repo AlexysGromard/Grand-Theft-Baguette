@@ -5,6 +5,7 @@ import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 import { AMMO, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
+import { HOMES, LOOKS } from '../systems/poi.js';
 
 const KEY = 'gtb.save.v1';
 const AUTOSAVE_MS = 5000; // temps réel : la sauvegarde ne dépend pas de la fluidité du jeu
@@ -19,6 +20,8 @@ const FRESH = structuredClone({
   weapon: player.weapon,
   owned: player.owned,
   cars: player.cars,
+  homes: player.homes,
+  look: player.look,
   ammo: player.ammo,
   permis: player.permis,
   bagDur: player.bagDur,
@@ -41,6 +44,8 @@ function snapshot() {
     weapon: player.weapon,
     owned: player.owned,
     cars: player.cars,
+    homes: player.homes,
+    look: player.look,
     ammo: player.ammo,
     permis: player.permis,
     bagDur: player.bagDur,
@@ -66,6 +71,8 @@ function readSave() {
       ammo: AMMO,
       objectives: OBJ.map((o) => o.id),
       cars: Object.keys(MODELS).filter((k) => MODELS[k].tier || MODELS[k].cat),
+      homes: Object.keys(HOMES),
+      looks: Object.keys(LOOKS),
     });
   } catch {
     return null;
@@ -80,6 +87,8 @@ function applyState(d) {
     weapon: d.weapon,
     owned: structuredClone(d.owned),
     cars: [...d.cars],
+    homes: [...d.homes],
+    look: d.look,
     ammo: structuredClone(d.ammo),
     permis: d.permis,
     bagDur: d.bagDur,

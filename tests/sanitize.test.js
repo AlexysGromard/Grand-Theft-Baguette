@@ -7,6 +7,8 @@ const known = {
   ammo: ['pistol', 'shotgun'],
   objectives: ['vol', 'grec', 'w3'],
   cars: ['clio', 'chiron'],
+  homes: ['bonne', 'studio'],
+  looks: ['mariniere', 'costard'],
 };
 const valid = {
   v: 1,
@@ -19,6 +21,8 @@ const valid = {
   weapon: 'pistol',
   owned: { fists: true, pistol: true },
   cars: ['chiron'],
+  homes: ['studio'],
+  look: 'costard',
   ammo: { pistol: 24, shotgun: 0 },
   permis: 9,
   bagDur: 0,
@@ -29,6 +33,12 @@ const valid = {
 describe('sanitizeSave', () => {
   it('garde une sauvegarde valide telle quelle', () => {
     expect(sanitizeSave(valid, known)).toEqual(valid);
+  });
+
+  it('ignore les biens et tenues inconnus', () => {
+    const s = sanitizeSave({ ...valid, homes: ['studio', 'tourEiffel', 'studio', 3], look: 'slip' }, known);
+    expect(s.homes).toEqual(['studio']);
+    expect(s.look).toBe('mariniere');
   });
 
   it('ne garde que les munitions des armes connues', () => {

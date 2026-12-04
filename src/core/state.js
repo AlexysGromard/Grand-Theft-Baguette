@@ -52,6 +52,8 @@ const player = {
   boulMode: 'pointer',
   ammo: { pistol: 0, shotgun: 0, frf2: 0, famas: 0, aa52: 0, petanque: 0, grenade: 0, lrac: 0, mortier: 0 },
   permis: 12,
+  look: 'mariniere', // tenue achetée à la friperie
+  homes: [], // biens immobiliers (loyers)
   cd: 0,
   walk: 0,
   moving: false,

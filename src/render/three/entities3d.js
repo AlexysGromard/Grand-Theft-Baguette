@@ -10,6 +10,7 @@ import { flocks } from '../../systems/pigeons.js';
 import { RADIUS } from '../../systems/petanque.js';
 import { PROPS } from '../../world/props.js';
 import { hideStatic } from './staticMerge.js';
+import { LOOKS } from '../../systems/poi.js';
 
 /* ---------- voitures et piétons : pièces instanciées ---------- */
 // Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
@@ -67,6 +68,72 @@ function local(x, y, z, sx, sy, sz, rx = 0, rz = 0, out = new T.Matrix4()) {
 }
 
 /** Scooter, avec son pilote casqué quand quelqu'un le conduit (+x = l'avant). */
+const riderOf = (c) => (c.player ? { skin: PSKIN, ...LOOKS[player.look] } : c.rider);
+
+/** Motos (+x = l'avant) : mobylette, roadster, classique, sportive carénée, ou la Lazareth à quatre roues. */
+function motoParts(c, col, parts, add) {
+  const L = c.m.l,
+    W = c.m.w,
+    kind = c.m.moto,
+    moby = kind === 'moby',
+    sport = kind === 'sport',
+    r = moby ? 3.2 : 4.2,
+    chrome = '#b9bec6';
+  for (const x of [-L * 0.36, L * 0.36])
+    for (const z of kind === 'quad' ? [-W * 0.32, W * 0.32] : [0]) {
+      add('cyl', '#151515', x, r, z, r, moby ? 1.4 : 2.6, r, PI / 2);
+      add('cyl', moby ? chrome : '#3a3d42', x, r, z, r * 0.55, moby ? 1.6 : 2.8, r * 0.55, PI / 2);
+    }
+  if (moby) {
+    add('box', col, 0, 8, 0, L * 0.6, 2, 1.6, 0, 0.25); // cadre
+    add('box', col, -L * 0.05, 6, 0, L * 0.25, 5, W * 0.6); // réservoir sous la selle
+    add('box', '#2b2b2b', -L * 0.12, 12, 0, L * 0.3, 1.6, W * 0.6); // selle
+    add('box', '#7a7f87', -L * 0.32, 11, 0, L * 0.22, 0.8, W * 0.7); // porte-bagages
+  } else {
+    add(
+      'box',
+      kind === 'quad' ? chrome : '#2b2b2b',
+      -L * 0.02,
+      7.5,
+      0,
+      L * 0.34,
+      7,
+      W * (kind === 'quad' ? 0.9 : 0.6),
+    ); // moteur
+    add('box', col, L * 0.08, 13, 0, L * 0.3, 5, W * 0.72); // réservoir
+    add('box', '#1b1b1b', -L * 0.17, 12.8, 0, L * 0.26, 2, W * 0.55); // selle
+    add('box', col, -L * 0.34, 14, 0, L * 0.16, 2.5, W * 0.45); // coque arrière
+    add('cyl', '#9aa0a6', -L * 0.22, 5, W * 0.42, 1.2, L * 0.36, 1.2, 0, PI / 2); // échappement
+    if (kind === 'classic') add('cyl', chrome, -L * 0.22, 5, -W * 0.42, 1.2, L * 0.36, 1.2, 0, PI / 2);
+  }
+  add('box', chrome, L * 0.3, r + 6, 0, 1.2, 12, W * 0.5, 0, 0.35); // fourche
+  add('box', '#26282c', L * 0.27, 17, 0, 1.2, 1.2, W * (moby ? 1.6 : 1.4)); // guidon
+  add('light', '#fff6c2', L * 0.39, 14, 0, 1, moby ? 2 : 3, moby ? 2 : 3.4);
+  add('light', null, -L * 0.43, 14, 0, 0.6, 1.5, 2.5, 0, 0, { dyn: 'tail' });
+  if (sport) {
+    add('box', col, L * 0.3, 14, 0, L * 0.16, 8, W * 0.82, 0, 0.5); // carénage
+    add('box', GLASS, L * 0.24, 19, 0, L * 0.06, 4, W * 0.6, 0, 0.7); // bulle
+  }
+  if (c.driver) {
+    const rider = riderOf(c),
+      lean = sport || kind === 'quad' ? -0.55 : kind === 'roadster' ? -0.3 : -0.1;
+    add('box', rider.pants, -L * 0.12, 15, 0, 6, 3, 6); // cuisses
+    add('box', rider.shirt, -L * 0.08, 21, 0, 5, 9, 9, 0, lean); // buste penché
+    for (const sz of [-1, 1]) add('box', rider.shirt, L * 0.1, 19.5, sz * 5, 8, 2.4, 2.4, 0, -0.4); // bras vers le guidon
+    add('sphere', rider.skin, -L * 0.02 + lean * 5, 27 + lean * 2, 0, 3.4, 3.4, 3.4);
+    add(
+      'sphere',
+      moby ? rider.helmet || '#2b2b2b' : rider.helmet || '#151515',
+      -L * 0.02 + lean * 5,
+      28 + lean * 2,
+      0,
+      4.3,
+      4,
+      4.3,
+    );
+  }
+  return parts;
+}
 function scooterParts(c, col, parts, add) {
   const L = c.m.l,
     W = c.m.w;
@@ -80,7 +147,7 @@ function scooterParts(c, col, parts, add) {
     add('cyl', '#b9bec6', x, 3.4, 0, 1.8, 2.4, 1.8, PI / 2);
   }
   if (c.driver) {
-    const rider = c.player ? { shirt: '#f5f5f5', pants: '#1f2a44', skin: '#f1c9a5' } : c.rider;
+    const rider = riderOf(c);
     add('box', rider.pants, -L * 0.12, 13.5, 0, 6, 3, 6); // cuisses
     add('box', rider.shirt, -L * 0.14, 20, 0, 5, 9, 9); // buste
     for (const sz of [-1, 1]) add('box', rider.shirt, L * 0.08, 20, sz * 5, 9, 2.4, 2.4, 0, -0.5); // bras vers le guidon
@@ -101,6 +168,7 @@ function carParts(c, col) {
     parts = [];
   const add = (pool, col, x, y, z, sx, sy, sz, rx, rz, extra) =>
     parts.push({ pool, color: col && color(col), m: local(x, y, z, sx, sy, sz, rx, rz), ...extra });
+  if (m.moto) return motoParts(c, col, parts, add);
   if (m.scooter) return scooterParts(c, col, parts, add);
   // vitre inclinée (pare-brise, lunette) : boîte dont la face du dessus va de (x0, y0) à (x1, y1)
   const slope = (x0, y0, x1, y1, w, tint = GLASS, t = 4) => {
@@ -521,7 +589,8 @@ function drawPigeons() {
 /** Place les pièces d'une voiture dans les réserves. */
 function drawCar(c, blink) {
   const col = c.wreck ? '#2b2623' : c.color,
-    key = col + (c.tuned ? 't' : '') + (c.m.scooter ? (c.player ? 'p' : c.driver ? 'd' : '') : '');
+    key =
+      col + (c.tuned ? 't' : '') + (c.m.scooter ? (c.player ? 'p' + player.look : c.driver ? 'd' : '') : '');
   if (c.__partsKey !== key) {
     c.__parts = carParts(c, col);
     c.__partsKey = key;
@@ -681,14 +750,8 @@ const banner = new T.Mesh(
 );
 banner.visible = false;
 scene.add(banner);
-const PLOOK = {
-  type: 'player',
-  skin: '#f1c9a5',
-  shirt: '#f5f5f5',
-  stripes: true,
-  hat: 'beret',
-  pants: '#1f2a44',
-};
+const PSKIN = '#f1c9a5';
+const plook = () => ({ type: 'player', skin: PSKIN, ...LOOKS[player.look] });
 const dyn = new Set();
 let FR = 0;
 function syncObj(o, key, build) {
@@ -732,9 +795,10 @@ function sync3D() {
   }
   if (!player.car) {
     const dead = S.over && S.over.type === 'dead';
-    if (player.__partsKey !== player.weapon) {
-      player.__parts = pedParts(PLOOK, player.weapon);
-      player.__partsKey = player.weapon;
+    const key = player.weapon + player.look;
+    if (player.__partsKey !== key) {
+      player.__parts = pedParts(plook(), player.weapon);
+      player.__partsKey = key;
     }
     drawPed(player, player.__parts, player.walk, player.moving, dead, player.swing > 0 ? -1.3 : 0);
   }

@@ -20,6 +20,12 @@ const SHOPS = [
   { kind: 'casino', name: 'Casino « Le Grand Baccara »', bx: 6, by: 2, side: 'S', off: 0.5 },
   // pas une boutique : une table en carton sur le trottoir, tenue par le bonneteur (game/update.js)
   { kind: 'bonneteau', name: 'Bonneteau de Barbès', bx: 7, by: 3, side: 'N', off: 0.4 },
+  { kind: 'cafe', name: 'Café « Le Zinc »', bx: 1, by: 1, side: 'N', off: 0.5 },
+  { kind: 'pharmacie', name: 'Pharmacie de la Gare', bx: 2, by: 4, side: 'N', off: 0.5 },
+  { kind: 'autoecole', name: 'Auto-école « Permis Express »', bx: 3, by: 0, side: 'S', off: 0.5 },
+  { kind: 'fripes', name: 'Fripes « Chez Lulu »', bx: 5, by: 4, side: 'W', off: 0.5 },
+  { kind: 'immo', name: 'Agence « Century 22 »', bx: 5, by: 1, side: 'S', off: 0.5 },
+  { kind: 'musee', name: 'Musée du Louvre-Baguette', bx: 0, by: 1, side: 'E', off: 0.5 },
 ];
 for (const s of SHOPS) {
   const b = blocks[s.by][s.bx];
@@ -48,6 +54,12 @@ const SHOPSTYLE = {
   concession: { c: '#151515', c2: '#d4af37', t: 'CONCESSION', ic: '🏎️' },
   casino: { c: '#5b0f1a', c2: '#d4af37', t: 'CASINO', ic: '🎰' },
   bonneteau: { c: '#3b2a1a', c2: '#f2f2f2', t: 'BONNETEAU', ic: '🃏' },
+  cafe: { c: '#7a1f2b', c2: '#f3e2c3', t: 'CAFÉ', ic: '☕' },
+  pharmacie: { c: '#1e9e4a', c2: '#fff', t: 'PHARMACIE', ic: '💊' },
+  autoecole: { c: '#1d3f8f', c2: '#fff', t: 'AUTO-ÉCOLE', ic: '🚦' },
+  fripes: { c: '#8e44ad', c2: '#f4d03f', t: 'FRIPES', ic: '👕' },
+  immo: { c: '#1b1b1b', c2: '#c9a227', t: 'IMMOBILIER', ic: '🏠' },
+  musee: { c: '#3b3b3b', c2: '#d4af37', t: 'MUSÉE', ic: '🖼️' },
 };
 // sens de circulation à droite : place de stationnement devant la porte, dans le sens des voitures garées
 const CURB = { S: [0, 1, PI], N: [0, -1, 0], E: [1, 0, PI / 2], W: [-1, 0, -PI / 2] };

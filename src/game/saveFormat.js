@@ -8,8 +8,8 @@ const int = (v, min, max, def) => Math.round(num(v, min, max, def));
 
 /**
  * @param {unknown} raw  objet issu de JSON.parse
- * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[] }} known  armes, armes à munitions,
- *   objectifs et voitures achetables
+ * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[], homes: string[], looks: string[] }} known
+ *   armes, armes à munitions, objectifs, véhicules achetables, biens immobiliers et tenues
  * @returns {object|null} sauvegarde propre, ou null si elle est inutilisable
  */
 function sanitizeSave(raw, known) {
@@ -32,6 +32,11 @@ function sanitizeSave(raw, known) {
     ? [...new Set(raw.cars.filter((k) => typeof k === 'string' && known.cars.includes(k)))]
     : [];
 
+  const homes = Array.isArray(raw.homes)
+    ? [...new Set(raw.homes.filter((k) => typeof k === 'string' && (known.homes || []).includes(k)))]
+    : [];
+  const look = (known.looks || []).includes(raw.look) ? raw.look : 'mariniere';
+
   return {
     v: 1,
     savedAt: num(raw.savedAt, 0, Number.MAX_SAFE_INTEGER, 0),
@@ -43,6 +48,8 @@ function sanitizeSave(raw, known) {
     weapon,
     owned,
     cars,
+    homes,
+    look,
     ammo,
     permis: int(raw.permis, 0, 12, 12),
     bagDur: int(raw.bagDur, 0, 15, 0),
