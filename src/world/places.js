@@ -58,6 +58,8 @@ const RADARS = [
   { ax: 'h', k: 0, seg: 2, lim: 70 },
   { ax: 'v', k: 0, seg: 1, lim: 70 },
   { ax: 'v', k: 2, seg: 0, lim: 50 },
+  { ax: 'h', k: 7, seg: 6, lim: 50 },
+  { ax: 'v', k: 6, seg: 2, lim: 50 },
 ].map((r) => {
   const al = RC(r.seg) + SEG / 2; // au milieu du tronçon
   return Object.assign(r, { x: r.ax === 'h' ? al : RC(r.k), y: r.ax === 'h' ? RC(r.k) : al, cd: 0 });

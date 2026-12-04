@@ -4,8 +4,8 @@ import { ctx } from '../core/canvas.js';
 import { M, S, player, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp } from '../core/utils.js';
 import { gps, gpsHint } from '../game/gps.js';
-import { blocks } from '../world/city.js';
-import { RC, WORLD } from '../world/layout.js';
+import { FOUNTAIN, blocks } from '../world/city.js';
+import { NB, NR, RC, WORLD } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
 import { rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
@@ -15,7 +15,7 @@ const COP_SIGHT = 650; // rayon de copsNear() dans updWanted : hors de ces cercl
 const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
 
 /* ---------- plan de la ville, dessiné une fois en haute définition ---------- */
-const MAP_PX = 1024;
+const MAP_PX = 2048;
 const MAPC = document.createElement('canvas');
 MAPC.width = MAPC.height = MAP_PX;
 {
@@ -27,6 +27,7 @@ MAPC.width = MAPC.height = MAP_PX;
   const ground = {
     haus: '#c4b796',
     parc: '#5f9e48',
+    jardin: '#5f9e48',
     place: '#d8d0c0',
     cite: '#a8a59b',
     hopital: '#eef1f3',
@@ -50,6 +51,13 @@ MAPC.width = MAPC.height = MAP_PX;
         m.fillRect(I.x0, cy - 18, I.x1 - I.x0, 36);
         m.fillStyle = '#6b4f36';
         m.fillRect(cx - 50, cy - 50, 100, 100);
+      } else if (b.type === 'jardin') {
+        const [cx, cy] = b.fountain;
+        m.fillStyle = '#cdbf96';
+        m.fillRect(cx - 18, I.y0, 36, I.y1 - I.y0);
+        m.fillRect(I.x0, cy - 18, I.x1 - I.x0, 36);
+        m.fillStyle = '#4a90c2';
+        m.fillRect(cx - FOUNTAIN, cy - FOUNTAIN, 2 * FOUNTAIN, 2 * FOUNTAIN);
       } else if (b.type === 'place') {
         const [cx, cy] = b.statue;
         m.fillStyle = '#bfb6a3';
@@ -80,11 +88,11 @@ MAPC.width = MAPC.height = MAP_PX;
   m.lineWidth = 4;
   m.setLineDash([22, 22]);
   m.beginPath();
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < NR; k++) {
     m.moveTo(RC(0), RC(k));
-    m.lineTo(RC(5), RC(k));
+    m.lineTo(RC(NB), RC(k));
     m.moveTo(RC(k), RC(0));
-    m.lineTo(RC(k), RC(5));
+    m.lineTo(RC(k), RC(NB));
   }
   m.stroke();
   m.setLineDash([]);

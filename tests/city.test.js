@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blocks, collideCircle, insideSolid, los, nearestS, perimPos } from '../src/world/city.js';
 import { RADARS, SHOPS } from '../src/world/places.js';
-import { NB, RC, SIDEWALK, WORLD } from '../src/world/layout.js';
+import { NB, NR, RC, SIDEWALK, WORLD } from '../src/world/layout.js';
 
 describe('génération de la ville', () => {
   it('produit une grille NB × NB de blocs', () => {
@@ -13,6 +13,24 @@ describe('génération de la ville', () => {
     const summary = blocks.flat().map((b) => [b.type, b.roof ?? null, b.trees.length, b.ptrees.length]);
     expect(summary).toMatchSnapshot();
     expect(blocks[0][0].chim[0]).toMatchSnapshot();
+  });
+
+  it('chaque bloc a un type connu et un nom de quartier', () => {
+    const types = ['haus', 'parc', 'jardin', 'place', 'cite', 'hopital', 'police', 'garage'];
+    for (const b of blocks.flat()) {
+      expect(types, `${b.bx},${b.by}`).toContain(b.type);
+      expect(b.name, `${b.bx},${b.by}`).toBeTruthy();
+    }
+  });
+
+  it("les jardins ont un bassin solide et des allées libres jusqu'à lui", () => {
+    const jardins = blocks.flat().filter((b) => b.type === 'jardin');
+    expect(jardins.length).toBeGreaterThan(0);
+    for (const b of jardins) {
+      const [cx, cy] = b.fountain;
+      expect(insideSolid(cx, cy)).toBe(true);
+      expect(insideSolid(cx, b.in.y0 + 30)).toBe(false);
+    }
   });
 });
 
@@ -51,7 +69,7 @@ describe('collisions', () => {
   });
 
   it('les carrefours sont libres, les immeubles sont pleins', () => {
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) expect(insideSolid(RC(i), RC(j))).toBe(false);
+    for (let i = 0; i < NR; i++) for (let j = 0; j < NR; j++) expect(insideSolid(RC(i), RC(j))).toBe(false);
     const b = blocks[0][0]; // immeuble haussmannien
     expect(insideSolid((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)).toBe(true);
   });

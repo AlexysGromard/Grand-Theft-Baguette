@@ -3,6 +3,7 @@ import { R, clamp, hyp, rpick, rr } from '../core/utils.js';
 import { BT, CELL, CITE, NB, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
 
 const blocks = [];
+const FOUNTAIN = 46; // demi-côté du bassin des jardins
 function perimPos(pr, s) {
   s = ((s % pr.P) + pr.P) % pr.P;
   if (s < pr.w) return [pr.x0 + s, pr.y0];
@@ -29,149 +30,170 @@ function nearestS(pr, x, y) {
 const inR = (x, y, r, m) => x > r[0] - m && x < r[2] + m && y > r[1] - m && y < r[3] + m;
 const pointInList = (x, y, l, m) =>
   l.some((s) => x > s.x0 - m && x < s.x1 + m && y > s.y0 - m && y < s.y1 + m);
+// L'ancienne ville 5 x 5 est générée d'abord, dans son ordre d'origine : le RNG partagé lui redonne
+// exactement les mêmes toits, arbres et cheminées qu'avant l'agrandissement.
+const LEGACY = 5;
+function generationOrder() {
+  const order = [];
+  for (let by = 0; by < LEGACY; by++) for (let bx = 0; bx < LEGACY; bx++) order.push([bx, by]);
+  for (let by = 0; by < NB; by++)
+    for (let bx = 0; bx < NB; bx++) if (bx >= LEGACY || by >= LEGACY) order.push([bx, by]);
+  return order;
+}
 function buildBlocks() {
-  for (let by = 0; by < NB; by++) {
-    const row = [];
-    blocks.push(row);
-    for (let bx = 0; bx < NB; bx++) {
-      const x0 = bx * SEG + CELL,
-        y0 = by * SEG + CELL,
-        x1 = (bx + 1) * SEG,
-        y1 = (by + 1) * SEG;
-      const b = {
-        bx,
-        by,
-        type: BT[by][bx],
-        name: ZN[by][bx],
-        x0,
-        y0,
-        x1,
-        y1,
-        solids: [],
-        trees: [],
-        ptrees: [],
-      };
-      const I = { x0: x0 + SIDEWALK, y0: y0 + SIDEWALK, x1: x1 - SIDEWALK, y1: y1 - SIDEWALK };
-      b.in = I;
-      const h = SIDEWALK / 2; // les passants marchent au milieu du trottoir
-      const pr = { x0: x0 + h, y0: y0 + h, x1: x1 - h, y1: y1 - h };
-      pr.w = pr.x1 - pr.x0;
-      pr.h = pr.y1 - pr.y0;
-      pr.P = 2 * (pr.w + pr.h);
-      b.pr = pr;
-      const t = b.type;
-      if (t === 'haus' || t === 'hopital' || t === 'police' || t === 'garage') {
-        b.solids.push({ x0: I.x0, y0: I.y0, x1: I.x1, y1: I.y1 });
-        b.roof = rpick(['#7d8794', '#87909c', '#747e8c', '#8f97a3']);
-        b.cuts = [];
-        for (let k = 0; k < 3; k++) b.cuts.push([rr(I.x0 + 70, I.x1 - 70), rr(I.y0 + 70, I.y1 - 70)]);
-        b.chim = [];
-        for (let k = 0; k < 30; k++) {
-          const sd = Math.floor(R() * 4),
-            u = rr(0.04, 0.96),
-            d = rr(14, 96);
-          let cx, cy;
-          if (sd === 0) {
-            cx = I.x0 + u * (I.x1 - I.x0);
-            cy = I.y0 + d;
-          } else if (sd === 1) {
-            cx = I.x1 - d;
-            cy = I.y0 + u * (I.y1 - I.y0);
-          } else if (sd === 2) {
-            cx = I.x0 + u * (I.x1 - I.x0);
-            cy = I.y1 - d;
-          } else {
-            cx = I.x0 + d;
-            cy = I.y0 + u * (I.y1 - I.y0);
-          }
-          b.chim.push([cx, cy, R() < 0.5 ? 1 : 0]);
+  for (let by = 0; by < NB; by++) blocks.push([]);
+  for (const [bx, by] of generationOrder()) {
+    const x0 = bx * SEG + CELL,
+      y0 = by * SEG + CELL,
+      x1 = (bx + 1) * SEG,
+      y1 = (by + 1) * SEG;
+    const b = {
+      bx,
+      by,
+      type: BT[by][bx],
+      name: ZN[by][bx],
+      x0,
+      y0,
+      x1,
+      y1,
+      solids: [],
+      trees: [],
+      ptrees: [],
+    };
+    const I = { x0: x0 + SIDEWALK, y0: y0 + SIDEWALK, x1: x1 - SIDEWALK, y1: y1 - SIDEWALK };
+    b.in = I;
+    const h = SIDEWALK / 2; // les passants marchent au milieu du trottoir
+    const pr = { x0: x0 + h, y0: y0 + h, x1: x1 - h, y1: y1 - h };
+    pr.w = pr.x1 - pr.x0;
+    pr.h = pr.y1 - pr.y0;
+    pr.P = 2 * (pr.w + pr.h);
+    b.pr = pr;
+    const t = b.type;
+    if (t === 'haus' || t === 'hopital' || t === 'police' || t === 'garage') {
+      b.solids.push({ x0: I.x0, y0: I.y0, x1: I.x1, y1: I.y1 });
+      b.roof = rpick(['#7d8794', '#87909c', '#747e8c', '#8f97a3']);
+      b.cuts = [];
+      for (let k = 0; k < 3; k++) b.cuts.push([rr(I.x0 + 70, I.x1 - 70), rr(I.y0 + 70, I.y1 - 70)]);
+      b.chim = [];
+      for (let k = 0; k < 30; k++) {
+        const sd = Math.floor(R() * 4),
+          u = rr(0.04, 0.96),
+          d = rr(14, 96);
+        let cx, cy;
+        if (sd === 0) {
+          cx = I.x0 + u * (I.x1 - I.x0);
+          cy = I.y0 + d;
+        } else if (sd === 1) {
+          cx = I.x1 - d;
+          cy = I.y0 + u * (I.y1 - I.y0);
+        } else if (sd === 2) {
+          cx = I.x0 + u * (I.x1 - I.x0);
+          cy = I.y1 - d;
+        } else {
+          cx = I.x0 + d;
+          cy = I.y0 + u * (I.y1 - I.y0);
         }
-        if (t === 'haus')
-          for (let s = 50; s < pr.P - 20; s += 115) {
-            if (R() < 0.75) {
-              const q = perimPos(pr, s);
-              b.trees.push([q[0], q[1], rr(12, 17)]);
-            }
-          }
-      } else if (t === 'cite') {
-        const L = CITE[bx + ',' + by](I.x0, I.y0, I.x1, I.y1);
-        b.cite = L;
-        for (const r of L.bars) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
-        if (L.shop) b.solids.push({ x0: L.shop[0], y0: L.shop[1], x1: L.shop[2], y1: L.shop[3] });
-        b.dishes = [];
-        for (const r of L.bars) {
-          const n = Math.floor(((r[2] - r[0]) * (r[3] - r[1])) / 1500);
-          for (let k = 0; k < n; k++) b.dishes.push([rr(r[0] + 7, r[2] - 7), rr(r[1] + 7, r[3] - 7)]);
-        }
-        b.graf = [];
-        for (const r of L.bars) {
-          for (let k = 0; k < 3; k++) {
-            const sd = Math.floor(R() * 4);
-            let gx, gy;
-            if (sd === 0) {
-              gx = rr(r[0] + 10, r[2] - 10);
-              gy = r[1] - 5;
-            } else if (sd === 1) {
-              gx = r[2] + 5;
-              gy = rr(r[1] + 10, r[3] - 10);
-            } else if (sd === 2) {
-              gx = rr(r[0] + 10, r[2] - 10);
-              gy = r[3] + 5;
-            } else {
-              gx = r[0] - 5;
-              gy = rr(r[1] + 10, r[3] - 10);
-            }
-            b.graf.push([
-              gx,
-              gy,
-              rpick(['#ff3b8d', '#3bd5ff', '#ffe03b', '#7dff3b', '#b36bff', '#ff7a2b']),
-              sd,
-            ]);
-          }
-        }
-        for (let k = 0; k < 14; k++) {
-          const x = rr(I.x0 + 20, I.x1 - 20),
-            y = rr(I.y0 + 20, I.y1 - 20);
-          if (
-            !pointInList(x, y, b.solids, 18) &&
-            !(L.stade && inR(x, y, L.stade, 20)) &&
-            !(L.basket && inR(x, y, L.basket, 20))
-          )
-            b.ptrees.push([x, y, rr(12, 18)]);
-        }
-      } else if (t === 'parc') {
-        const cx = (I.x0 + I.x1) / 2,
-          cy = (I.y0 + I.y1) / 2;
-        b.eif = [cx, cy];
-        for (let k = 0; k < 80; k++) {
-          const x = rr(I.x0 + 15, I.x1 - 15),
-            y = rr(I.y0 + 15, I.y1 - 15);
-          if (Math.abs(x - cx) < 170 && Math.abs(y - cy) < 170) continue;
-          if (Math.abs(x - cx) < 28 || Math.abs(y - cy) < 28) continue;
-          b.ptrees.push([x, y, rr(14, 22)]);
-        }
-        for (const sx of [-1, 1])
-          for (const sy of [-1, 1])
-            b.solids.push({
-              x0: cx + sx * 100 - 12,
-              y0: cy + sy * 100 - 12,
-              x1: cx + sx * 100 + 12,
-              y1: cy + sy * 100 + 12,
-            });
-      } else if (t === 'place') {
-        const cx = (I.x0 + I.x1) / 2,
-          cy = (I.y0 + I.y1) / 2;
-        b.statue = [cx, cy];
-        b.solids.push({ x0: cx - 20, y0: cy - 20, x1: cx + 20, y1: cy + 20 });
-        for (const sx of [-1, 1])
-          for (const sy of [-1, 1])
-            for (let k = 0; k < 3; k++) b.ptrees.push([cx + sx * (150 + k * 55), cy + sy * 235, 15]);
+        b.chim.push([cx, cy, R() < 0.5 ? 1 : 0]);
       }
-      row.push(b);
+      if (t === 'haus')
+        for (let s = 50; s < pr.P - 20; s += 115) {
+          if (R() < 0.75) {
+            const q = perimPos(pr, s);
+            b.trees.push([q[0], q[1], rr(12, 17)]);
+          }
+        }
+    } else if (t === 'cite') {
+      const L = CITE[bx + ',' + by](I.x0, I.y0, I.x1, I.y1);
+      b.cite = L;
+      for (const r of L.bars) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
+      if (L.shop) b.solids.push({ x0: L.shop[0], y0: L.shop[1], x1: L.shop[2], y1: L.shop[3] });
+      b.dishes = [];
+      for (const r of L.bars) {
+        const n = Math.floor(((r[2] - r[0]) * (r[3] - r[1])) / 1500);
+        for (let k = 0; k < n; k++) b.dishes.push([rr(r[0] + 7, r[2] - 7), rr(r[1] + 7, r[3] - 7)]);
+      }
+      b.graf = [];
+      for (const r of L.bars) {
+        for (let k = 0; k < 3; k++) {
+          const sd = Math.floor(R() * 4);
+          let gx, gy;
+          if (sd === 0) {
+            gx = rr(r[0] + 10, r[2] - 10);
+            gy = r[1] - 5;
+          } else if (sd === 1) {
+            gx = r[2] + 5;
+            gy = rr(r[1] + 10, r[3] - 10);
+          } else if (sd === 2) {
+            gx = rr(r[0] + 10, r[2] - 10);
+            gy = r[3] + 5;
+          } else {
+            gx = r[0] - 5;
+            gy = rr(r[1] + 10, r[3] - 10);
+          }
+          b.graf.push([
+            gx,
+            gy,
+            rpick(['#ff3b8d', '#3bd5ff', '#ffe03b', '#7dff3b', '#b36bff', '#ff7a2b']),
+            sd,
+          ]);
+        }
+      }
+      for (let k = 0; k < 14; k++) {
+        const x = rr(I.x0 + 20, I.x1 - 20),
+          y = rr(I.y0 + 20, I.y1 - 20);
+        if (
+          !pointInList(x, y, b.solids, 18) &&
+          !(L.stade && inR(x, y, L.stade, 20)) &&
+          !(L.basket && inR(x, y, L.basket, 20))
+        )
+          b.ptrees.push([x, y, rr(12, 18)]);
+      }
+    } else if (t === 'parc') {
+      const cx = (I.x0 + I.x1) / 2,
+        cy = (I.y0 + I.y1) / 2;
+      b.eif = [cx, cy];
+      for (let k = 0; k < 80; k++) {
+        const x = rr(I.x0 + 15, I.x1 - 15),
+          y = rr(I.y0 + 15, I.y1 - 15);
+        if (Math.abs(x - cx) < 170 && Math.abs(y - cy) < 170) continue;
+        if (Math.abs(x - cx) < 28 || Math.abs(y - cy) < 28) continue;
+        b.ptrees.push([x, y, rr(14, 22)]);
+      }
+      for (const sx of [-1, 1])
+        for (const sy of [-1, 1])
+          b.solids.push({
+            x0: cx + sx * 100 - 12,
+            y0: cy + sy * 100 - 12,
+            x1: cx + sx * 100 + 12,
+            y1: cy + sy * 100 + 12,
+          });
+    } else if (t === 'jardin') {
+      const cx = (I.x0 + I.x1) / 2,
+        cy = (I.y0 + I.y1) / 2;
+      b.fountain = [cx, cy];
+      for (let k = 0; k < 70; k++) {
+        const x = rr(I.x0 + 15, I.x1 - 15),
+          y = rr(I.y0 + 15, I.y1 - 15);
+        if (Math.abs(x - cx) < 110 && Math.abs(y - cy) < 110) continue;
+        if (Math.abs(x - cx) < 28 || Math.abs(y - cy) < 28) continue;
+        b.ptrees.push([x, y, rr(14, 22)]);
+      }
+      b.solids.push({ x0: cx - FOUNTAIN, y0: cy - FOUNTAIN, x1: cx + FOUNTAIN, y1: cy + FOUNTAIN });
+    } else if (t === 'place') {
+      const cx = (I.x0 + I.x1) / 2,
+        cy = (I.y0 + I.y1) / 2;
+      b.statue = [cx, cy];
+      b.solids.push({ x0: cx - 20, y0: cy - 20, x1: cx + 20, y1: cy + 20 });
+      for (const sx of [-1, 1])
+        for (const sy of [-1, 1])
+          for (let k = 0; k < 3; k++) b.ptrees.push([cx + sx * (150 + k * 55), cy + sy * 235, 15]);
     }
+    blocks[by][bx] = b;
   }
 }
 buildBlocks();
+// ordre de génération : les tirages seedés qui parcourent la ville (mobilier) restent stables
+const blocksInOrder = generationOrder().map(([bx, by]) => blocks[by][bx]);
 function blockAt(x, y) {
   const bx = Math.floor(x / SEG),
     by = Math.floor(y / SEG);
@@ -179,7 +201,7 @@ function blockAt(x, y) {
   return blocks[by][bx];
 }
 function nearestBlock(x, y) {
-  return blocks[clamp(Math.floor(y / SEG), 0, 4)][clamp(Math.floor(x / SEG), 0, 4)];
+  return blocks[clamp(Math.floor(y / SEG), 0, NB - 1)][clamp(Math.floor(x / SEG), 0, NB - 1)];
 }
 const EMPTY = [];
 function solidsAt(x, y) {
@@ -279,4 +301,16 @@ function closestOnSeg(px, py, ax, ay, bx, by) {
   return [ax + vx * t, ay + vy * t];
 }
 
-export { blockAt, blocks, closestOnSeg, collideCircle, insideSolid, los, nearestBlock, nearestS, perimPos };
+export {
+  FOUNTAIN,
+  blockAt,
+  blocks,
+  blocksInOrder,
+  closestOnSeg,
+  collideCircle,
+  insideSolid,
+  los,
+  nearestBlock,
+  nearestS,
+  perimPos,
+};

@@ -2,7 +2,7 @@
 // Lampadaires, colonnes Morris, fontaines Wallace, kiosques, bancs, poubelles, bouches de métro Guimard
 // et terrasses de café. Les objets imposants deviennent des obstacles (ajoutés aux `solids` du bloc).
 import { mulberry } from '../core/utils.js';
-import { blocks } from './city.js';
+import { blocksInOrder } from './city.js';
 import { HALF_ROAD } from './layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from './places.js';
 
@@ -26,6 +26,11 @@ const METROS = [
   { bx: 2, by: 1, side: 'E', t: 160, name: 'Bastille' },
   { bx: 2, by: 2, side: 'N', t: 150, name: 'République' },
   { bx: 2, by: 3, side: 'N', t: 470, name: 'Gare du Nord' },
+  { bx: 5, by: 0, side: 'S', t: 300, name: 'Abbesses' },
+  { bx: 5, by: 2, side: 'W', t: 200, name: 'Nation' },
+  { bx: 6, by: 3, side: 'N', t: 300, name: "Place d'Italie" },
+  { bx: 6, by: 6, side: 'E', t: 250, name: 'Denfert-Rochereau' },
+  { bx: 2, by: 6, side: 'N', t: 420, name: 'Invalides' },
 ];
 
 const CHOICES = {
@@ -35,6 +40,7 @@ const CHOICES = {
   garage: ['poubelle', null],
   place: ['wallace', 'morris', 'banc', 'banc'],
   parc: ['banc', 'banc', 'poubelle', 'wallace'],
+  jardin: ['banc', 'banc', 'poubelle', 'wallace'],
   cite: ['banc', 'poubelle', 'poubelle', null],
 };
 const CAFES = new Set(['boulangerie', 'tabac', 'grec']);
@@ -57,7 +63,7 @@ function sideCoords(b, side, x, y) {
 function generateProps() {
   const rnd = mulberry(1905); // graine dédiée : ne change pas le reste de la carte
   const props = [];
-  for (const b of blocks.flat()) {
+  for (const b of blocksInOrder) {
     const len = b.x1 - b.x0;
     for (const side of ['N', 'S', 'W', 'E']) {
       // emplacements à éviter le long de ce côté : portes, radars, arbres, bouches de métro
