@@ -1,13 +1,12 @@
-// Boutiques : catalogue, achats, interface et livraisons du grec.
-import { sfxCoin } from '../audio/audio.js';
+// Boutiques : catalogue, achats et interface.
+import { sfxCoin } from '../core/sfx.js';
 import { JOKES, NEWS } from '../audio/radioScript.js';
-import { S, player, pp, releaseInput } from '../core/state.js';
-import { fmt, hyp, pick, rand, ri, shade } from '../core/utils.js';
+import { S, player, releaseInput } from '../core/state.js';
+import { fmt, pick, shade } from '../core/utils.js';
 import { exitCar, heal } from '../entities/player.js';
-import { obj, toast } from '../game/objectives.js';
-import { popText } from '../systems/effects.js';
+import { obj } from '../game/objectives.js';
 import { SCRATCH_PRICE, drawScratch } from '../systems/scratch.js';
-import { landBlocks, perimPos } from '../world/city.js';
+import { startJob } from '../systems/jobs.js';
 
 /* boutiques UI */
 const SHOPDESC = {
@@ -345,42 +344,6 @@ function buy(i) {
   renderShop();
   smsg.textContent = r || pick(['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !']);
 }
-function startJob() {
-  const P = pp();
-  for (let t = 0; t < 60; t++) {
-    const b = landBlocks[ri(0, landBlocks.length - 1)],
-      q = perimPos(b.pr, rand(0, b.pr.P)),
-      d = hyp(q[0] - P.x, q[1] - P.y);
-    if (d < 700) continue;
-    S.job = {
-      x: q[0],
-      y: q[1],
-      t: Math.round(d / 2.6 + 900),
-      reward: Math.round(40 + d * 0.12),
-      name: b.name,
-    };
-    return;
-  }
-}
-function updJob(dt) {
-  const j = S.job;
-  if (!j || S.over) return;
-  j.t -= dt;
-  const P = pp();
-  if (hyp(j.x - P.x, j.y - P.y) < 40) {
-    const bonus = Math.round(j.t / 60) * 2;
-    player.money += j.reward + bonus;
-    popText(j.x, j.y - 16, `+${j.reward + bonus} €`, '#7fe08a', 22);
-    toast(`🛵 Livré à ${j.name} ! ${j.reward} € + ${bonus} € de pourboire`);
-    sfxCoin();
-    obj('livraison');
-    S.job = null;
-    S.jobs = (S.jobs || 0) + 1;
-  } else if (j.t <= 0) {
-    toast('🥶 Trop tard, le grec est froid. Client furieux, pas de paie.');
-    S.job = null;
-  }
-}
 function closeShop() {
   S.shop = null;
   shopEl.classList.add('hidden');
@@ -388,4 +351,4 @@ function closeShop() {
 }
 document.getElementById('sclose').onclick = closeShop;
 
-export { buy, closeShop, openShop, updJob };
+export { buy, closeShop, openShop };

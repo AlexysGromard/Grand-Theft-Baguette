@@ -1,14 +1,12 @@
 // Joueur : armes, tir, déplacements, voitures et interactions.
-import { sfxAlert, sfxBeep, sfxGun, sfxHonk, sfxNoise, sfxShotgun } from '../audio/audio.js';
-import { K, S, mouse, player, pp } from '../core/state.js';
-import { angDiff, hyp, pick, rand } from '../core/utils.js';
-import { isThirdPerson, moveYaw, onVehicleChange, view, viewYaw } from '../game/view.js';
+import { sfxAlert, sfxBeep, sfxGun, sfxHonk, sfxNoise, sfxShotgun } from '../core/sfx.js';
+import { emit } from '../core/events.js';
+import { S, player, pp } from '../core/state.js';
+import { angDiff, hyp, pick, rand, rnd } from '../core/utils.js';
 import { copsNear, hitPed, makePed, say } from './peds.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
-import { aimTarget, mouseGround } from '../render/three/camera.js';
 import { popText, spawnBullet } from '../systems/effects.js';
-import { openShop } from '../ui/shop.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { SHOPS } from '../world/places.js';
 
@@ -144,30 +142,15 @@ function updatePlayer(dt) {
   player.cd = Math.max(0, player.cd - dt);
   player.hitCd = Math.max(0, player.hitCd - dt);
   if (player.swing > 0) player.swing -= dt;
+  const cmd = player.cmd;
   if (player.car) {
-    if (mouse.down && player.cd <= 0) {
+    if (cmd.fire && player.cd <= 0) {
       honkPlayer();
       player.cd = 30;
     }
   } else {
-    const fwd = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),
-      strafe = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
-    const tps = isThirdPerson(),
-      aiming = tps && (view.aiming || mouse.down);
-    let mx, my;
-    if (tps) {
-      // 3e personne : avancer = vers où regarde la caméra
-      const yaw = moveYaw(fwd, strafe),
-        fx = Math.cos(yaw),
-        fy = Math.sin(yaw);
-      mx = fx * fwd - fy * strafe;
-      my = fy * fwd + fx * strafe;
-    } else {
-      // vue du dessus : avancer = vers le haut de l'écran (le nord)
-      mx = strafe;
-      my = -fwd;
-    }
-    const run = (K.ShiftLeft || K.ShiftRight) && !aiming,
+    const { mx, my, aiming } = cmd;
+    const run = cmd.run && !aiming,
       sp = (run ? 3.3 : 2.1) * (aiming ? 0.65 : 1) * (S.gasOn > 0 ? 0.7 : 1);
     if (mx || my) {
       const l = hyp(mx, my);
@@ -176,7 +159,7 @@ function updatePlayer(dt) {
       player.walk += dt * (run ? 1.4 : 1);
       player.moving = true;
       // sans viser, le personnage se tourne dans le sens de la marche
-      if (tps && !aiming) player.a += angDiff(player.a, Math.atan2(my, mx)) * Math.min(1, 0.25 * dt);
+      if (cmd.turn) player.a += angDiff(player.a, Math.atan2(my, mx)) * Math.min(1, 0.25 * dt);
     } else player.moving = false;
     player.x += player.kx * dt;
     player.y += player.ky * dt;
@@ -184,15 +167,9 @@ function updatePlayer(dt) {
     player.kx *= f;
     player.ky *= f;
     collideCircle(player, 0, 0, 8);
-    if (aiming) {
-      // en visée (ou en tirant), le personnage regarde vers le viseur au centre de l'écran
-      const t = aimTarget();
-      player.a = Math.atan2(t.y - player.y, t.x - player.x);
-    } else if (!tps) {
-      const hp = mouseGround();
-      if (hp) player.a = Math.atan2(hp.z - player.y, hp.x - player.x);
-    }
-    if (mouse.down) tryFire();
+    // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus)
+    if (cmd.look) player.a = Math.atan2(cmd.lookY - player.y, cmd.lookX - player.x);
+    if (cmd.fire) tryFire();
   }
   let near = false;
   if (S.wanted > 0 && S.wanted <= 2 && (!player.car || Math.abs(player.car.fwd) < 0.4)) {
@@ -239,13 +216,13 @@ function enterCar(c) {
   c.angry = 0;
   c.parked = false;
   player.car = c;
-  onVehicleChange();
+  emit('vehicleChange', player);
   toast(`🚗 ${c.m.name} — « ${c.m.nick} »`);
   obj('vol');
   sfxBeep(300, 0.06, 'square', 0.08);
 }
 function exitCar() {
-  const camYaw = viewYaw(),
+  const camYaw = player.cmd.yaw,
     c = player.car,
     lx = Math.sin(c.a),
     ly = -Math.cos(c.a);
@@ -257,7 +234,7 @@ function exitCar() {
   c.skid = null;
   player.car = null;
   player.a = camYaw;
-  onVehicleChange(camYaw);
+  emit('vehicleChange', player, camYaw);
 }
 function nearDoor() {
   const P = pp();
@@ -284,7 +261,7 @@ function interact() {
   if (!S.running || S.over || S.paused) return;
   // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
   const sh = nearDoor();
-  if (sh) openShop(sh);
+  if (sh) emit('shop', sh, player);
 }
 
 /** Touche F : monter dans la voiture la plus proche, ou en descendre. */
@@ -303,7 +280,7 @@ function honkPlayer() {
   c.say = 'POUET POUET !';
   c.sayT = 50;
   for (const p of S.peds)
-    if (p.type === 'civ' && hyp(p.x - c.x, p.y - c.y) < 120 && Math.random() < 0.5)
+    if (p.type === 'civ' && hyp(p.x - c.x, p.y - c.y) < 120 && rnd() < 0.5)
       say(p, pick(['Oh ça va hein !', 'On se calme !', 'Klaxonne pas !']));
 }
 

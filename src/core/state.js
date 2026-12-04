@@ -35,7 +35,30 @@ const S = {
   muted: false,
   allDone: false,
 };
+/**
+ * Commandes d'un joueur pour la prochaine étape de simulation, remplies par le navigateur (game/local.js)
+ * ou reçues du réseau. fwd, strafe : touches de direction (-1, 0, 1) ; mx, my : direction de marche dans le
+ * monde ; look : point (lookX, lookY) vers lequel se tourner ; turn : se tourner dans le sens de la marche ;
+ * yaw : cap de la caméra (sortie de voiture) ; steering : réglage de direction (voir STEERING).
+ */
+const idleCmd = () => ({
+  fwd: 0,
+  strafe: 0,
+  mx: 0,
+  my: 0,
+  run: false,
+  aiming: false,
+  turn: false,
+  look: false,
+  lookX: 0,
+  lookY: 0,
+  fire: false,
+  brake: false,
+  yaw: 0,
+  steering: 'normal',
+});
 const player = {
+  cmd: idleCmd(),
   x: 1526 + ORIGIN,
   y: 1526 + ORIGIN,
   a: 0,
@@ -69,4 +92,4 @@ function releaseInput() {
 }
 const viewR = () => 950;
 
-export { K, M, S, cam, mouse, player, pp, releaseInput, viewR };
+export { K, M, S, cam, idleCmd, mouse, player, pp, releaseInput, viewR };

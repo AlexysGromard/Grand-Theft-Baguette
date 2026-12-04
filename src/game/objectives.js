@@ -1,5 +1,5 @@
 // Objectifs, messages à l'écran et radars (flash).
-import { sfxCoin, sfxFlash } from '../audio/audio.js';
+import { sfxCoin, sfxFlash } from '../core/sfx.js';
 import { S, player } from '../core/state.js';
 import { addWanted } from '../entities/player.js';
 

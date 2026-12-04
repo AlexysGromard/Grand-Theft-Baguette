@@ -1,9 +1,9 @@
 // Modèles de voitures, physique, collisions, dégâts et trafic.
-import { sfxBoom, sfxCrash, sfxHonk, sfxScrape, sfxThump } from '../audio/audio.js';
-import { K, S, cam, player, viewR } from '../core/state.js';
-import { PI, angDiff, clamp, hyp, pick, rand, ri, shade } from '../core/utils.js';
+import { emit } from '../core/events.js';
+import { sfxCrash, sfxNear, sfxScrape, sfxThump } from '../core/sfx.js';
+import { S, cam, player, viewR } from '../core/state.js';
+import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd, shade } from '../core/utils.js';
 import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
-import { settings } from '../core/settings.js';
 import { hitPed, makePed, say } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
@@ -255,7 +255,7 @@ const WALL = {
   scrape: 0.993, // frottement le long du mur, par image
   damageFrom: 2.5, // vitesse d'impact à partir de laquelle la voiture s'abîme
 };
-function carWalls(c) {
+function carWalls(c, dt) {
   const fx = Math.cos(c.a),
     fy = Math.sin(c.a),
     off = c.m.l / 2 - c.m.w / 2,
@@ -284,7 +284,7 @@ function carWalls(c) {
       c.vx *= WALL.scrape;
       c.vy *= WALL.scrape;
       c.scraping = Math.abs(vt);
-      if (Math.random() < 0.35) sparks(px, py, Math.min(4, Math.abs(vt) * 0.5));
+      if (rnd() < 0.35 * dt) sparks(px, py, Math.min(4, Math.abs(vt) * 0.5));
     }
     if (imp > WALL.damageFrom) {
       carDamage(c, (imp - WALL.damageFrom) * 6);
@@ -297,7 +297,7 @@ function carWalls(c) {
       S.shake = Math.max(S.shake, imp * 1.4);
     }
   }
-  if (c.player && c.scraping > 1 && Math.random() < 0.3) sfxScrape(c.scraping);
+  if (c.player && c.scraping > 1 && rnd() < 0.3 * dt) sfxScrape(c.scraping);
 }
 function carDamage(c, d) {
   if (c.wreck || d <= 0) return;
@@ -353,11 +353,7 @@ function explode(c) {
       size: rand(8, 20),
       type: i % 3 ? 'fire' : 'smoke',
     });
-  const dc = hyp(c.x - cam.x, c.y - cam.y);
-  if (dc < 900) {
-    S.shake = Math.max(S.shake, 14 * (1 - dc / 900));
-    sfxBoom(1 - dc / 900);
-  }
+  emit('explosion', c.x, c.y);
   popText(c.x, c.y - 20, 'BOUM !', '#ff9f1a', 26);
   const R0 = 115,
     src = c.lastHitBy === 'player' || c.player ? 'player' : 'boom';
@@ -628,10 +624,10 @@ function updCircle(c, dt) {
       c.stuck = 0;
     }
   } else c.stuck = Math.max(0, c.stuck - dt);
-  if (c.sayT <= 0 && Math.random() < 0.004 * dt) {
+  if (c.sayT <= 0 && rnd() < 0.004 * dt) {
     c.say = pick(ETOILE_SAY);
     c.sayT = 70;
-    if (hyp(c.x - cam.x, c.y - cam.y) < 500) sfxHonk(0.4);
+    sfxNear(c.x, c.y, 500, 'honk', 0.4);
   }
   const step = (c.cur * dt) / RING_R;
   k.th -= step;
@@ -712,7 +708,7 @@ function updTraffic(c, dt) {
   c.cur += clamp((block ? 0 : c.spd) - c.cur, -0.22 * dt, 0.06 * dt);
   if (block && c.cur < 0.15) {
     c.stuck += dt;
-    if ((block > 1 || who === player.car) && c.stuck > 60 && c.sayT <= 0 && Math.random() < 0.03) honkAt(c);
+    if ((block > 1 || who === player.car) && c.stuck > 60 && c.sayT <= 0 && rnd() < 0.03 * dt) honkAt(c);
     if (c.stuck > 240 && block === 1 && who !== player.car) {
       c.ghost = 90;
       c.stuck = 0;
@@ -756,7 +752,7 @@ function spawnRingCar(P, init) {
   const near = ringNearest(P.x, P.y);
   if (near.d > 1500) return;
   for (let t = 0; t < 12; t++) {
-    const dir = Math.random() < 0.5 ? 1 : -1,
+    const dir = rnd() < 0.5 ? 1 : -1,
       off = dir * LANES[ri(0, 2)],
       s = near.s + rand(-1400, 1400),
       q = ringPoint(s, off),
@@ -809,7 +805,7 @@ function updRing(c, dt) {
   c.cur += clamp(want - c.cur, -0.25 * dt, 0.05 * dt);
   if (block && c.cur < 0.15) {
     c.stuck += dt;
-    if (c.stuck > 60 && c.sayT <= 0 && Math.random() < 0.02) honkAt(c);
+    if (c.stuck > 60 && c.sayT <= 0 && rnd() < 0.02 * dt) honkAt(c);
     if (c.stuck > 240 && block === 1) {
       c.ghost = 90;
       c.stuck = 0;
@@ -831,7 +827,7 @@ function updRing(c, dt) {
 function honkAt(c) {
   c.say = 'POUET POUET !';
   c.sayT = 70;
-  if (hyp(c.x - cam.x, c.y - cam.y) < 500) sfxHonk(0.5);
+  sfxNear(c.x, c.y, 500, 'honk', 0.5);
 }
 
 function updCar(c, dt) {
@@ -842,7 +838,7 @@ function updCar(c, dt) {
     c.vy *= f;
     c.x += c.vx * dt;
     c.y += c.vy * dt;
-    if (Math.random() < 0.08 * dt)
+    if (rnd() < 0.08 * dt)
       S.parts.push({
         x: c.x + rand(-8, 8),
         y: c.y + rand(-8, 8),
@@ -853,12 +849,12 @@ function updCar(c, dt) {
         size: rand(6, 12),
         type: 'smoke',
       });
-    carWalls(c);
+    carWalls(c, dt);
     return;
   }
   if (c.burning > 0) {
     c.burning -= dt;
-    if (Math.random() < 0.6 * dt)
+    if (rnd() < 0.6 * dt)
       S.parts.push({
         x: c.x + rand(-10, 10),
         y: c.y + rand(-6, 6),
@@ -874,7 +870,7 @@ function updCar(c, dt) {
       explode(c);
       return;
     }
-  } else if (c.hp < 45 && Math.random() < ((45 - c.hp) / 120) * dt)
+  } else if (c.hp < 45 && rnd() < ((45 - c.hp) / 120) * dt)
     S.parts.push({
       x: c.x + Math.cos(c.a) * c.m.l * 0.4,
       y: c.y + Math.sin(c.a) * c.m.l * 0.4,
@@ -891,18 +887,15 @@ function updCar(c, dt) {
     return;
   }
   if (c.player) {
-    const up = K.KeyW || K.ArrowUp,
-      dn = K.KeyS || K.ArrowDown,
-      lf = K.KeyA || K.ArrowLeft,
-      rt = K.KeyD || K.ArrowRight;
+    const cmd = player.cmd;
     const [thr, steer] = smoothInput(
       c,
-      S.over ? 0 : (up ? 1 : 0) - (dn ? 1 : 0),
-      S.over ? 0 : (rt ? 1 : 0) - (lf ? 1 : 0),
+      S.over ? 0 : cmd.fwd,
+      S.over ? 0 : cmd.strafe,
       dt,
-      STEERING[settings.steering] || 1,
+      Object.hasOwn(STEERING, cmd.steering) ? STEERING[cmd.steering] : 1,
     );
-    carPhysics(c, thr, steer, !!K.Space, dt);
+    carPhysics(c, thr, steer, cmd.brake, dt);
     updEngine(c, dt);
   } else if (c.cop) updCopCar(c, dt);
   else {
@@ -912,8 +905,8 @@ function updCar(c, dt) {
       if (c.angry <= 0) driverExit(c);
     }
   }
-  carWalls(c);
-  if (Math.abs(c.lat) > 1.5 || (c.player && K.Space && Math.abs(c.fwd) > 2.5)) addSkid(c);
+  carWalls(c, dt);
+  if (Math.abs(c.lat) > 1.5 || (c.player && player.cmd.brake && Math.abs(c.fwd) > 2.5)) addSkid(c);
   else c.skid = null;
   if (c.player) {
     player.x = c.x;
@@ -931,7 +924,7 @@ function addSkid(c) {
   const pts = [bx + lx * w, by + ly * w, bx - lx * w, by - ly * w];
   // fumée de pneus, d'autant plus dense que la voiture glisse (seulement près de la caméra)
   const slide = Math.min(1, (Math.abs(c.lat) - 1) / 2.5 + (c.hb ? 0.4 : 0));
-  if (slide > 0 && hyp(c.x - cam.x, c.y - cam.y) < 900 && Math.random() < slide * 0.7)
+  if (slide > 0 && hyp(c.x - cam.x, c.y - cam.y) < 900 && rnd() < slide * 0.7)
     for (const k of [1, -1])
       S.parts.push({
         x: bx + lx * w * k + rand(-2, 2),

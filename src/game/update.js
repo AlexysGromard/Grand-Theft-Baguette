@@ -1,7 +1,8 @@
-// Boucle de simulation : population, nettoyage, recherche, caméra, mort / arrestation.
-import { sfxAlert, sfxBeep, updAudio } from '../audio/audio.js';
-import { M, S, cam, mouse, player, pp, viewR } from '../core/state.js';
-import { PI, hyp, mulberry, pick, rand } from '../core/utils.js';
+// Boucle de simulation : population, nettoyage, recherche, mort / arrestation. Sans navigateur (voir game/local.js).
+import { sfxAlert, sfxBeep } from '../core/sfx.js';
+import { emit } from '../core/events.js';
+import { M, S, player, pp, viewR } from '../core/state.js';
+import { hyp, mulberry, PI, pick, rand, rnd } from '../core/utils.js';
 import {
   CHANTS,
   CRS_SAY,
@@ -28,7 +29,7 @@ import { updBody } from '../entities/carPhysics.js';
 import { flashed, obj, toast } from './objectives.js';
 import { throwNade, updBullets, updGas, updNades, updParts } from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
-import { updJob } from '../ui/shop.js';
+import { updJob } from '../systems/jobs.js';
 import { blocks, insideSolid, nearestBlock } from '../world/city.js';
 import { landmarkAt } from '../world/etoile.js';
 import { pedestrianAt } from '../world/roads.js';
@@ -36,13 +37,33 @@ import { porteAt } from '../world/periph.js';
 import { bridgeAt } from '../world/seine.js';
 import { CELL, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
-import { updSave } from './save.js';
-import { updGps } from './gps.js';
-import { updView } from './view.js';
 import { updPigeons } from '../systems/pigeons.js';
 import { updBoats } from '../systems/boats.js';
 
 /* ================= BOUCLE ================= */
+// La simulation avance toujours du même pas, quel que soit l'écran : 0,5 image à 60 i/s, soit 1/120 s.
+// Les temps (dt) restent comptés en images à 60 i/s.
+const STEP = 0.5;
+const MAX_STEPS = 8; // au-delà (onglet en arrière-plan, gros ralentissement), on laisse filer le retard
+let lag = 0;
+
+/**
+ * Fait avancer la simulation de `dt` images réelles par pas fixes, en appelant before() avant chacun.
+ * scale : ralenti du solo (roue d'armes) ; on garde 120 pas par seconde réelle, chacun plus court, pour que
+ * le ralenti reste fluide. En ligne, scale vaut toujours 1.
+ */
+function advance(dt, before, scale = 1) {
+  lag += dt;
+  let n = 0;
+  while (lag >= STEP && n < MAX_STEPS) {
+    before();
+    update(STEP * scale);
+    lag -= STEP;
+    n++;
+  }
+  if (n === MAX_STEPS) lag = 0;
+}
+
 function respawnWorld() {
   const Rp = mulberry(77);
   for (let n = 0; n < 60; n++) {
@@ -101,11 +122,11 @@ function population(dt) {
     else if (p.type === 'crs' && !p.van) nH++;
   }
   for (const k of S.pickups) if (k.world) nW++;
-  if (nT < 24 && Math.random() < 0.2) spawnTraffic(P, false);
-  if (nR < 16 && Math.random() < 0.25) spawnRingCar(P, false);
-  if (nC < 42 && Math.random() < 0.3) spawnCiv(P, false);
-  if (nW < 50 && Math.random() < 0.03) spawnWorldCash();
-  if (nM < 30 && Math.random() < 0.008) {
+  if (nT < 24 && rnd() < 0.2 * dt) spawnTraffic(P, false);
+  if (nR < 16 && rnd() < 0.25 * dt) spawnRingCar(P, false);
+  if (nC < 42 && rnd() < 0.3 * dt) spawnCiv(P, false);
+  if (nW < 50 && rnd() < 0.03 * dt) spawnWorldCash();
+  if (nM < 30 && rnd() < 0.008 * dt) {
     const s = freeSlot('manif', 30);
     if (s >= 0) {
       const mx = 1650 + ORIGIN,
@@ -114,7 +135,7 @@ function population(dt) {
       spawnManif(s, q[0], q[1]);
     }
   }
-  if (nH < 8 && S.crsAngry <= 0 && S.wanted < 3 && Math.random() < 0.004) {
+  if (nH < 8 && S.crsAngry <= 0 && S.wanted < 3 && rnd() < 0.004 * dt) {
     const s = freeSlot('crs', 8);
     if (s >= 0) spawnCrs(s, 2200 + ORIGIN, 1690 + ORIGIN);
   }
@@ -191,7 +212,7 @@ function updPedestrianZone(dt) {
   } else if (S.pedT > 0) S.pedT = 0;
   else if (S.pedT < 0) S.pedT = Math.min(0, S.pedT + dt);
 }
-function updZone() {
+function updZone(dt) {
   const P = pp(),
     spot = porteAt(P.x, P.y) || bridgeAt(P.x, P.y),
     rue = pedestrianAt(P.x, P.y),
@@ -203,7 +224,7 @@ function updZone() {
     S.zone = name;
     S.zoneT = 220;
   }
-  if (S.zoneT > 0) S.zoneT--;
+  if (S.zoneT > 0) S.zoneT -= dt;
 }
 function updManifLeader(dt) {
   if (M.pause > 0) M.pause -= dt;
@@ -238,24 +259,6 @@ function updManifLeader(dt) {
   }
   if (S.running && hyp(pp().x - M.x, pp().y - RC(RING + 2)) < 380) obj('manif');
 }
-function updCamera(dt) {
-  const P = pp();
-  let tx = P.x,
-    ty = P.y;
-  if (player.car) {
-    const c = player.car;
-    tx += c.vx * 14;
-    ty += c.vy * 14;
-  }
-  if (!S.running) {
-    const t = S.time * 0.004;
-    tx = 1900 + ORIGIN + Math.cos(t) * 260;
-    ty = 1700 + ORIGIN + Math.sin(t * 0.8) * 200;
-  }
-  const k = 1 - Math.pow(0.9, dt);
-  cam.x += (tx - cam.x) * k;
-  cam.y += (ty - cam.y) * k;
-}
 function wasted() {
   if (S.over) return;
   if (player.car) {
@@ -267,14 +270,14 @@ function wasted() {
     player.car = null;
   }
   S.over = { type: 'dead', t: 220 };
-  mouse.down = false;
+  emit('playerDown', player);
   sfxBeep(300, 0.6, 'sawtooth', 0.15, 80);
 }
 function busted() {
   if (S.over) return;
   if (player.car) exitCar();
   S.over = { type: 'busted', t: 220 };
-  mouse.down = false;
+  emit('playerDown', player);
   sfxAlert();
 }
 function respawn() {
@@ -305,8 +308,7 @@ function respawn() {
   S.crsAngry = 0;
   for (const c of S.cars) if (c.cop) c.remove = true;
   for (const p of S.peds) if (p.type === 'cop' || (p.type === 'crs' && p.van)) p.remove = true;
-  cam.x = player.x;
-  cam.y = player.y;
+  emit('respawn', player);
 }
 function update(dt) {
   S.time += dt;
@@ -329,17 +331,12 @@ function update(dt) {
   if (S.running) {
     updWanted(dt);
     updRadars(dt);
-    updZone();
+    updZone(dt);
     updPedestrianZone(dt);
     updJob(dt);
-    updGps(dt);
-    updSave();
   }
   population(dt);
   cleanup();
-  updCamera(dt);
-  updView(dt);
-  updAudio(dt);
   if (S.over) {
     S.over.t -= dt;
     if (S.over.t <= 0) respawn();
@@ -358,4 +355,4 @@ function update(dt) {
   }
 }
 
-export { busted, respawnWorld, update, wasted };
+export { STEP, advance, busted, respawnWorld, update, wasted };

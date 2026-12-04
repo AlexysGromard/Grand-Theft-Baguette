@@ -1,6 +1,6 @@
 // Voitures de police : apparition, navigation et poursuite.
 import { S, player, pp, viewR } from '../core/state.js';
-import { PI, angDiff, clamp, hyp, pick, rand, ri } from '../core/utils.js';
+import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd } from '../core/utils.js';
 import { COP_SAY, CRS_SAY, makePed, say } from './peds.js';
 import { carPhysics } from './carPhysics.js';
 import { makeCar } from './vehicles.js';
@@ -11,7 +11,7 @@ import { LANE, NB, ORIGIN, RC, RING, WORLD } from '../world/layout.js';
 /* police */
 function roadPointNear(P, dmin, dmax) {
   for (let t = 0; t < 50; t++) {
-    const h = Math.random() < 0.5,
+    const h = rnd() < 0.5,
       k = ri(0, NB),
       al = rand(80, WORLD - 80),
       lane = pick([-1, 1]) * LANE;

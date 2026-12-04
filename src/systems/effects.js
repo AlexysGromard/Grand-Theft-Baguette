@@ -1,7 +1,7 @@
 // Projectiles, lacrymos, particules et textes flottants.
-import { sfxNoise } from '../audio/audio.js';
-import { S, cam, player, pp } from '../core/state.js';
-import { hyp, rand } from '../core/utils.js';
+import { sfxNear } from '../core/sfx.js';
+import { S, player, pp } from '../core/state.js';
+import { hyp, rand, rnd } from '../core/utils.js';
 import { hitPed } from '../entities/peds.js';
 import { addWanted, hurtPlayer } from '../entities/player.js';
 import { carCircles, carDamage, wake } from '../entities/vehicles.js';
@@ -73,7 +73,7 @@ function updNades(dt) {
     if (n.t >= n.dur) {
       n.done = true;
       S.gas.push({ x: n.x1, y: n.y1, r: 10, max: rand(60, 80), life: 420 });
-      if (hyp(n.x1 - cam.x, n.y1 - cam.y) < 600) sfxNoise(0.6, 0.18, 1200);
+      sfxNear(n.x1, n.y1, 600, 'noise', 0.6, 0.18, 1200);
     }
   }
   S.nades = S.nades.filter((n) => !n.done);
@@ -87,7 +87,7 @@ function updGas(dt) {
     if (!player.car && hyp(P.x - g.x, P.y - g.y) < g.r) {
       S.gasOn = 10;
       hurtPlayer(0.05 * dt, true);
-      if (Math.random() < 0.015 * dt) popText(P.x, P.y - 18, '*kof kof*', '#c9f29b');
+      if (rnd() < 0.015 * dt) popText(P.x, P.y - 18, '*kof kof*', '#c9f29b');
     }
   }
   S.gas = S.gas.filter((g) => g.life > 0);
