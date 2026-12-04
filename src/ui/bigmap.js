@@ -8,7 +8,17 @@ import { AF, otext, rrPath } from '../render/draw2d.js';
 import { blocks } from '../world/city.js';
 import { CELL, SEG, UNITS_PER_METER, WORLD } from '../world/layout.js';
 import { LANDMARKS } from '../world/etoile.js';
-import { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawRoute, icon, playerArrow, pois } from './minimap.js';
+import {
+  MAPC,
+  ROUTE_COLOR,
+  copDots,
+  drawCopSight,
+  drawRoute,
+  icon,
+  playerArrow,
+  pois,
+  remoteArrows,
+} from './minimap.js';
 import { closeWheel } from './wheel.js';
 
 /** Coupe un nom long en deux lignes, à l'espace ou au tiret le plus proche du milieu. */
@@ -150,6 +160,7 @@ function drawBigMap() {
   const toScreen = (wx, wy) => [x + wx * k, y + wy * k];
   for (const p of pois()) icon(...toScreen(p.x, p.y), p.icon, p.bg, p.big ? 12 : p.small ? 7 : 10);
   copDots(toScreen, 4.5);
+  remoteArrows(toScreen, 9);
   const P = pp();
   playerArrow(x + P.x * k, y + P.y * k, player.car ? player.car.a : player.a, 11);
 

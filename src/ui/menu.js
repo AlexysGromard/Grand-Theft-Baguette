@@ -5,7 +5,9 @@ import { moveKeys, onSettingsChange, setSetting, settings } from '../core/settin
 import { K, S, cam, mouse, player } from '../core/state.js';
 import { fmt } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
-import { disableSave, resetGame } from '../game/save.js';
+import { disableSave, freshOnline, resetGame } from '../game/save.js';
+import { sanitizeName } from '../game/saveFormat.js';
+import { joinOnline } from '../net/client.js';
 import { closeWheel } from './wheel.js';
 import { isThirdPerson } from '../game/view.js';
 import { requestLock } from './pointer.js';
@@ -55,10 +57,53 @@ function initTitle(save) {
     $('play').textContent = "C'est parti, mon kiki ▶";
     $('saveinfo').classList.add('hidden');
   };
-  $('play').onclick = startGame;
+  $('play').onclick = () => startGame();
+  initOnline();
 }
 
-function startGame() {
+/* ---------- multijoueur ---------- */
+const NAME_KEY = 'gtb.name';
+function initOnline() {
+  let saved = '';
+  try {
+    saved = sanitizeName(localStorage.getItem(NAME_KEY));
+  } catch {
+    /* stockage indisponible */
+  }
+  $('mpname').value = saved;
+  $('multi').onclick = () => {
+    $('multi').classList.add('hidden');
+    $('mpform').classList.remove('hidden');
+    $('mpname').focus();
+  };
+  $('mpform').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = sanitizeName($('mpname').value);
+    if (!name) {
+      $('mpmsg').textContent = 'Choisis un pseudo.';
+      return;
+    }
+    try {
+      localStorage.setItem(NAME_KEY, name);
+    } catch {
+      /* tant pis, on le redemandera */
+    }
+    $('mpjoin').disabled = true;
+    $('mpmsg').textContent = 'Connexion...';
+    try {
+      await joinOnline(name);
+    } catch (err) {
+      $('mpmsg').textContent = err.message;
+      $('mpjoin').disabled = false;
+      return;
+    }
+    freshOnline();
+    $('restart').classList.add('hidden'); // effacerait la sauvegarde solo
+    startGame(`Bienvenue en ligne, ${name} ! Tu repars de zéro.`);
+  };
+}
+
+function startGame(welcome) {
   initAudio();
   $('start').classList.add('hidden');
   S.running = true;
@@ -66,9 +111,10 @@ function startGame() {
   cam.x = player.x;
   cam.y = player.y;
   toast(
-    $('play').textContent.startsWith('Continuer')
-      ? 'Bon retour à Paname !'
-      : `Bienvenue à Paname ! Vole une caisse avec F.`,
+    welcome ||
+      ($('play').textContent.startsWith('Continuer')
+        ? 'Bon retour à Paname !'
+        : `Bienvenue à Paname ! Vole une caisse avec F.`),
   );
   S.zone = '';
 }

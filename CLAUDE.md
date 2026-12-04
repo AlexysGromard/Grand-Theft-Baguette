@@ -25,6 +25,10 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
 - `render/three/` : scène 3D. `city3d.js` construit le décor statique puis le fusionne (`staticMerge.js`) ;
   `instancing.js` gère les pools d'objets dynamiques ; `entities3d.js` les place à chaque image
+- `net/` : multijoueur côté navigateur. `protocol.js` (pur, partagé avec le serveur) valide les messages,
+  `interp.js` lisse le mouvement des autres joueurs, `client.js` gère la connexion (SDK chargé à la demande)
+- `server/` (hors `src/`) : serveur de jeu Colyseus, avec son propre `package.json` (Node 22+). `npm run server`,
+  `npm run bot` pour de faux joueurs
 - `audio/` : sons synthétisés et radio. Textes et voix de la radio et du GPS dans `radioScript.js` ; les voix sont
   des mp3 pré-générés (`public/voice/`) : après une modif de texte, `npm run voices` (Mac Apple Silicon, uv, ffmpeg)
 

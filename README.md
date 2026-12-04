@@ -20,6 +20,19 @@ npm run lint      # ESLint
 npm run format    # Prettier
 ```
 
+### Multijoueur en local
+
+Le serveur de jeu (Colyseus, Node.js 22+) est dans `server/`, avec ses propres dépendances.
+
+```bash
+npm install --prefix server   # une fois
+npm run server                # serveur de jeu sur le port 2567 (redémarre à chaque modification)
+npm run dev                   # dans un autre terminal ; Vite relaie /ws vers le serveur de jeu
+npm run bot -- 2              # facultatif : deux faux joueurs qui tournent près du point de départ
+```
+
+Sur l'écran titre, « Jouer en ligne » demande un pseudo puis rejoint l'unique partie (10 joueurs maximum). En ligne, on repart de zéro et la sauvegarde solo n'est pas touchée. Pour tester à plusieurs sur le même ordinateur, ouvrir plusieurs onglets.
+
 ## Contrôles
 
 | Mode      | Touches                                                                                                                               |

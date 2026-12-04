@@ -10,6 +10,7 @@ import { render } from './render/render.js';
 import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
 import { applyQualitySetting, qualityTick } from './render/quality.js';
+import { sendState, updRemotes } from './net/client.js';
 
 applyQualitySetting();
 initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
@@ -21,6 +22,9 @@ function frame(now) {
   last = now;
   try {
     if (!S.paused && !S.shop && !S.mapOpen) update(dt * timeScale()); // ralenti pendant la roue de sélection
+    // en ligne, les autres continuent de bouger même quand notre jeu est en pause
+    sendState(now);
+    updRemotes(now, dt);
     render();
     updRadio();
     syncPointer();

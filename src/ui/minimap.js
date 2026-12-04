@@ -14,6 +14,7 @@ import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.j
 import { rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
 import { PROPS } from '../world/props.js';
+import { remotes } from '../net/client.js';
 
 const COP_SIGHT = 650; // rayon de copsNear() dans updWanted : hors de ces cercles, la recherche retombe
 const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
@@ -234,11 +235,11 @@ function icon(x, y, emoji, bg, r = 9) {
   ctx.fillText(emoji, x, y + 0.5);
 }
 
-function playerArrow(x, y, a, size = 7) {
+function playerArrow(x, y, a, size = 7, fill = '#fff') {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(a);
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = fill;
   ctx.strokeStyle = '#000';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -287,6 +288,15 @@ function drawCopSight() {
       ctx.arc(p.x, p.y, COP_SIGHT, 0, TAU);
     }
   ctx.fill('nonzero');
+}
+
+/** Flèches des autres joueurs en ligne, à leur couleur. */
+function remoteArrows(toScreen, size, rot = 0) {
+  for (const r of remotes.values()) {
+    if (!r.view) continue;
+    const [x, y] = toScreen(r.view.x, r.view.y);
+    playerArrow(x, y, r.view.a + rot, size, r.color);
+  }
 }
 
 function copDots(toScreen, r) {
@@ -359,6 +369,7 @@ function drawMinimap(x, y, size) {
   rrPath(x, y, size, size, 9);
   ctx.clip();
   copDots(toScreen, 3);
+  remoteArrows(toScreen, 6, view.rot);
   ctx.restore();
   playerArrow(cx, cy, (car ? car.a : player.a) + view.rot, 8);
 
@@ -396,4 +407,15 @@ function drawMinimap(x, y, size) {
   ctx.stroke();
 }
 
-export { MAPC, ROUTE_COLOR, copDots, drawCopSight, drawMinimap, drawRoute, icon, playerArrow, pois };
+export {
+  MAPC,
+  ROUTE_COLOR,
+  copDots,
+  remoteArrows,
+  drawCopSight,
+  drawMinimap,
+  drawRoute,
+  icon,
+  playerArrow,
+  pois,
+};
