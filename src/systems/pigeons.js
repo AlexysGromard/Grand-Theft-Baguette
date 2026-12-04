@@ -2,7 +2,7 @@
 // Ils picorent, s'envolent quand on approche (à pied, en voiture rapide, ou au moindre coup de feu)
 // et vont se reposer plus loin, hors de vue.
 import { sfxNear } from '../core/sfx.js';
-import { S, player, pp } from '../core/state.js';
+import { S } from '../core/state.js';
 import { hyp, pick, rand, rnd } from '../core/utils.js';
 import { blocks, insideSolid, perimPos } from '../world/city.js';
 import { PROPS } from '../world/props.js';
@@ -88,12 +88,11 @@ function scare(f, tx, ty) {
 
 function updPigeons(dt) {
   if (!flocks.length) initPigeons();
-  const P = pp();
   for (const f of flocks) {
     if (!f.flying) {
       // menaces : le joueur à pied, une voiture qui roule vite, un coup de feu
       let threat = null;
-      if (!player.car && hyp(P.x - f.x, P.y - f.y) < SCARE_FOOT) threat = P;
+      for (const pl of S.players) if (!pl.car && hyp(pl.x - f.x, pl.y - f.y) < SCARE_FOOT) threat = pl;
       if (!threat)
         for (const c of S.cars)
           if (!c.parked && hyp(c.vx, c.vy) > 2.5 && hyp(c.x - f.x, c.y - f.y) < SCARE_CAR) {

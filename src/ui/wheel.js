@@ -57,7 +57,7 @@ function openWheel(kind) {
 function applyHover() {
   const it = items()[wheel.hover];
   if (!it || !it.enabled) return;
-  if (wheel.kind === 'weapon') selectWeapon(it.id);
+  if (wheel.kind === 'weapon') selectWeapon(player, it.id);
   else setStation(it.id);
 }
 
@@ -65,7 +65,7 @@ function applyHover() {
 function releaseWheel(kind) {
   if (!wheel || wheel.kind !== kind) return;
   const tap = performance.now() - wheel.openedAt < TAP_MS && !wheel.moved;
-  if (tap) kind === 'weapon' ? cycleWeapon(1) : cycleStation();
+  if (tap) kind === 'weapon' ? cycleWeapon(player, 1) : cycleStation();
   else applyHover();
   wheel = null;
 }

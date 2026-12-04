@@ -1,6 +1,6 @@
 // Bateaux-mouches et péniches sur la Seine : ils vont et viennent en passant sous les ponts.
 // À pied, on saute sur un bateau depuis un pont ou un quai bas (Espace), et on en redescend sur un quai bas.
-import { player } from '../core/state.js';
+import { S, player } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 import { ORIGIN, WORLD } from '../world/layout.js';
 import { STRIPS, WATER_Y } from '../world/quais.js';
@@ -38,44 +38,44 @@ function boatBelow(x, y, reach) {
 }
 
 /** Où sauter depuis la position du joueur à pied : { boat } pour monter, { strip } pour descendre, sinon null. */
-function jumpTarget() {
-  if (player.car) return null;
-  if (player.boat) {
-    const s = STRIPS.find((q) => Math.abs((q.y0 + q.y1) / 2 - player.y) < 180);
+function jumpTarget(pl) {
+  if (pl.car) return null;
+  if (pl.boat) {
+    const s = STRIPS.find((q) => Math.abs((q.y0 + q.y1) / 2 - pl.y) < 180);
     return s ? { strip: s } : null;
   }
-  if (player.low) return 'quai'; // sur un quai bas : un bateau qui longe le quai
-  return bridgeAt(player.x, player.y) ? 'pont' : null;
+  if (pl.low) return 'quai'; // sur un quai bas : un bateau qui longe le quai
+  return bridgeAt(pl.x, pl.y) ? 'pont' : null;
 }
-function boatToBoard() {
-  const t = jumpTarget();
+function boatToBoard(pl) {
+  const t = jumpTarget(pl);
   if (!t || t.strip) return null;
-  return boatBelow(player.x, player.y, t === 'pont' ? 8 : 150);
+  return boatBelow(pl.x, pl.y, t === 'pont' ? 8 : 150);
 }
 
 /** Espace à pied : sauter sur un bateau ou en redescendre. Renvoie le message à afficher, ou null. */
-function jumpBoat() {
-  const t = jumpTarget();
+function jumpBoat(pl = player) {
+  const t = jumpTarget(pl);
   if (t && t.strip) {
-    player.boat = null;
-    player.y = (t.strip.y0 + t.strip.y1) / 2;
-    player.low = true;
+    pl.boat = null;
+    pl.y = (t.strip.y0 + t.strip.y1) / 2;
+    pl.low = true;
     return '🦶 Sur le quai !';
   }
-  const b = boatToBoard();
+  const b = boatToBoard(pl);
   if (!b) return null;
-  player.boat = b;
-  player.low = false;
-  player.x = Math.max(b.x - b.len / 2 + 16, Math.min(b.x + b.len / 2 - 16, player.x));
-  player.y = b.y;
+  pl.boat = b;
+  pl.low = false;
+  pl.x = Math.max(b.x - b.len / 2 + 16, Math.min(b.x + b.len / 2 - 16, pl.x));
+  pl.y = b.y;
   return b.kind === 'peniche' ? '⛴️ À bord de la péniche !' : '📸 À bord du bateau-mouche !';
 }
 
 /** Texte d'aide à afficher, ou ''. */
-function boatHint() {
-  if (player.car) return '';
-  if (player.boat) return jumpTarget() ? 'Espace — Sauter sur le quai' : '';
-  const b = boatToBoard();
+function boatHint(pl = player) {
+  if (pl.car) return '';
+  if (pl.boat) return jumpTarget(pl) ? 'Espace — Sauter sur le quai' : '';
+  const b = boatToBoard(pl);
   return b ? `Espace — Sauter sur ${b.kind === 'peniche' ? 'la péniche' : 'le bateau-mouche'}` : '';
 }
 
@@ -85,21 +85,24 @@ function updBoats(dt) {
     b.x += dx;
     if (b.x > WORLD + MARGIN) b.x = -MARGIN;
     if (b.x < -MARGIN) b.x = WORLD + MARGIN;
-    if (player.boat !== b) continue;
-    if (b.x < ORIGIN || b.x > WORLD - ORIGIN) {
-      // le bateau quitte Paris : on dépose le joueur sur le quai bas le plus proche
-      const s = STRIPS.reduce((q, r) =>
-        Math.abs((r.y0 + r.y1) / 2 - player.y) < Math.abs((q.y0 + q.y1) / 2 - player.y) ? r : q,
-      );
-      player.boat = null;
-      player.low = true;
-      player.y = (s.y0 + s.y1) / 2;
-      continue;
-    }
-    // le joueur est porté, et reste sur le pont du bateau
-    player.x = Math.max(b.x - b.len / 2 + 14, Math.min(b.x + b.len / 2 - 14, player.x + dx));
-    player.y = Math.max(b.y - b.w / 2 + 8, Math.min(b.y + b.w / 2 - 8, player.y));
+    for (const pl of S.players) carry(pl, b, dx);
   }
+}
+/** Le joueur à bord est porté par le bateau, et reste sur son pont. */
+function carry(pl, b, dx) {
+  if (pl.boat !== b) return;
+  if (b.x < ORIGIN || b.x > WORLD - ORIGIN) {
+    // le bateau quitte Paris : on dépose le joueur sur le quai bas le plus proche
+    const s = STRIPS.reduce((q, r) =>
+      Math.abs((r.y0 + r.y1) / 2 - pl.y) < Math.abs((q.y0 + q.y1) / 2 - pl.y) ? r : q,
+    );
+    pl.boat = null;
+    pl.low = true;
+    pl.y = (s.y0 + s.y1) / 2;
+    return;
+  }
+  pl.x = Math.max(b.x - b.len / 2 + 14, Math.min(b.x + b.len / 2 - 14, pl.x + dx));
+  pl.y = Math.max(b.y - b.w / 2 + 8, Math.min(b.y + b.w / 2 - 8, pl.y));
 }
 
 const deckY = (b) => WATER_Y + b.deck;

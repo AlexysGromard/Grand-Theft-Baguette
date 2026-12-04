@@ -46,7 +46,7 @@ const ITEMS = {
       d: '+25 PV. Pur beurre, évidemment.',
       p: 1.5,
       f: () => {
-        heal(25);
+        heal(player, 25);
       },
     },
     {
@@ -54,7 +54,7 @@ const ITEMS = {
       d: '+50 PV. (Ou chocolatine, on va pas se battre.)',
       p: 1.8,
       f: () => {
-        heal(50);
+        heal(player, 50);
       },
     },
   ],
@@ -71,7 +71,7 @@ const ITEMS = {
       d: "+5 PV et une blague nulle sur l'emballage.",
       p: 0.2,
       f: () => {
-        heal(5);
+        heal(player, 5);
         return pick(JOKES);
       },
     },
@@ -170,7 +170,7 @@ const ITEMS = {
       f: () => {
         const c = player.car;
         const v = Math.round((PRICE[c.model] || 300) * (0.4 + (0.6 * c.hp) / 100) * (c.tuned ? 1.3 : 1));
-        exitCar();
+        exitCar(player);
         c.remove = true;
         player.money += v;
         obj('revente');
@@ -206,7 +206,7 @@ const ITEMS = {
       d: '+60 PV.',
       p: 7,
       f: () => {
-        heal(60);
+        heal(player, 60);
         obj('grec');
       },
     },
@@ -215,7 +215,7 @@ const ITEMS = {
       d: '+10 PV, la bouche en feu.',
       p: 0.5,
       f: () => {
-        heal(10);
+        heal(player, 10);
       },
     },
     {
@@ -223,7 +223,7 @@ const ITEMS = {
       d: '+15 PV.',
       p: 2,
       f: () => {
-        heal(15);
+        heal(player, 15);
       },
     },
     {
@@ -233,7 +233,7 @@ const ITEMS = {
       job: true,
       f: () => {
         if (S.job) return "!T'as déjà une livraison en cours.";
-        startJob();
+        startJob(player);
         return 'Commande en main ! Suis le GPS. 🛵';
       },
     },

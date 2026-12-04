@@ -1,6 +1,6 @@
 // Objets à ramasser : billets, merguez, munitions.
 import { sfxCoin } from '../core/sfx.js';
-import { S, player, pp } from '../core/state.js';
+import { S, posOf } from '../core/state.js';
 import { rand, ri, rnd } from '../core/utils.js';
 import { heal } from '../entities/player.js';
 import { popText } from './effects.js';
@@ -25,27 +25,30 @@ function spawnWorldCash() {
   });
 }
 function updPickups(dt) {
-  const P = pp(),
-    r = player.car ? 30 : 20;
   for (const k of S.pickups) {
     k.t += dt;
     k.life -= dt;
-    if (!S.over && Math.abs(k.x - P.x) < r && Math.abs(k.y - P.y) < r) {
+    const pl = S.players.find((q) => {
+      const P = posOf(q),
+        r = q.car ? 30 : 20;
+      return !q.over && Math.abs(k.x - P.x) < r && Math.abs(k.y - P.y) < r;
+    });
+    if (pl) {
       k.life = 0;
       if (k.kind === 'cash') {
-        player.money += k.v;
+        pl.money += k.v;
         popText(k.x, k.y - 10, `+${k.v} €`, '#7fe08a');
         sfxCoin();
       } else if (k.kind === 'merguez') {
-        heal(15);
+        heal(pl, 15);
         popText(k.x, k.y - 10, 'Merguez ! +15 PV', '#ffb26b');
         sfxCoin();
       } else if (k.kind === 'ammo') {
-        if (player.owned.pistol) {
-          player.ammo.pistol += k.v;
+        if (pl.owned.pistol) {
+          pl.ammo.pistol += k.v;
           popText(k.x, k.y - 10, `+${k.v} balles`, '#ffd93b');
         } else {
-          player.money += 10;
+          pl.money += 10;
           popText(k.x, k.y - 10, '+10 €', '#7fe08a');
         }
         sfxCoin();

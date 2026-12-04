@@ -1,10 +1,11 @@
 // Piétons : civils, manifestants, CRS et policiers.
 import { sfxGun, sfxHit } from '../core/sfx.js';
-import { M, S, player, pp, viewR } from '../core/state.js';
+import { M, S, nearestPlayer, posOf, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd, TAU } from '../core/utils.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { navTarget } from '../world/navigation.js';
 import { carDamage } from './vehicles.js';
+import { chased } from './police.js';
 import { popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
 import { PARVIS_WALK, blocks, collideCircle, nearestBlock, nearestS, perimPos } from '../world/city.js';
@@ -166,7 +167,8 @@ function copsNear(e, r) {
       return true;
   return false;
 }
-function hitPed(p, dmg, kx, ky, src, kt) {
+/** src : 'player', 'cop', 'car' ou 'boom' ; by : le joueur responsable, s'il y en a un. */
+function hitPed(p, dmg, kx, ky, src, kt, by = null) {
   if (p.state === 'dead') return;
   const alive = p.hp > 0;
   p.hp -= p.type === 'crs' ? dmg * 0.6 : dmg;
@@ -181,23 +183,25 @@ function hitPed(p, dmg, kx, ky, src, kt) {
   if (alive && p.hp <= 0) {
     if (p.type === 'civ') spawnPickup(p.x, p.y, 'cash', ri(15, 60));
     else if (p.type === 'manif') spawnPickup(p.x, p.y, rnd() < 0.5 ? 'merguez' : 'cash', ri(3, 12));
-    else if (p.type === 'cop')
-      spawnPickup(p.x, p.y, player.owned.pistol ? 'ammo' : 'cash', player.owned.pistol ? 8 : 20);
-    else spawnPickup(p.x, p.y, 'cash', 40);
+    else if (p.type === 'cop') {
+      const armed = (by || nearestPlayer(p.x, p.y))?.owned.pistol;
+      spawnPickup(p.x, p.y, armed ? 'ammo' : 'cash', armed ? 8 : 20);
+    } else spawnPickup(p.x, p.y, 'cash', 40);
   }
-  if (src === 'player') {
+  if (src === 'player' && by) {
     if (p.type === 'cop' || p.type === 'crs') {
-      if (p.type === 'crs') S.crsAngry = 1500;
-      if (S.lawHitCd <= 0) {
+      if (p.type === 'crs') by.crsAngry = 1500;
+      if (by.lawHitCd <= 0) {
         addWanted(
+          by,
           p.hp <= 0 ? 2 : 1,
           p.hp <= 0 ? 'Agent à terre ! Toutes les unités !' : "Agression d'un agent !",
         );
-        S.lawHitCd = 40;
+        by.lawHitCd = 40;
       }
     } else if (alive && p.hp <= 0) {
-      if (copsNear(p, 600)) addWanted(1, 'Un agent a tout vu !');
-      else if (rnd() < 0.3) addWanted(1, 'Un témoin a appelé le 17 !');
+      if (copsNear(p, 600)) addWanted(by, 1, 'Un agent a tout vu !');
+      else if (rnd() < 0.3) addWanted(by, 1, 'Un témoin a appelé le 17 !');
     }
     if (p.type === 'manif')
       for (const q of S.peds)
@@ -306,7 +310,8 @@ function updCiv(p, dt) {
           break;
         }
     if (tx !== null) scare(p, tx, ty);
-    else if (!fl && rnd() < 0.002 * dt && hyp(player.x - p.x, player.y - p.y) < 300) say(p, pick(CIV_IDLE));
+    else if (!fl && rnd() < 0.002 * dt && S.players.some((pl) => hyp(pl.x - p.x, pl.y - p.y) < 300))
+      say(p, pick(CIV_IDLE));
   }
 }
 function updManif(p, dt) {
@@ -355,13 +360,17 @@ function updManif(p, dt) {
 }
 function updCrs(p, dt) {
   if (p.van) {
-    if (S.wanted === 0) leave(p, dt);
+    if (!chased(p)) leave(p, dt);
     else chaseP(p, dt, 1.7);
     return;
   }
-  const P = pp(),
-    dP = hyp(P.x - p.x, P.y - p.y);
-  if (S.crsAngry > 0 || (S.wanted >= 3 && dP < 650)) {
+  // la ligne de CRS charge le joueur qui les a provoqués, ou un joueur très recherché qui passe près
+  const angry = nearestPlayer(p.x, p.y, (q) => {
+    const P = posOf(q);
+    return q.crsAngry > 0 || (q.wanted >= 3 && hyp(P.x - p.x, P.y - p.y) < 650);
+  });
+  if (angry) {
+    p.target = angry;
     p.state = 'chase';
     chaseP(p, dt, 1.7);
     return;
@@ -383,11 +392,16 @@ function updCrs(p, dt) {
   collideCircle(p, 0, 0, 7);
 }
 function updCop(p, dt) {
-  if (S.wanted === 0) leave(p, dt);
+  if (!chased(p)) leave(p, dt);
   else chaseP(p, dt, 1.95);
 }
 function leave(p, dt) {
-  const P = pp(),
+  const pl = nearestPlayer(p.x, p.y);
+  if (!pl) {
+    p.remove = true;
+    return;
+  }
+  const P = posOf(pl),
     dx = p.x - P.x,
     dy = p.y - P.y,
     d = hyp(dx, dy) || 1;
@@ -399,11 +413,12 @@ function leave(p, dt) {
   if (d > 1100) p.remove = true;
 }
 function chaseP(p, dt, spd) {
-  if (S.over) {
+  const pl = p.target;
+  if (!pl || pl.over) {
     p.moving = false;
     return;
   }
-  const P = pp(),
+  const P = posOf(pl),
     nav = navTarget(p, P),
     tx = nav ? nav.x : P.x,
     ty = nav ? nav.y : P.y,
@@ -411,7 +426,7 @@ function chaseP(p, dt, spd) {
     dy = ty - p.y,
     d = hyp(dx, dy),
     dP = hyp(P.x - p.x, P.y - p.y);
-  if (dP > (player.car ? 28 : 15) && d > 1) {
+  if (dP > (pl.car ? 28 : 15) && d > 1) {
     p.x += (dx / d) * spd * dt;
     p.y += (dy / d) * spd * dt;
     p.moving = true;
@@ -422,17 +437,17 @@ function chaseP(p, dt, spd) {
   if (p.type === 'crs') {
     if (dP < 24 && p.cd <= 0) {
       p.cd = 55;
-      if (player.car) carDamage(player.car, 4);
+      if (pl.car) carDamage(pl.car, 4);
       else {
-        hurtPlayer(9);
-        popText(player.x, player.y - 16, 'MATRAQUE !', '#ff6b6b');
+        hurtPlayer(pl, 9);
+        popText(pl.x, pl.y - 16, 'MATRAQUE !', '#ff6b6b');
       }
       sfxHit();
-    } else if (S.wanted >= 3 && dP < 380 && dP > 100 && p.cd <= 0 && rnd() < 0.02 * dt) {
+    } else if (pl.wanted >= 3 && dP < 380 && dP > 100 && p.cd <= 0 && rnd() < 0.02 * dt) {
       throwNade(p.x, p.y, P.x + rand(-30, 30), P.y + rand(-30, 30));
       p.cd = 120;
     }
-  } else if (S.wanted >= 3 && dP < 360 && p.cd <= 0 && !nav) {
+  } else if (pl.wanted >= 3 && dP < 360 && p.cd <= 0 && !nav) {
     p.cd = rand(55, 85);
     const a = Math.atan2(P.y - p.y, P.x - p.x) + rand(-0.13, 0.13);
     spawnBullet(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, a, 12, 'cop', 9);

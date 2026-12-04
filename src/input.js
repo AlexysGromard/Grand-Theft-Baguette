@@ -51,9 +51,9 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code))
     e.preventDefault();
   if (e.repeat) return;
-  if (e.code === 'KeyE') interact();
-  if (/^Digit[1-4]$/.test(e.code)) selectWeapon(WEAP[+e.code.slice(5) - 1]);
-  if (e.code === 'KeyF') vehicleAction();
+  if (e.code === 'KeyE') interact(player);
+  if (/^Digit[1-4]$/.test(e.code)) selectWeapon(player, WEAP[+e.code.slice(5) - 1]);
+  if (e.code === 'KeyF') vehicleAction(player);
   if (e.code === 'Space' && !player.car && S.running && !S.over) {
     const said = jumpBoat();
     if (said) toast(said);
@@ -65,7 +65,7 @@ addEventListener('keydown', (e) => {
     if (wantLock()) requestLock(); // la touche est un geste du joueur : on peut capturer la souris
   }
   if (e.code === 'KeyC' && player.car && S.running) view.lookBack = true; // regarder derrière (maintenu)
-  if (e.code === 'KeyH' && player.car && S.running) honkPlayer();
+  if (e.code === 'KeyH' && player.car && S.running) honkPlayer(player);
   if (e.code === 'KeyR' && player.car && S.running && !S.over) openWheel('radio');
   if ((e.code === 'KeyP' || e.code === 'Escape') && S.running && !S.over) setPaused(true);
   if (k === 'm' && S.running) {
@@ -140,7 +140,7 @@ cv.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
-    if (S.running && !S.mapOpen) cycleWeapon(e.deltaY > 0 ? 1 : -1);
+    if (S.running && !S.mapOpen) cycleWeapon(player, e.deltaY > 0 ? 1 : -1);
   },
   { passive: false },
 );

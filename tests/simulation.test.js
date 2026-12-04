@@ -1,8 +1,10 @@
 // La simulation tourne sans navigateur : c'est ce qui permettra au serveur de faire vivre la ville.
 import { describe, expect, it, vi } from 'vitest';
+import { RC } from '../src/world/layout.js';
+import { SHOPS } from '../src/world/places.js';
 
 /** Charge une simulation neuve (modules rechargés), seedée, et la fait tourner `steps` pas fixes (1/120 s). */
-async function simulate(seed, steps, script = () => {}) {
+async function simulate(seed, steps, script = () => {}, setup = () => {}) {
   vi.resetModules();
   const utils = await import('../src/core/utils.js');
   utils.setRandom(utils.mulberry(seed));
@@ -11,6 +13,7 @@ async function simulate(seed, steps, script = () => {}) {
   const player = await import('../src/entities/player.js');
   sim.respawnWorld();
   state.S.running = true;
+  setup(state, player);
   for (let i = 0; i < steps; i++) {
     script(i, state, player);
     sim.update(sim.STEP);
@@ -50,7 +53,7 @@ describe('simulation hors navigateur', () => {
         car = S.cars.find((c) => c.parked && !c.wreck);
         p.x = car.x;
         p.y = car.y;
-        actions.vehicleAction();
+        actions.vehicleAction(p);
         expect(p.car).toBe(car);
         start = { x: car.x, y: car.y };
       }
@@ -82,5 +85,104 @@ describe('simulation hors navigateur', () => {
     expect(b).toEqual(a);
     const c = snapshot(await simulate(8, 600));
     expect(c).not.toEqual(a);
+  });
+});
+
+describe('plusieurs joueurs dans la même simulation', () => {
+  // un second joueur au milieu d'une rue, loin du premier
+  const two = ({ S, makePlayer }) => {
+    const other = makePlayer(RC(8) - 300, RC(6));
+    S.players.push(other);
+    return other;
+  };
+
+  it('chacun bouge avec ses propres commandes, et la ville vit autour des deux', async () => {
+    let other, start;
+    const state = await simulate(
+      3,
+      1200,
+      (i) => {
+        other.cmd.fwd = 1;
+        other.cmd.mx = 1;
+      },
+      (st) => {
+        other = two(st);
+        start = { me: [st.player.x, st.player.y], other: [other.x, other.y] };
+      },
+    );
+    const { S, player } = state;
+    expect([player.x, player.y]).toEqual(start.me);
+    expect(other.x).toBeGreaterThan(start.other[0] + 300);
+    const near = (pl, list) => list.filter((e) => Math.hypot(e.x - pl.x, e.y - pl.y) < 1200).length;
+    expect(near(other, S.peds)).toBeGreaterThan(5);
+    expect(near(other, S.cars)).toBeGreaterThan(5);
+    expect(near(player, S.peds)).toBeGreaterThan(5);
+  });
+
+  it('les étoiles, la police et les messages ne concernent que le joueur recherché', async () => {
+    let other,
+      seen = false;
+    await simulate(
+      4,
+      2400,
+      (i, { S, player }) => {
+        const cops = S.cars.filter((c) => c.cop);
+        if (cops.length) seen = true;
+        expect(cops.every((c) => c.target === other)).toBe(true);
+        expect(player.wanted).toBe(0);
+      },
+      (st, actions) => {
+        other = two(st);
+        actions.addWanted(other, 2, 'Test');
+        expect(other.wanted).toBe(2);
+        expect(other.toasts.some((t) => t.s.includes('Test'))).toBe(true);
+        expect(st.player.toasts.some((t) => t.s.includes('Test'))).toBe(false);
+      },
+    );
+    expect(seen).toBe(true);
+  });
+
+  it('un joueur meurt et réapparaît seul, sans toucher aux autres', async () => {
+    let other;
+    const { player } = await simulate(
+      5,
+      600,
+      (i, st, actions) => {
+        if (i === 10) {
+          actions.hurtPlayer(other, 999);
+          expect(other.over?.type).toBe('dead');
+          expect(st.player.over).toBe(null);
+        }
+      },
+      (st) => {
+        other = two(st);
+        other.money = 500;
+      },
+    );
+    const hospital = SHOPS.find((s) => s.kind === 'hopital');
+    expect(other.over).toBe(null);
+    expect([other.x, other.y]).toEqual([hospital.dx, hospital.dy]);
+    expect(other.hp).toBe(100);
+    expect(other.money).toBe(400);
+    expect(player.over).toBe(null);
+    expect(player.hp).toBe(100);
+  });
+
+  it('on ne monte pas dans la voiture conduite par un autre joueur', async () => {
+    await simulate(
+      6,
+      1,
+      () => {},
+      (st, actions) => {
+        const other = two(st),
+          car = st.S.cars.find((c) => c.parked && !c.wreck);
+        other.x = st.player.x = car.x;
+        other.y = st.player.y = car.y;
+        actions.vehicleAction(other);
+        expect(other.car).toBe(car);
+        actions.vehicleAction(st.player);
+        expect(st.player.car).not.toBe(car);
+      },
+    );
   });
 });

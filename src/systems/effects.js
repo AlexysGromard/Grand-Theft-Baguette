@@ -1,6 +1,6 @@
 // Projectiles, lacrymos, particules et textes flottants.
 import { sfxNear } from '../core/sfx.js';
-import { S, player, pp } from '../core/state.js';
+import { S } from '../core/state.js';
 import { hyp, rand, rnd } from '../core/utils.js';
 import { hitPed } from '../entities/peds.js';
 import { addWanted, hurtPlayer } from '../entities/player.js';
@@ -8,8 +8,9 @@ import { carCircles, carDamage, wake } from '../entities/vehicles.js';
 import { insideSolid } from '../world/city.js';
 
 /* projectiles & effets */
-function spawnBullet(x, y, a, sp, owner, dmg, life) {
-  S.bullets.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: life || 45, owner, dmg });
+/** owner : 'player' ou 'cop' ; by : le joueur qui a tiré. */
+function spawnBullet(x, y, a, sp, owner, dmg, life, by = null) {
+  S.bullets.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: life || 45, owner, dmg, by });
 }
 function updBullets(dt) {
   for (const b of S.bullets) {
@@ -25,7 +26,7 @@ function updBullets(dt) {
         if (p.state === 'dead') continue;
         if (b.owner === 'cop' && (p.type === 'cop' || p.type === 'crs')) continue;
         if (Math.abs(p.x - b.x) < 10 && Math.abs(p.y - b.y) < 10 && hyp(p.x - b.x, p.y - b.y) < 10) {
-          hitPed(p, b.dmg, b.vx * 0.25, b.vy * 0.25, b.owner === 'player' ? 'player' : 'cop', 14);
+          hitPed(p, b.dmg, b.vx * 0.25, b.vy * 0.25, b.owner === 'player' ? 'player' : 'cop', 14, b.by);
           b.life = 0;
           break;
         }
@@ -33,18 +34,18 @@ function updBullets(dt) {
       if (b.life <= 0) break;
       for (const c of S.cars) {
         if (c.wreck) continue;
-        if (b.owner === 'player' && c === player.car) continue;
+        if (b.by && c === b.by.car) continue;
         if (b.owner === 'cop' && c.cop) continue;
         if (Math.abs(c.x - b.x) < 30 && Math.abs(c.y - b.y) < 30) {
           const q = carCircles(c);
           const r = c.m.w / 2 + 1;
           if (hyp(q[0][0] - b.x, q[0][1] - b.y) < r || hyp(q[1][0] - b.x, q[1][1] - b.y) < r) {
             if (c.ai) wake(c);
-            if (b.owner === 'player') {
-              c.lastHitBy = 'player';
-              if (c.cop && S.lawHitCd <= 0) {
-                addWanted(1, 'Tirs sur un véhicule de police !');
-                S.lawHitCd = 60;
+            if (b.by) {
+              c.lastHitBy = b.by;
+              if (c.cop && b.by.lawHitCd <= 0) {
+                addWanted(b.by, 1, 'Tirs sur un véhicule de police !');
+                b.by.lawHitCd = 60;
               }
             }
             carDamage(c, b.dmg * 0.35);
@@ -55,11 +56,14 @@ function updBullets(dt) {
         }
       }
       if (b.life <= 0) break;
-      if (b.owner === 'cop' && !player.car && hyp(player.x - b.x, player.y - b.y) < 10) {
-        hurtPlayer(b.dmg);
-        b.life = 0;
-        S.hurtT = 15;
-      }
+      if (b.owner === 'cop')
+        for (const pl of S.players)
+          if (!pl.car && !pl.over && hyp(pl.x - b.x, pl.y - b.y) < 10) {
+            hurtPlayer(pl, b.dmg);
+            b.life = 0;
+            pl.hurtT = 15;
+            break;
+          }
     }
     b.life -= dt;
   }
@@ -79,16 +83,15 @@ function updNades(dt) {
   S.nades = S.nades.filter((n) => !n.done);
 }
 function updGas(dt) {
-  S.gasOn = Math.max(0, S.gasOn - dt);
   for (const g of S.gas) {
     g.life -= dt;
     g.r += (g.max - g.r) * 0.03 * dt;
-    const P = pp();
-    if (!player.car && hyp(P.x - g.x, P.y - g.y) < g.r) {
-      S.gasOn = 10;
-      hurtPlayer(0.05 * dt, true);
-      if (rnd() < 0.015 * dt) popText(P.x, P.y - 18, '*kof kof*', '#c9f29b');
-    }
+    for (const pl of S.players)
+      if (!pl.car && !pl.over && hyp(pl.x - g.x, pl.y - g.y) < g.r) {
+        pl.gasOn = 10;
+        hurtPlayer(pl, 0.05 * dt, true);
+        if (rnd() < 0.015 * dt) popText(pl.x, pl.y - 18, '*kof kof*', '#c9f29b');
+      }
   }
   S.gas = S.gas.filter((g) => g.life > 0);
 }

@@ -17,7 +17,9 @@ const OBJ = [
   { id: 'livraison', t: 'Fais une livraison pour le grec', r: 100 },
   { id: 'revente', t: 'Revends une caisse volée au garage', r: 100 },
 ];
-function obj(id) {
+// Les objectifs sont ceux du joueur local (solo) ; en ligne, chacun aura les siens (#69).
+function obj(id, pl = player) {
+  if (pl !== player) return;
   const o = OBJ.find((o) => o.id === id);
   if (!o || o.done) return;
   o.done = true;
@@ -29,39 +31,42 @@ function obj(id) {
     bigMsg('PARISIEN CERTIFIÉ', 'Tous les objectifs sont faits. Tu râles déjà comme un pro.', '#7fe08a', 300);
   }
 }
-function toast(s) {
-  S.toasts.push({ s, t: 260 });
-  if (S.toasts.length > 5) S.toasts.shift();
+/** Message en bas de l'écran du joueur `pl` (le joueur local par défaut). */
+function toast(s, pl = player) {
+  pl.toasts.push({ s, t: 260 });
+  if (pl.toasts.length > 5) pl.toasts.shift();
 }
-function bigMsg(t, s, c, d) {
-  S.big = { t, s, c, life: d || 170, max: d || 170 };
+function bigMsg(t, s, c, d, pl = player) {
+  pl.big = { t, s, c, life: d || 170, max: d || 170 };
 }
-function flashed(kmh, lim) {
+function flashed(pl, kmh, lim) {
   const ex = kmh - lim,
     pts = ex < 20 ? 1 : ex < 30 ? 2 : ex < 40 ? 3 : ex < 50 ? 4 : 6,
     fine = ex < 50 ? 135 : 1500;
-  const paid = Math.min(player.money, fine);
-  player.money -= paid;
-  player.permis = Math.max(0, player.permis - pts);
-  S.flash = 1;
+  const paid = Math.min(pl.money, fine);
+  pl.money -= paid;
+  pl.permis = Math.max(0, pl.permis - pts);
+  pl.flash = 1;
   sfxFlash();
   bigMsg(
     '📸 FLASHÉ !',
     `${Math.round(kmh)} km/h au lieu de ${lim} — −${pts} pt${pts > 1 ? 's' : ''}, −${fine} €`,
     '#fff',
     150,
+    pl,
   );
-  obj('flash');
-  if (player.permis <= 0) {
-    player.permis = 12;
+  obj('flash', pl);
+  if (pl.permis <= 0) {
+    pl.permis = 12;
     setTimeout(() => {
       bigMsg(
         'PERMIS ANNULÉ',
         'Conduite sans permis : les flics arrivent. (Tu repasseras le code en ligne.)',
         '#ef4135',
         200,
+        pl,
       );
-      if (S.wanted < 2) addWanted(2 - S.wanted, 'Conduite sans permis !');
+      if (pl.wanted < 2) addWanted(pl, 2 - pl.wanted, 'Conduite sans permis !');
     }, 1300);
   }
 }

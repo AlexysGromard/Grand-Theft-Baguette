@@ -639,7 +639,7 @@ function sync3D() {
       });
   });
   for (let i = S.nades.length; i < nadePool.length; i++) nadePool[i].visible = false;
-  const nd = nearDoor(),
+  const nd = nearDoor(player),
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
   waterTex.offset.x = S.time * 0.0009; // la Seine coule vers l'ouest
   waterTex.offset.y = Math.sin(S.time * 0.004) * 0.02;
