@@ -72,6 +72,22 @@ La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu
 
 Le rendu a été calé à l'origine sur three.js r128. Pour garder exactement le même look, `src/render/three/engine.js` désactive la gestion des couleurs introduite en r152 et compense les intensités lumineuses physiques de r155 (× π).
 
+## Radio et voix
+
+L'autoradio a trois stations : Radio Musette (valse synthétisée en direct), Paname Info (titres, trafic, fausses pubs, flash spécial quand on est recherché) et Allô Paname (libre antenne). Les textes et les voix qui les lisent sont dans `src/audio/radioScript.js`.
+
+Les voix ne sont pas synthétisées dans le navigateur : elles sont générées à l'avance en mp3 dans `public/voice/` (~4 Mo), puis passées dans un filtre de poste radio ou de téléphone (`src/audio/radio.js`). Après avoir modifié un texte ou une voix :
+
+```bash
+npm run voices   # Mac Apple Silicon, uv et ffmpeg ; télécharge les modèles (~4,5 Go) la première fois
+```
+
+Le script ne génère que les répliques nouvelles ou modifiées, et supprime les fichiers devenus inutiles. Un test vérifie que chaque réplique a son fichier.
+
+Chaque personnage est décrit en texte dans `VOICES` (âge, ton, débit) ; Qwen3-TTS en tire une voix de référence, gardée dans `tools/voices/`, qui lit ensuite toutes ses répliques.
+
+**Crédits des voix** (détail dans `public/voice/CREDITS.txt`) : [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) pour la présentatrice (Apache 2.0, voix entraînée sur la SIWIS French Speech Synthesis Database, CC BY 4.0) et [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) pour les autres (Apache 2.0).
+
 ## Performances
 
 Le rendu est pensé pour rester léger quand on ajoutera des décors :

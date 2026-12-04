@@ -25,7 +25,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
 - `render/three/` : scène 3D. `city3d.js` construit le décor statique puis le fusionne (`staticMerge.js`) ;
   `instancing.js` gère les pools d'objets dynamiques ; `entities3d.js` les place à chaque image
-- `audio/` : sons synthétisés et radio
+- `audio/` : sons synthétisés et radio. Textes et voix de la radio et du GPS dans `radioScript.js` ; les voix sont
+  des mp3 pré-générés (`public/voice/`) : après une modif de texte, `npm run voices` (Mac Apple Silicon, uv, ffmpeg)
 
 ## Règles du projet
 
