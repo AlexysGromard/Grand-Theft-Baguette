@@ -83,7 +83,18 @@ function pedLook(p) {
  * c, p : changements ; k : nouveaux objets à ramasser ; g : identifiants sortis de la vue ; b : bateaux.
  */
 function snapshotFor(view, P, S, boats, t) {
-  const out = { t, nc: [], np: [], c: [], p: [], k: [], g: [], b: boats.map((b) => q(b.x)) };
+  // full : premier envoi depuis une vue vierge, il contient tout ce qui entoure le joueur
+  const out = {
+    t,
+    full: view.known.size === 0,
+    nc: [],
+    np: [],
+    c: [],
+    p: [],
+    k: [],
+    g: [],
+    b: boats.map((b) => q(b.x)),
+  };
   const seen = new Set();
   const near = (e) =>
     Math.abs(e.x - P.x) < VIEW && Math.abs(e.y - P.y) < VIEW && Math.hypot(e.x - P.x, e.y - P.y) < VIEW;

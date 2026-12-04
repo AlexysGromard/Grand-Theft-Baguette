@@ -63,12 +63,24 @@ class ParisRoom extends Room {
       commandFromClient(pl, v);
       // position impossible : le joueur est remis là où le serveur l'a vu en dernier
       if (fix) client.send('pos', fix);
-      // la voiture affichée chez les autres est celle que le serveur a donnée, pas celle que le client annonce
-      const pub = { ...v, x: pl.x, y: pl.y, car: pl.car?.model || '', color: pl.car?.color || '' };
-      delete pub.vx; // la vitesse et le tir ne servent qu'au serveur
-      delete pub.vy;
-      delete pub.fire;
-      Object.assign(p, pub);
+      // ce que voient les autres vient du serveur (voiture, arme, mort), pas de ce que le client annonce
+      Object.assign(p, {
+        t: v.t,
+        x: pl.x,
+        y: pl.y,
+        a: v.a,
+        car: pl.car?.model || '',
+        color: pl.car?.color || '',
+        weapon: pl.weapon,
+        moving: v.moving,
+        dead: pl.over?.type === 'dead',
+        low: v.low,
+      });
+    },
+    // le navigateur a perdu le fil : il veut toute la ville autour de lui
+    sync(client) {
+      const pl = this.sims.get(client.sessionId);
+      if (pl) resetView(pl);
     },
     // achat de l'article i dans la boutique où se trouve le joueur
     buy(client, i) {

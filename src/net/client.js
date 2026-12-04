@@ -26,6 +26,7 @@ const remotes = new Map();
 let room = null;
 let lastSend = 0;
 let lastCarAsk = 0;
+let lastSync = 0;
 let firing = false; // un clic bref entre deux envois compte quand même
 let usedColors = 0;
 
@@ -118,7 +119,11 @@ async function connect(token) {
   leaveCar(); // nouvelle session : le serveur nous connaît à pied
   resetMirror();
   r.onMessage('w', (m) => {
-    applySnapshot(m, performance.now());
+    const now = performance.now();
+    if (applySnapshot(m, now) && now - lastSync > 1000) {
+      lastSync = now;
+      r.send('sync');
+    }
     // sorti de voiture par le serveur (mort, arrestation)
     if (player.car && m?.me?.car === 0) leaveCar();
     emit('personal');

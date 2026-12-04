@@ -30,6 +30,34 @@ describe('serveur : déplacements envoyés par les navigateurs', { timeout: 30_0
     expect(pl.x).toBe(x + 10);
   });
 
+  it('un tricheur qui multiplie les messages ne va pas plus vite qu en courant', () => {
+    const { pl } = besideParkedCar(0);
+    pl.budget = 0;
+    const x0 = pl.x;
+    // 40 messages par seconde pendant 2 s, chacun 25 unités plus loin (~6 fois la course)
+    for (let i = 0; i < 80; i++) {
+      pl.movedAt -= 25;
+      world.moveFromClient(pl, state({ x: pl.x + 25, y: pl.y }));
+    }
+    const run = 3.3 * 1.3 * 120; // 2 s de course, marge comprise
+    expect(pl.x - x0).toBeLessThanOrEqual(run + 1);
+    expect(pl.x - x0).toBeGreaterThan(run * 0.5);
+  });
+
+  it('renvoie toute la ville à un navigateur qui a perdu le fil, au plus une fois par seconde', () => {
+    const { pl } = besideParkedCar();
+    const first = world.snapshot(pl, 0);
+    expect(first.full).toBe(true);
+    expect(first.nc.length).toBeGreaterThan(0);
+    expect(world.snapshot(pl, 0)).toMatchObject({ full: false, nc: [] });
+    world.resetView(pl);
+    const again = world.snapshot(pl, 0);
+    expect(again.full).toBe(true);
+    expect(again.nc.length).toBe(first.nc.length);
+    world.resetView(pl); // trop tôt : ignoré
+    expect(world.snapshot(pl, 0).full).toBe(false);
+  });
+
   it('fait monter et descendre de voiture, sans inverser sur un message répété', () => {
     const { pl, car } = besideParkedCar();
     expect(world.carAction(pl, false)).toBe(null);

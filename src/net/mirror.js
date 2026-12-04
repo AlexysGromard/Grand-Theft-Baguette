@@ -44,12 +44,18 @@ function remember(e, t, row) {
   while (buf.length > KEEP) buf.shift();
 }
 
+// vrai si on a reçu des nouvelles d'un objet dont on n'a jamais eu l'apparence (instantané perdu)
+let missing = false;
+
 function applyRows(rows, map, isCar, t) {
   if (!Array.isArray(rows)) return;
   for (const r of rows) {
     const o = readRow(r, isCar);
     const e = o && map.get(o.id);
-    if (!e) continue;
+    if (!e) {
+      if (o) missing = true;
+      continue;
+    }
     const { x, y, a, ...rest } = o;
     if (e.__own) {
       // notre voiture : le navigateur la conduit, le serveur garde la main sur son état
@@ -69,9 +75,13 @@ function applyRows(rows, map, isCar, t) {
   }
 }
 
-/** Applique un instantané reçu du serveur. */
+/**
+ * Applique un instantané reçu du serveur. Renvoie vrai s'il manque des objets : il faut alors redemander
+ * toute la ville (sinon une voiture garée, qui ne change jamais, resterait invisible).
+ */
 function applySnapshot(m, now) {
-  if (!m || typeof m !== 'object' || !Number.isFinite(m.t)) return;
+  if (!m || typeof m !== 'object' || !Number.isFinite(m.t)) return false;
+  missing = false;
   if (!active) {
     // première réception : la ville locale du solo laisse la place à celle du serveur
     S.cars = [];
@@ -83,6 +93,7 @@ function applySnapshot(m, now) {
     active = true;
   }
   offset = Math.min(offset, now - m.t);
+  if (m.full === true) forgetAbsent(m);
   for (const l of m.nc || []) {
     const v = readCarLook(l);
     if (!v) continue;
@@ -133,6 +144,7 @@ function applySnapshot(m, now) {
   S.cars = [...cars.values()].filter((e) => e.__own || (e.__buf.length && !e.driven));
   S.peds = [...peds.values()].filter((e) => e.__buf.length);
   S.pickups = [...picks.values()];
+  return missing;
 }
 
 /** Vie, argent, étoiles, armes, messages, mort et réapparition : c'est le serveur qui en décide. */
@@ -224,6 +236,18 @@ function updEffects(dt) {
     g.r += (g.max - g.r) * 0.03 * dt;
   }
   S.gas = S.gas.filter((g) => g.life > 0);
+}
+
+// envoi complet (après une demande de rattrapage) : ce qui n'y figure pas a disparu entre-temps
+function forgetAbsent(m) {
+  const ids = (list) =>
+    new Set((Array.isArray(list) ? list : []).map((l) => (Array.isArray(l) ? l[0] : l?.id)));
+  const keepCars = ids(m.nc),
+    keepPeds = ids(m.np),
+    keepPicks = ids(m.k);
+  for (const [id, c] of cars) if (!keepCars.has(id) && !c.__own) cars.delete(id);
+  for (const id of peds.keys()) if (!keepPeds.has(id)) peds.delete(id);
+  for (const id of picks.keys()) if (!keepPicks.has(id)) picks.delete(id);
 }
 
 function setPos(e, s) {

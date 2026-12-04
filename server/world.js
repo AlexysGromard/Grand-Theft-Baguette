@@ -3,7 +3,7 @@
 import { on } from '../src/core/events.js';
 import { S, makePlayer, posOf } from '../src/core/state.js';
 import { nearDoor, vehicleAction } from '../src/entities/player.js';
-import { advance, respawnWorld } from '../src/game/update.js';
+import { advance, callOffPursuit, respawnWorld } from '../src/game/update.js';
 import { collectFx, fxFor, soundFx } from '../src/net/fx.js';
 import { personalOf } from '../src/net/personal.js';
 import { makeView, snapshotFor } from '../src/net/snapshot.js';
@@ -11,12 +11,15 @@ import { BOATS } from '../src/systems/boats.js';
 import { purchase } from '../src/systems/shops.js';
 import { insideSolid } from '../src/world/city.js';
 
-// vitesse max à pied (course, unités par image à 60 i/s), avec de la marge pour la gigue du réseau
-const FOOT_MAX = 3.3 * 1.3;
-const SLACK = 24; // arrondis, poussée d'une voiture, collisions
-// en voiture : vitesse max du modèle, avec de quoi encaisser un rebond ou une poussée (choc, fourgon)
-const CAR_MARGIN = 1.6;
-const MAX_ELAPSED = 500; // ms : on ne « capitalise » pas de distance en restant immobile pour se téléporter ensuite
+// Distance permise : un crédit qui se remplit à la vitesse max (unités par image à 60 i/s) et se dépense à
+// chaque déplacement accepté. La moyenne ne dépasse donc jamais la vitesse max, quel que soit le nombre de
+// messages ; la réserve absorbe la gigue du réseau (deux messages qui arrivent ensemble).
+const FOOT_MAX = 3.3 * 1.3; // course, avec de la marge
+const CAR_MARGIN = 1.6; // en voiture : vitesse max du modèle, plus un rebond ou une poussée (choc, fourgon)
+const RESERVE = 30; // images de crédit au plus : on ne « capitalise » pas en restant immobile
+const SLACK = 24; // arrondis, poussée d'une voiture, sortie de voiture
+// vitesse annoncée par le navigateur, qui sert au serveur à prolonger la voiture et à juger un choc
+const SPEED_MARGIN = 1.2;
 
 S.players.length = 0; // pas de joueur local sur le serveur
 S.running = true;
@@ -67,8 +70,10 @@ function removePlayer(pl) {
   if (pl.car) {
     pl.car.player = false;
     pl.car.driver = false;
+    pl.car.accepted = null;
     pl.car = null;
   }
+  callOffPursuit(pl); // la police ne poursuit pas un joueur parti
 }
 
 /**
@@ -77,26 +82,37 @@ function removePlayer(pl) {
  */
 function moveFromClient(pl, v) {
   const now = performance.now(),
-    frames = Math.min(MAX_ELAPSED, now - pl.movedAt) / 16.667;
+    frames = (now - pl.movedAt) / 16.667;
   pl.movedAt = now;
   if (pl.over) return null; // mort ou arrêté : le serveur décide où il réapparaît
-  const c = pl.car;
+  const c = pl.car,
+    max = c ? c.m.max * CAR_MARGIN : FOOT_MAX;
+  pl.budget = Math.min(max * RESERVE + SLACK, (pl.budget ?? SLACK) + max * frames);
   if (c) {
-    const d = Math.hypot(v.x - c.x, v.y - c.y);
-    if (d > c.m.max * CAR_MARGIN * frames + SLACK || insideSolid(v.x, v.y, false, v.low))
+    // écart mesuré depuis la dernière position acceptée : le serveur prolonge la voiture entre deux messages,
+    // ce trajet-là ne doit pas s'ajouter au crédit
+    const from = c.accepted || c,
+      d = Math.hypot(v.x - from.x, v.y - from.y);
+    if (d > pl.budget || insideSolid(v.x, v.y, false, v.low)) {
+      c.accepted = { x: c.x, y: c.y };
       return { x: c.x, y: c.y, a: c.a, car: c.id };
+    }
+    pl.budget -= d;
+    const k = Math.min(1, (c.m.max * SPEED_MARGIN) / (Math.hypot(v.vx, v.vy) || 1));
     c.x = pl.x = v.x;
     c.y = pl.y = v.y;
+    c.accepted = { x: v.x, y: v.y };
     c.a = v.a;
-    c.vx = v.vx;
-    c.vy = v.vy;
-    c.fwd = v.vx * Math.cos(v.a) + v.vy * Math.sin(v.a);
+    c.vx = v.vx * k;
+    c.vy = v.vy * k;
+    c.fwd = c.vx * Math.cos(v.a) + c.vy * Math.sin(v.a);
     c.low = v.low;
     return null;
   }
   const d = Math.hypot(v.x - pl.x, v.y - pl.y);
   // l'eau est permise : sur un bateau, on est au-dessus de la Seine (au pire, un tricheur marche sur l'eau)
-  if (d > FOOT_MAX * frames + SLACK || insideSolid(v.x, v.y, true, v.low)) return { x: pl.x, y: pl.y };
+  if (d > pl.budget || insideSolid(v.x, v.y, true, v.low)) return { x: pl.x, y: pl.y };
+  pl.budget -= d;
   pl.x = v.x;
   pl.y = v.y;
   pl.a = v.a;
@@ -111,10 +127,15 @@ function moveFromClient(pl, v) {
  */
 function carAction(pl, want) {
   if (want === !!pl.car) return null;
+  const before = pl.car;
   vehicleAction(pl);
   const c = pl.car;
   if (want !== !!c) return null; // pas de voiture assez près
-  if (c) return { id: c.id, x: c.x, y: c.y, a: c.a, vx: c.vx, vy: c.vy };
+  if (before) before.accepted = null;
+  if (c) {
+    c.accepted = null;
+    return { id: c.id, x: c.x, y: c.y, a: c.a, vx: c.vx, vy: c.vy };
+  }
   return { id: 0, x: pl.x, y: pl.y, a: pl.a };
 }
 
@@ -150,8 +171,14 @@ function idle(pl) {
   pl.cmd.fire = false;
 }
 
-/** Après une reconnexion, le navigateur a tout oublié : on lui renverra toute la ville autour de lui. */
+/**
+ * Le navigateur a tout oublié (reconnexion, instantané perdu) : on lui renverra toute la ville autour de lui,
+ * au plus une fois par seconde (un instantané complet pèse ~16 Ko).
+ */
 function resetView(pl) {
+  const now = performance.now();
+  if (now - (pl.syncAt || -Infinity) < 1000) return;
+  pl.syncAt = now;
   pl.view = makeView();
 }
 

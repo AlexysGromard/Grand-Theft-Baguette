@@ -339,11 +339,14 @@ function respawn(pl) {
   pl.wanted = 0;
   pl.calm = 0;
   pl.crsAngry = 0;
-  // la police qui le poursuivait rentre au poste
+  callOffPursuit(pl);
+  emit('respawn', pl);
+}
+/** La police qui poursuivait `pl` rentre au poste. */
+function callOffPursuit(pl) {
   for (const c of S.cars) if (c.cop && c.target === pl) c.remove = true;
   for (const p of S.peds)
     if (p.target === pl && (p.type === 'cop' || (p.type === 'crs' && p.van))) p.remove = true;
-  emit('respawn', pl);
 }
 /** Minuteries personnelles : messages, secousses, délais entre deux plaintes. */
 /** serverDecides : en ligne, dans le navigateur, c'est le serveur qui fait réapparaître le joueur. */
@@ -398,4 +401,4 @@ function update(dt) {
   for (const pl of S.players) updPersonal(pl, dt);
 }
 
-export { STEP, advance, busted, respawnWorld, update, updPersonal, updZone, wasted };
+export { STEP, advance, busted, callOffPursuit, respawnWorld, update, updPersonal, updZone, wasted };
