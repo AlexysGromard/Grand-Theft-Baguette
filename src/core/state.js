@@ -1,20 +1,34 @@
 // État global du jeu : monde (S), joueurs, caméra, manif, souris, clavier.
 import { ORIGIN } from '../world/layout.js';
+import { freshFisc } from '../systems/fisc.js';
+import { RATE0, freshAV } from '../systems/finance.js';
 
 /* ================= ÉTAT ================= */
 // Le monde, commun à tous les joueurs. L'état personnel de chaque joueur est dans son objet (makePlayer).
 const S = {
+  market: null, // Bourse de Paname (systems/market.js), créée à la première cotation
+  marketSaved: null, // derniers cours de la sauvegarde
+  news: null, // dernière nouvelle de la Bourse
   cars: [],
   peds: [],
   bullets: [],
   parts: [],
+  fw: [], // feux d'artifice : fusées et étoiles, en 3D (z : altitude)
   texts: [],
   pickups: [],
   gas: [],
   nades: [],
+  boules: [], // pétanque : boules et cochonnet posés au sol
+  debris: [], // morceaux de mobilier renversé
+  bonnClosed: 0, // le bonneteur a fui : temps avant son retour
+  broken: [], // mobilier cassé à effacer du décor fusionné (rendu)
   skids: [],
   players: [],
   time: 0,
+  clock: 9, // heure du jour (systems/daynight.js)
+  day: 2, // jour de la partie, 0 = lundi : on commence un mercredi
+  event: null, // événement parisien en cours (game/events.js)
+  rate: RATE0, // taux directeur (systems/finance.js), recalculé à chaque cotation
   running: false,
   paused: false,
   shop: null,
@@ -66,7 +80,38 @@ const PERSONAL = {
   jobs: 0,
   zone: '',
   zoneT: 0,
+  heat: 0, // points de recherche accumulés (systems/wanted.js)
+  search: false, // hors de vue : les flics fouillent autour de lkx, lky
+  lkx: 0,
+  lky: 0,
+  seen: false,
+  seeT: 0,
+  patrolT: 0, // après une poursuite : les voitures ratissent encore le quartier
+  hot5: 0, // temps passé à 5 étoiles sans être semé (l'armée arrive au bout de ARMY_AFTER)
+  blockT: 300, // prochain barrage
+  call: null, // témoin en train d'appeler la police (entities/peds.js)
+  louvreT: 0, // casse du Louvre : délai avant que le musée rouvre
+  vanT: 0, // fourgon blindé : délai avant le prochain
+  prefTries: 0, // guichets de préfecture visités pour le même papier
+  rentT: 0, // loyers : temps depuis le dernier encaissement
+  taxT: 0, // impôts : temps depuis le dernier prélèvement
+  financeT: 0, // banque : temps depuis la dernière échéance
+  clicheT: 0,
+  metroFrom: null,
 };
+/** Munitions de chaque arme à feu ou de jet (voir WEAPONS dans entities/player.js). */
+const noAmmo = () => ({
+  pistol: 0,
+  shotgun: 0,
+  frf2: 0,
+  famas: 0,
+  aa52: 0,
+  petanque: 0,
+  grenade: 0,
+  lrac: 0,
+  mortier: 0,
+  artifice: 0,
+});
 function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
   return {
     cmd: idleCmd(),
@@ -79,8 +124,14 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     car: null,
     weapon: 'fists',
     owned: { fists: true },
-    ammo: { pistol: 0, shotgun: 0 },
+    cars: [], // modèles achetés à la concession
+    boulMode: 'pointer',
+    ammo: noAmmo(),
     permis: 12,
+    look: 'mariniere', // tenue achetée à la friperie
+    homes: [], // biens immobiliers (loyers)
+    drunk: { alc: 0, peak: 0, hang: 0, fast: 0, inv: 0 }, // alcool (systems/drunk.js)
+    patron: false, // table secrète du casino débloquée
     cd: 0,
     walk: 0,
     moving: false,
@@ -90,6 +141,16 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     hitCd: 0,
     swing: 0,
     bagDur: 0,
+    bank: 0, // compte courant
+    livret: 0, // Livret A
+    ldds: 0, // Livret de développement durable et solidaire
+    loans: [], // crédits en cours (systems/finance.js)
+    bonds: [], // lots d'OAT : { qty, rate, age, paid }
+    av: freshAV(), // assurance vie
+    shares: {}, // actions : id de l'entreprise -> nombre
+    cost: {}, // prix de revient des actions (pour la flat tax sur les plus-values)
+    fisc: freshFisc(),
+    taxEvery: 30, // minutes de jeu entre deux prélèvements (réglage du joueur)
     ...structuredClone(PERSONAL),
   };
 }
@@ -137,6 +198,7 @@ function releaseInput() {
 const viewR = () => 950;
 
 export {
+  noAmmo,
   K,
   M,
   S,

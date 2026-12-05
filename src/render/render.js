@@ -1,18 +1,21 @@
 // Rendu d'une frame : 3D puis surcouche 2D (bulles, textes, HUD).
 import { DPR, H, W, ctx } from '../core/canvas.js';
-import { S } from '../core/state.js';
+import { S, player } from '../core/state.js';
 import { AF, otext, rrPath } from './draw2d.js';
 import { drawHUD } from './hud.js';
 import { cam3D, occlude, project } from './three/camera.js';
-import { camLook, renderer } from './three/engine.js';
+import { camLook, camera, renderer, sun } from './three/engine.js';
 import { sync3D } from './three/entities3d.js';
 import { drawWheel } from '../ui/wheel.js';
 import { syncGps3D } from './three/gps3d.js';
 import { drawBigMap } from '../ui/bigmap.js';
-import { recordRenderInfo, qualityLabel, stats } from './quality.js';
+import { gpuBegin, gpuEnd, recordRenderInfo, recordTimes, qualityLabel, stats } from './quality.js';
+import { dateText } from '../systems/daynight.js';
 import { renderPost } from './three/postfx.js';
 import { remotes } from '../net/client.js';
 import { updateSky } from './three/sky.js';
+import { updateDayNight } from './three/daynight.js';
+import { cullStatic } from './three/city3d.js';
 
 function bubbleS(x, y, s, col) {
   ctx.font = 'bold 12px system-ui';
@@ -30,15 +33,25 @@ function bubbleS(x, y, s, col) {
   ctx.textBaseline = 'middle';
   ctx.fillText(s, x, y - 12);
 }
+let frameNo = 0;
 function render() {
+  // carte d'ombres une image sur deux : le décor ne bouge pas, seules les ombres des voitures ont une image de retard
+  sun.shadow.autoUpdate = false;
+  sun.shadow.needsUpdate = !sun.shadow.map || (sun.shadow.intensity > 0 && (frameNo++ & 1) === 0);
+  const t0 = performance.now();
   sync3D();
   syncGps3D();
+  updateDayNight(); // avant cam3D, qui place le soleil selon SUN_DIR
   cam3D();
+  cullStatic(camera.position.x, camera.position.z);
   occlude();
   updateSky();
   renderer.info.reset();
+  const q = gpuBegin();
   renderPost();
+  gpuEnd(q);
   recordRenderInfo();
+  const t1 = performance.now();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   const near = (o) => Math.abs(o.x - camLook.x) < 700 && Math.abs(o.y - camLook.z) < 700;
@@ -70,8 +83,9 @@ function render() {
   ctx.globalAlpha = 1;
   drawHUD();
   drawWheel();
-  drawPerfOverlay();
   drawBigMap();
+  recordTimes(stats.updNow || 0, t1 - t0, performance.now() - t1);
+  drawPerfOverlay();
 }
 
 /** Pseudo au-dessus de chaque joueur en ligne, plus petit quand il est loin. */
@@ -90,27 +104,65 @@ function drawNames() {
   }
 }
 
-/** Compteur de performances (F3). */
+/** Mode debug (F3) : images par seconde, temps CPU et GPU, appels de dessin, mémoire, entités. */
 function drawPerfOverlay() {
   if (!stats.visible) return;
+  const info = renderer.info,
+    gl = renderer.getContext(),
+    heap = performance.memory?.usedJSHeapSize,
+    cops = S.peds.reduce((n, p) => n + (p.type === 'cop' || p.type === 'crs'), 0),
+    ms = (v) => v.toFixed(1);
   const lines = [
-    `${stats.fps.toFixed(0)} i/s · ${stats.ms.toFixed(1)} ms`,
-    `${stats.calls} appels de dessin`,
-    `${(stats.triangles / 1000).toFixed(0)} k triangles`,
-    `Qualité : ${qualityLabel()}`,
+    ['DEBUG · F3', '#ffd23f'],
+    [
+      `${stats.fps.toFixed(0)} i/s · ${ms(stats.ms)} ms · pire ${ms(stats.worst)} ms`,
+      stats.fps < 40 ? '#ff8a80' : '#7fe08a',
+    ],
+    [`CPU  jeu ${ms(stats.upd)} · 3D ${ms(stats.r3d)} · 2D ${ms(stats.r2d)} ms`],
+    [stats.gpu === null ? 'GPU  n/d (navigateur)' : `GPU  ${ms(stats.gpu)} ms (rendu 3D)`],
+    [
+      `${stats.calls} appels · ${(stats.triangles / 1000).toFixed(0)} k triangles`,
+      stats.calls > 160 ? '#ff8a80' : null,
+    ],
+    [`${info.programs.length} shaders · ${info.memory.geometries} géom. · ${info.memory.textures} textures`],
+    [`${qualityLabel()} · ${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`],
+    [`Voitures ${S.cars.length} · passants ${S.peds.length} · flics ${cops}`],
+    [`Effets ${S.parts.length} · débris ${S.debris.length} · objets ${S.pickups.length}`],
+    [`${heap ? `JS ${(heap / 1048576).toFixed(0)} Mo · ` : ''}x ${player.x | 0} y ${player.y | 0}`],
+    [`${dateText(S.day, S.clock)}${S.event ? ' · ' + S.event.name : ''}`],
   ];
+  const x = 16,
+    y = 124,
+    w = 290,
+    gh = 46,
+    h = lines.length * 16 + gh + 22;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.fillStyle = 'rgba(0,0,0,.7)';
-  rrPath(16, H - 316, 190, 84, 8);
+  ctx.fillStyle = 'rgba(0,0,0,.72)';
+  rrPath(x, y, w, h, 8);
   ctx.fill();
   ctx.font = '600 12px ui-monospace, monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillStyle = stats.fps < 40 ? '#ff8a80' : '#7fe08a';
-  lines.forEach((l, i) => {
-    ctx.fillText(l, 26, H - 306 + i * 17);
-    ctx.fillStyle = '#e8e8e8';
+  lines.forEach(([l, c], i) => {
+    ctx.fillStyle = c || '#e8e8e8';
+    ctx.fillText(l, x + 10, y + 8 + i * 16);
   });
+  // durée des dernières images : repères à 60 et 30 i/s
+  const gy = y + h - gh - 8,
+    n = stats.hist.length,
+    bw = (w - 20) / n,
+    k = gh / 50;
+  ctx.fillStyle = 'rgba(255,255,255,.06)';
+  ctx.fillRect(x + 10, gy, w - 20, gh);
+  for (let i = 0; i < n; i++) {
+    const v = stats.hist[(stats.histI + i) % n];
+    ctx.fillStyle = v > 33.4 ? '#ff6b6b' : v > 17.5 ? '#ffd23f' : '#7fe08a';
+    const bh = Math.min(gh, v * k);
+    ctx.fillRect(x + 10 + i * bw, gy + gh - bh, Math.max(1, bw - 0.3), bh);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  ctx.fillRect(x + 10, gy + gh - 16.7 * k, w - 20, 1);
+  ctx.fillRect(x + 10, gy + gh - 33.3 * k, w - 20, 1);
 }
 
 export { render };

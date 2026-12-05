@@ -16,6 +16,12 @@ const OBJ = [
   { id: 'grec', t: 'Mange un grec-frites', r: 20 },
   { id: 'livraison', t: 'Fais une livraison pour le grec', r: 100 },
   { id: 'revente', t: 'Revends une caisse volée au garage', r: 100 },
+  { id: 'vtc', t: 'Termine une course VTC (Pôle Boulot)', r: 100 },
+  { id: 'convoi', t: 'Livre une voiture de luxe sur commande', r: 300 },
+  { id: 'course', t: 'Gagne une course de rue', r: 200 },
+  { id: 'fourgon', t: 'Braque un fourgon blindé', r: 500 },
+  { id: 'joconde', t: 'Vole la Joconde au musée', r: 500 },
+  { id: 'proprio', t: "Deviens propriétaire à l'agence immobilière", r: 200 },
 ];
 /** Objectifs déjà faits par `pl` : OBJ pour le joueur local, sa propre liste pour un joueur du serveur. */
 function doneBy(pl) {
@@ -76,7 +82,7 @@ function flashed(pl, kmh, lim) {
         200,
         pl,
       );
-      if (pl.wanted < 2) addWanted(pl, 2 - pl.wanted, 'Conduite sans permis !');
+      addWanted(pl, 1, 'Conduite sans permis !', 2);
     }, 1300);
   }
 }

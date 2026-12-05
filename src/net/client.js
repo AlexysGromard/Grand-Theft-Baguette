@@ -7,6 +7,7 @@ import { toast } from '../game/objectives.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
 import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
+import { readAnswer } from './protocol.js';
 
 // couleurs de maillot des autres joueurs (le joueur local garde sa marinière)
 const PALETTE = [
@@ -132,7 +133,14 @@ async function connect(token) {
   r.onMessage('shop', (m) => {
     if (!m || typeof m !== 'object') return;
     const text = (v) => (typeof v === 'string' && v.length <= 200 ? v : undefined);
-    emit('shopAnswer', { ok: m.ok === true, msg: text(m.msg), say: text(m.say) });
+    emit('shopAnswer', { ok: m.ok === true, msg: text(m.msg), say: text(m.say), leave: m.leave === true });
+  });
+  // réponse à une action (requestAction) : chaque écran vérifie ce qu'il en lit
+  r.onMessage('ar', (m) => {
+    if (!m || typeof m !== 'object' || !pending.has(m.id)) return;
+    const resolve = pending.get(m.id);
+    pending.delete(m.id);
+    resolve(readAnswer(m.r));
   });
   // le serveur a refusé notre position (trop loin, dans un mur) : on reprend la sienne
   r.onMessage('pos', (m) => {
@@ -280,9 +288,32 @@ function requestCar() {
   room.send('f', player.car ? 0 : 1);
 }
 
-/** Achat de l'article `i` de la boutique ouverte : le serveur vérifie qu'on est à sa porte et qu'on peut payer. */
-function requestBuy(i) {
-  if (room?.connection.isOpen && Number.isInteger(i)) room.send('buy', i);
+/**
+ * Achat de l'article `i` (avec son libellé `l`) de la boutique ouverte : le serveur vérifie qu'on est à sa
+ * porte, que l'article est bien celui-là et qu'on peut payer.
+ */
+function requestBuy(i, l) {
+  if (room?.connection.isOpen && Number.isInteger(i)) room.send('buy', { i, l });
+}
+
+// actions en attente de la réponse du serveur, par numéro de demande
+const pending = new Map();
+let actSeq = 0;
+/** Action du joueur (game/actions.js) jouée par le serveur : promesse de sa réponse (null sans réponse). */
+function requestAction(name, arg) {
+  if (!room?.connection.isOpen) return Promise.resolve(null);
+  const id = ++actSeq % 1e6;
+  return new Promise((resolve) => {
+    pending.get(id)?.(null);
+    pending.set(id, resolve);
+    room.send('a', { id, n: name, v: arg ?? null });
+    setTimeout(() => {
+      if (pending.get(id) === resolve) {
+        pending.delete(id);
+        resolve(null);
+      }
+    }, 5000);
+  });
 }
 
 /** Envoie l'état du joueur local, au rythme du protocole. */
@@ -330,9 +361,9 @@ function updRemotes(now, dt) {
         r.car = makeCar(model, s.x, s.y, s.a, s.color || undefined);
         r.car.driver = true;
       }
-      const c = r.car,
-        moved = Math.hypot(s.x - c.x, s.y - c.y);
-      c.wheelSpin = (c.wheelSpin || 0) + moved / 3.6; // roue de rayon ~3.6
+      const c = r.car;
+      // vitesse vers l'avant tirée du déplacement affiché : c'est elle qui fait tourner les roues
+      c.fwd = dt > 0 ? ((s.x - c.x) * Math.cos(c.a) + (s.y - c.y) * Math.sin(c.a)) / dt : 0;
       c.x = s.x;
       c.y = s.y;
       c.a = s.a;
@@ -345,4 +376,4 @@ function updRemotes(now, dt) {
 
 const isOnline = () => onlineMode;
 
-export { isOnline, joinOnline, remotes, requestBuy, requestCar, sendState, updRemotes };
+export { isOnline, joinOnline, remotes, requestAction, requestBuy, requestCar, sendState, updRemotes };

@@ -32,6 +32,8 @@ describe('génération de la ville', () => {
       'pavillons',
       'entrepot',
       'mall',
+      'bois',
+      'usine',
     ];
     for (const b of blocks.flat()) {
       expect(types, `${b.bx},${b.by}`).toContain(b.type);

@@ -185,7 +185,9 @@ button {
   gap: 12px;
   flex-wrap: wrap;
 }
-#smoney {
+#smoney,
+#cmoney,
+#bmoney {
   font:
     400 24px Anton,
     Impact,
@@ -196,52 +198,152 @@ button {
   color: #aab0bf;
   margin: 6px 0 16px;
 }
-#slist {
-  display: grid;
-  gap: 8px;
+.card.shop {
+  max-width: 940px;
 }
-.item {
-  display: grid;
-  grid-template-columns: 28px 1fr auto;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
+#stabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+}
+.tab {
   background: #1f2330;
   border: 1px solid #2f3446;
-  border-radius: 11px;
-  padding: 10px 14px;
+  color: #cfd3de;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: 600 14px system-ui;
+}
+.tab:hover {
+  border-color: #ffd23f;
+}
+.tab.on {
+  background: #ffd23f;
+  border-color: #ffd23f;
+  color: #16181f;
+}
+#slist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  background: linear-gradient(180deg, #23283a, #1b1f2c);
+  border: 1px solid #2f3446;
+  border-radius: 14px;
+  padding: 12px 14px;
   color: #fff;
-  min-height: 52px;
+  min-height: 140px;
+  transition:
+    transform 0.08s,
+    border-color 0.08s;
 }
 .item:hover:not(:disabled) {
   border-color: #ffd23f;
-  background: #252a3a;
+  transform: translateY(-2px);
 }
 .item:disabled {
-  opacity: 0.42;
   cursor: not-allowed;
+}
+.item.poor {
+  opacity: 0.5;
+}
+.item.owned {
+  border-color: #2e5a3a;
+}
+.item .top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.item .ic {
+  font-size: 34px;
+  line-height: 1;
 }
 .item .k {
   font:
-    700 13px ui-monospace,
+    700 12px ui-monospace,
     monospace;
   background: #2d3140;
   border-radius: 6px;
-  text-align: center;
-  padding: 2px 0;
+  padding: 2px 7px;
+  color: #9aa1b2;
+}
+.item .k:empty {
+  display: none;
+}
+.item .nm {
+  font:
+    400 19px/1.1 Anton,
+    Impact,
+    sans-serif;
+  letter-spacing: 0.3px;
 }
 .item small {
-  display: block;
   color: #9aa1b2;
   font-size: 13px;
 }
+.stats {
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+}
+.stat {
+  display: grid;
+  grid-template-columns: 84px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  font: 600 10.5px system-ui;
+  color: #9aa1b2;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.bar {
+  height: 6px;
+  background: #2d3140;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #3fa7d6, #ffd23f);
+}
+.stat .sv {
+  color: #fff;
+  text-transform: none;
+}
 .item .p {
+  margin-top: auto;
+  align-self: flex-end;
   font:
-    400 19px Anton,
+    400 20px Anton,
     Impact,
     sans-serif;
   color: #7fe08a;
   white-space: nowrap;
+}
+.item.poor .p {
+  color: #ff8a80;
+}
+.item.owned .p {
+  font: 600 14px system-ui;
+}
+.sfoot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sfoot .fine {
+  margin: 0;
 }
 #smsg {
   min-height: 24px;
@@ -434,4 +536,375 @@ button.danger:hover {
 #err .ghost {
   min-height: 34px;
   flex-shrink: 0;
+}
+
+/* casino : table de jeu dessinée à gauche, options du pari à droite */
+.card.casino {
+  max-width: 980px;
+}
+#ctabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.cgame {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) 1fr;
+  gap: 14px;
+  align-items: start;
+}
+#ccanvas {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid #2f3446;
+  cursor: pointer;
+}
+#cside h3 {
+  margin: 0 0 8px;
+}
+#cside p {
+  margin: 8px 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  background: #1f2330;
+  border: 1px solid #2f3446;
+  color: #e6e8ee;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: 600 13px system-ui;
+}
+.chip:hover {
+  border-color: #ffd23f;
+}
+.chip.on {
+  background: #ffd23f;
+  border-color: #ffd23f;
+  color: #16181f;
+}
+.chip.allin {
+  background: #c8102e;
+  border-color: #c8102e;
+  color: #fff;
+}
+#cside .row input,
+.cbet input {
+  width: 110px;
+  background: #0f1117;
+  color: #fff;
+  border: 1px solid #2f3446;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: 600 15px system-ui;
+}
+.pays {
+  border-collapse: collapse;
+  margin-top: 10px;
+  font: 600 13px system-ui;
+}
+.pays th,
+.pays td {
+  padding: 3px 9px;
+  text-align: right;
+  color: #cfd3de;
+}
+.pays th {
+  color: #9aa1b2;
+  font-size: 11px;
+}
+.pays .sym {
+  font-size: 20px;
+  text-align: center;
+}
+.horses {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.horse {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  background: #1f2330;
+  border: 1px solid #2f3446;
+  border-radius: 8px;
+  color: #fff;
+  padding: 4px 8px;
+  font: 600 13px system-ui;
+  text-align: left;
+}
+.horse.on {
+  border-color: #ffd23f;
+}
+.horse .num {
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: #fff;
+  text-shadow: 0 0 2px #000;
+}
+.horse .odds {
+  color: #7fe08a;
+}
+.cbet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.cbet label {
+  font-weight: 600;
+  margin-right: 4px;
+}
+#cplay {
+  margin-left: auto;
+  border: 0;
+  border-radius: 10px;
+  background: #ef4135;
+  color: #fff;
+  padding: 8px 18px;
+  font:
+    400 20px Anton,
+    Impact,
+    sans-serif;
+  box-shadow: 0 3px 0 #a5261d;
+}
+#cmsg {
+  min-height: 24px;
+  margin: 12px 0 4px;
+  font-weight: 600;
+  color: #ffd23f;
+}
+#cmsg.win {
+  color: #7fe08a;
+}
+#cmsg.lose {
+  color: #ff8a80;
+}
+@media (max-width: 820px) {
+  .cgame {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* banque */
+.card.bank {
+  max-width: 1000px;
+}
+.bank h2 {
+  font:
+    400 28px/1.1 Anton,
+    Impact,
+    sans-serif;
+  margin: 0;
+}
+#bmoney {
+  font-size: 20px;
+}
+#btabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 14px;
+}
+.bcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.bcard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: linear-gradient(180deg, #23283a, #1b1f2c);
+  border: 1px solid #2f3446;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.bcard small {
+  color: #9aa1b2;
+}
+.bcard b {
+  font:
+    400 24px Anton,
+    Impact,
+    sans-serif;
+  color: #7fe08a;
+}
+.bform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bform input {
+  width: 120px;
+}
+.bourse {
+  display: grid;
+  grid-template-columns: minmax(300px, 1fr) 560px;
+  gap: 12px;
+}
+.blist {
+  max-height: 390px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.brow {
+  display: grid;
+  grid-template-columns: 1fr auto 74px 44px;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: #1b1f2c;
+  border: 1px solid #2f3446;
+  border-radius: 10px;
+  padding: 6px 10px;
+  color: #fff;
+}
+.brow.on {
+  border-color: #ffd23f;
+}
+.brow .bn {
+  display: flex;
+  flex-direction: column;
+}
+.brow small {
+  color: #8b92a5;
+  font-size: 11px;
+}
+.brow .bp {
+  font-weight: 700;
+}
+.brow .bc,
+.brow .bo {
+  text-align: right;
+  font-size: 12px;
+}
+.brow .bo {
+  color: #ffd23f;
+}
+.bank .up {
+  color: #3ddc84;
+}
+.bank .down {
+  color: #ff6b6b;
+}
+.bside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bchart {
+  width: 560px;
+  height: 260px;
+  border-radius: 10px;
+}
+.bbtns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bbtns span {
+  width: 64px;
+  color: #9aa1b2;
+}
+.bnews {
+  font-size: 13px;
+  color: #cfd3de;
+}
+#bmsg {
+  min-height: 24px;
+  margin: 12px 0 4px;
+}
+#bmsg.win {
+  color: #7fe08a;
+}
+#bmsg.lose {
+  color: #ff8a80;
+}
+.item small.tx {
+  color: #6f778a;
+  font-size: 11px;
+}
+
+/* guide du jeu */
+.card.guide {
+  width: min(860px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+#guide {
+  z-index: 40;
+}
+#gtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+#gbody {
+  overflow-y: auto;
+  padding-right: 6px;
+  line-height: 1.5;
+  font-size: 14px;
+}
+#gbody h3 {
+  margin: 14px 0 4px;
+  color: #ffd23f;
+}
+#gbody table {
+  border-collapse: collapse;
+  margin: 6px 0 10px;
+  width: 100%;
+}
+#gbody th,
+#gbody td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  vertical-align: top;
+}
+#gbody th {
+  color: #9aa3b5;
+  font-weight: 600;
+}
+#openguide {
+  margin: 10px 0 0;
+}
+/* banque : sections, portefeuille */
+.bsection {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.bsection h3 {
+  margin: 2px 0;
+}
+.blist.wallet {
+  max-height: 300px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+.bank .bo.up {
+  color: #3ddc84;
+}
+.bank .bo.down {
+  color: #ff6b6b;
 }

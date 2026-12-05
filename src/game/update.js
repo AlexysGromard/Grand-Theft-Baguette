@@ -2,21 +2,24 @@
 import { sfxFor } from '../core/sfx.js';
 import { emit } from '../core/events.js';
 import { M, S, player, posOf, viewR } from '../core/state.js';
-import { hyp, mulberry, PI, pick, rand, rnd } from '../core/utils.js';
+import { fmt, hyp, mulberry, PI, pick, rand, rnd } from '../core/utils.js';
 import {
   CHANTS,
   CRS_SAY,
-  copsNear,
+  copSees,
   freeSlot,
+  makePed,
   say,
   spawnCiv,
   spawnCrs,
   spawnManif,
+  updCall,
   updPed,
 } from '../entities/peds.js';
-import { addWanted, exitCar, updatePlayer } from '../entities/player.js';
-import { spawnCopCar } from '../entities/police.js';
+import { addWanted, exitCar, goArmy, updatePlayer } from '../entities/player.js';
+import { roadblock, spawnCopCar } from '../entities/police.js';
 import {
+  MODELS,
   TRAFFIC,
   carPairs,
   carPeds,
@@ -27,16 +30,33 @@ import {
 } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { flashed, obj, toast } from './objectives.js';
-import { throwNade, updBullets, updGas, updNades, updParts } from '../systems/effects.js';
+import {
+  popText,
+  throwNade,
+  updBoules,
+  updBullets,
+  updDebris,
+  updGas,
+  updNades,
+  updParts,
+} from '../systems/effects.js';
 import { spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../systems/jobs.js';
+import { RENT_EVERY, rentOf } from '../systems/poi.js';
+import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
+import { ARMY_AFTER, DISPATCH, HEAT_STARS, SEARCH_AFTER, UNITS, searchTime } from '../systems/wanted.js';
+import { HOURS_PER_FRAME } from '../systems/daynight.js';
+import { declare, updTaxes } from './taxes.js';
+import { updAccounts, updMarket } from './finance.js';
+import { updEvents } from './events.js';
+import { updCliches } from './cliches.js';
 import { blocks, insideSolid, nearestBlock } from '../world/city.js';
 import { landmarkAt } from '../world/etoile.js';
 import { pedestrianAt } from '../world/roads.js';
 import { porteAt } from '../world/periph.js';
 import { bridgeAt } from '../world/seine.js';
-import { CELL, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../world/layout.js';
-import { POLICE_DOOR, RADARS, SHOPS } from '../world/places.js';
+import { CELL, HALF_ROAD, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../world/layout.js';
+import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../world/places.js';
 import { updPigeons } from '../systems/pigeons.js';
 import { updBoats } from '../systems/boats.js';
 
@@ -67,6 +87,45 @@ function advance(dt, scale = 1, step = update) {
 
 function respawnWorld() {
   const Rp = mulberry(77);
+  // vitrine de la concession : premium à voler (alarme), hypercars verrouillées
+  const cs = SHOPS.find((s) => s.kind === 'concession');
+  [
+    ['a110', -250],
+    ['p911', -170],
+    ['chiron', 110],
+    ['lambo', 190],
+    ['rs6', 270],
+  ].forEach(([model, along]) => {
+    const q = curbSpot(cs, along),
+      c = makeCar(model, q.x, q.y, q.a);
+    c.parked = true;
+    c.locked = MODELS[model].tier >= 5;
+    S.cars.push(c);
+  });
+  // quartier chic : voitures de luxe garées le long des trottoirs (graine dédiée)
+  const Rl = mulberry(1789),
+    lux = Object.keys(MODELS).filter((k) => MODELS[k].tier === 4),
+    gapC = HALF_ROAD - PARK;
+  for (const row of blocks)
+    for (const b of row) {
+      if (!b.chic) continue;
+      for (const side of 'NSEW') {
+        if (Rl() < 0.4) continue;
+        const u = 0.15 + Rl() * 0.7,
+          along = (x0, x1) => x0 + (x1 - x0) * u,
+          q =
+            side === 'S'
+              ? [along(b.x0, b.x1), b.y1 + gapC, PI]
+              : side === 'N'
+                ? [along(b.x0, b.x1), b.y0 - gapC, 0]
+                : side === 'E'
+                  ? [b.x1 + gapC, along(b.y0, b.y1), PI / 2]
+                  : [b.x0 - gapC, along(b.y0, b.y1), -PI / 2];
+        const model = lux[Math.floor(Rl() * lux.length)];
+        if (S.cars.some((c) => hyp(c.x - q[0], c.y - q[1]) < 80)) continue;
+        S.cars.push(Object.assign(makeCar(model, q[0], q[1], q[2]), { parked: true }));
+      }
+    }
   for (let n = 0; n < 60; n++) {
     const h = Rp() < 0.5,
       k = Math.floor(Rp() * NR),
@@ -94,7 +153,10 @@ function respawnWorld() {
     S.cars.push(Object.assign(makeCar('police', x, RC(RING + 2) - PARK, PI), { parked: true }));
   S.cars.push(Object.assign(makeCar('crs', 2200 + ORIGIN, 1712 + ORIGIN, 0), { parked: true }));
   S.cars.push(
-    Object.assign(makeCar('clio', 1420 + ORIGIN, RC(RING + 2) - PARK, PI, '#c8102e'), { parked: true }),
+    Object.assign(makeCar('clio', 1420 + ORIGIN, RC(RING + 2) - PARK, PI, '#c8102e'), {
+      parked: true,
+      sig: 2,
+    }), // en double file, warnings allumés
   );
   for (let i = 0; i < 30; i++) {
     const r = Math.floor(i / 5),
@@ -164,22 +226,33 @@ function population(dt) {
     const s = freeSlot('crs', 8);
     if (s >= 0) spawnCrs(s, 2200 + ORIGIN, 1690 + ORIGIN);
   }
-  // chaque joueur recherché a ses propres voitures de police à ses trousses
-  for (const pl of S.players) {
-    if (pl.wanted <= 0 || pl.over) continue;
-    pl.copT -= dt;
-    if (pl.copT > 0) continue;
-    pl.copT = 150;
-    const mine = S.cars.filter((c) => c.cop && !c.wreck && c.target === pl),
-      nc = mine.filter((c) => !c.m.crs).length,
-      nv = mine.length - nc;
-    if (nc < pl.wanted) spawnCopCar('police', pl);
-    else if (pl.wanted >= 3 && nv < pl.wanted - 2) spawnCopCar('crs', pl);
+  // chaque joueur recherché a ses propres renforts à ses trousses
+  for (const pl of S.players) if (pl.wanted > 0 && !pl.over) dispatch(pl, dt);
+}
+/** Renforts selon le niveau de `pl` : un à la fois, dans l'ordre police, BAC, CRS, RAID ; barrages en poursuite. */
+function dispatch(pl, dt) {
+  const lvl = DISPATCH[pl.wanted];
+  pl.copT -= dt;
+  if (pl.copT <= 0) {
+    pl.copT = pl.search ? 300 : 150;
+    const k = UNITS.find(
+      (k) =>
+        S.cars.filter((c) => c.cop && !c.wreck && !c.block && c.target === pl && c.model === k).length <
+        (lvl[k] || 0),
+    );
+    if (k) spawnCopCar(k, pl);
+  }
+  if (lvl.block && !pl.search && pl.car) {
+    pl.blockT -= dt;
+    if (pl.blockT <= 0) {
+      const model = pl.wanted >= 6 ? 'vab' : pl.wanted >= 5 ? 'raid' : pl.wanted >= 4 ? 'crs' : 'police';
+      pl.blockT = roadblock(pl, model) ? lvl.block * 60 : 120;
+    }
   }
 }
 function cleanup() {
   S.cars = S.cars.filter((c) => {
-    if (c.player) return true;
+    if (c.player || S.players.some((pl) => pl.job?.van === c)) return true;
     if (c.remove) return false;
     const d = nearestDist(c.x, c.y);
     if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;
@@ -194,19 +267,99 @@ function cleanup() {
   });
   S.bullets = S.bullets.filter((b) => b.life > 0);
 }
+/** Ivresse : dégrisement progressif, gueule de bois, et gauche-droite qui s'inversent quand on est ivre mort. */
+function updDrunk(pl, dt) {
+  const d = pl.drunk,
+    was = stageOf(d.alc),
+    hung = d.hang > 0,
+    hp = stepDrunk(d, dt);
+  if (hp && pl.hp > 10) pl.hp = Math.max(10, pl.hp - hp); // une gueule de bois ne tue pas
+  if (!hung && d.hang > 0)
+    toast('🤕 Gueule de bois : mal au crâne, tu perds de la vie. Un Alka-Seltzer ?', pl);
+  const now = stageOf(d.alc);
+  if (now < was) toast(now ? `${STAGES[now][1]} : ça redescend doucement.` : '💧 Tu as dessoûlé.', pl);
+  d.inv = Math.max(0, d.inv - dt);
+  if (now >= 3 && d.inv <= 0 && rnd() < 0.004 * dt) d.inv = rand(40, 100);
+  if (now >= 2 && rnd() < 0.003 * dt) {
+    const P = posOf(pl);
+    popText(P.x, P.y - 20, '*hic*', '#e9d3a0');
+  }
+}
+/** Loyers des biens achetés à l'agence, encaissés chaque minute de jeu. */
+function updRent(pl, dt) {
+  if (!pl.homes.length) return;
+  pl.rentT += dt;
+  if (pl.rentT < RENT_EVERY) return;
+  pl.rentT = 0;
+  const r = rentOf(pl.homes);
+  pl.money += r;
+  declare(pl, r);
+  toast(`🏠 Loyers encaissés : +${fmt(r)} € (à déclarer, évidemment)`, pl);
+}
+/** Le bonneteur de Pigalle tient sa table quand un joueur passe dans le coin (sauf s'il a été chassé). */
+function updBonneteur(dt) {
+  if (S.bonnClosed > 0) {
+    S.bonnClosed -= dt;
+    return;
+  }
+  const s = SHOPS.find((s) => s.kind === 'bonneteau');
+  if (nearestDist(s.dx, s.dy) > 900 || S.peds.some((p) => p.bonneteur)) return;
+  const q = curbSpot(s),
+    p = makePed('civ', s.dx, s.dy);
+  Object.assign(p, { bonneteur: true, hx: s.dx, hy: s.dy, ha: Math.atan2(q.y - s.dy, q.x - s.dx) });
+  Object.assign(p, { hat: 'beret', shirt: '#3b3b3b', stripes: false, baguette: false, acc: null });
+  S.peds.push(p);
+}
+/**
+ * Recherche à la GTA : tant qu'un flic voit `pl`, il connaît sa position. Hors de vue, les étoiles
+ * clignotent et les agents fouillent autour du dernier endroit où il a été vu ; caché assez longtemps,
+ * il perd une étoile à la fois.
+ */
 function updWanted(pl, dt) {
-  if (pl.wanted <= 0) return;
-  if (copsNear(posOf(pl), 650)) pl.calm = 0;
-  else {
-    pl.calm += dt;
-    if (pl.calm > 60 * (6 + pl.wanted * 2.5)) {
-      pl.wanted--;
-      pl.calm = 0;
-      if (pl.wanted === 0) {
-        toast("😎 Les flics ont lâché l'affaire.", pl);
-        obj('seme', pl);
-      } else toast('Gyrophares : ' + pl.wanted, pl);
-    }
+  if (pl.wanted <= 0) {
+    pl.search = false;
+    if (pl.patrolT > 0) pl.patrolT -= dt;
+    return;
+  }
+  pl.patrolT = 0;
+  // tenir longtemps à 5 étoiles sans se faire semer : l'armée prend le relais
+  if (pl.wanted === 5 && !pl.search) {
+    pl.hot5 += dt;
+    if (pl.hot5 > ARMY_AFTER) goArmy(pl, "Trois minutes de chaos à 5 étoiles : Paris appelle l'armée !");
+  } else if (pl.wanted < 5) pl.hot5 = 0;
+  const P = posOf(pl);
+  pl.seeT -= dt;
+  if (pl.seeT <= 0) {
+    pl.seeT = 6; // la ligne de vue coûte cher : 10 fois par seconde suffit
+    // voiture de luxe volée : le traceur la suit, impossible de se faire oublier sans changer de voiture
+    pl.seen = copSees(P) || !!(pl.car && pl.car.flagged);
+  }
+  if (pl.seen) {
+    if (pl.search) toast('👀 Repéré !', pl);
+    pl.calm = 0;
+    pl.search = false;
+    pl.lkx = P.x;
+    pl.lky = P.y;
+    return;
+  }
+  pl.calm += dt;
+  if (!pl.search && pl.calm > SEARCH_AFTER) {
+    pl.search = true;
+    toast('🔎 Hors de vue : les flics fouillent le secteur. Reste caché.', pl);
+  }
+  if (pl.calm > SEARCH_AFTER + searchTime(pl.wanted)) {
+    pl.wanted--;
+    pl.heat = HEAT_STARS[pl.wanted];
+    pl.calm = SEARCH_AFTER;
+    if (pl.wanted === 0) {
+      pl.search = false;
+      pl.patrolT = 60 * 45; // les voitures restent patrouiller le quartier un moment
+      toast(
+        "😎 Les flics ont lâché l'affaire. Quelques patrouilles ratissent encore le coin, fais profil bas.",
+        pl,
+      );
+      obj('seme', pl);
+    } else toast('Gyrophares : ' + pl.wanted, pl);
   }
 }
 function updRadars(dt) {
@@ -219,9 +372,10 @@ function updRadars(dt) {
         al = r.ax === 'h' ? c.x - r.x : c.y - r.y,
         cr = r.ax === 'h' ? c.y - r.y : c.x - r.x;
       if (Math.abs(al) < 20 && Math.abs(cr) < r.half) {
-        const kmh = Math.abs(c.fwd) * KMH;
-        if (kmh > r.lim + 0.5) {
-          flashed(pl, kmh, r.lim);
+        const kmh = Math.abs(c.fwd) * KMH,
+          lim = r.lim + (S.event?.radar || 0);
+        if (kmh > lim + 0.5) {
+          flashed(pl, kmh, lim);
           r.cd = 90;
           break;
         }
@@ -317,27 +471,32 @@ function respawn(pl) {
   const t = pl.over.type;
   pl.over = null;
   if (t === 'dead') {
-    const s = SHOPS.find((s) => s.kind === 'hopital');
+    const s = SHOPS.filter((s) => s.kind === 'hopital').reduce((a, b) =>
+      hyp(a.dx - pl.x, a.dy - pl.y) < hyp(b.dx - pl.x, b.dy - pl.y) ? a : b,
+    );
     pl.x = s.dx;
     pl.y = s.dy;
     pl.money = Math.max(0, pl.money - 100);
-    toast("🏥 Remis sur pied à l'hôpital Sainte-Baguette. Facture : 100 €.", pl);
+    toast(`🏥 Remis sur pied : ${s.name}. Facture : 100 €.`, pl);
   } else {
     pl.x = POLICE_DOOR.x;
     pl.y = POLICE_DOOR.y;
     pl.money = Math.max(0, pl.money - 100);
-    const bag = pl.owned.baguette;
-    pl.owned = { fists: true, baguette: bag };
-    pl.ammo = { pistol: 0, shotgun: 0 };
-    if (pl.weapon !== 'baguette') pl.weapon = 'fists';
-    toast('🚔 Sorti de garde à vue. Armes confisquées, amende : 100 €.', pl);
+    toast('🚔 Sorti de garde à vue. Munitions confisquées, amende : 100 €.', pl);
   }
+  // on garde ses armes et, à l'hôpital, ses munitions ; la police, elle, les confisque
+  if (t !== 'dead') for (const w in pl.ammo) pl.ammo[w] = 0;
+  pl.call = null;
   pl.hp = 100;
   pl.armor = 0;
   pl.arrest = 0;
+  // l'hôpital ou la cellule de dégrisement : on ressort sobre (la gueule de bois, elle, reste)
+  Object.assign(pl.drunk, { alc: 0, peak: 0, fast: 0, inv: 0 });
   pl.kx = pl.ky = 0;
   pl.wanted = 0;
+  pl.heat = 0;
   pl.calm = 0;
+  pl.search = false;
   pl.crsAngry = 0;
   callOffPursuit(pl);
   emit('respawn', pl);
@@ -346,7 +505,11 @@ function respawn(pl) {
 function callOffPursuit(pl) {
   for (const c of S.cars) if (c.cop && c.target === pl) c.remove = true;
   for (const p of S.peds)
-    if (p.target === pl && (p.type === 'cop' || (p.type === 'crs' && p.van))) p.remove = true;
+    if (
+      p.target === pl &&
+      (p.type === 'cop' || p.type === 'raid' || p.type === 'mil' || (p.type === 'crs' && p.van))
+    )
+      p.remove = true;
 }
 /** Minuteries personnelles : messages, secousses, délais entre deux plaintes. */
 /** serverDecides : en ligne, dans le navigateur, c'est le serveur qui fait réapparaître le joueur. */
@@ -371,6 +534,11 @@ function updPersonal(pl, dt, serverDecides = false) {
 }
 function update(dt) {
   S.time += dt;
+  S.clock += dt * HOURS_PER_FRAME;
+  while (S.clock >= 24) {
+    S.clock -= 24;
+    S.day++;
+  }
   if (S.running) for (const pl of S.players) if (!pl.over) updatePlayer(pl, dt);
   for (const c of S.cars) {
     updCar(c, dt);
@@ -382,6 +550,9 @@ function update(dt) {
   updManifLeader(dt);
   updBullets(dt);
   updNades(dt);
+  updBoules(dt);
+  updBonneteur(dt);
+  updDebris(dt);
   updGas(dt);
   updParts(dt);
   updPickups(dt);
@@ -389,11 +560,20 @@ function update(dt) {
   updBoats(dt);
   if (S.running) {
     updRadars(dt);
+    updEvents(dt);
+    updMarket(dt);
     for (const pl of S.players) {
       updWanted(pl, dt);
+      updCall(pl, dt);
       updZone(pl, dt);
       updPedestrianZone(pl, dt);
       updJob(pl, dt);
+      updRent(pl, dt);
+      updDrunk(pl, dt);
+      updTaxes(pl, dt);
+      updAccounts(pl, dt);
+      updCliches(pl, dt);
+      if (pl.louvreT > 0) pl.louvreT -= dt;
     }
   }
   population(dt);

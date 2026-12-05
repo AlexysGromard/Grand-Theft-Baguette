@@ -45,7 +45,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
     4,
   ],
   [
-    "entrepot",
+    "usine",
     null,
     0,
     0,
@@ -161,7 +161,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#7d8794",
-    15,
+    31,
     0,
   ],
   [
@@ -221,7 +221,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#8f97a3",
-    16,
+    30,
     0,
   ],
   [
@@ -239,7 +239,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#87909c",
-    15,
+    29,
     0,
   ],
   [
@@ -293,7 +293,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#747e8c",
-    13,
+    32,
     0,
   ],
   [
@@ -311,7 +311,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#7d8794",
-    8,
+    16,
     4,
   ],
   [
@@ -323,7 +323,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#747e8c",
-    14,
+    29,
     8,
   ],
   [
@@ -363,10 +363,10 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
     9,
   ],
   [
-    "jardin",
+    "bois",
     null,
     0,
-    46,
+    137,
   ],
   [
     "periph",
@@ -395,7 +395,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#7d8794",
-    14,
+    27,
     8,
   ],
   [
@@ -431,14 +431,14 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#747e8c",
-    18,
+    30,
     0,
   ],
   [
-    "jardin",
+    "bois",
     null,
     0,
-    44,
+    137,
   ],
   [
     "periph",
@@ -467,13 +467,13 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#7d8794",
-    16,
+    30,
     0,
   ],
   [
     "haus",
     "#747e8c",
-    13,
+    30,
     0,
   ],
   [
@@ -501,10 +501,10 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
     22,
   ],
   [
-    "jardin",
+    "bois",
     null,
     0,
-    47,
+    137,
   ],
   [
     "seine",
@@ -581,7 +581,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#747e8c",
-    16,
+    32,
     0,
   ],
   [
@@ -611,7 +611,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
   [
     "haus",
     "#7d8794",
-    19,
+    30,
     0,
   ],
   [
@@ -861,7 +861,7 @@ exports[`génération de la ville > est identique à chaque chargement (RNG seed
     6,
   ],
   [
-    "entrepot",
+    "usine",
     null,
     0,
     0,
