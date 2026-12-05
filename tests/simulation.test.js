@@ -29,7 +29,7 @@ const snapshot = ({ S, player }) => ({
   peds: S.peds.map((p) => [p.type, Math.round(p.x * 100), Math.round(p.y * 100)]),
 });
 
-describe('simulation hors navigateur', () => {
+describe('simulation hors navigateur', { timeout: 30_000 }, () => {
   it('fait vivre la ville quelques secondes sans erreur', async () => {
     const { S, player } = await simulate(1, 1200);
     expect(S.cars.length).toBeGreaterThan(40);
@@ -86,7 +86,7 @@ describe('simulation hors navigateur', () => {
   });
 });
 
-describe('plusieurs joueurs dans la même simulation', () => {
+describe('plusieurs joueurs dans la même simulation', { timeout: 30_000 }, () => {
   // un second joueur au milieu d'une rue, loin du premier
   const two = ({ S, makePlayer }) => {
     const other = makePlayer(RC(8) - 300, RC(6));

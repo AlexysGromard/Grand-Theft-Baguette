@@ -1,5 +1,5 @@
 // Livraisons du grec : une course commandée à la boutique, payée si on arrive à temps.
-import { sfxCoin } from '../core/sfx.js';
+import { sfxFor } from '../core/sfx.js';
 import { posOf } from '../core/state.js';
 import { hyp, rand, ri } from '../core/utils.js';
 import { obj, toast } from '../game/objectives.js';
@@ -33,7 +33,7 @@ function updJob(pl, dt) {
     pl.money += j.reward + bonus;
     popText(j.x, j.y - 16, `+${j.reward + bonus} €`, '#7fe08a', 22);
     toast(`🛵 Livré à ${j.name} ! ${j.reward} € + ${bonus} € de pourboire`, pl);
-    sfxCoin();
+    sfxFor(pl, 'coin');
     obj('livraison', pl);
     pl.job = null;
     pl.jobs++;

@@ -11,6 +11,13 @@ import { ORIGIN } from '../world/layout.js';
 import { updGps } from './gps.js';
 import { updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
+import { MELEE_CD, walk } from '../entities/player.js';
+import { carPairs, updCar } from '../entities/vehicles.js';
+import { updEffects } from '../net/mirror.js';
+import { updBoats } from '../systems/boats.js';
+import { updParts } from '../systems/effects.js';
+import { updPigeons } from '../systems/pigeons.js';
+import { updPersonal, updZone } from './update.js';
 
 /** Remplit player.cmd une fois par image, avant la simulation. */
 function readInput() {
@@ -77,6 +84,34 @@ function updCamera(dt) {
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
 }
+/**
+ * Pas de simulation en ligne : la ville vient du serveur (net/mirror.js). On ne calcule ici que nos
+ * déplacements et le décor qui ne compte pas pour le jeu (pigeons, bateaux recalés par le serveur, particules).
+ */
+function predict(dt) {
+  S.time += dt;
+  // coup de poing ou de baguette : le bras part tout de suite, au rythme du serveur qui décide s'il touche
+  player.cd = Math.max(0, player.cd - dt);
+  if (player.swing > 0) player.swing -= dt;
+  if (S.running && !S.over) {
+    if (!player.car && player.cmd.fire && player.cd <= 0 && Object.hasOwn(MELEE_CD, player.weapon)) {
+      player.cd = MELEE_CD[player.weapon];
+      player.swing = 10;
+    }
+    if (!player.car) walk(player, dt);
+    else {
+      updCar(player.car, dt);
+      carPairs(player.car);
+    }
+  }
+  updPigeons(dt);
+  updBoats(dt);
+  updParts(dt);
+  updEffects(dt);
+  updPersonal(player, dt, true);
+  if (S.running) updZone(player, dt);
+}
+
 /** Après la simulation : caméra, vue, sons continus, GPS et sauvegarde du joueur local. */
 function updLocal(dt) {
   updCamera(dt);
@@ -111,4 +146,4 @@ on('explosion', (x, y) => {
   sfxBoom(1 - d / 900);
 });
 
-export { readInput, updLocal };
+export { predict, readInput, updLocal };

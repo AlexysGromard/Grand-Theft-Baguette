@@ -1,0 +1,311 @@
+// En ligne : la ville vient du serveur. On reconstruit ses voitures, passants et objets dans S.cars, S.peds et
+// S.pickups pour que le rendu reste le même qu'en solo, et on lisse leurs mouvements entre deux instantanés.
+import { emit } from '../core/events.js';
+import { S, player } from '../core/state.js';
+import { hyp, shade } from '../core/utils.js';
+import { makePed } from '../entities/peds.js';
+import { carCircles, carFx, makeCar } from '../entities/vehicles.js';
+import { OBJ, toast } from '../game/objectives.js';
+import { popText, sparks } from '../systems/effects.js';
+import { tune } from '../systems/shops.js';
+import { insideSolid } from '../world/city.js';
+import { readFx } from './fx.js';
+import { COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
+import { BOATS } from '../systems/boats.js';
+import { lerpAngle } from './interp.js';
+import { SNAP_HZ, readCarLook, readPedLook, readPickup, readRow } from './snapshot.js';
+
+const DELAY = 130; // retard d'affichage : deux instantanés d'avance pour interpoler malgré la gigue
+const GAP = 1000 / SNAP_HZ;
+const KEEP = 4;
+
+const cars = new Map(),
+  peds = new Map(),
+  picks = new Map();
+let offset = Infinity; // horloge locale - horloge du serveur (le plus petit écart vu)
+let active = false;
+
+/** Repart de zéro (nouvelle session) : le serveur renverra toute la ville autour du joueur. */
+function resetMirror() {
+  cars.clear();
+  peds.clear();
+  picks.clear();
+  offset = Infinity;
+  active = false;
+}
+
+// mémorise un état daté ; après une pause (objet immobile, donc pas envoyé), on repart d'un état au repos
+// juste avant, sinon l'objet glisserait depuis l'heure de son dernier envoi
+function remember(e, t, row) {
+  const buf = e.__buf;
+  const last = buf[buf.length - 1];
+  if (last && t - last.t > GAP * 1.5) buf.push({ t: t - GAP, x: last.x, y: last.y, a: last.a });
+  buf.push({ t, x: row.x, y: row.y, a: row.a });
+  while (buf.length > KEEP) buf.shift();
+}
+
+// vrai si on a reçu des nouvelles d'un objet dont on n'a jamais eu l'apparence (instantané perdu)
+let missing = false;
+
+function applyRows(rows, map, isCar, t) {
+  if (!Array.isArray(rows)) return;
+  for (const r of rows) {
+    const o = readRow(r, isCar);
+    const e = o && map.get(o.id);
+    if (!e) {
+      if (o) missing = true;
+      continue;
+    }
+    const { x, y, a, ...rest } = o;
+    if (e.__own) {
+      // notre voiture : le navigateur la conduit, le serveur garde la main sur son état
+      e.hp = o.hp;
+      e.wreck = o.wreck;
+      e.burning = o.burning ? 1 : 0;
+      remember(e, t, { x, y, a });
+      continue;
+    }
+    Object.assign(e, rest);
+    if (isCar) {
+      e.sayT = e.say ? 2 : 0;
+      e.burning = o.burning ? 1 : 0;
+    } else e.sayT = e.say ? 2 : 0;
+    remember(e, t, { x, y, a });
+    if (e.__buf.length === 1) setPos(e, { x, y, a });
+  }
+}
+
+/**
+ * Applique un instantané reçu du serveur. Renvoie vrai s'il manque des objets : il faut alors redemander
+ * toute la ville (sinon une voiture garée, qui ne change jamais, resterait invisible).
+ */
+function applySnapshot(m, now) {
+  if (!m || typeof m !== 'object' || !Number.isFinite(m.t)) return false;
+  missing = false;
+  if (!active) {
+    // première réception : la ville locale du solo laisse la place à celle du serveur
+    S.cars = [];
+    S.peds = [];
+    S.pickups = [];
+    S.bullets = [];
+    S.gas = [];
+    S.nades = [];
+    active = true;
+  }
+  offset = Math.min(offset, now - m.t);
+  if (m.full === true) forgetAbsent(m);
+  for (const l of m.nc || []) {
+    const v = readCarLook(l);
+    if (!v) continue;
+    const known = cars.get(v.id);
+    if (known) {
+      // repeinte ou tunée au garage
+      if (v.color && v.color !== known.color) {
+        known.color = v.color;
+        known.roofCol = shade(v.color, -0.12);
+      }
+      if (v.tuned && !known.tuned) tune(known);
+      continue;
+    }
+    const c = makeCar(v.model, 0, 0, 0, v.color);
+    Object.assign(c, { id: v.id, rider: v.rider || c.rider, mirrored: true, __buf: [] });
+    if (v.tuned) tune(c);
+    cars.set(v.id, c);
+  }
+  for (const l of m.np || []) {
+    const v = readPedLook(l);
+    if (!v || peds.has(v.id)) continue;
+    const p = makePed(v.type, 0, 0);
+    for (const k of ['hat', 'stripes', 'baguette', 'acc', 'accColor', 'sign']) delete p[k];
+    Object.assign(p, v, { __buf: [] });
+    peds.set(v.id, p);
+  }
+  applyRows(m.c, cars, true, m.t);
+  applyRows(m.p, peds, false, m.t);
+  for (const r of m.k || []) {
+    const k = readPickup(r);
+    if (k) picks.set(k.id, { ...k, t: Math.random() * 10, life: 1e9 });
+  }
+  for (const id of m.g || []) {
+    cars.delete(id);
+    peds.delete(id);
+    picks.delete(id);
+  }
+  if (Array.isArray(m.b))
+    m.b.forEach((x, i) => {
+      const b = BOATS[i];
+      // les bateaux avancent aussi en local ; on ne recale que s'ils ont dérivé
+      if (b && Number.isInteger(x) && Math.abs(b.x - x / 4) > 30) b.x = x / 4;
+    });
+  if (m.me) applyPersonal(readPersonal(m.me));
+  if (Array.isArray(m.fx)) for (const e of m.fx) applyFx(readFx(e));
+  // les voitures et passants sans état reçu (apparence seule) attendent leur première position ; la voiture
+  // d'un autre joueur est dessinée avec lui, à partir de ce qu'il envoie (plus frais que l'instantané)
+  S.cars = [...cars.values()].filter((e) => e.__own || (e.__buf.length && !e.driven));
+  S.peds = [...peds.values()].filter((e) => e.__buf.length);
+  S.pickups = [...picks.values()];
+  return missing;
+}
+
+/** Vie, argent, étoiles, armes, messages, mort et réapparition : c'est le serveur qui en décide. */
+function applyPersonal(me) {
+  if (!me) return;
+  const pl = player;
+  for (const k of [...COUNTS, ...LEVELS]) pl[k] = me[k];
+  for (const k of FADES) pl[k] = Math.max(pl[k], me[k]);
+  pl.owned = me.owned;
+  pl.ammo = me.ammo;
+  if (!pl.owned[pl.weapon]) pl.weapon = 'fists';
+  pl.job = me.job;
+  for (const o of OBJ) o.done = me.objs.has(o.id);
+  S.allDone = OBJ.every((o) => o.done);
+  for (const s of me.toasts) toast(s);
+  if (me.big) pl.big = me.big;
+  const was = pl.over;
+  if (me.over) {
+    pl.over = { type: me.over.type, t: me.over.t };
+    if (!was) emit('playerDown', pl);
+  } else if (was) {
+    pl.over = null;
+    pl.x = me.x;
+    pl.y = me.y;
+    emit('respawn', pl);
+  }
+}
+
+/** Effet envoyé par le serveur : pour l'oeil et l'oreille seulement, il ne touche à rien. */
+function applyFx(f) {
+  if (!f) return;
+  const { x, y } = f;
+  switch (f.kind) {
+    case 'bullet':
+      S.bullets.push({ x, y, vx: f.vx, vy: f.vy, life: f.life, owner: f.owner, dmg: 0 });
+      break;
+    case 'text':
+      popText(x, y, f.s, f.c, f.size);
+      break;
+    case 'part':
+      S.parts.push({ x, y, vx: f.vx, vy: f.vy, life: f.life, max: f.max, size: f.size, type: f.type });
+      break;
+    case 'nade':
+      S.nades.push({ x0: x, y0: y, x1: f.x1, y1: f.y1, t: 0, dur: f.dur });
+      break;
+    case 'gas':
+      S.gas.push({ x, y, r: 10, max: f.max, life: f.life });
+      break;
+    case 'boom':
+      emit('explosion', x, y);
+      break;
+    case 'sound':
+      emit('sfx', f.name, f.args, f.range ? { x, y, range: f.range } : undefined);
+      break;
+  }
+}
+
+/**
+ * Balles, grenades et nuages reçus : ils avancent comme sur le serveur, sans dégâts (le serveur les compte).
+ * Une balle s'arrête sur un mur, une voiture ou un passant pour ne pas traverser ce qu'elle a touché là-bas.
+ */
+function updEffects(dt) {
+  for (const b of S.bullets) {
+    for (let st = 0; st < 2 && b.life > 0; st++) {
+      b.x += (b.vx * dt) / 2;
+      b.y += (b.vy * dt) / 2;
+      if (insideSolid(b.x, b.y, true)) {
+        b.life = 0;
+        sparks(b.x, b.y, 2);
+      } else if (S.peds.some((p) => p.state !== 'dead' && hyp(p.x - b.x, p.y - b.y) < 10)) b.life = 0;
+      else if (
+        S.cars.some(
+          (c) =>
+            c !== player.car &&
+            Math.abs(c.x - b.x) < 30 &&
+            Math.abs(c.y - b.y) < 30 &&
+            carCircles(c).some((q) => hyp(q[0] - b.x, q[1] - b.y) < c.m.w / 2 + 1),
+        )
+      )
+        b.life = 0;
+    }
+    b.life -= dt;
+  }
+  S.bullets = S.bullets.filter((b) => b.life > 0);
+  for (const n of S.nades) n.t += dt;
+  S.nades = S.nades.filter((n) => n.t < n.dur);
+  for (const g of S.gas) {
+    g.life -= dt;
+    g.r += (g.max - g.r) * 0.03 * dt;
+  }
+  S.gas = S.gas.filter((g) => g.life > 0);
+}
+
+// envoi complet (après une demande de rattrapage) : ce qui n'y figure pas a disparu entre-temps
+function forgetAbsent(m) {
+  const ids = (list) =>
+    new Set((Array.isArray(list) ? list : []).map((l) => (Array.isArray(l) ? l[0] : l?.id)));
+  const keepCars = ids(m.nc),
+    keepPeds = ids(m.np),
+    keepPicks = ids(m.k);
+  for (const [id, c] of cars) if (!keepCars.has(id) && !c.__own) cars.delete(id);
+  for (const id of peds.keys()) if (!keepPeds.has(id)) peds.delete(id);
+  for (const id of picks.keys()) if (!keepPicks.has(id)) picks.delete(id);
+}
+
+function setPos(e, s) {
+  e.x = s.x;
+  e.y = s.y;
+  e.a = s.a;
+}
+function place(e, t) {
+  const b = e.__buf;
+  if (!b.length) return;
+  if (t <= b[0].t) return setPos(e, b[0]);
+  for (let i = b.length - 1; i > 0; i--) {
+    const p = b[i - 1],
+      n = b[i];
+    if (t < p.t) continue;
+    if (t >= n.t) break;
+    const k = (t - p.t) / (n.t - p.t);
+    e.x = p.x + (n.x - p.x) * k;
+    e.y = p.y + (n.y - p.y) * k;
+    e.a = lerpAngle(p.a, n.a, k);
+    return;
+  }
+  setPos(e, b[b.length - 1]);
+}
+
+/** Positions affichées, une fois par image (dt en images à 60 i/s, pour l'animation de marche). */
+function updMirror(now, dt) {
+  if (!active) return;
+  const t = now - offset - DELAY;
+  for (const c of S.cars) {
+    if (c.__own) continue;
+    carFx(c, dt);
+    const ox = c.x,
+      oy = c.y;
+    place(c, t);
+    c.vx = c.x - ox;
+    c.vy = c.y - oy;
+    c.wheelSpin = (c.wheelSpin || 0) + Math.hypot(c.vx, c.vy) / 3.6;
+  }
+  for (const p of S.peds) {
+    place(p, t);
+    if (p.moving) p.t += dt;
+  }
+}
+
+const mirrorActive = () => active;
+
+/** La voiture `id` du serveur, que le joueur local va conduire, ou null si on ne l'a pas encore reçue. */
+function takeCar(id) {
+  const c = cars.get(id);
+  if (!c) return null;
+  c.__own = true;
+  return c;
+}
+
+/** La voiture rendue au serveur : elle reprend les positions qu'il envoie. */
+function releaseCar(c) {
+  c.__own = false;
+}
+
+export { applySnapshot, mirrorActive, releaseCar, resetMirror, takeCar, updEffects, updMirror };

@@ -1,5 +1,5 @@
 // Objectifs, messages à l'écran et radars (flash).
-import { sfxCoin, sfxFlash } from '../core/sfx.js';
+import { sfxFor } from '../core/sfx.js';
 import { S, player } from '../core/state.js';
 import { addWanted } from '../entities/player.js';
 
@@ -17,19 +17,29 @@ const OBJ = [
   { id: 'livraison', t: 'Fais une livraison pour le grec', r: 100 },
   { id: 'revente', t: 'Revends une caisse volée au garage', r: 100 },
 ];
-// Les objectifs sont ceux du joueur local (solo) ; en ligne, chacun aura les siens (#69).
+/** Objectifs déjà faits par `pl` : OBJ pour le joueur local, sa propre liste pour un joueur du serveur. */
+function doneBy(pl) {
+  if (pl === player) return new Set(OBJ.filter((o) => o.done).map((o) => o.id));
+  return (pl.objs ||= new Set());
+}
+
 function obj(id, pl = player) {
-  if (pl !== player) return;
   const o = OBJ.find((o) => o.id === id);
-  if (!o || o.done) return;
-  o.done = true;
-  player.money += o.r;
-  toast(`✅ ${o.t} (+${o.r} €)`);
-  sfxCoin();
-  if (!S.allDone && OBJ.every((o) => o.done)) {
-    S.allDone = true;
-    bigMsg('PARISIEN CERTIFIÉ', 'Tous les objectifs sont faits. Tu râles déjà comme un pro.', '#7fe08a', 300);
-  }
+  if (!o || doneBy(pl).has(id)) return;
+  if (pl === player) o.done = true;
+  else pl.objs.add(id);
+  pl.money += o.r;
+  toast(`✅ ${o.t} (+${o.r} €)`, pl);
+  sfxFor(pl, 'coin');
+  if (doneBy(pl).size === OBJ.length)
+    bigMsg(
+      'PARISIEN CERTIFIÉ',
+      'Tous les objectifs sont faits. Tu râles déjà comme un pro.',
+      '#7fe08a',
+      300,
+      pl,
+    );
+  if (pl === player) S.allDone = OBJ.every((o) => o.done);
 }
 /** Message en bas de l'écran du joueur `pl` (le joueur local par défaut). */
 function toast(s, pl = player) {
@@ -47,7 +57,7 @@ function flashed(pl, kmh, lim) {
   pl.money -= paid;
   pl.permis = Math.max(0, pl.permis - pts);
   pl.flash = 1;
-  sfxFlash();
+  sfxFor(pl, 'flash');
   bigMsg(
     '📸 FLASHÉ !',
     `${Math.round(kmh)} km/h au lieu de ${lim} — −${pts} pt${pts > 1 ? 's' : ''}, −${fine} €`,
@@ -71,4 +81,4 @@ function flashed(pl, kmh, lim) {
   }
 }
 
-export { OBJ, flashed, obj, toast };
+export { doneBy, OBJ, flashed, obj, toast };

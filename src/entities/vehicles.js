@@ -1,7 +1,7 @@
 // Modèles de voitures, physique, collisions, dégâts et trafic.
 import { emit } from '../core/events.js';
-import { sfxCrash, sfxNear, sfxScrape, sfxThump } from '../core/sfx.js';
-import { S, cam, viewR } from '../core/state.js';
+import { sfxDriver, sfxFor, sfxNear } from '../core/sfx.js';
+import { S, cam, nextId, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd, shade } from '../core/utils.js';
 import { STEERING, carPhysics, smoothInput, updEngine } from './carPhysics.js';
 import { hitPed, makePed, say } from './peds.js';
@@ -202,6 +202,7 @@ function makeCar(model, x, y, a, color) {
       }
     : null;
   return {
+    id: nextId(),
     rider,
     m,
     model,
@@ -291,18 +292,18 @@ function carWalls(c, dt) {
       sparks(px, py, imp);
     }
     if (c.player) {
-      if (imp > 1.2) sfxCrash(imp);
-      else if (imp > 0.5) sfxThump(imp);
+      if (imp > 1.2) sfxDriver(c.player, 'crash', imp);
+      else if (imp > 0.5) sfxDriver(c.player, 'thump', imp);
       // secousse proportionnelle au choc (coupée par le réglage « secousses »)
       c.player.shake = Math.max(c.player.shake, imp * 1.4);
     }
   }
-  if (c.player && c.scraping > 1 && rnd() < 0.3 * dt) sfxScrape(c.scraping);
+  if (c.player && c.scraping > 1 && rnd() < 0.3 * dt) sfxDriver(c.player, 'scrape', c.scraping);
 }
 /** Le joueur responsable de ce qui arrive à cette voiture : son conducteur, ou le dernier à l'avoir touchée. */
 const culprit = (c) => c.player || c.lastHitBy || null;
 function carDamage(c, d) {
-  if (c.wreck || d <= 0) return;
+  if (c.wreck || c.mirrored || d <= 0) return;
   c.hp -= d;
   if (c.player && d > 6) hurtPlayer(c.player, d * 0.25);
   if (c.hp <= 0 && !c.burning) {
@@ -406,14 +407,20 @@ function carCircles(c) {
  */
 const bumper = (c, other) => (c.m.scooter ? c.m.w / 2 - 1.5 : c.m.w / 2 + (other.m.scooter ? -0.5 : 1));
 const heavy = (c) => (c.m.mass || 1) > 1.5;
-function carPairs() {
+/**
+ * Chocs entre véhicules. Avec `own` (en ligne, dans le navigateur) : seulement ceux de la voiture du joueur,
+ * contre les autres qui ne bougent pas (le serveur, qui les fait rouler, décide de la suite).
+ */
+function carPairs(own = null) {
   const cs = S.cars,
     n = cs.length;
+  const fixed = (c) => c.ai || (own && c !== own);
   for (let i = 0; i < n; i++) {
     const a = cs[i];
     for (let j = i + 1; j < n; j++) {
       const b = cs[j];
       if (a.ai && b.ai) continue;
+      if (own && a !== own && b !== own) continue;
       if (Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) continue;
       const ca = carCircles(a),
         cb = carCircles(b),
@@ -440,8 +447,8 @@ function carPairs() {
       // un véhicule lourd (fourgon CRS) bouscule les voitures de la circulation au lieu de buter dessus
       if (vn < -0.5 && a.ai && heavy(b) && !heavy(a)) wake(a);
       if (vn < -0.5 && b.ai && heavy(a) && !heavy(b)) wake(b);
-      const ma = a.ai ? 0 : 1 / (a.m.l * a.m.w * (a.m.mass || 1)),
-        mb = b.ai ? 0 : 1 / (b.m.l * b.m.w * (b.m.mass || 1)),
+      const ma = fixed(a) ? 0 : 1 / (a.m.l * a.m.w * (a.m.mass || 1)),
+        mb = fixed(b) ? 0 : 1 / (b.m.l * b.m.w * (b.m.mass || 1)),
         mt = ma + mb;
       if (mt === 0) continue;
       a.x -= (nx * pen * ma) / mt;
@@ -461,11 +468,11 @@ function carPairs() {
           carDamage(a, (imp - 2.2) * 5);
           carDamage(b, (imp - 2.2) * 5);
           sparks((a.x + b.x) / 2, (a.y + b.y) / 2, imp);
-          if (a.player || b.player) sfxCrash(imp);
+          for (const pl of [a.player, b.player]) if (pl) sfxDriver(pl, 'crash', imp);
           if (a.player) a.player.shake = Math.max(a.player.shake, imp * 1.5);
           if (b.player) b.player.shake = Math.max(b.player.shake, imp * 1.5);
         }
-        if (imp > 1.5) {
+        if (imp > 1.5 && !own) {
           ramCop(a.player, b);
           ramCop(b.player, a);
         }
@@ -516,7 +523,7 @@ function carPeds() {
           c.vy *= slow;
           if (c.player) {
             c.player.shake = Math.max(c.player.shake, 3);
-            sfxThump();
+            sfxFor(c.player, 'thump');
           }
         } else {
           const n = d || 1;
@@ -845,14 +852,9 @@ function honkAt(c) {
   sfxNear(c.x, c.y, 500, 'honk', 0.5);
 }
 
-function updCar(c, dt) {
-  if (c.sayT > 0) c.sayT -= dt;
+/** Fumée et flammes d'une voiture abîmée (décor : aussi pour les voitures reçues du serveur). */
+function carFx(c, dt) {
   if (c.wreck) {
-    const f = Math.pow(0.92, dt);
-    c.vx *= f;
-    c.vy *= f;
-    c.x += c.vx * dt;
-    c.y += c.vy * dt;
     if (rnd() < 0.08 * dt)
       S.parts.push({
         x: c.x + rand(-8, 8),
@@ -864,11 +866,7 @@ function updCar(c, dt) {
         size: rand(6, 12),
         type: 'smoke',
       });
-    carWalls(c, dt);
-    return;
-  }
-  if (c.burning > 0) {
-    c.burning -= dt;
+  } else if (c.burning > 0) {
     if (rnd() < 0.6 * dt)
       S.parts.push({
         x: c.x + rand(-10, 10),
@@ -880,11 +878,6 @@ function updCar(c, dt) {
         size: rand(5, 11),
         type: 'fire',
       });
-    if (c.driver && !c.player && c.burning < 135) driverExit(c);
-    if (c.burning <= 0) {
-      explode(c);
-      return;
-    }
   } else if (c.hp < 45 && rnd() < ((45 - c.hp) / 120) * dt)
     S.parts.push({
       x: c.x + Math.cos(c.a) * c.m.l * 0.4,
@@ -896,12 +889,43 @@ function updCar(c, dt) {
       size: rand(5, 10),
       type: 'smoke',
     });
+}
+
+/**
+ * Une image d'une voiture. c.mirrored : copie d'une voiture du serveur (en ligne), qui décide seul de son
+ * état ; c.player.remote : sur le serveur, voiture conduite depuis le navigateur de son joueur, qui envoie
+ * sa position (on la prolonge entre deux messages pour sentir les chocs).
+ */
+function updCar(c, dt) {
+  if (c.sayT > 0) c.sayT -= dt;
+  carFx(c, dt);
+  if (c.wreck) {
+    const f = Math.pow(0.92, dt);
+    c.vx *= f;
+    c.vy *= f;
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    carWalls(c, dt);
+    return;
+  }
+  if (c.burning > 0 && !c.mirrored) {
+    c.burning -= dt;
+    if (c.driver && !c.player && c.burning < 135) driverExit(c);
+    if (c.burning <= 0) {
+      explode(c);
+      return;
+    }
+  }
   if (c.ai) {
     if (c.ring) updRing(c, dt);
     else updTraffic(c, dt);
     return;
   }
-  if (c.player) {
+  const remote = c.player && c.player.remote;
+  if (remote) {
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+  } else if (c.player) {
     const pl = c.player,
       cmd = pl.cmd;
     const [thr, steer] = smoothInput(
@@ -922,7 +946,8 @@ function updCar(c, dt) {
     }
   }
   carWalls(c, dt);
-  if (Math.abs(c.lat) > 1.5 || (c.player && c.player.cmd.brake && Math.abs(c.fwd) > 2.5)) addSkid(c);
+  if (!remote && (Math.abs(c.lat) > 1.5 || (c.player && c.player.cmd.brake && Math.abs(c.fwd) > 2.5)))
+    addSkid(c);
   else c.skid = null;
   if (c.player) {
     c.player.x = c.x;
@@ -964,6 +989,7 @@ export {
   TRAFFIC,
   carCircles,
   carDamage,
+  carFx,
   carPairs,
   carPeds,
   makeCar,

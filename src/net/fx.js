@@ -1,0 +1,135 @@
+// Effets passagers de la ville du serveur (tirs, étincelles, textes, lacrymos, explosions, sons), relevés à
+// chaque pas et envoyés avec l'instantané suivant aux joueurs qui sont assez près pour les voir ou les
+// entendre (pur : partagé par le serveur et le navigateur).
+import { VIEW } from './snapshot.js';
+
+const PARTS = ['spark', 'muzzle'];
+const q = (v) => Math.round(v * 4);
+const v100 = (v) => Math.round(v * 100);
+
+/**
+ * Côté serveur : ajoute à `out` les effets apparus dans S depuis le dernier appel (marqués au passage).
+ * Chaque effet est [genre, x, y, ...] ; un son peut aussi ne viser qu'un joueur (voir fxFor).
+ */
+function collectFx(S, out) {
+  for (const b of S.bullets)
+    if (!b.sent) {
+      b.sent = true;
+      out.push(['u', q(b.x), q(b.y), v100(b.vx), v100(b.vy), Math.round(b.life), b.owner === 'cop' ? 1 : 0]);
+    }
+  for (const t of S.texts)
+    if (!t.sent) {
+      t.sent = true;
+      out.push(['t', q(t.x), q(t.y), t.s, t.c, t.size]);
+    }
+  for (const p of S.parts)
+    if (!p.sent) {
+      p.sent = true;
+      const k = PARTS.indexOf(p.type);
+      if (k >= 0)
+        out.push(['p', q(p.x), q(p.y), v100(p.vx), v100(p.vy), Math.round(p.life), p.max, p.size, k]);
+    }
+  for (const n of S.nades)
+    if (!n.sent) {
+      n.sent = true;
+      out.push(['n', q(n.x0), q(n.y0), q(n.x1), q(n.y1), n.dur]);
+    }
+  for (const g of S.gas)
+    if (!g.sent) {
+      g.sent = true;
+      out.push(['g', q(g.x), q(g.y), Math.round(g.max), Math.round(g.life)]);
+    }
+}
+
+/** Côté serveur : un son de la simulation (voir core/sfx.js), en effet à envoyer. */
+function soundFx(name, args, at) {
+  if (!at || at.own) return null; // sans destinataire, ou déjà joué par le navigateur qui conduit
+  return at.pl ? ['s', 0, 0, name, args, 0, at.pl] : ['s', q(at.x), q(at.y), name, args, at.range];
+}
+
+/** Côté serveur : les effets que doit recevoir le joueur `pl`, placé en P. */
+function fxFor(list, P, pl) {
+  const out = [];
+  for (const e of list) {
+    if (e[0] === 's' && e[6]) {
+      if (e[6] === pl) out.push(e.slice(0, 6));
+      continue;
+    }
+    const r = e[0] === 's' ? e[5] : VIEW;
+    if (Math.hypot(e[1] / 4 - P.x, e[2] / 4 - P.y) < r) out.push(e);
+  }
+  return out;
+}
+
+// --- côté navigateur : lecture prudente ---
+
+const int = (v) => Number.isInteger(v) && Math.abs(v) < 1e9;
+const COLOR_RE = /^#[0-9a-f]{3,6}$/i;
+const ARG_RE = /^[a-z]{1,12}$/;
+
+/**
+ * Effet reçu, décodé en objet { kind, x, y, ... }, ou null s'il est invalide. Les sons ne sont joués que
+ * s'ils existent (audio.js vérifie le nom) et leurs paramètres sont des nombres ou des mots courts.
+ */
+function readFx(e) {
+  if (!Array.isArray(e) || typeof e[0] !== 'string' || !int(e[1]) || !int(e[2])) return null;
+  const x = e[1] / 4,
+    y = e[2] / 4;
+  switch (e[0]) {
+    case 'u':
+      if (![3, 4, 5].every((i) => int(e[i])) || e[5] > 120) return null;
+      return {
+        kind: 'bullet',
+        x,
+        y,
+        vx: e[3] / 100,
+        vy: e[4] / 100,
+        life: e[5],
+        owner: e[6] ? 'cop' : 'player',
+      };
+    case 't':
+      if (typeof e[3] !== 'string' || e[3].length > 60) return null;
+      return {
+        kind: 'text',
+        x,
+        y,
+        s: e[3],
+        c: typeof e[4] === 'string' && COLOR_RE.test(e[4]) ? e[4] : '#fff',
+        size: int(e[5]) && e[5] > 0 && e[5] < 60 ? e[5] : 16,
+      };
+    case 'p':
+      if (![3, 4, 5, 6, 7].every((i) => typeof e[i] === 'number' && Number.isFinite(e[i])) || !PARTS[e[8]])
+        return null;
+      return {
+        kind: 'part',
+        x,
+        y,
+        vx: e[3] / 100,
+        vy: e[4] / 100,
+        life: Math.min(e[5], 120),
+        max: Math.min(e[6], 120),
+        size: Math.min(e[7], 30),
+        type: PARTS[e[8]],
+      };
+    case 'n':
+      if (!int(e[3]) || !int(e[4]) || !int(e[5]) || e[5] > 300) return null;
+      return { kind: 'nade', x, y, x1: e[3] / 4, y1: e[4] / 4, dur: e[5] };
+    case 'g':
+      if (!int(e[3]) || !int(e[4]) || e[3] > 200 || e[4] > 1000) return null;
+      return { kind: 'gas', x, y, max: e[3], life: e[4] };
+    case 'b':
+      return { kind: 'boom', x, y };
+    case 's': {
+      const args = e[4];
+      if (typeof e[3] !== 'string' || !ARG_RE.test(e[3]) || !Array.isArray(args) || args.length > 6)
+        return null;
+      const ok = (a) =>
+        (typeof a === 'number' && Number.isFinite(a)) || (typeof a === 'string' && ARG_RE.test(a));
+      if (!args.every(ok)) return null;
+      return { kind: 'sound', x, y, name: e[3], args, range: int(e[5]) ? e[5] : 0 };
+    }
+  }
+  return null;
+}
+
+export { collectFx, fxFor, readFx, soundFx };

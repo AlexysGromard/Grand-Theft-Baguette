@@ -38,16 +38,38 @@ function upgradeStatus(origin) {
   });
 }
 
-// deux joueurs se voient
+// deux joueurs se voient, et chacun reçoit la ville du serveur
 const a = await new Client(url).joinById('paris', { name: 'Smoke A' });
+let seen = null,
+  full = null, // instantané complet : toute la ville autour du joueur (les suivants : ses changements)
+  world = null,
+  fix = null;
+a.onMessage('w', (m) => {
+  if (m.full) full = m;
+  world = m;
+});
+a.onMessage('pos', (m) => (fix = m));
+for (const type of ['car', 'shop']) a.onMessage(type, () => {});
 const b = await new Client(url).joinById('paris', { name: 'Smoke A' });
-let seen = null;
+for (const type of ['w', 'pos', 'car', 'shop']) b.onMessage(type, () => {});
 Callbacks.get(b).onAdd('players', (p, id) => {
   if (id === a.sessionId) seen = p;
 });
-a.send('s', { t: 1, x: 5000, y: 5000, a: 0, car: 'clio', color: '#ff0000' });
 await new Promise((r) => setTimeout(r, 400));
-check(seen?.x === 5000 && seen?.car === 'clio', 'un joueur voit la position et le véhicule de l autre');
+check(full?.nc?.length > 0 && full?.np?.length > 0, 'la ville arrive (voitures et passants)');
+check(
+  world?.me?.hp > 0 && Number.isInteger(world?.me?.money),
+  `état personnel reçu (${world?.me?.hp} PV, ${world?.me?.money} €)`,
+);
+const x = (world?.me?.x || 0) + 10,
+  y = world?.me?.y || 0;
+a.send('s', { t: 1, x, y, a: 0, car: 'clio', color: '#ff0000', weapon: 'shotgun' });
+await new Promise((r) => setTimeout(r, 400));
+check(seen?.x === x, 'un joueur voit la position de l autre');
+check(seen?.car === '' && seen?.weapon === 'fists', 'voiture et arme annoncées sans les avoir : ignorées');
+a.send('s', { t: 2, x: x + 5000, y, a: 0 });
+await new Promise((r) => setTimeout(r, 400));
+check(fix?.x === x && seen?.x === x, 'téléportation refusée');
 check(b.state.players.get(b.sessionId)?.name === 'Smoke A 2', 'pseudo en double renommé');
 
 // personne ne crée de salle par HTTP

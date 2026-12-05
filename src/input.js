@@ -13,6 +13,7 @@ import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 import { togglePerfOverlay } from './render/quality.js';
 import { jumpBoat } from './systems/boats.js';
+import { isOnline, requestCar } from './net/client.js';
 
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
@@ -53,7 +54,11 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyE') interact(player);
   if (/^Digit[1-4]$/.test(e.code)) selectWeapon(player, WEAP[+e.code.slice(5) - 1]);
-  if (e.code === 'KeyF') vehicleAction(player);
+  // en ligne, c'est le serveur qui choisit la voiture et fait monter ou descendre
+  if (e.code === 'KeyF') {
+    if (isOnline()) requestCar();
+    else vehicleAction(player);
+  }
   if (e.code === 'Space' && !player.car && S.running && !S.over) {
     const said = jumpBoat();
     if (said) toast(said);

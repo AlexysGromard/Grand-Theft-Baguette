@@ -1,6 +1,6 @@
 // Piétons : civils, manifestants, CRS et policiers.
-import { sfxGun, sfxHit } from '../core/sfx.js';
-import { M, S, nearestPlayer, posOf, viewR } from '../core/state.js';
+import { sfxNear } from '../core/sfx.js';
+import { M, S, nearestPlayer, nextId, posOf, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd, TAU } from '../core/utils.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { navTarget } from '../world/navigation.js';
@@ -75,6 +75,7 @@ const CRS_SAY = ['DISPERSEZ-VOUS !', 'RECULEZ !', 'ON NE BOUGE PAS !'];
 const COP_SAY = ['Police ! Pas un geste !', 'Vos papiers !', 'Contrôle de police !', 'Arrêtez-vous !'];
 function makePed(type, x, y) {
   const p = {
+    id: nextId(),
     type,
     x,
     y,
@@ -179,7 +180,7 @@ function hitPed(p, dmg, kx, ky, src, kt, by = null) {
   p.timer = kt || (hyp(kx, ky) > 3 ? 45 : 14);
   if (rnd() < 0.5)
     popText(p.x, p.y - 14, pick(['AÏE !', 'OUILLE !', 'PAF !', 'BOUM !', 'AÏEUH !']), '#ffd93b');
-  sfxHit();
+  sfxNear(p.x, p.y, 500, 'hit');
   if (alive && p.hp <= 0) {
     if (p.type === 'civ') spawnPickup(p.x, p.y, 'cash', ri(15, 60));
     else if (p.type === 'manif') spawnPickup(p.x, p.y, rnd() < 0.5 ? 'merguez' : 'cash', ri(3, 12));
@@ -442,7 +443,7 @@ function chaseP(p, dt, spd) {
         hurtPlayer(pl, 9);
         popText(pl.x, pl.y - 16, 'MATRAQUE !', '#ff6b6b');
       }
-      sfxHit();
+      sfxNear(p.x, p.y, 500, 'hit');
     } else if (pl.wanted >= 3 && dP < 380 && dP > 100 && p.cd <= 0 && rnd() < 0.02 * dt) {
       throwNade(p.x, p.y, P.x + rand(-30, 30), P.y + rand(-30, 30));
       p.cd = 120;
@@ -451,7 +452,7 @@ function chaseP(p, dt, spd) {
     p.cd = rand(55, 85);
     const a = Math.atan2(P.y - p.y, P.x - p.x) + rand(-0.13, 0.13);
     spawnBullet(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, a, 12, 'cop', 9);
-    if (dP < 600) sfxGun(0.45);
+    sfxNear(p.x, p.y, 600, 'gun', 0.45);
   }
   if (rnd() < 0.003 * dt) say(p, pick(p.type === 'crs' ? CRS_SAY : COP_SAY));
 }

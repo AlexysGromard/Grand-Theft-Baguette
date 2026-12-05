@@ -1,0 +1,206 @@
+// Instantanés de la ville, du serveur vers chaque joueur (pur : partagé par le serveur et le navigateur).
+// Chaque joueur ne reçoit que ce qui l'entoure. L'apparence d'une voiture ou d'un passant n'est envoyée
+// qu'une fois, puis seulement ses changements : une voiture garée ne coûte rien tant qu'on ne la touche pas.
+import { MODELS } from '../entities/vehicles.js';
+
+const SNAP_HZ = 15;
+const VIEW = 1400; // rayon envoyé autour du joueur (l'écran en montre ~950)
+const PED_TYPES = ['civ', 'manif', 'crs', 'cop'];
+const PED_STATES = ['walk', 'knock', 'dead', 'flee', 'return', 'march', 'hold', 'chase'];
+const PICKUPS = ['cash', 'merguez', 'ammo'];
+const PED_LOOK = [
+  'skin',
+  'shirt',
+  'hair',
+  'pants',
+  'hat',
+  'stripes',
+  'baguette',
+  'size',
+  'hairStyle',
+  'acc',
+  'accColor',
+  'sign',
+];
+// drapeaux d'une voiture
+const SIREN = 1,
+  WRECK = 2,
+  DRIVER = 4,
+  COP = 8,
+  BURNING = 16,
+  PARKED = 32,
+  DRIVEN = 64; // conduite par un joueur
+
+const q = (v) => Math.round(v * 4); // positions au quart d'unité
+const qa = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
+
+/** Mémoire de ce qu'un joueur a déjà reçu (côté serveur). */
+const makeView = () => ({ known: new Map(), looks: new Map() });
+
+function carRow(c) {
+  const flags =
+    (c.siren ? SIREN : 0) |
+    (c.wreck ? WRECK : 0) |
+    (c.driver ? DRIVER : 0) |
+    (c.cop ? COP : 0) |
+    (c.burning > 0 ? BURNING : 0) |
+    (c.parked ? PARKED : 0) |
+    (c.player ? DRIVEN : 0);
+  return [
+    c.id,
+    q(c.x),
+    q(c.y),
+    qa(c.a),
+    Math.round((c.fwd || c.cur || 0) * 100),
+    flags,
+    Math.round(c.hp),
+    c.sayT > 0 ? c.say : '',
+  ];
+}
+function pedRow(p) {
+  return [
+    p.id,
+    q(p.x),
+    q(p.y),
+    qa(p.a),
+    PED_STATES.indexOf(p.state),
+    p.moving ? 1 : 0,
+    p.sayT > 0 ? p.say : '',
+  ];
+}
+function carLook(c) {
+  return { id: c.id, model: c.model, color: c.color, rider: c.rider, tuned: !!c.tuned };
+}
+function pedLook(p) {
+  const o = { id: p.id, type: PED_TYPES.indexOf(p.type) };
+  for (const k of PED_LOOK) if (p[k] !== undefined && p[k] !== null && p[k] !== false) o[k] = p[k];
+  return o;
+}
+
+/**
+ * Ce que le joueur placé en P doit recevoir de la ville S, depuis son dernier instantané.
+ * t : heure du serveur (ms) ; nc, np : nouvelles voitures et nouveaux passants (apparence) ;
+ * c, p : changements ; k : nouveaux objets à ramasser ; g : identifiants sortis de la vue ; b : bateaux.
+ */
+function snapshotFor(view, P, S, boats, t) {
+  // full : premier envoi depuis une vue vierge, il contient tout ce qui entoure le joueur
+  const out = {
+    t,
+    full: view.known.size === 0,
+    nc: [],
+    np: [],
+    c: [],
+    p: [],
+    k: [],
+    g: [],
+    b: boats.map((b) => q(b.x)),
+  };
+  const seen = new Set();
+  const near = (e) =>
+    Math.abs(e.x - P.x) < VIEW && Math.abs(e.y - P.y) < VIEW && Math.hypot(e.x - P.x, e.y - P.y) < VIEW;
+  // l'apparence d'une voiture change rarement (repeinte, tunée) : on la renvoie seulement à ce moment-là
+  const lookKey = (e) => (e.m ? `${e.color}${e.tuned ? '+' : ''}` : '');
+  const send = (e, row, look, rows, looks) => {
+    seen.add(e.id);
+    const key = row.join(),
+      lk = lookKey(e);
+    const last = view.known.get(e.id);
+    if (last === undefined || view.looks.get(e.id) !== lk) {
+      looks.push(look(e));
+      view.looks.set(e.id, lk);
+    }
+    if (last !== key) {
+      rows.push(row);
+      view.known.set(e.id, key);
+    }
+  };
+  for (const c of S.cars) if (near(c)) send(c, carRow(c), carLook, out.c, out.nc);
+  for (const p of S.peds) if (near(p)) send(p, pedRow(p), pedLook, out.p, out.np);
+  for (const k of S.pickups) {
+    if (!near(k) || k.life <= 0) continue;
+    seen.add(k.id);
+    if (view.known.has(k.id)) continue;
+    view.known.set(k.id, '');
+    out.k.push([k.id, q(k.x), q(k.y), PICKUPS.indexOf(k.kind), k.v]);
+  }
+  for (const id of view.known.keys())
+    if (!seen.has(id)) {
+      out.g.push(id);
+      view.known.delete(id);
+      view.looks.delete(id);
+    }
+  return out;
+}
+
+// --- côté navigateur : lecture prudente (un message mal formé est ignoré, jamais une erreur) ---
+
+const int = (v) => Number.isInteger(v) && Math.abs(v) < 1e9;
+const str = (v, n) => typeof v === 'string' && v.length <= n;
+const COLOR_RE = /^#[0-9a-f]{3,6}$/i;
+
+/** Ligne d'une voiture ou d'un passant reçue, décodée, ou null si elle est invalide. */
+function readRow(r, isCar) {
+  if (!Array.isArray(r) || !int(r[0]) || !int(r[1]) || !int(r[2]) || !int(r[3])) return null;
+  const o = {
+    id: r[0],
+    x: r[1] / 4,
+    y: r[2] / 4,
+    a: r[3] / 1000,
+    say: str(r[isCar ? 7 : 6], 80) ? r[isCar ? 7 : 6] : '',
+  };
+  if (isCar) {
+    if (!int(r[4]) || !int(r[5]) || !int(r[6])) return null;
+    Object.assign(o, {
+      fwd: r[4] / 100,
+      siren: !!(r[5] & SIREN),
+      wreck: !!(r[5] & WRECK),
+      driver: !!(r[5] & DRIVER),
+      cop: !!(r[5] & COP),
+      burning: !!(r[5] & BURNING),
+      parked: !!(r[5] & PARKED),
+      driven: !!(r[5] & DRIVEN),
+      hp: r[6],
+    });
+  } else {
+    if (!int(r[4]) || !PED_STATES[r[4]]) return null;
+    Object.assign(o, { state: PED_STATES[r[4]], moving: r[5] === 1 });
+  }
+  return o;
+}
+
+/** Apparence d'une voiture reçue, nettoyée, ou null. */
+function readCarLook(l) {
+  if (!l || !int(l.id) || typeof l.model !== 'string' || !Object.hasOwn(MODELS, l.model)) return null;
+  const col = (v) => (str(v, 7) && COLOR_RE.test(v) ? v : undefined);
+  const r = l.rider;
+  return {
+    id: l.id,
+    model: l.model,
+    color: col(l.color),
+    rider:
+      r && typeof r === 'object'
+        ? { shirt: col(r.shirt), pants: col(r.pants), skin: col(r.skin), helmet: col(r.helmet) }
+        : null,
+    tuned: l.tuned === true,
+  };
+}
+
+/** Apparence d'un passant reçue, nettoyée, ou null. */
+function readPedLook(l) {
+  if (!l || !int(l.id) || !PED_TYPES[l.type]) return null;
+  const o = { id: l.id, type: PED_TYPES[l.type] };
+  for (const k of PED_LOOK) {
+    const v = l[k];
+    if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || str(v, 40)) o[k] = v;
+  }
+  return o;
+}
+
+/** Objet à ramasser reçu, ou null. */
+function readPickup(r) {
+  if (!Array.isArray(r) || !int(r[0]) || !int(r[1]) || !int(r[2]) || !PICKUPS[r[3]] || !int(r[4]))
+    return null;
+  return { id: r[0], x: r[1] / 4, y: r[2] / 4, kind: PICKUPS[r[3]], v: r[4] };
+}
+
+export { SNAP_HZ, VIEW, makeView, readCarLook, readPedLook, readPickup, readRow, snapshotFor };

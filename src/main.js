@@ -11,7 +11,8 @@ import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
 import { applyQualitySetting, qualityTick } from './render/quality.js';
 import { isOnline, sendState, updRemotes } from './net/client.js';
-import { readInput, updLocal } from './game/local.js';
+import { mirrorActive, updMirror } from './net/mirror.js';
+import { predict, readInput, updLocal } from './game/local.js';
 
 applyQualitySetting();
 initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
@@ -25,7 +26,13 @@ function frame(now) {
     // En ligne, le monde ne s'arrête pas pour un joueur : menu, boutique et carte ne figent rien, et la roue
     // de sélection ne ralentit pas le temps. En solo, ils mettent le jeu en pause.
     const online = isOnline();
-    if (online || (!S.paused && !S.shop && !S.mapOpen)) {
+    if (online && mirrorActive()) {
+      // en ligne, la ville est celle du serveur : on ne simule que nos propres déplacements
+      readInput();
+      advance(dt, 1, predict);
+      updMirror(now, dt);
+      updLocal(dt);
+    } else if (online || (!S.paused && !S.shop && !S.mapOpen)) {
       const scale = online ? 1 : timeScale();
       readInput();
       advance(dt, scale);

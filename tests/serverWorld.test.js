@@ -1,0 +1,234 @@
+// La ville du serveur : ce qu'il accepte des navigateurs (positions, voitures) et ce qu'il refuse.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+let world, S;
+beforeEach(async () => {
+  vi.resetModules();
+  world = await import('../server/world.js');
+  ({ S } = await import('../src/core/state.js'));
+});
+
+// un joueur posé à côté d'une voiture garée, dont la dernière position date de `ms` millisecondes
+function besideParkedCar(ms = 100) {
+  const pl = world.addPlayer(),
+    car = S.cars.find((c) => c.parked && !c.wreck);
+  pl.x = car.x;
+  pl.y = car.y;
+  pl.movedAt = performance.now() - ms;
+  return { pl, car };
+}
+const state = (o) => ({ a: 0, vx: 0, vy: 0, moving: true, low: false, ...o });
+
+describe('serveur : déplacements envoyés par les navigateurs', { timeout: 30_000 }, () => {
+  it('accepte un pas de marche et refuse une téléportation', () => {
+    const { pl } = besideParkedCar();
+    const x = pl.x;
+    expect(world.moveFromClient(pl, state({ x: x + 10, y: pl.y }))).toBe(null);
+    expect(pl.x).toBe(x + 10);
+    pl.movedAt = performance.now() - 100;
+    expect(world.moveFromClient(pl, state({ x: x + 2000, y: pl.y }))).toEqual({ x: x + 10, y: pl.y });
+    expect(pl.x).toBe(x + 10);
+  });
+
+  it('un tricheur qui multiplie les messages ne va pas plus vite qu en courant', () => {
+    const { pl } = besideParkedCar(0);
+    pl.budget = 0;
+    const x0 = pl.x;
+    // 40 messages par seconde pendant 2 s, chacun 25 unités plus loin (~6 fois la course)
+    for (let i = 0; i < 80; i++) {
+      pl.movedAt -= 25;
+      world.moveFromClient(pl, state({ x: pl.x + 25, y: pl.y }));
+    }
+    const run = 3.3 * 1.3 * 120; // 2 s de course, marge comprise
+    expect(pl.x - x0).toBeLessThanOrEqual(run + 1);
+    expect(pl.x - x0).toBeGreaterThan(run * 0.5);
+  });
+
+  it('renvoie toute la ville à un navigateur qui a perdu le fil, au plus une fois par seconde', () => {
+    const { pl } = besideParkedCar();
+    const first = world.snapshot(pl, 0);
+    expect(first.full).toBe(true);
+    expect(first.nc.length).toBeGreaterThan(0);
+    expect(world.snapshot(pl, 0)).toMatchObject({ full: false, nc: [] });
+    world.resetView(pl);
+    const again = world.snapshot(pl, 0);
+    expect(again.full).toBe(true);
+    expect(again.nc.length).toBe(first.nc.length);
+    world.resetView(pl); // trop tôt : ignoré
+    expect(world.snapshot(pl, 0).full).toBe(false);
+  });
+
+  it('fait monter et descendre de voiture, sans inverser sur un message répété', () => {
+    const { pl, car } = besideParkedCar();
+    expect(world.carAction(pl, false)).toBe(null);
+    const r = world.carAction(pl, true);
+    expect(r.id).toBe(car.id);
+    expect(pl.car).toBe(car);
+    expect(car.player).toBe(pl);
+    expect(world.carAction(pl, true)).toBe(null);
+    const out = world.carAction(pl, false);
+    expect(out.id).toBe(0);
+    expect(pl.car).toBe(null);
+    expect(car.player).toBe(false);
+    expect(Math.hypot(out.x - car.x, out.y - car.y)).toBeLessThan(60);
+  });
+
+  it('suit la voiture conduite par le navigateur, dans la limite de sa vitesse', () => {
+    const { pl, car } = besideParkedCar();
+    world.carAction(pl, true);
+    const x0 = car.x,
+      y0 = car.y;
+    // 100 ms à fond : ~6 images, moins de 60 unités
+    pl.movedAt = performance.now() - 100;
+    expect(world.moveFromClient(pl, state({ x: x0, y: y0, a: car.a, vx: 1, vy: 0 }))).toBe(null);
+    expect([car.vx, pl.x]).toEqual([1, x0]);
+    pl.movedAt = performance.now() - 100;
+    const fix = world.moveFromClient(pl, state({ x: x0 + 1500, y: y0, a: car.a }));
+    expect(fix).toMatchObject({ x: x0, y: y0, car: car.id });
+    expect(car.x).toBe(x0);
+  });
+
+  it('la voiture d un joueur avance sur sa lancée entre deux messages, sans physique du serveur', async () => {
+    const { pl, car } = besideParkedCar();
+    world.carAction(pl, true);
+    car.vx = car.vy = 0;
+    S.players[0].cmd.fwd = 1; // accélérateur enfoncé : ignoré, c'est le navigateur qui conduit
+    const x0 = car.x,
+      y0 = car.y,
+      { advance } = await import('../src/game/update.js');
+    for (let i = 0; i < 60; i++) advance(1);
+    expect(Math.hypot(car.x - x0, car.y - y0)).toBeLessThan(2);
+    car.vx = 2;
+    for (let i = 0; i < 10; i++) advance(1);
+    expect(car.x).toBeGreaterThan(x0 + 10);
+    expect(pl.x).toBe(car.x);
+  });
+});
+
+describe('serveur : tir, état personnel et effets', { timeout: 30_000 }, () => {
+  it('tire seulement avec une arme possédée et chargée, et envoie le tir et le son aux joueurs proches', async () => {
+    const { advance } = await import('../src/game/update.js');
+    const { pl } = besideParkedCar();
+    const other = world.addPlayer();
+    other.x = pl.x + 5000; // trop loin pour voir ou entendre
+    world.commandFromClient(pl, { fire: true, weapon: 'pistol' });
+    expect(pl.weapon).toBe('fists'); // pas encore de pistolet
+    pl.owned.pistol = true;
+    pl.ammo.pistol = 3;
+    world.commandFromClient(pl, { fire: true, weapon: 'pistol' });
+    expect(pl.weapon).toBe('pistol');
+    advance(1);
+    world.tick();
+    expect(pl.ammo.pistol).toBe(2);
+    const m = world.snapshot(pl, 0);
+    expect(m.me.ammo).toEqual([2, 0]);
+    expect(m.fx.some((e) => e[0] === 'u')).toBe(true);
+    expect(m.fx.some((e) => e[0] === 's' && e[3] === 'gun')).toBe(true);
+    const far = world.snapshot(other, 0);
+    expect(far.fx.some((e) => e[0] === 'u' || e[3] === 'gun')).toBe(false);
+    world.clearFx();
+    expect(world.snapshot(pl, 0).fx).toEqual([]);
+  });
+
+  it('les messages et les sons personnels ne vont qu au joueur concerné', async () => {
+    const { addWanted } = await import('../src/entities/player.js');
+    const { pl } = besideParkedCar();
+    const other = world.addPlayer();
+    other.x = pl.x;
+    other.y = pl.y;
+    addWanted(pl, 1, 'Test');
+    world.tick();
+    const mine = world.snapshot(pl, 0),
+      theirs = world.snapshot(other, 0);
+    expect(mine.me.wanted).toBe(1);
+    expect(mine.me.toasts.some((s) => s.includes('Test'))).toBe(true);
+    expect(mine.fx.some((e) => e[3] === 'alert')).toBe(true);
+    expect(mine.fx.every((e) => e.length <= 9 && typeof e[6] !== 'object')).toBe(true);
+    expect(theirs.me.wanted).toBe(0);
+    expect(theirs.me.toasts).toEqual([]);
+    expect(theirs.fx.some((e) => e[3] === 'alert')).toBe(false);
+    // un message n'est envoyé qu'une fois
+    expect(world.snapshot(pl, 0).me.toasts).toEqual([]);
+  });
+
+  it('le navigateur ignore un état ou un effet mal formé', async () => {
+    const { readPersonal } = await import('../src/net/personal.js');
+    const { readFx } = await import('../src/net/fx.js');
+    const { pl } = besideParkedCar();
+    const me = world.snapshot(pl, 0).me;
+    expect(readPersonal(me)).toMatchObject({ hp: 100, money: 300, owned: { fists: true }, over: null });
+    expect(readPersonal({ ...me, money: 'beaucoup' })).toBe(null);
+    expect(readPersonal({ ...me, owned: ['bazooka', 'constructor'] }).owned).toEqual({ fists: true });
+    expect(readPersonal({ ...me, big: ['<b>', 'x', 'url(x)', 1] }).big.c).toBe('#fff');
+    expect(readFx(['s', 0, 0, 'constructor', [1], 0])).toMatchObject({ name: 'constructor' }); // audio.js filtre
+    expect(readFx(['s', 0, 0, 'gun', [{}], 0])).toBe(null);
+    expect(readFx(['s', 0, 0, 'Gun()', [], 0])).toBe(null);
+    expect(readFx(['u', 0, 0, 1, 1, 1e6, 0])).toBe(null);
+    expect(readFx(['t', 0, 0, 'x'.repeat(500), '#fff', 16])).toBe(null);
+    expect(readFx(['p', 0, 0, 1, 1, 10, 10, 2, 7])).toBe(null);
+    expect(readFx(['z', 0, 0])).toBe(null);
+    expect(readFx(null)).toBe(null);
+  });
+});
+
+describe('serveur : boutiques, livraisons et objectifs de chaque joueur', { timeout: 30_000 }, () => {
+  const at = async (pl, kind) => {
+    const { SHOPS } = await import('../src/world/places.js');
+    const sh = SHOPS.find((s) => s.kind === kind);
+    pl.x = sh.dx;
+    pl.y = sh.dy;
+  };
+
+  it('vend seulement à qui est devant le comptoir et peut payer', async () => {
+    const pl = world.addPlayer();
+    expect(world.buy(pl, 0).ok).toBe(false); // loin de toute boutique
+    await at(pl, 'armurerie');
+    pl.money = 100;
+    expect(world.buy(pl, 0)).toMatchObject({ ok: false }); // pistolet à 300 €
+    expect(pl.owned.pistol).toBeFalsy();
+    pl.money = 1000;
+    expect(world.buy(pl, 0).ok).toBe(true);
+    expect(pl.owned.pistol).toBe(true);
+    expect(pl.money).toBe(1000 - 300 + 100); // + la prime de l objectif « arme »
+    expect(world.buy(pl, 0).ok).toBe(false); // déjà possédé
+    expect(world.buy(pl, 99).ok).toBe(false);
+  });
+
+  it('chaque joueur a ses objectifs et sa livraison', async () => {
+    const a = world.addPlayer(),
+      b = world.addPlayer();
+    await at(a, 'grec');
+    await at(b, 'grec');
+    a.money = b.money = 100;
+    expect(world.buy(a, 0).ok).toBe(true); // grec-frites : objectif « grec »
+    expect([...a.objs]).toEqual(['grec']);
+    expect(b.objs?.size || 0).toBe(0);
+    expect(world.buy(a, 3).ok).toBe(true); // livraison
+    expect(a.job).toBeTruthy();
+    expect(b.job).toBe(null);
+    const me = world.snapshot(a, 0).me;
+    expect(me.objs).toEqual(['grec']);
+    expect(me.job[4]).toBe(a.job.name);
+    expect(world.snapshot(b, 0).me.job).toBe(null);
+  });
+
+  it('une voiture repeinte au garage change aussi chez ceux qui la voient', async () => {
+    const { pl, car } = besideParkedCar();
+    const watcher = world.addPlayer();
+    watcher.x = car.x;
+    watcher.y = car.y;
+    world.snapshot(watcher, 0);
+    world.carAction(pl, true);
+    await at(pl, 'garage');
+    car.x = pl.x;
+    car.y = pl.y;
+    pl.money = 500;
+    const before = car.color;
+    expect(world.buy(pl, 0).ok).toBe(true);
+    expect(car.color).not.toBe(before);
+    watcher.x = car.x;
+    watcher.y = car.y;
+    const looks = world.snapshot(watcher, 0).nc;
+    expect(looks.find((l) => l.id === car.id)?.color).toBe(car.color);
+  });
+});

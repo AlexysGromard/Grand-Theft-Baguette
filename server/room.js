@@ -1,10 +1,25 @@
-// La partie en ligne : une seule salle « paris » de 10 places, créée au démarrage du serveur.
-// Étape 1 : le serveur ne fait que relayer l'état de chaque joueur, après validation.
+// La partie en ligne : une seule salle « paris » de 10 places, créée au démarrage du serveur. Le serveur fait
+// vivre la ville (world.js) et l'envoie à chacun ; il relaie aussi l'état des joueurs, après vérification.
 import { CloseCode, Room, ServerError } from '@colyseus/core';
 import { ALLOWED } from './guard.js';
 import { originAllowed } from './origin.js';
 import { schema, t } from '@colyseus/schema';
 import { MAX_PLAYERS, ROOM, playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
+import { SNAP_HZ } from '../src/net/snapshot.js';
+import {
+  addPlayer,
+  buy,
+  carAction,
+  clearFx,
+  commandFromClient,
+  idle,
+  moveFromClient,
+  removePlayer,
+  resetView,
+  snapshot,
+  takeSlowest,
+  tick,
+} from './world.js';
 
 const Player = schema(
   {
@@ -36,12 +51,50 @@ class ParisRoom extends Room {
   // (15 s par défaut) suffiraient à remplir la partie
   seatReservationTimeout = 5;
   state = new ParisState();
+  sims = new Map(); // sessionId -> joueur de la simulation
 
   messages = {
     s(client, msg) {
       const p = this.state.players.get(client.sessionId),
+        pl = this.sims.get(client.sessionId),
         v = sanitizeState(msg);
-      if (p && v) Object.assign(p, v);
+      if (!p || !pl || !v) return;
+      const fix = moveFromClient(pl, v);
+      commandFromClient(pl, v);
+      // position impossible : le joueur est remis là où le serveur l'a vu en dernier
+      if (fix) client.send('pos', fix);
+      // ce que voient les autres vient du serveur (voiture, arme, mort), pas de ce que le client annonce
+      Object.assign(p, {
+        t: v.t,
+        x: pl.x,
+        y: pl.y,
+        a: v.a,
+        car: pl.car?.model || '',
+        color: pl.car?.color || '',
+        weapon: pl.weapon,
+        moving: v.moving,
+        dead: pl.over?.type === 'dead',
+        low: v.low,
+      });
+    },
+    // le navigateur a perdu le fil : il veut toute la ville autour de lui
+    sync(client) {
+      const pl = this.sims.get(client.sessionId);
+      if (pl) resetView(pl);
+    },
+    // achat de l'article i dans la boutique où se trouve le joueur
+    buy(client, i) {
+      const pl = this.sims.get(client.sessionId);
+      if (!pl || !Number.isInteger(i) || i < 0 || i > 20) return;
+      const { ok, msg, say } = buy(pl, i);
+      client.send('shop', { ok, msg, say });
+    },
+    // monter (1) ou descendre (0) de voiture : le serveur choisit la voiture et la place du joueur
+    f(client, want) {
+      const pl = this.sims.get(client.sessionId);
+      if (!pl || (want !== 0 && want !== 1)) return;
+      const r = carAction(pl, want === 1);
+      if (r) client.send('car', r);
     },
   };
 
@@ -53,6 +106,23 @@ class ParisRoom extends Room {
 
   onCreate() {
     this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie
+    this.setSimulationInterval(tick, 1000 / 60);
+    this.clock.setInterval(() => this.sendWorld(), 1000 / SNAP_HZ);
+    // une fois par minute, le pas de simulation le plus lent : de quoi voir si le serveur tient la cadence
+    this.clock.setInterval(() => {
+      const ms = takeSlowest();
+      if (this.clients.length)
+        console.log(`pas le plus lent : ${ms.toFixed(1)} ms (${this.clients.length} joueurs)`);
+    }, 60_000);
+  }
+
+  sendWorld() {
+    const t = performance.now();
+    for (const client of this.clients) {
+      const pl = this.sims.get(client.sessionId);
+      if (pl) client.send('w', snapshot(pl, t));
+    }
+    clearFx();
   }
 
   onJoin(client, options) {
@@ -65,11 +135,14 @@ class ParisRoom extends Room {
     p.color = '';
     p.weapon = 'fists';
     this.state.players.set(client.sessionId, p);
+    this.sims.set(client.sessionId, addPlayer());
     console.log(`+ ${p.name} (${this.clients.length}/${MAX_PLAYERS})`);
   }
 
   async onDrop(client, code) {
-    const name = this.state.players.get(client.sessionId)?.name;
+    const name = this.state.players.get(client.sessionId)?.name,
+      pl = this.sims.get(client.sessionId);
+    if (pl) idle(pl);
     // un client éjecté (trop de messages, message inconnu) ne garde pas sa place
     if (code === CloseCode.CONSENTED || code === CloseCode.WITH_ERROR) {
       console.log(`x ${name} coupé (code ${code})`);
@@ -84,12 +157,17 @@ class ParisRoom extends Room {
   }
 
   onReconnect(client) {
+    const pl = this.sims.get(client.sessionId);
+    if (pl) resetView(pl);
     console.log(`~ ${this.state.players.get(client.sessionId)?.name} revenu`);
   }
 
   onLeave(client, code) {
-    const p = this.state.players.get(client.sessionId);
+    const p = this.state.players.get(client.sessionId),
+      pl = this.sims.get(client.sessionId);
     this.state.players.delete(client.sessionId);
+    if (pl) removePlayer(pl);
+    this.sims.delete(client.sessionId);
     console.log(`- ${p?.name} (${this.clients.length}/${MAX_PLAYERS}, code ${code})`);
   }
 }
