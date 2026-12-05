@@ -1,6 +1,6 @@
 {
   "name": "grand-theft-baguette",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Jeu d'action en vue de dessus, parodie version Hexagone.",
@@ -15,9 +15,13 @@
     "test:watch": "vitest",
     "check": "npm run lint && npm run format:check && npm run test",
     "prepare": "husky",
-    "voices": "node tools/radio-voices.mjs"
+    "voices": "node tools/radio-voices.mjs",
+    "server": "npm --prefix server run dev",
+    "bot": "node server/bot.js",
+    "test:prod": "node tools/test-prod.mjs"
   },
   "dependencies": {
+    "@colyseus/sdk": "^0.18.10",
     "@fontsource/anton": "^5.3.0",
     "postprocessing": "^6.39.6",
     "three": "0.187.0"

@@ -1,67 +1,216 @@
-// État global du jeu : monde (S), joueur, caméra, manif, souris, clavier.
+// État global du jeu : monde (S), joueurs, caméra, manif, souris, clavier.
 import { ORIGIN } from '../world/layout.js';
+import { freshFisc } from '../systems/fisc.js';
+import { RATE0, freshAV } from '../systems/finance.js';
 
 /* ================= ÉTAT ================= */
+// Le monde, commun à tous les joueurs. L'état personnel de chaque joueur est dans son objet (makePlayer).
 const S = {
+  market: null, // Bourse de Paname (systems/market.js), créée à la première cotation
+  marketSaved: null, // derniers cours de la sauvegarde
+  news: null, // dernière nouvelle de la Bourse
   cars: [],
   peds: [],
   bullets: [],
   parts: [],
+  fw: [], // feux d'artifice : fusées et étoiles, en 3D (z : altitude)
   texts: [],
   pickups: [],
   gas: [],
   nades: [],
+  boules: [], // pétanque : boules et cochonnet posés au sol
+  debris: [], // morceaux de mobilier renversé
+  bonnClosed: 0, // le bonneteur a fui : temps avant son retour
+  broken: [], // mobilier cassé à effacer du décor fusionné (rendu)
   skids: [],
-  toasts: [],
-  big: null,
+  players: [],
   time: 0,
-  wanted: 0,
-  calm: 0,
-  flash: 0,
-  shake: 0,
+  clock: 9, // heure du jour (systems/daynight.js)
+  day: 2, // jour de la partie, 0 = lundi : on commence un mercredi
+  event: null, // événement parisien en cours (game/events.js)
+  rate: RATE0, // taux directeur (systems/finance.js), recalculé à chaque cotation
   running: false,
   paused: false,
-  over: null,
   shop: null,
-  zone: '',
-  zoneT: 0,
   noise: null,
-  crsAngry: 0,
-  copT: 0,
-  lawHitCd: 0,
-  ramCd: 0,
-  gasOn: 0,
-  hurtT: 0,
   muted: false,
   allDone: false,
 };
-const player = {
-  x: 1526 + ORIGIN,
-  y: 1526 + ORIGIN,
-  a: 0,
-  hp: 100,
-  armor: 0,
-  money: 300,
-  car: null,
-  weapon: 'fists',
-  owned: { fists: true },
-  ammo: { pistol: 0, shotgun: 0 },
-  permis: 12,
-  cd: 0,
-  walk: 0,
-  moving: false,
-  arrest: 0,
-  kx: 0,
-  ky: 0,
-  hitCd: 0,
-  swing: 0,
-  bagDur: 0,
+/**
+ * Commandes d'un joueur pour la prochaine étape de simulation, remplies par le navigateur (game/local.js)
+ * ou reçues du réseau. fwd, strafe : touches de direction (-1, 0, 1) ; mx, my : direction de marche dans le
+ * monde ; look : point (lookX, lookY) vers lequel se tourner ; turn : se tourner dans le sens de la marche ;
+ * yaw : cap de la caméra (sortie de voiture) ; steering : réglage de direction (voir STEERING).
+ * La simulation leur fait confiance : venues du réseau, elles doivent d'abord être validées (nombres finis
+ * et bornés, booléens), comme les états dans net/protocol.js.
+ */
+const idleCmd = () => ({
+  fwd: 0,
+  strafe: 0,
+  mx: 0,
+  my: 0,
+  run: false,
+  aiming: false,
+  turn: false,
+  look: false,
+  lookX: 0,
+  lookY: 0,
+  fire: false,
+  brake: false,
+  yaw: 0,
+  steering: 'normal',
+});
+// État propre à chaque joueur, que l'interface lit pour le joueur local à travers S (S.wanted, S.over...).
+const PERSONAL = {
+  over: null, // mort ou arrêté : { type, t } jusqu'à la réapparition
+  wanted: 0,
+  calm: 0,
+  copT: 0,
+  crsAngry: 0,
+  lawHitCd: 0,
+  ramCd: 0,
+  pedT: 0,
+  hurtT: 0,
+  gasOn: 0,
+  shake: 0,
+  flash: 0,
+  toasts: [],
+  big: null,
+  job: null,
+  jobs: 0,
+  zone: '',
+  zoneT: 0,
+  heat: 0, // points de recherche accumulés (systems/wanted.js)
+  search: false, // hors de vue : les flics fouillent autour de lkx, lky
+  lkx: 0,
+  lky: 0,
+  seen: false,
+  seeT: 0,
+  patrolT: 0, // après une poursuite : les voitures ratissent encore le quartier
+  hot5: 0, // temps passé à 5 étoiles sans être semé (l'armée arrive au bout de ARMY_AFTER)
+  blockT: 300, // prochain barrage
+  call: null, // témoin en train d'appeler la police (entities/peds.js)
+  louvreT: 0, // casse du Louvre : délai avant que le musée rouvre
+  vanT: 0, // fourgon blindé : délai avant le prochain
+  prefTries: 0, // guichets de préfecture visités pour le même papier
+  rentT: 0, // loyers : temps depuis le dernier encaissement
+  taxT: 0, // impôts : temps depuis le dernier prélèvement
+  financeT: 0, // banque : temps depuis la dernière échéance
+  clicheT: 0,
+  metroFrom: null,
 };
+/** Munitions de chaque arme à feu ou de jet (voir WEAPONS dans entities/player.js). */
+const noAmmo = () => ({
+  pistol: 0,
+  shotgun: 0,
+  frf2: 0,
+  famas: 0,
+  aa52: 0,
+  petanque: 0,
+  grenade: 0,
+  lrac: 0,
+  mortier: 0,
+  artifice: 0,
+});
+function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
+  return {
+    cmd: idleCmd(),
+    x,
+    y,
+    a: 0,
+    hp: 100,
+    armor: 0,
+    money: 300,
+    car: null,
+    weapon: 'fists',
+    owned: { fists: true },
+    cars: [], // modèles achetés à la concession
+    boulMode: 'pointer',
+    ammo: noAmmo(),
+    permis: 12,
+    look: 'mariniere', // tenue achetée à la friperie
+    homes: [], // biens immobiliers (loyers)
+    drunk: { alc: 0, peak: 0, hang: 0, fast: 0, inv: 0 }, // alcool (systems/drunk.js)
+    patron: false, // table secrète du casino débloquée
+    cd: 0,
+    walk: 0,
+    moving: false,
+    arrest: 0,
+    kx: 0,
+    ky: 0,
+    hitCd: 0,
+    swing: 0,
+    bagDur: 0,
+    bank: 0, // compte courant
+    livret: 0, // Livret A
+    ldds: 0, // Livret de développement durable et solidaire
+    loans: [], // crédits en cours (systems/finance.js)
+    bonds: [], // lots d'OAT : { qty, rate, age, paid }
+    av: freshAV(), // assurance vie
+    shares: {}, // actions : id de l'entreprise -> nombre
+    cost: {}, // prix de revient des actions (pour la flat tax sur les plus-values)
+    fisc: freshFisc(),
+    taxEvery: 30, // minutes de jeu entre deux prélèvements (réglage du joueur)
+    ...structuredClone(PERSONAL),
+  };
+}
+/** Le joueur de ce navigateur. Sur le serveur, il ne fait pas partie de S.players. */
+const player = makePlayer();
+S.players.push(player);
+for (const k of Object.keys(PERSONAL))
+  Object.defineProperty(S, k, {
+    get: () => player[k],
+    set: (v) => {
+      player[k] = v;
+    },
+    enumerable: true,
+  });
 const cam = { x: player.x, y: player.y };
 const M = { x: 1820 + ORIGIN, dir: 1, pause: 0, chantT: 120, nadeT: 300 };
 const mouse = { x: 0, y: 0, down: false };
 const K = {};
-const pp = () => player.car || player;
+// identifiant unique de chaque voiture, passant ou objet, pour les retrouver d'un message réseau à l'autre
+let seq = 0;
+const nextId = () => ++seq;
+/** Position d'un joueur dans le monde : sa voiture s'il conduit. */
+const posOf = (pl) => pl.car || pl;
+const pp = () => posOf(player);
+/** Joueur en jeu le plus proche de (x, y) qui vérifie `ok`, ou null. */
+function nearestPlayer(x, y, ok = () => true) {
+  let best = null,
+    bd = Infinity;
+  for (const pl of S.players) {
+    if (pl.over || !ok(pl)) continue;
+    const P = posOf(pl),
+      d = Math.hypot(P.x - x, P.y - y);
+    if (d < bd) {
+      bd = d;
+      best = pl;
+    }
+  }
+  return best;
+}
+/** Relâche tout à l'ouverture d'un menu : sinon une touche enfoncée resterait « collée ». */
+function releaseInput() {
+  for (const k in K) K[k] = false;
+  mouse.down = false;
+}
 const viewR = () => 950;
 
-export { K, M, S, cam, mouse, player, pp, viewR };
+export {
+  noAmmo,
+  K,
+  M,
+  S,
+  cam,
+  idleCmd,
+  makePlayer,
+  mouse,
+  nearestPlayer,
+  nextId,
+  player,
+  posOf,
+  pp,
+  releaseInput,
+  viewR,
+};

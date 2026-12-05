@@ -11,6 +11,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `npm run check` : lint + format + tests. Doit passer avant de rendre la main.
 - `npm test` : Vitest (tests de logique pure dans `tests/`)
 - `npm run build` : build de prod dans `dist/` (la CI vérifie la présence de la CSP)
+- `npm run test:prod` : site, serveur de jeu et nginx en conteneurs comme sur le VPS (http://localhost:8088) ;
+  `npm run test:prod -- stop` pour arrêter
 - Commandes projet : `/issue`, `/issue-start <n>`, `/commit`, `/pr`, `/check`, `/release`
 
 ## Carte du code (`src/`)
@@ -20,11 +22,21 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
   `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`
 - `entities/` : joueur, piétons, véhicules, police. Conduite : réglages communs dans `TUNE`
   (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`
-- `systems/` : effets, ramassables, pigeons
+- `systems/` : effets, ramassables, livraisons, boutiques (catalogue et achats ; l'interface est dans `ui/shop.js`), pigeons, bateaux
 - `game/` : boucle de mise à jour, vues et caméra, sauvegarde, objectifs
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
 - `render/three/` : scène 3D. `city3d.js` construit le décor statique puis le fusionne (`staticMerge.js`) ;
   `instancing.js` gère les pools d'objets dynamiques ; `entities3d.js` les place à chaque image
+- `net/` : multijoueur. En ligne, le serveur fait tourner la simulation pour tous ; chaque navigateur ne calcule
+  que les déplacements de son joueur (à pied, en voiture), que le serveur vérifie. Modules purs partagés avec le
+  serveur : `protocol.js` (messages des joueurs), `snapshot.js` (la ville autour de chacun, en différences),
+  `personal.js` (vie, argent, étoiles... du joueur), `fx.js` (tirs, sons, effets proches). Côté navigateur :
+  `mirror.js` reconstruit la ville reçue dans `S` et l'interpole, `client.js` gère la connexion, `interp.js`
+  lisse les autres joueurs. Tout ce qui vient du réseau passe par les fonctions `read...` avant usage
+- `server/` (hors `src/`) : serveur de jeu Colyseus, avec son propre `package.json` (Node 22+). `world.js` fait
+  tourner la ville et juge ce qu'envoient les navigateurs, `room.js` reçoit et répond. `npm run server`,
+  `npm run bot` pour de faux joueurs. En production : `docker-compose.yml` à la racine, déployé par la CI avec
+  `src/` et `server/*.js` (sauf `bot.js`) : un fichier ailleurs devra être ajouté au job `deploy` et à `.dockerignore`
 - `audio/` : sons synthétisés et radio. Textes et voix de la radio et du GPS dans `radioScript.js` ; les voix sont
   des mp3 pré-générés (`public/voice/`) : après une modif de texte, `npm run voices` (Mac Apple Silicon, uv, ffmpeg)
 
@@ -46,6 +58,13 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - Sécurité : aucune ressource externe (CSP stricte injectée au build, polices auto-hébergées) ; toute
   donnée lue depuis `localStorage` passe par la validation de `saveFormat.js`.
 - `three` est figé en 0.187.0 car `postprocessing` exige `<0.188`. Ne pas le mettre à jour seul.
+
+- **Simulation sans navigateur** (`entities/`, `systems/`, `game/update.js`, `game/objectives.js`) : ni DOM, ni
+  three.js, ni `audio/`, ni `ui/` (vérifié par `tests/simulation.test.js`, qui la fait tourner dans Node). Les sons
+  passent par `core/sfx.js`, le reste par `emit` (`core/events.js`) ; les entrées arrivent dans `player.cmd`
+  (rempli par `game/local.js`). Toujours passer le joueur concerné (`pl`) : plusieurs joueurs dans `S.players`,
+  `S.wanted`, `S.over`... ne sont que des raccourcis vers le joueur local pour l'interface. Un son vise un lieu (`sfxNear`) ou un joueur (`sfxFor`), pour que le serveur sache à qui l'envoyer. Hasard : `rnd`, `rand`,
+  `pick` de `core/utils.js`, jamais `Math.random`. Tout ce qui dépend du temps se multiplie par `dt` (pas fixe).
 
 ## Pièges connus
 

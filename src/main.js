@@ -4,23 +4,59 @@ import './style.css';
 import { updRadio } from './audio/radio.js';
 import { S } from './core/state.js';
 import { loadGame } from './game/save.js';
-import { respawnWorld, update } from './game/update.js';
+import { advance, respawnWorld } from './game/update.js';
 import { initTitle, showError } from './ui/menu.js';
 import { render } from './render/render.js';
 import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
-import { applyQualitySetting, qualityTick } from './render/quality.js';
+import { updMarket } from './game/finance.js';
+import { updBank } from './ui/bank.js';
+import { applyQualitySetting, qualityTick, stats } from './render/quality.js';
+import { settings } from './core/settings.js';
+import { isOnline, sendState, updRemotes } from './net/client.js';
+import { mirrorActive, updMirror } from './net/mirror.js';
+import { predict, readInput, updLocal } from './game/local.js';
 
 applyQualitySetting();
 initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
 respawnWorld();
 let last = performance.now();
+let wait = 0; // limiteur : temps accumulé depuis la dernière image dessinée
 function frame(now) {
-  qualityTick(now - last);
+  const cap = Number(settings.fpsCap);
+  if (cap) {
+    // au-dessus du plafond, on saute l'image ; l'accumulateur garde la cadence moyenne sans à-coups
+    wait += now - (frame.prev ?? now);
+    frame.prev = now;
+    const step = 1000 / cap;
+    if (wait < step - 1) return requestAnimationFrame(frame);
+    wait = Math.min(wait - step, step);
+  }
+  qualityTick(Math.max(0, now - last)); // la première image peut dater d'avant le chargement du module
   const dt = Math.min(3, (now - last) / 16.667);
   last = now;
   try {
-    if (!S.paused && !S.shop && !S.mapOpen) update(dt * timeScale()); // ralenti pendant la roue de sélection
+    const t0 = performance.now();
+    // En ligne, le monde ne s'arrête pas pour un joueur : menu, boutique et carte ne figent rien, et la roue
+    // de sélection ne ralentit pas le temps. En solo, ils mettent le jeu en pause.
+    const online = isOnline();
+    if (online && mirrorActive()) {
+      // en ligne, la ville est celle du serveur : on ne simule que nos propres déplacements
+      readInput();
+      advance(dt, 1, predict);
+      updMirror(now, dt);
+      updLocal(dt);
+    } else if (online || (!S.paused && !S.shop && !S.mapOpen)) {
+      const scale = online ? 1 : timeScale();
+      readInput();
+      advance(dt, scale);
+      updLocal(dt * scale);
+    } else if (S.running && S.shop && !S.paused) updMarket(dt); // la Bourse cote même boutique ouverte
+    updBank();
+    stats.updNow = performance.now() - t0;
+    // en ligne, les autres continuent de bouger même quand notre jeu est en pause
+    sendState(now);
+    updRemotes(now, dt);
     render();
     updRadio();
     syncPointer();

@@ -1,6 +1,6 @@
 // Génération des blocs de la ville et collisions avec le décor.
 import { PI, clamp, hyp, mulberry } from '../core/utils.js';
-import { BT, CELL, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
+import { BT, CELL, CHIC, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
 import { isRing, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
 import { clampLow, levelAt, openingAt, stripAt, stripSolids } from './quais.js';
@@ -100,9 +100,10 @@ function buildBlocks() {
           }
           b.chim.push([cx, cy, R() < 0.5 ? 1 : 0]);
         }
+        b.chic = t === 'haus' && CHIC.has(bx + ',' + by);
         if (t === 'haus')
-          for (let s = 50; s < pr.P - 20; s += 115) {
-            if (R() < 0.75) {
+          for (let s = 50; s < pr.P - 20; s += b.chic ? 70 : 115) {
+            if (R() < (b.chic ? 0.95 : 0.75)) {
               const q = perimPos(pr, s);
               b.trees.push([q[0], q[1], rr(12, 17)]);
             }
@@ -153,6 +154,46 @@ function buildBlocks() {
           )
             b.ptrees.push([x, y, rr(12, 18)]);
         }
+      } else if (t === 'bois') {
+        // bois : on peut y couper à travers les arbres (pas d'obstacle), pratique pour semer les flics
+        for (let k = 0; k < 150; k++) {
+          const x = rr(I.x0 + 12, I.x1 - 12),
+            y = rr(I.y0 + 12, I.y1 - 12);
+          if (Math.abs(y - (I.y0 + I.y1) / 2) < 26) continue; // allée cavalière
+          b.ptrees.push([x, y, rr(15, 24)]);
+        }
+      } else if (t === 'usine') {
+        // zone industrielle : hangars côte à côte, cour de chargement et conteneurs au sud
+        const n = R() < 0.5 ? 2 : 3,
+          gap = 24,
+          w = (I.x1 - I.x0 - 40 - gap * (n - 1)) / n;
+        b.sheds = [];
+        for (let k = 0; k < n; k++) {
+          const x0 = I.x0 + 20 + k * (w + gap);
+          b.sheds.push({
+            x0,
+            y0: I.y0 + 20,
+            x1: x0 + w,
+            y1: I.y1 - rr(150, 210),
+            h: rr(60, 110),
+            rust: R() < 0.4,
+          });
+        }
+        b.boxes = [];
+        for (let k = 0; k < 6; k++) {
+          const x = rr(I.x0 + 30, I.x1 - 90),
+            y = I.y1 - rr(40, 110);
+          if (b.boxes.some((c) => Math.abs(c.x0 - x) < 70)) continue;
+          b.boxes.push({
+            x0: x,
+            y0: y,
+            x1: x + 60,
+            y1: y + 24,
+            h: R() < 0.3 ? 52 : 26,
+            c: Math.floor(R() * 4),
+          });
+        }
+        for (const s of b.sheds.concat(b.boxes)) b.solids.push({ x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1 });
       } else if (t === 'parc') {
         const cx = (I.x0 + I.x1) / 2,
           cy = (I.y0 + I.y1) / 2;

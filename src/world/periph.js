@@ -24,6 +24,14 @@ const PORTES = [
   { name: 'Porte de Versailles', side: 'S', k: RING + 2 },
   { name: 'Porte de Saint-Cloud', side: 'W', k: RING + 7 },
   { name: 'Porte Maillot', side: 'W', k: RING + 2 },
+  { name: "Porte d'Asnières", side: 'N', k: RING },
+  { name: 'Porte de Clignancourt', side: 'N', k: RING + 4 },
+  { name: 'Porte des Lilas', side: 'E', k: RING },
+  { name: 'Porte de Vincennes', side: 'E', k: RING + 4 },
+  { name: "Porte d'Orléans", side: 'S', k: RING + 4 },
+  { name: "Porte d'Ivry", side: 'S', k: RING + 7 },
+  { name: 'Porte de Champerret', side: 'W', k: RING },
+  { name: 'Porte de la Muette', side: 'W', k: RING + 4 },
 ];
 
 const isRing = (bx, by) =>

@@ -1,0 +1,41 @@
+# Serveur de jeu multijoueur. Le site lui-même reste un dossier statique servi par nginx.
+# Sur le VPS : un fichier .env à côté de ce fichier (voir .env.example). Le conteneur rejoint le réseau
+# Docker de nginx et n'ouvre aucun port sur la machine : seul nginx peut le joindre (gtb_game:2567).
+# Tests en local et en CI : `npm run test:prod` (ajoute un nginx, voir docker-compose.local.yml).
+name: grand-theft-baguette
+
+services:
+  game:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: grand-theft-baguette-server
+    container_name: gtb_game
+    environment:
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?ALLOWED_ORIGINS manquant, par exemple https://mon-domaine.fr}
+    expose:
+      - '2567'
+    networks:
+      - proxy
+    restart: unless-stopped
+    # petit processus init : relaie les signaux d'arrêt et ramasse les processus orphelins
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 200
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?PROXY_NETWORK manquant, le réseau Docker du conteneur nginx}

@@ -54,4 +54,31 @@ function color(c) {
   return col;
 }
 
-export { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color };
+/** Matériau d'un pool de panneaux : chaque instance fait face à la caméra, comme un T.Sprite (un appel GPU par texture au lieu d'un par sprite). */
+function billboard(map) {
+  // les sprites étaient triés un par un ; ici le cadre transparent d'un panneau ne doit pas masquer ceux de derrière
+  const m = new T.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.01 });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace(
+      '#include <project_vertex>',
+      `vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+mvPosition.xy += position.xy * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+gl_Position = projectionMatrix * mvPosition;`,
+    );
+  };
+  return m;
+}
+const UNIT_QUAD = new T.PlaneGeometry(1, 1),
+  WHITE = new T.Color(1, 1, 1),
+  _bm = new T.Matrix4();
+/** Pool de panneaux face caméra de même texture ; push(x, y, z, sx, sy). */
+class BillboardPool extends InstancePool {
+  constructor(map, max) {
+    super(UNIT_QUAD, billboard(map), max, { shadow: false });
+  }
+  put(x, y, z, sx, sy = sx) {
+    this.push(_bm.makeScale(sx, sy, 1).setPosition(x, y, z), WHITE);
+  }
+}
+
+export { BillboardPool, InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE, color };

@@ -105,7 +105,7 @@ const BANLIEUE = [
   ['cite', 'Saint-Denis', 1],
   ['cite', 'Saint-Denis', 3],
   ['cite', 'Aubervilliers', 0],
-  ['entrepot', 'Aubervilliers'],
+  ['usine', 'Aubervilliers'],
   ['jardin', 'Parc de La Courneuve'],
   ['cite', 'La Courneuve', 4],
   ['mall', 'Pantin'],
@@ -115,12 +115,12 @@ const BANLIEUE = [
   ['cite', 'Montreuil', 0],
   ['pavillons', 'Montreuil'],
   ['haus', 'Saint-Mandé'],
-  ['jardin', 'Bois de Vincennes'],
+  ['bois', 'Bois de Vincennes'],
   ['seine', 'La Seine'],
   ['mall', 'Charenton'],
   ['cite', 'Ivry-sur-Seine', 1],
   ['cite', 'Vitry-sur-Seine', 2],
-  ['entrepot', 'Vitry-sur-Seine'],
+  ['usine', 'Vitry-sur-Seine'],
   ['cite', 'Le Kremlin-Bicêtre', 4],
   ['pavillons', 'Gentilly'],
   ['cite', 'Arcueil', 0],
@@ -136,8 +136,8 @@ const BANLIEUE = [
   ['haus', 'Boulogne-Billancourt'],
   ['haus', 'Auteuil'],
   ['seine', 'La Seine'],
-  ['jardin', 'Bois de Boulogne'],
-  ['jardin', 'Bois de Boulogne'],
+  ['bois', 'Bois de Boulogne'],
+  ['bois', 'Bois de Boulogne'],
   ['haus', 'Neuilly-sur-Seine'],
   ['haus', 'Neuilly-sur-Seine'],
   ['haus', 'Levallois-Perret'],
@@ -173,6 +173,42 @@ for (const x of [RING - 1, NB - RING]) {
   BT[RING + 5][x] = 'seine';
   ZN[RING + 5][x] = 'La Seine';
 }
+// quartiers chic (plus d'arbres, voitures de luxe garées) et populaires (faubourg et brique), choisis par nom
+const district = (names) =>
+  new Set(
+    BT.flatMap((row, y) =>
+      row.flatMap((t, x) => (t === 'haus' && names.includes(ZN[y][x]) ? [x + ',' + y] : [])),
+    ),
+  );
+const CHIC = district([
+  'Saint-Germain',
+  'Opéra',
+  'Les Halles',
+  'Arts et Métiers',
+  'Oberkampf',
+  'Passy',
+  'La Muette',
+  'Sèvres-Babylone',
+  'Neuilly-sur-Seine',
+  'Saint-Mandé',
+  'Auteuil',
+]);
+const POPU = district([
+  'Belleville',
+  'Pigalle',
+  'Montmartre',
+  'La Chapelle',
+  'Ménilmontant',
+  'Gambetta',
+  'Canal Saint-Martin',
+  "Place d'Italie",
+  'Tolbiac',
+  'Glacière',
+  'Maison-Blanche',
+  'Montrouge',
+  'Issy-les-Moulineaux',
+  'La Courneuve',
+]);
 
 // plans de cités (barres, tours, terrains), réutilisés dans plusieurs communes
 const CITE = [
@@ -237,6 +273,7 @@ export {
   ANG,
   BT,
   CELL,
+  CHIC,
   CITE,
   CITE_AT,
   DX,
@@ -248,6 +285,7 @@ export {
   NR,
   ORIGIN,
   PARK,
+  POPU,
   RC,
   RING,
   SEG,

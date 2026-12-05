@@ -1,15 +1,18 @@
 // Écran titre (continuer / nouvelle partie), menu pause avec réglages, bandeau d'erreur.
-import { applyVolume, initAudio } from '../audio/audio.js';
+import { applyVolume, initAudio, pauseAudio } from '../audio/audio.js';
 import { applyRadioVolume } from '../audio/radio.js';
 import { moveKeys, onSettingsChange, setSetting, settings } from '../core/settings.js';
-import { K, S, cam, mouse, player } from '../core/state.js';
+import { S, cam, player, releaseInput } from '../core/state.js';
 import { fmt } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
-import { disableSave, resetGame } from '../game/save.js';
+import { disableSave, freshOnline, resetGame } from '../game/save.js';
+import { sanitizeName } from '../game/saveFormat.js';
+import { joinOnline } from '../net/client.js';
 import { closeWheel } from './wheel.js';
 import { isThirdPerson } from '../game/view.js';
 import { requestLock } from './pointer.js';
 import { setQuality } from '../render/quality.js';
+import { openGuide } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
 const kbd = (k) => `<kbd>${k}</kbd>`;
@@ -24,11 +27,11 @@ function controlsHTML() {
     ],
     [
       'Au volant',
-      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('C')} maintenu regarder derrière · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations)`,
+      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('C')} maintenu regarder derrière · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations) · ${kbd(m.sigL)} clignotant gauche · ${kbd('E')} droit · ${kbd('T')} warnings · ${kbd('X')} phares · ${kbd(m.beam)} pleins phares · ${kbd('Espace')} + ${kbd(m.up)} burn · ${kbd('Maj')} wheeling (moto)`,
     ],
     [
       'Partout',
-      `${kbd('V')} changer de vue · ${kbd('F')} monter / descendre de voiture · ${kbd('E')} entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('P')} pause · ${kbd('M')} son`,
+      `${kbd('V')} changer de vue · ${kbd('F')} monter / descendre de voiture · ${kbd('E')} entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('5')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('P')} pause · ${kbd('M')} son`,
     ],
   ];
   return rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');
@@ -55,10 +58,54 @@ function initTitle(save) {
     $('play').textContent = "C'est parti, mon kiki ▶";
     $('saveinfo').classList.add('hidden');
   };
-  $('play').onclick = startGame;
+  $('play').onclick = () => startGame();
+  initOnline();
 }
 
-function startGame() {
+/* ---------- multijoueur ---------- */
+const NAME_KEY = 'gtb.name';
+function initOnline() {
+  let saved = '';
+  try {
+    saved = sanitizeName(localStorage.getItem(NAME_KEY));
+  } catch {
+    /* stockage indisponible */
+  }
+  $('mpname').value = saved;
+  $('multi').onclick = () => {
+    $('multi').classList.add('hidden');
+    $('mpform').classList.remove('hidden');
+    $('mpname').focus();
+  };
+  $('mpform').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = sanitizeName($('mpname').value);
+    if (!name) {
+      $('mpmsg').textContent = 'Choisis un pseudo.';
+      return;
+    }
+    try {
+      localStorage.setItem(NAME_KEY, name);
+    } catch {
+      /* tant pis, on le redemandera */
+    }
+    $('mpjoin').disabled = true;
+    $('mpmsg').textContent = 'Connexion...';
+    try {
+      await joinOnline(name);
+    } catch (err) {
+      $('mpmsg').textContent = err.message;
+      $('mpjoin').disabled = false;
+      return;
+    }
+    freshOnline();
+    $('restart').classList.add('hidden'); // effacerait la sauvegarde solo
+    $('pausetitle').textContent = 'Menu (en ligne, le jeu continue)';
+    startGame(`Bienvenue en ligne, ${name} ! Tu repars de zéro.`);
+  };
+}
+
+function startGame(welcome) {
   initAudio();
   $('start').classList.add('hidden');
   S.running = true;
@@ -66,9 +113,10 @@ function startGame() {
   cam.x = player.x;
   cam.y = player.y;
   toast(
-    $('play').textContent.startsWith('Continuer')
-      ? 'Bon retour à Paname !'
-      : `Bienvenue à Paname ! Vole une caisse avec F.`,
+    welcome ||
+      ($('play').textContent.startsWith('Continuer')
+        ? 'Bon retour à Paname !'
+        : `Bienvenue à Paname ! Vole une caisse avec F.`),
   );
   S.zone = '';
 }
@@ -85,18 +133,19 @@ function syncForm() {
   $('set-autocam').checked = settings.autoCam;
   $('set-quality').value = settings.quality;
   $('set-steering').value = settings.steering;
+  $('set-taxevery').value = settings.taxEvery;
+  $('set-fpscap').value = settings.fpsCap;
   $('set-shake').checked = settings.shake;
   $('set-gpsvoice').checked = settings.gpsVoice;
 }
 
 function setPaused(v) {
   S.paused = v;
+  pauseAudio(v);
   $('pause').classList.toggle('hidden', !v);
   if (v) {
     closeWheel();
-    // on relâche tout : sinon une touche enfoncée au moment de la pause resterait « collée »
-    for (const k in K) K[k] = false;
-    mouse.down = false;
+    releaseInput();
     syncForm();
   } else document.activeElement?.blur?.();
 }
@@ -121,8 +170,11 @@ $('set-invert').onchange = (e) => setSetting('invertY', e.target.checked);
 $('set-autocam').onchange = (e) => setSetting('autoCam', e.target.checked);
 $('set-quality').onchange = (e) => setQuality(e.target.value);
 $('set-steering').onchange = (e) => setSetting('steering', e.target.value);
+$('set-taxevery').onchange = (e) => setSetting('taxEvery', e.target.value);
+$('set-fpscap').onchange = (e) => setSetting('fpsCap', e.target.value);
 $('set-shake').onchange = (e) => setSetting('shake', e.target.checked);
 $('set-gpsvoice').onchange = (e) => setSetting('gpsVoice', e.target.checked);
+$('openguide').onclick = () => openGuide(null);
 $('restart').onclick = () => {
   if (!confirm('Recommencer depuis le début ? Ta progression (argent, armes, objectifs) sera effacée.'))
     return;

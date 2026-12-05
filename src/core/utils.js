@@ -4,9 +4,16 @@ const PI = Math.PI,
   TAU = PI * 2,
   hyp = Math.hypot;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const rand = (a, b) => a + Math.random() * (b - a);
-const ri = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// hasard de la simulation : Math.random par défaut, remplaçable par un générateur seedé (tests, serveur)
+let random = Math.random;
+const rnd = () => random();
+/** Remplace la source de hasard de la simulation ; sans argument, revient à Math.random. */
+function setRandom(fn = Math.random) {
+  random = fn;
+}
+const rand = (a, b) => a + random() * (b - a);
+const ri = (a, b) => Math.floor(a + random() * (b - a + 1));
+const pick = (a) => a[Math.floor(random() * a.length)];
 const angDiff = (a, b) => {
   let d = (b - a) % TAU;
   if (d > PI) d -= TAU;
@@ -53,4 +60,4 @@ function shade(hex, f) {
   return `rgb(${r | 0},${g | 0},${b | 0})`;
 }
 
-export { PI, R, TAU, angDiff, clamp, fmt, hyp, mulberry, pick, rand, ri, rpick, rr, shade };
+export { PI, R, TAU, angDiff, clamp, fmt, hyp, mulberry, pick, rand, ri, rnd, rpick, rr, setRandom, shade };

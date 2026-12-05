@@ -6,18 +6,55 @@ Jeu d'action en vue de dessus façon parodie, version Hexagone : radars à chaqu
 
 ## Lancer le jeu
 
-Prérequis : Node.js 20+.
+Prérequis : [Node.js](https://nodejs.org/) 22 ou plus récent (le site seul se contente de 20.19), et [Docker](https://www.docker.com/products/docker-desktop/) pour jouer « comme en production ».
 
 ```bash
-npm install
-npm run dev       # serveur de dev avec rechargement à chaud → http://localhost:5173
-npm run build     # build de production dans dist/
-npm run preview   # sert le build localement
+npm install                   # dépendances du jeu (installe aussi les hooks git)
+npm install --prefix server   # dépendances du serveur de jeu, pour le multijoueur
+```
 
-npm run check     # lint + formatage + tests (à lancer avant de commit)
-npm test          # tests unitaires (Vitest)
-npm run lint      # ESLint
-npm run format    # Prettier
+Il y a trois façons de lancer le jeu, de la plus simple à la plus proche de la production.
+
+### 1. Solo, pour développer
+
+```bash
+npm run dev       # http://localhost:5173, rechargement à chaud
+```
+
+### 2. Multijoueur, pour développer
+
+Deux terminaux : le serveur de jeu (Colyseus) et le site. Vite relaie `/ws` vers le serveur de jeu.
+
+```bash
+npm run server    # terminal 1 : serveur de jeu sur le port 2567, redémarre à chaque modification
+npm run dev       # terminal 2 : http://localhost:5173
+npm run bot -- 2  # facultatif : deux faux joueurs qui tournent près du point de départ
+```
+
+### 3. Comme en production, avec Docker
+
+Docker Desktop doit être lancé. Une seule commande construit le site, démarre le serveur de jeu et un nginx en conteneurs avec la même configuration que sur le VPS, puis vérifie que tout répond :
+
+```bash
+npm run test:prod             # le jeu tourne sur http://localhost:8088
+GTB_SERVER=http://localhost:8088/ws npm run bot -- 2   # facultatif : faux joueurs
+docker logs -f gtb_game       # journal du serveur de jeu
+npm run test:prod -- stop     # tout arrêter
+```
+
+Après une modification du code, relancer `npm run test:prod` reconstruit le site et l'image du serveur. C'est la même commande que la CI lance à chaque push.
+
+### Jouer en ligne
+
+Sur l'écran titre, « Jouer en ligne » demande un pseudo puis rejoint l'unique partie (10 joueurs maximum). En ligne, on repart de zéro et la sauvegarde solo n'est pas touchée ; le monde ne se met pas en pause dans les menus. Pour tester à plusieurs sur le même ordinateur, ouvrir plusieurs onglets.
+
+### Vérifier avant de pousser
+
+```bash
+npm run check     # lint + formatage + tests (à lancer avant chaque push)
+npm test          # tests seuls (Vitest)
+npm run format    # corrige le formatage (Prettier)
+npm run build     # build de production dans dist/ ; npm run preview pour le servir
 ```
 
 ## Contrôles
@@ -45,21 +82,26 @@ src/
   main.js               point d'entrée : peuple le monde, boucle de jeu
   input.js              clavier, souris, bouton « C'est parti »
   style.css
-  core/                 état global (S, player, cam…), réglages, canvas HUD, utilitaires
+  core/                 état global (S, joueurs, cam...), réglages, événements et sons demandés par la simulation, utilitaires
   world/                plan de la ville, collisions, boutiques / radars, mobilier urbain (props.js)
-  entities/             véhicules, police, piétons, joueur
-  systems/              projectiles, particules, objets à ramasser
-  game/                 boucle de simulation, objectifs et messages, sauvegarde
+  entities/             véhicules, police, piétons, joueurs
+  systems/              projectiles, particules, objets à ramasser, livraisons, pigeons, bateaux
+  game/                 boucle de simulation (update.js), joueur local (local.js), objectifs, sauvegarde
   ui/                   boutiques, minimap et grande carte, roues de sélection, écran titre / menu pause / bandeau d'erreur
-  audio/                sons et radio synthétisés (Web Audio + synthèse vocale, aucun fichier)
-tests/                  tests unitaires des modules purs (ville, collisions, physique, navigation, GPS)
+  audio/                sons et radio (Web Audio, voix pré-générées)
+  net/                  multijoueur côté navigateur : protocole (partagé avec le serveur), connexion, interpolation
   render/
     draw2d.js           plan 2D (texture du sol et des toits)
     hud.js, render.js   surcouche 2D par-dessus la 3D
     three/              moteur three.js, ville 3D, modèles dynamiques, caméra
+server/                 serveur de jeu Colyseus (Node.js 22+), Dockerfile, exemples de configuration nginx
+tools/                  test « comme en production », test de fumée, génération des voix
+tests/                  tests unitaires (ville, physique, navigation, GPS, multijoueur, simulation sans navigateur)
 ```
 
 La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu = `z` de three.js.
+
+**Simulation sans navigateur** : `entities/`, `systems/` et `game/update.js` ne touchent ni au DOM, ni à three.js, ni à l'audio. Ils lisent les commandes de chaque joueur (`player.cmd`, remplies par `game/local.js` à partir du clavier, de la souris et de la caméra) et émettent des événements (`core/events.js`) que le navigateur transforme en sons, secousses ou ouverture de boutique. La ville avance par pas fixes de 1/120 s, gère plusieurs joueurs (`S.players`) et son hasard peut être seedé : un test la fait tourner dans Node, comme le fera le serveur.
 
 **Échelle** : 1 m ≈ 14 unités (un personnage mesure 24 unités ≈ 1,75 m). Les dimensions de la ville sont dans `src/world/layout.js` : rue de 160 unités (~11,5 m, deux voies + stationnement), trottoirs de 40 (~3 m), voies de circulation à ±26 du milieu de la rue, voitures garées à ±62. Les voitures font ~3,6 m (Clio), les immeubles haussmanniens ~16 m de façade.
 
@@ -67,7 +109,8 @@ La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu
 
 - JavaScript vanilla en modules ES, bundlé avec [Vite](https://vite.dev/)
 - [three.js](https://threejs.org/) 0.187, [postprocessing](https://github.com/pmndrs/postprocessing) (anticrénelage SMAA, étalonnage)
-- Police Anton (Google Fonts)
+- Police Anton, embarquée dans le build
+- Multijoueur : [Colyseus](https://colyseus.io/) 0.18, servi derrière nginx en conteneurs Docker
 - Qualité : ESLint, Prettier, Vitest
 
 Le rendu a été calé à l'origine sur three.js r128. Pour garder exactement le même look, `src/render/three/engine.js` désactive la gestion des couleurs introduite en r152 et compense les intensités lumineuses physiques de r155 (× π).
@@ -114,9 +157,25 @@ Le détail (nommage des branches, Conventional Commits, versions) est dans [CONT
 Le workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) :
 
 - sur chaque push (`main`, `dev`) et chaque pull request : lint, formatage, tests unitaires et build ;
-- sur `main` uniquement : envoi du dossier `dist/` sur le VPS en `rsync` (SSH), dans `${PROJECT_PATH}/grand-theft-baguette/`.
+- sur chaque push et chaque pull request : site, serveur de jeu et nginx lancés en conteneurs, et test de fumée à travers nginx (`npm run test:prod` : deux joueurs se voient, création de salle et autres sites refusés) ;
+- sur `main` uniquement : d'abord le serveur de jeu (sources envoyées en `rsync` dans `${PROJECT_PATH}/grand-theft-baguette-server/`, puis `docker compose up -d --build --wait` sur le VPS), ensuite le dossier `dist/` dans `${PROJECT_PATH}/grand-theft-baguette/`.
 
-Secrets à définir dans l'environnement GitHub **VPS** (Settings → Environments) : `VPS_SSH_KEY`, `VPS_USER`, `VPS_HOST`, `VPS_PORT`, `PROJECT_PATH`, et de préférence `VPS_KNOWN_HOSTS` (sortie de `ssh-keyscan -p <port> <hôte>`) pour que la clé du serveur soit vérifiée.
+### Serveur de jeu sur le VPS (une seule fois)
+
+Prérequis : Docker avec le plugin `docker compose` (v2), et l'utilisateur SSH de la CI autorisé à piloter Docker.
+
+1. Trouver le réseau Docker du conteneur nginx : `docker inspect <conteneur nginx> -f '{{json .NetworkSettings.Networks}}'`.
+2. Créer `${PROJECT_PATH}/grand-theft-baguette-server/.env` à partir de [`.env.example`](.env.example), puis `chmod 600 .env` :
+   - `ALLOWED_ORIGINS` : l'adresse publique du jeu (par exemple `https://gtb.mon-domaine.fr`), sans `/` final ;
+   - `PROXY_NETWORK` : le réseau trouvé à l'étape 1.
+
+   La CI refuse de déployer sans ce fichier et ne l'écrase jamais.
+
+3. Ajouter à la configuration de nginx [`server/nginx-http.conf.example`](server/nginx-http.conf.example) (niveau `http`) et [`server/nginx-server.conf.example`](server/nginx-server.conf.example) (dans le `server` du site), vérifier avec `docker exec <conteneur nginx> nginx -t`, puis recharger (`docker exec <conteneur nginx> nginx -s reload`). Derrière Cloudflare, décommenter `real_ip_header CF-Connecting-IP` avec toutes les plages de Cloudflare.
+
+Le conteneur du jeu n'ouvre aucun port sur la machine : seul nginx le joint, par le réseau Docker (`gtb_game:2567`). Il tourne sans droits root, en lecture seule, redémarre seul et garde 30 Mo de logs au plus (`docker compose logs -f game`). Si le serveur de jeu est arrêté, le site reste en ligne : seul `/ws` répond une erreur.
+
+Tester en local exactement comme sur le VPS (Docker requis) : `npm run test:prod` construit le site, lance le serveur de jeu et un nginx en conteneurs avec les fichiers d'exemple ci-dessus, vérifie le tout, puis laisse le jeu sur http://localhost:8088. `npm run test:prod -- stop` arrête tout. La CI lance la même commande à chaque push.
 
 ## Sécurité
 

@@ -419,6 +419,16 @@ function drawBlock(b) {
     otext('DU ROND-POINT', cx, cy + 34, '36px ' + AF, '#f1c40f', '#3a1010', 5);
     ctx.fillStyle = '#2b2b2b';
     for (let i = 0; i < 4; i++) circ(I.x0 + 80 + i * 36, I.y0 + 80, 12);
+  } else if (b.type === 'bois') {
+    ctx.fillStyle = '#4f8a3c';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#c9b68a'; // allée cavalière
+    ctx.fillRect(I.x0, cy - 14, w, 28);
+  } else if (b.type === 'usine') {
+    ctx.fillStyle = '#5a5d63';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    ctx.fillStyle = '#e1b12c'; // quais de chargement
+    for (let x = I.x0 + 40; x < I.x1 - 40; x += 46) ctx.fillRect(x, I.y1 - 140, 3, 36);
   } else if (b.type === 'parc') {
     ctx.fillStyle = '#6aa84f';
     ctx.fillRect(I.x0, I.y0, w, h);

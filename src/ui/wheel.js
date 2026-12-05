@@ -4,7 +4,7 @@ import { STATIONS, currentStation, cycleStation, setStation } from '../audio/rad
 import { H, W, ctx } from '../core/canvas.js';
 import { S, mouse, player } from '../core/state.js';
 import { PI, TAU, clamp, hyp } from '../core/utils.js';
-import { WEAP, WLABEL, cycleWeapon, selectWeapon } from '../entities/player.js';
+import { WDEF, WEAP, WLABEL, cycleWeapon, selectWeapon } from '../entities/player.js';
 import { AF, otext } from '../render/draw2d.js';
 import { isLocked } from './pointer.js';
 
@@ -23,7 +23,8 @@ function weaponItems() {
     let sub;
     if (w === 'fists') sub = 'Corps à corps';
     else if (w === 'baguette') sub = owned ? `Usure ${player.bagDur}/15` : '🔒 Boulangerie';
-    else if (owned) sub = `${player.ammo[w]} ${w === 'pistol' ? 'balles' : 'cartouches'}`;
+    else if (WDEF[w].melee) sub = owned ? 'Corps à corps' : '🔒 Armurerie';
+    else if (owned) sub = `${player.ammo[w]} ${WDEF[w].unit}`;
     else sub = '🔒 Armurerie';
     return { id: w, icon, label: rest.join(' '), sub, enabled: owned };
   });
@@ -57,7 +58,7 @@ function openWheel(kind) {
 function applyHover() {
   const it = items()[wheel.hover];
   if (!it || !it.enabled) return;
-  if (wheel.kind === 'weapon') selectWeapon(it.id);
+  if (wheel.kind === 'weapon') selectWeapon(player, it.id);
   else setStation(it.id);
 }
 
@@ -65,7 +66,7 @@ function applyHover() {
 function releaseWheel(kind) {
   if (!wheel || wheel.kind !== kind) return;
   const tap = performance.now() - wheel.openedAt < TAP_MS && !wheel.moved;
-  if (tap) kind === 'weapon' ? cycleWeapon(1) : cycleStation();
+  if (tap) kind === 'weapon' ? cycleWeapon(player, 1) : cycleStation();
   else applyHover();
   wheel = null;
 }

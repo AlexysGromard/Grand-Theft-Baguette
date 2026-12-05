@@ -3,26 +3,63 @@ import { applyVolume } from './audio/audio.js';
 import { H, W, cv } from './core/canvas.js';
 import { K, S, mouse, player } from './core/state.js';
 import { clamp } from './core/utils.js';
-import { WEAP, cycleWeapon, honkPlayer, interact, selectWeapon, vehicleAction } from './entities/player.js';
+import {
+  cycleWeapon,
+  honkPlayer,
+  interact,
+  nearDoor,
+  selectCategory,
+  vehicleAction,
+} from './entities/player.js';
+import { act } from './game/act.js';
 import { cycleView, isThirdPerson, mouseLook, view } from './game/view.js';
 import { isLocked, lockUnavailable, onUnexpectedUnlock, releaseLock, requestLock } from './ui/pointer.js';
 import { toast } from './game/objectives.js';
 import { setPaused } from './ui/menu.js';
-import { buy, closeShop } from './ui/shop.js';
+import { buy, closeShop, shopTab } from './ui/shop.js';
+import { casinoKey, casinoOpen, closeCasino } from './ui/casino.js';
+import { bankOpen, closeBank } from './ui/bank.js';
+import { closeGuide, guideOpen } from './ui/guide.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
 import { togglePerfOverlay } from './render/quality.js';
 import { jumpBoat } from './systems/boats.js';
+import { isOnline, requestCar } from './net/client.js';
 
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return; // saisie du pseudo
   if (e.code === 'F3') {
     e.preventDefault(); // F3 = « rechercher » dans le navigateur
     if (!e.repeat) togglePerfOverlay();
     return;
   }
+  if (guideOpen()) {
+    if (e.code === 'Escape') {
+      closeGuide();
+      if (!S.paused) relockAfter(e);
+    }
+    return;
+  }
+  if (casinoOpen()) {
+    if (e.code === 'Escape') {
+      closeCasino();
+      relockAfter(e);
+    } else casinoKey(e);
+    return;
+  }
+  if (bankOpen()) {
+    // les champs de saisie gardent leurs touches ; Échap ferme
+    if (e.code === 'Escape') {
+      closeBank();
+      relockAfter(e);
+    }
+    return;
+  }
   if (S.shop) {
     if (/^Digit[1-9]$/.test(e.code)) buy(+e.code.slice(5) - 1);
+    if (e.code === 'ArrowRight' || (e.code === 'Tab' && !e.shiftKey)) shopTab(1);
+    if (e.code === 'ArrowLeft' || (e.code === 'Tab' && e.shiftKey)) shopTab(-1);
     if (e.code === 'Escape' || e.code === 'KeyE') {
       closeShop();
       relockAfter(e);
@@ -50,9 +87,15 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code))
     e.preventDefault();
   if (e.repeat) return;
-  if (e.code === 'KeyE') interact();
-  if (/^Digit[1-4]$/.test(e.code)) selectWeapon(WEAP[+e.code.slice(5) - 1]);
-  if (e.code === 'KeyF') vehicleAction();
+  if (e.code === 'KeyE') interact(player);
+  if (/^Digit[1-5]$/.test(e.code)) selectCategory(player, +e.code.slice(5));
+  // en ligne, c'est le serveur qui choisit la voiture et fait monter ou descendre
+  if (e.code === 'KeyF') {
+    if (isOnline()) requestCar();
+    else vehicleAction(player);
+  }
+  if (e.code === 'KeyT' && S.running && player.weapon === 'petanque') act('boulMode');
+  if (e.code === 'KeyB' && S.running && !S.over) act('beer');
   if (e.code === 'Space' && !player.car && S.running && !S.over) {
     const said = jumpBoat();
     if (said) toast(said);
@@ -64,7 +107,16 @@ addEventListener('keydown', (e) => {
     if (wantLock()) requestLock(); // la touche est un geste du joueur : on peut capturer la souris
   }
   if (e.code === 'KeyC' && player.car && S.running) view.lookBack = true; // regarder derrière (maintenu)
-  if (e.code === 'KeyH' && player.car && S.running) honkPlayer();
+  if (e.code === 'KeyH' && player.car && S.running) honkPlayer(player);
+  if (player.car && S.running && !S.over) {
+    // touches physiques (libellés AZERTY) : A clignotant gauche, E droit, T warnings, X phares, W pleins phares.
+    // Près d'une boutique, E garde son rôle : entrer.
+    if (e.code === 'KeyQ') act('signal', -1);
+    if (e.code === 'KeyE' && !nearDoor(player)) act('signal', 1);
+    if (e.code === 'KeyT') act('signal', 2);
+    if (e.code === 'KeyX') act('lights');
+    if (e.code === 'KeyZ') act('beam');
+  }
   if (e.code === 'KeyR' && player.car && S.running && !S.over) openWheel('radio');
   if ((e.code === 'KeyP' || e.code === 'Escape') && S.running && !S.over) setPaused(true);
   if (k === 'm' && S.running) {
@@ -100,7 +152,11 @@ cv.addEventListener('mousedown', (e) => {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
   }
-  if (S.mapOpen) return mapClick(e.button);
+  if (S.mapOpen) {
+    mapClick(e.button);
+    if (!S.mapOpen) relockAfter(e); // trajet en métro : on repart directement
+    return;
+  }
   // en 3e personne, le premier clic sert à capturer la souris (pas de tir)
   if (wantLock() && !isLocked() && !wheelOpen() && !lockUnavailable()) return requestLock();
   if (e.button === 2) view.aiming = true;
@@ -139,7 +195,7 @@ cv.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
-    if (S.running && !S.mapOpen) cycleWeapon(e.deltaY > 0 ? 1 : -1);
+    if (S.running && !S.mapOpen) cycleWeapon(player, e.deltaY > 0 ? 1 : -1);
   },
   { passive: false },
 );

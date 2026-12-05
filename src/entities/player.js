@@ -1,132 +1,248 @@
 // Joueur : armes, tir, déplacements, voitures et interactions.
-import { sfxAlert, sfxBeep, sfxGun, sfxHonk, sfxNoise, sfxShotgun } from '../audio/audio.js';
-import { K, S, mouse, player, pp } from '../core/state.js';
-import { angDiff, hyp, pick, rand } from '../core/utils.js';
-import { isThirdPerson, moveYaw, onVehicleChange, view, viewYaw } from '../game/view.js';
+import { sfxFor, sfxNear } from '../core/sfx.js';
+import { emit } from '../core/events.js';
+import { S, posOf } from '../core/state.js';
+import { angDiff, clamp, hyp, pick, rand, rnd } from '../core/utils.js';
 import { copsNear, hitPed, makePed, say } from './peds.js';
+import { addActions } from '../game/actions.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
-import { aimTarget, mouseGround } from '../render/three/camera.js';
-import { popText, spawnBullet } from '../systems/effects.js';
-import { openShop } from '../ui/shop.js';
+import {
+  FLASH_COL,
+  launchFirework,
+  lightFlash,
+  popText,
+  spawnBullet,
+  throwNade,
+} from '../systems/effects.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { SHOPS } from '../world/places.js';
+import { STATIONS } from '../world/props.js';
+import { MODES } from '../systems/petanque.js';
+import { DISPATCH, HEAT_PER, HEAT_STARS, MAX_WANTED, starsOf } from '../systems/wanted.js';
+import { drunkLevel, wobble } from '../systems/drunk.js';
+import { crewOf } from './police.js';
+import { lightsOn } from './vehicles.js';
 
 /* ================= JOUEUR ================= */
-const WEAP = ['fists', 'baguette', 'pistol', 'shotgun'];
+const WEAP = [
+  'fists',
+  'baguette',
+  'opinel',
+  'pistol',
+  'shotgun',
+  'frf2',
+  'famas',
+  'aa52',
+  'petanque',
+  'grenade',
+  'lrac',
+  'mortier',
+  'artifice',
+];
 const WLABEL = {
   fists: '👊 Poings',
   baguette: '🥖 Baguette',
+  opinel: '🔪 Opinel',
   pistol: '🔫 Pistolet',
   shotgun: '💥 Fusil à pompe',
+  frf2: '🎯 FR-F2',
+  famas: '🪖 FAMAS',
+  aa52: '🔥 AA-52',
+  petanque: '⚪ Pétanque',
+  grenade: '💣 Grenades',
+  lrac: '🚀 LRAC',
+  mortier: '🎆 Mortier du 14 juillet',
+  artifice: "🎇 Feux d'artifice",
 };
-function selectWeapon(w) {
-  if (player.owned[w]) {
-    player.weapon = w;
+// cat : touche de sélection (1 mêlée, 2 pistolet, 3 fusils, 4 automatiques, 5 lancers et explosifs)
+const WDEF = {
+  fists: { cat: 1, melee: 14, reach: 28, cd: 20 },
+  baguette: { cat: 1, melee: 28, reach: 38, cd: 26 },
+  opinel: { cat: 1, melee: 34, reach: 30, cd: 14 },
+  pistol: { cat: 2, cd: 13, dmg: 26, sp: 15, spread: 0.04, unit: 'balles' },
+  shotgun: { cat: 3, cd: 48, dmg: 15, sp: 13.5, spread: 0.22, n: 7, life: 22, unit: 'cartouches', shake: 4 },
+  frf2: { cat: 3, cd: 75, dmg: 130, sp: 28, spread: 0, life: 60, unit: 'balles', shake: 3 },
+  famas: { cat: 4, cd: 5, dmg: 18, sp: 17, spread: 0.07, unit: 'balles', shake: 1 },
+  aa52: { cat: 4, cd: 4, dmg: 24, sp: 17, spread: 0.12, unit: 'balles', shake: 1.5 },
+  petanque: { cat: 5, cd: 30, toss: 'boule', range: 240, unit: 'boules' },
+  grenade: { cat: 5, cd: 50, toss: 'grenade', range: 320, unit: 'grenades' },
+  lrac: { cat: 5, cd: 90, dmg: 60, sp: 11, spread: 0, life: 90, boom: 130, unit: 'roquettes', shake: 8 },
+  mortier: { cat: 5, cd: 60, toss: 'mortier', range: 560, unit: 'fusées' },
+  artifice: { cat: 5, cd: 35, sky: true, unit: 'fusées' },
+};
+const AMMO = WEAP.filter((w) => !WDEF[w].melee);
+// armes de mêlée : délai entre deux coups (images à 60 i/s)
+const MELEE_CD = Object.fromEntries(WEAP.filter((w) => WDEF[w].melee).map((w) => [w, WDEF[w].cd]));
+const BOUL_LABEL = { pointer: '🎯 Tu pointes', tirer: '💥 Tu tires', cochonnet: '🟠 Lancer du cochonnet' };
+/** Touche T avec la pétanque : pointer, tirer ou lancer le cochonnet. */
+function cycleBoulMode(pl) {
+  if (pl.weapon !== 'petanque' || pl.car) return;
+  pl.boulMode = MODES[(MODES.indexOf(pl.boulMode) + 1) % MODES.length];
+  toast(BOUL_LABEL[pl.boulMode], pl);
+}
+/** Touches 1 à 5 : une catégorie, appuyer encore passe à l'arme suivante de la catégorie. */
+function selectCategory(pl, n) {
+  const own = WEAP.filter((w) => WDEF[w].cat === n && pl.owned[w]);
+  if (own.length) pl.weapon = own[(own.indexOf(pl.weapon) + 1) % own.length];
+}
+function selectWeapon(pl, w) {
+  if (pl.owned[w]) {
+    pl.weapon = w;
   }
 }
-function cycleWeapon(d) {
-  const own = WEAP.filter((w) => player.owned[w]);
-  let i = own.indexOf(player.weapon);
+function cycleWeapon(pl, d) {
+  const own = WEAP.filter((w) => pl.owned[w]);
+  let i = own.indexOf(pl.weapon);
   i = (i + d + own.length) % own.length;
-  player.weapon = own[i];
+  pl.weapon = own[i];
 }
-function heal(n) {
-  player.hp = Math.min(100, player.hp + n);
+function heal(pl, n) {
+  pl.hp = Math.min(100, pl.hp + n);
 }
-function hurtPlayer(d, quiet) {
-  if (S.over || !S.running) return;
-  if (player.armor > 0) {
-    const a = Math.min(player.armor, d * 0.7);
-    player.armor -= a;
+function hurtPlayer(pl, d, quiet) {
+  if (pl.over || !S.running) return;
+  if (pl.armor > 0) {
+    const a = Math.min(pl.armor, d * 0.7);
+    pl.armor -= a;
     d -= a;
   }
-  player.hp -= d;
-  if (!quiet) S.hurtT = 20;
-  if (player.hp <= 0) {
-    player.hp = 0;
-    wasted();
+  pl.hp -= d;
+  if (!quiet) pl.hurtT = 20;
+  if (pl.hp <= 0) {
+    pl.hp = 0;
+    wasted(pl);
   }
 }
-function addWanted(n, why) {
-  if (S.over || !S.running) return;
-  const b = S.wanted;
-  S.wanted = Math.min(5, S.wanted + n);
-  S.calm = 0;
-  if (S.wanted > b) {
-    toast('🚨 ' + why);
-    sfxAlert();
+/**
+ * Délit : n = gravité (1 = délit simple). Les étoiles suivent la chaleur accumulée, sauf min qui impose
+ * un niveau d'emblée (braquage, Joconde). Le délit révèle la position du joueur.
+ */
+function addWanted(pl, n, why, min = 0) {
+  if (pl.over || !S.running) return;
+  n *= S.event?.wanted ?? 1; // manif : la police a d'autres chats à fouetter
+  const b = pl.wanted;
+  // étoiles retirées ailleurs (garage, préfecture, fouille ratée) : la chaleur repart du bas du niveau
+  if (starsOf(pl.heat) > pl.wanted) pl.heat = HEAT_STARS[pl.wanted];
+  pl.heat = Math.max(pl.heat + n * HEAT_PER, HEAT_STARS[min]);
+  pl.wanted = Math.max(pl.wanted, starsOf(pl.heat));
+  pl.calm = 0;
+  pl.search = false;
+  const P = posOf(pl);
+  pl.lkx = P.x;
+  pl.lky = P.y;
+  if (pl.wanted > b) {
+    toast('🚨 ' + why, pl);
+    toast(DISPATCH[pl.wanted].label, pl);
+    sfxFor(pl, 'alert');
   }
-  if (S.wanted >= 3) obj('w3');
+  if (pl.wanted >= 3) obj('w3', pl);
 }
-function tryFire() {
-  const w = player.weapon;
-  if (player.cd > 0) return;
-  const a = player.a,
+/** Passage à la 6e étoile, cachée : l'armée remplace la police (quête du bouton rouge, ou 5 étoiles tenues longtemps). */
+function goArmy(pl, why) {
+  if (pl.over || !S.running || pl.wanted >= MAX_WANTED) return;
+  pl.wanted = MAX_WANTED;
+  pl.heat = Math.max(pl.heat, HEAT_STARS[5]);
+  pl.calm = 0;
+  pl.search = false;
+  pl.hot5 = 0;
+  pl.copT = 0;
+  pl.blockT = 200;
+  const P = posOf(pl);
+  pl.lkx = P.x;
+  pl.lky = P.y;
+  toast('🚨 ' + why, pl);
+  toast(DISPATCH[MAX_WANTED].label, pl);
+  sfxFor(pl, 'alert');
+  pl.shake = Math.max(pl.shake || 0, 10);
+}
+const MELEE_WORDS = {
+  fists: ['PAF !', 'POW !', 'BIM !'],
+  baguette: ['CRAC !', 'CROUSTI !', 'SHBLAM !'],
+  opinel: ['TCHAK !', 'SCHLIC !', 'ZIP !'],
+};
+/** Point visé par le joueur (viseur ou souris), sinon devant lui. */
+function aimPoint(pl) {
+  const c = pl.cmd;
+  return c.look
+    ? { x: c.lookX, y: c.lookY }
+    : { x: pl.x + Math.cos(pl.a) * 200, y: pl.y + Math.sin(pl.a) * 200 };
+}
+function tryFire(pl) {
+  const w = pl.weapon;
+  if (pl.cd > 0) return;
+  const a = pl.a,
     fx = Math.cos(a),
     fy = Math.sin(a);
-  if (w === 'fists' || w === 'baguette') {
-    player.cd = w === 'baguette' ? 26 : 20;
-    player.swing = 10;
+  const def = WDEF[w];
+  if (def.melee) {
+    pl.cd = def.cd;
+    pl.swing = 10;
     let hit = false;
-    const reach = w === 'baguette' ? 38 : 28;
+    const reach = def.reach;
     for (const p of S.peds) {
       if (p.state === 'dead') continue;
-      const dx = p.x - player.x,
-        dy = p.y - player.y,
+      const dx = p.x - pl.x,
+        dy = p.y - pl.y,
         d = hyp(dx, dy);
       if (d < reach && d > 0 && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
-        hitPed(p, w === 'baguette' ? 28 : 14, (dx / d) * 3, (dy / d) * 3, 'player');
+        hitPed(p, def.melee, (dx / d) * 3, (dy / d) * 3, 'player', 0, pl);
         hit = true;
-        popText(
-          p.x,
-          p.y - 16,
-          w === 'baguette' ? pick(['CRAC !', 'CROUSTI !', 'SHBLAM !']) : pick(['PAF !', 'POW !', 'BIM !']),
-          '#ffd93b',
-          18,
-        );
+        popText(p.x, p.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
     }
-    sfxNoise(0.08, hit ? 0.3 : 0.08, hit ? 700 : 2500);
+    if (hit) sfxNear(pl.x, pl.y, 400, 'noise', 0.08, 0.3, 700);
+    else sfxNear(pl.x, pl.y, 400, 'weapon', w);
     if (w === 'baguette' && hit) {
-      player.bagDur--;
-      if (player.bagDur <= 0) {
-        player.owned.baguette = false;
-        player.weapon = 'fists';
-        toast('🥖 Ta baguette a cassé. Elle était rassie de toute façon.');
+      pl.bagDur--;
+      if (pl.bagDur <= 0) {
+        pl.owned.baguette = false;
+        pl.weapon = 'fists';
+        toast('🥖 Ta baguette a cassé. Elle était rassie de toute façon.', pl);
       }
     }
     return;
   }
-  if (player.ammo[w] <= 0) {
-    player.cd = 20;
-    sfxBeep(200, 0.05, 'square', 0.1);
-    toast("Plus de munitions ! Direction l'armurerie de la Cité.");
+  // le cochonnet est gratuit et réutilisable : il ne consomme pas de boule
+  const free = w === 'petanque' && pl.boulMode === 'cochonnet';
+  if (!free && pl.ammo[w] <= 0) {
+    pl.cd = 20;
+    sfxFor(pl, 'beep', 200, 0.05, 'square', 0.1);
+    toast("Plus de munitions ! Direction l'armurerie de la Cité.", pl);
     return;
   }
-  player.ammo[w]--;
-  if (w === 'pistol') {
-    player.cd = 13;
-    spawnBullet(player.x + fx * 12, player.y + fy * 12, a + rand(-0.04, 0.04), 15, 'player', 26);
-    sfxGun(1);
-  } else {
-    player.cd = 48;
-    for (let i = 0; i < 7; i++)
-      spawnBullet(
-        player.x + fx * 12,
-        player.y + fy * 12,
-        a + rand(-0.22, 0.22),
-        rand(12, 15),
-        'player',
-        15,
-        22,
-      );
-    sfxShotgun();
-    S.shake = Math.max(S.shake, 4);
+  if (!free) pl.ammo[w]--;
+  pl.cd = def.cd;
+  sfxNear(pl.x, pl.y, 900, 'weapon', w);
+  if (def.sky) {
+    launchFirework(pl.x + fx * 8, pl.y + fy * 8, fx, fy);
+    return;
   }
+  if (def.toss) {
+    // lancer en cloche vers le viseur, à portée limitée
+    const t = aimPoint(pl),
+      d = clamp(hyp(t.x - pl.x, t.y - pl.y), 60, def.range);
+    const mode = w === 'petanque' ? pl.boulMode : null;
+    throwNade(pl.x + fx * 10, pl.y + fy * 10, pl.x + fx * d, pl.y + fy * d, def.toss, mode, pl);
+    return;
+  }
+  lightFlash(pl.x + fx * 14, pl.y + fy * 14, def.boom ? 70 : 45, def.boom ? 9 : 5, FLASH_COL.muzzle);
+  for (let i = 0; i < (def.n || 1); i++)
+    spawnBullet(
+      pl.x + fx * 12,
+      pl.y + fy * 12,
+      a + rand(-def.spread, def.spread),
+      def.n ? rand(def.sp - 1.5, def.sp + 1.5) : def.sp,
+      'player',
+      def.dmg,
+      def.life,
+      pl,
+    );
+  if (def.boom) S.bullets[S.bullets.length - 1].boom = def.boom;
+  if (def.shake) pl.shake = Math.max(pl.shake, def.shake);
   S.parts.push({
-    x: player.x + fx * 16,
-    y: player.y + fy * 16,
+    x: pl.x + fx * 16,
+    y: pl.y + fy * 16,
     vx: 0,
     vy: 0,
     life: 4,
@@ -134,90 +250,90 @@ function tryFire() {
     size: 9,
     type: 'muzzle',
   });
-  S.noise = { x: player.x, y: player.y, t: S.time };
-  if (copsNear(player, 550)) {
-    if (S.wanted < 1) addWanted(1, 'Coups de feu signalés !');
-    else S.calm = 0;
+  S.noise = { x: pl.x, y: pl.y, t: S.time };
+  if (copsNear(pl, 550)) {
+    if (pl.wanted < 1) addWanted(pl, 1, 'Coups de feu signalés !');
+    else pl.calm = 0;
   }
 }
-function updatePlayer(dt) {
-  player.cd = Math.max(0, player.cd - dt);
-  player.hitCd = Math.max(0, player.hitCd - dt);
-  if (player.swing > 0) player.swing -= dt;
-  if (player.car) {
-    if (mouse.down && player.cd <= 0) {
-      honkPlayer();
-      player.cd = 30;
+/** Déplacement à pied selon les commandes. En ligne, il est calculé par le navigateur du joueur. */
+function walk(pl, dt) {
+  const cmd = pl.cmd,
+    { aiming } = cmd;
+  let { mx, my } = cmd;
+  const run = cmd.run && !aiming,
+    sp = (run ? 3.3 : 2.1) * (aiming ? 0.65 : 1) * (pl.gasOn > 0 ? 0.7 : 1);
+  const lvl = drunkLevel(pl.drunk.alc);
+  if (lvl > 0 && (mx || my)) {
+    // ivre : on ne marche plus droit, et ivre mort on titube
+    const r = wobble(lvl, S.time / 60) * 0.9,
+      c = Math.cos(r),
+      s = Math.sin(r);
+    [mx, my] = [mx * c - my * s, mx * s + my * c];
+    if (lvl > 0.7 && rnd() < 0.01 * dt) {
+      pl.kx += rand(-1.5, 1.5);
+      pl.ky += rand(-1.5, 1.5);
+    }
+  }
+  if (mx || my) {
+    const l = hyp(mx, my);
+    pl.x += (mx / l) * sp * dt;
+    pl.y += (my / l) * sp * dt;
+    pl.walk += dt * (run ? 1.4 : 1);
+    pl.moving = true;
+    // sans viser, le personnage se tourne dans le sens de la marche
+    if (cmd.turn) pl.a += angDiff(pl.a, Math.atan2(my, mx)) * Math.min(1, 0.25 * dt);
+  } else pl.moving = false;
+  pl.x += pl.kx * dt;
+  pl.y += pl.ky * dt;
+  const f = Math.pow(0.88, dt);
+  pl.kx *= f;
+  pl.ky *= f;
+  collideCircle(pl, 0, 0, 8);
+  // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus)
+  if (cmd.look) pl.a = Math.atan2(cmd.lookY - pl.y, cmd.lookX - pl.x);
+}
+const LAW = new Set(['cop', 'raid', 'mil']);
+/** pl.remote : joueur en ligne, dont le navigateur calcule les déplacements (le serveur les vérifie). */
+function updatePlayer(pl, dt) {
+  pl.cd = Math.max(0, pl.cd - dt);
+  pl.hitCd = Math.max(0, pl.hitCd - dt);
+  if (pl.swing > 0) pl.swing -= dt;
+  const cmd = pl.cmd;
+  if (pl.car) {
+    if (cmd.fire && pl.cd <= 0) {
+      honkPlayer(pl);
+      pl.cd = 30;
     }
   } else {
-    const fwd = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),
-      strafe = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
-    const tps = isThirdPerson(),
-      aiming = tps && (view.aiming || mouse.down);
-    let mx, my;
-    if (tps) {
-      // 3e personne : avancer = vers où regarde la caméra
-      const yaw = moveYaw(fwd, strafe),
-        fx = Math.cos(yaw),
-        fy = Math.sin(yaw);
-      mx = fx * fwd - fy * strafe;
-      my = fy * fwd + fx * strafe;
-    } else {
-      // vue du dessus : avancer = vers le haut de l'écran (le nord)
-      mx = strafe;
-      my = -fwd;
-    }
-    const run = (K.ShiftLeft || K.ShiftRight) && !aiming,
-      sp = (run ? 3.3 : 2.1) * (aiming ? 0.65 : 1) * (S.gasOn > 0 ? 0.7 : 1);
-    if (mx || my) {
-      const l = hyp(mx, my);
-      player.x += (mx / l) * sp * dt;
-      player.y += (my / l) * sp * dt;
-      player.walk += dt * (run ? 1.4 : 1);
-      player.moving = true;
-      // sans viser, le personnage se tourne dans le sens de la marche
-      if (tps && !aiming) player.a += angDiff(player.a, Math.atan2(my, mx)) * Math.min(1, 0.25 * dt);
-    } else player.moving = false;
-    player.x += player.kx * dt;
-    player.y += player.ky * dt;
-    const f = Math.pow(0.88, dt);
-    player.kx *= f;
-    player.ky *= f;
-    collideCircle(player, 0, 0, 8);
-    if (aiming) {
-      // en visée (ou en tirant), le personnage regarde vers le viseur au centre de l'écran
-      const t = aimTarget();
-      player.a = Math.atan2(t.y - player.y, t.x - player.x);
-    } else if (!tps) {
-      const hp = mouseGround();
-      if (hp) player.a = Math.atan2(hp.z - player.y, hp.x - player.x);
-    }
-    if (mouse.down) tryFire();
+    if (!pl.remote) walk(pl, dt);
+    if (cmd.fire) tryFire(pl);
   }
   let near = false;
-  if (S.wanted > 0 && S.wanted <= 2 && (!player.car || Math.abs(player.car.fwd) < 0.4)) {
-    const P = pp(),
-      r = player.car ? 40 : 24;
+  if (pl.wanted > 0 && pl.wanted <= 2 && !pl.search && (!pl.car || Math.abs(pl.car.fwd) < 0.4)) {
+    const P = posOf(pl),
+      r = pl.car ? 40 : 24;
     for (const p of S.peds)
-      if (p.type === 'cop' && p.state === 'chase' && hyp(p.x - P.x, p.y - P.y) < r) {
+      if (LAW.has(p.type) && p.state === 'chase' && p.target === pl && hyp(p.x - P.x, p.y - P.y) < r) {
         near = true;
         break;
       }
   }
   if (near) {
-    player.arrest += dt;
-    if (player.arrest > 100) busted();
-  } else player.arrest = Math.max(0, player.arrest - dt * 2);
+    pl.arrest += dt;
+    if (pl.arrest > 100) busted(pl);
+  } else pl.arrest = Math.max(0, pl.arrest - dt * 2);
 }
-function enterCar(c) {
+function enterCar(pl, c) {
   if (c.driver && !c.player) {
     const lx = Math.sin(c.a),
       ly = -Math.cos(c.a);
     if (c.cop || c.m.police) {
-      addWanted(c.m.crs ? 2 : 1, "Vol d'un véhicule de police !");
-      const p = makePed(c.m.crs ? 'crs' : 'cop', c.x + lx * (c.m.w / 2 + 12), c.y + ly * (c.m.w / 2 + 12));
+      addWanted(pl, c.m.crs || c.m.raid ? 2 : 1, "Vol d'un véhicule de police !");
+      const p = makePed(crewOf(c.m), c.x + lx * (c.m.w / 2 + 12), c.y + ly * (c.m.w / 2 + 12));
       p.van = true;
       p.state = 'chase';
+      p.target = pl;
       collideCircle(p, 0, 0, 7);
       S.peds.push(p);
     } else {
@@ -228,51 +344,65 @@ function enterCar(c) {
       collideCircle(p, 0, 0, 7);
       say(p, pick(['Ma voiture !', 'Au voleur !', "Mais c'est pas vrai !", 'Mon crédit auto !']));
       S.peds.push(p);
-      if (copsNear(c, 450)) addWanted(1, "Vol de voiture sous le nez d'un flic !");
+      if (copsNear(c, 450)) addWanted(pl, 1, "Vol de voiture sous le nez d'un flic !");
     }
-  } else if (c.m.police) addWanted(c.m.crs ? 2 : 1, "Vol d'un véhicule de police !");
+  } else if (c.m.police) addWanted(pl, c.m.crs || c.m.raid ? 2 : 1, "Vol d'un véhicule de police !");
+  if (c.owner !== pl && !c.stolen && c.m.tier >= 3) {
+    // une sportive se remarque, une voiture de luxe a une alarme et un traceur
+    if (c.m.tier >= 4) {
+      addWanted(pl, 2, 'Alarme ! Vol de voiture de luxe signalé !');
+      c.flagged = true;
+    } else addWanted(pl, 1, 'Vol de sportive signalé !');
+  }
+  c.stolen = c.owner !== pl;
   c.ai = false;
   c.cop = false;
+  c.block = false;
   c.siren = false;
   c.driver = true;
-  c.player = true;
+  c.player = pl;
   c.angry = 0;
   c.parked = false;
-  player.car = c;
-  onVehicleChange();
-  toast(`🚗 ${c.m.name} — « ${c.m.nick} »`);
-  obj('vol');
-  sfxBeep(300, 0.06, 'square', 0.08);
+  pl.car = c;
+  emit('vehicleChange', pl);
+  toast(`🚗 ${c.m.name} - « ${c.m.nick} »`, pl);
+  obj('vol', pl);
+  sfxFor(pl, 'beep', 300, 0.06, 'square', 0.08);
 }
-function exitCar() {
-  const camYaw = viewYaw(),
-    c = player.car,
+function exitCar(pl) {
+  const camYaw = pl.cmd.yaw,
+    c = pl.car,
     lx = Math.sin(c.a),
     ly = -Math.cos(c.a);
-  player.x = c.x + lx * (c.m.w / 2 + 11);
-  player.y = c.y + ly * (c.m.w / 2 + 11);
-  collideCircle(player, 0, 0, 8);
+  pl.x = c.x + lx * (c.m.w / 2 + 11);
+  pl.y = c.y + ly * (c.m.w / 2 + 11);
+  collideCircle(pl, 0, 0, 8);
   c.player = false;
   c.driver = false;
   c.skid = null;
-  player.car = null;
-  player.a = camYaw;
-  onVehicleChange(camYaw);
+  pl.car = null;
+  pl.a = camYaw;
+  emit('vehicleChange', pl, camYaw);
 }
-function nearDoor() {
-  const P = pp();
-  for (const sh of SHOPS) {
+/** Boutique (ou bouche de métro, à pied) devant laquelle se tient le joueur. */
+function nearDoor(pl) {
+  const P = posOf(pl);
+  for (const sh of pl.car ? SHOPS : [...SHOPS, ...STATIONS]) {
     const d = hyp(sh.dx - P.x, sh.dy - P.y);
-    if (d < (player.car ? 80 : 36) && (!player.car || sh.kind === 'garage')) return sh;
+    if (d < (pl.car ? 80 : 36) && (!pl.car || sh.kind === 'garage')) return sh;
   }
   return null;
 }
-function nearCar() {
+function nearCar(pl) {
   let best = null,
-    bd = 60; // portée pour monter : les voitures font ~50 de long
+    bd = 50; // portée pour monter, depuis l'axe du véhicule (un bus fait 170 de long)
   for (const c of S.cars) {
-    if (c.wreck) continue;
-    const d = hyp(c.x - player.x, c.y - player.y);
+    if (c.wreck || (c.player && c.player !== pl)) continue;
+    const fx = Math.cos(c.a),
+      fy = Math.sin(c.a),
+      o = c.m.l / 2 - c.m.w / 2,
+      t = Math.max(-o, Math.min(o, (pl.x - c.x) * fx + (pl.y - c.y) * fy)),
+      d = hyp(c.x + fx * t - pl.x, c.y + fy * t - pl.y);
     if (d < bd) {
       bd = d;
       best = c;
@@ -280,46 +410,91 @@ function nearCar() {
   }
   return best;
 }
-function interact() {
-  if (!S.running || S.over || S.paused) return;
+function interact(pl) {
+  if (!S.running || pl.over || S.paused) return;
   // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
-  const sh = nearDoor();
-  if (sh) openShop(sh);
+  const sh = nearDoor(pl);
+  if (sh) emit('shop', sh, pl);
 }
 
 /** Touche F : monter dans la voiture la plus proche, ou en descendre. */
-function vehicleAction() {
-  if (!S.running || S.over || S.paused) return;
-  if (player.car) exitCar();
+function vehicleAction(pl) {
+  if (!S.running || pl.over || S.paused) return;
+  if (pl.car) exitCar(pl);
   else {
-    const c = nearCar();
-    if (c) enterCar(c);
+    const c = nearCar(pl);
+    if (c && c.locked && c.owner !== pl)
+      toast("🔒 Verrouillée. Celle-là, elle s'achète à la concession.", pl);
+    else if (c) enterCar(pl, c);
   }
 }
 
-function honkPlayer() {
-  sfxHonk(1);
-  const c = player.car;
+/** Clignotants (-1 gauche, 1 droite) et warnings (2) : la même touche les coupe. */
+function toggleSignal(pl, s) {
+  const c = pl.car;
+  if (!c) return;
+  c.sig = c.sig === s ? 0 : s;
+  c.sigA = c.a;
+  if (s === 2) toast(c.sig ? '⚠️ Warnings allumés' : '⚠️ Warnings éteints', pl);
+}
+/** Touche X : allumer ou éteindre les phares (sinon, ils s'allument seuls la nuit). */
+function toggleLights(pl) {
+  const c = pl.car;
+  if (!c) return;
+  c.lights = !lightsOn(c);
+  if (!c.lights) c.beam = false;
+  toast(c.lights ? '💡 Phares allumés' : '🌑 Phares éteints', pl);
+}
+/** Touche W (Z en QWERTY) : pleins phares, qui allument aussi les phares. */
+function toggleBeam(pl) {
+  const c = pl.car;
+  if (!c) return;
+  c.beam = !c.beam;
+  if (c.beam) c.lights = true;
+  toast(c.beam ? '💡 Pleins phares' : '💡 Feux de croisement', pl);
+}
+function honkPlayer(pl) {
+  const c = pl.car;
+  sfxNear(c.x, c.y, 600, 'honk', 1);
   c.say = 'POUET POUET !';
   c.sayT = 50;
   for (const p of S.peds)
-    if (p.type === 'civ' && hyp(p.x - c.x, p.y - c.y) < 120 && Math.random() < 0.5)
+    if (p.type === 'civ' && hyp(p.x - c.x, p.y - c.y) < 120 && rnd() < 0.5)
       say(p, pick(['Oh ça va hein !', 'On se calme !', 'Klaxonne pas !']));
 }
 
+addActions({
+  signal: { ok: (v) => v === -1 || v === 1 || v === 2, run: (pl, v) => toggleSignal(pl, v) },
+  lights: { run: (pl) => toggleLights(pl) },
+  beam: { run: (pl) => toggleBeam(pl) },
+  boulMode: { run: (pl) => cycleBoulMode(pl) },
+});
+
 export {
+  AMMO,
+  BOUL_LABEL,
+  MELEE_CD,
+  WDEF,
   WEAP,
   WLABEL,
   addWanted,
+  cycleBoulMode,
   cycleWeapon,
+  enterCar,
   exitCar,
+  goArmy,
   heal,
   honkPlayer,
   hurtPlayer,
   interact,
   nearCar,
   nearDoor,
+  selectCategory,
   selectWeapon,
+  toggleBeam,
+  toggleLights,
+  toggleSignal,
   updatePlayer,
   vehicleAction,
+  walk,
 };
