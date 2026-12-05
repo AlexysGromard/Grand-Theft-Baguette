@@ -16,7 +16,8 @@ const W = 0.04; // vitesse angulaire (rad/s) : ~2,4 unités par seconde, une mar
 for (let i = 0; i < count; i++) {
   const room = await new Client(URL).joinById(ROOM, { name: `Bot ${i + 1}` });
   // la ville et l'état personnel arrivent en continu : le bot les ignore
-  for (const type of ['w', 'pos', 'car', 'shop']) room.onMessage(type, () => {});
+  for (const type of ['w', 'pos', 'car', 'shop', 'k']) room.onMessage(type, () => {});
+  room.onMessage('pi', (n) => room.send('po', n));
   const t0 = performance.now(),
     phase = (i / count) * Math.PI * 2;
   setInterval(() => {

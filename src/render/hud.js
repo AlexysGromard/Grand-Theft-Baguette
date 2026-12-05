@@ -15,6 +15,7 @@ import { stationName } from '../audio/radio.js';
 import { isThirdPerson, view } from '../game/view.js';
 import { isLocked, lockUnavailable } from '../ui/pointer.js';
 import { boatHint } from '../systems/boats.js';
+import { FEED_MS, killFeed, nearRemoteDriver } from '../net/client.js';
 
 function bar(x, y, w, h, v, c) {
   ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -23,6 +24,27 @@ function bar(x, y, w, h, v, c) {
   ctx.fillStyle = c;
   rrPath(x, y, Math.max(0, w * clamp(v, 0, 1)), h, 3);
   ctx.fill();
+}
+/** En ligne : les dernières éliminations, en haut à droite sous l'arme et le permis. */
+function drawKillFeed(pad) {
+  const now = performance.now(),
+    list = killFeed(now);
+  if (!list.length) return;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.font = '600 13px system-ui';
+  list.forEach((k, i) => {
+    const age = now - k.t,
+      w = ctx.measureText(k.s).width + 20,
+      y = pad + 172 + i * 26;
+    ctx.globalAlpha = Math.min(1, (FEED_MS - age) / 600);
+    ctx.fillStyle = 'rgba(60,10,10,.72)';
+    rrPath(W - pad - w, y, w, 22, 6);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(k.s, W - pad - 10, y + 4);
+  });
+  ctx.globalAlpha = 1;
 }
 /** Viseur au centre de l'écran en vue épaule (à pied). Plus marqué en visée. */
 function drawCrosshair() {
@@ -298,8 +320,10 @@ function drawHUD() {
         (d.kind === 'bonneteau' ? 'E - Jouer : ' : d.kind === 'metro' ? 'E - Prendre le ' : 'E - Entrer : ') +
         d.name;
     else {
-      const c = nearCar(player);
+      const c = nearCar(player),
+        r = !c && nearRemoteDriver();
       if (c) hint = `F — ${c.driver ? 'Voler' : 'Prendre'} : ${c.m.name}${c.m.police ? ' (🚨 risqué)' : ''}`;
+      else if (r) hint = `F — Éjecter ${r.name} (${r.car.m.name})`;
     }
   }
   if (!hint) hint = boatHint();
@@ -316,6 +340,7 @@ function drawHUD() {
     ctx.textBaseline = 'bottom';
     otext("LES MAINS EN L'AIR ! (fuis !)", W / 2, H / 2 + 54, '18px ' + AF, '#fff', '#000', 4);
   }
+  drawKillFeed(pad);
   // toasts
   ctx.textBaseline = 'top';
   S.toasts.forEach((t, i) => {

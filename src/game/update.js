@@ -40,7 +40,7 @@ import {
   updNades,
   updParts,
 } from '../systems/effects.js';
-import { spawnWorldCash, updPickups } from '../systems/pickups.js';
+import { spawnPickup, spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../systems/jobs.js';
 import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
@@ -446,7 +446,24 @@ function updManifLeader(dt) {
       if (hyp(P.x - M.x, P.y - RC(RING + 2)) < 380) obj('manif', pl);
     }
 }
-function wasted(pl) {
+// en ligne : part de l'argent liquide qu'un joueur tué par un autre laisse tomber, à ramasser
+const KILL_DROP = 0.25;
+/** `pl` tué par le joueur `killer` : argent au sol, une étoile de plus pour le tueur, annonce à tous. */
+function killedBy(killer, pl) {
+  const lost = Math.floor(pl.money * KILL_DROP),
+    who = (o) => o.name || 'un joueur';
+  if (lost > 0) {
+    pl.money -= lost;
+    spawnPickup(pl.x, pl.y, 'cash', lost);
+  }
+  addWanted(killer, 1, `Meurtre de ${who(pl)} !`, Math.min(5, killer.wanted + 1));
+  const cash = lost > 0 ? ` ${fmt(lost)} € sont tombés par terre.` : '';
+  toast(`💀 ${who(killer)} t'a éliminé.${cash}`, pl);
+  toast(`🎯 Tu as éliminé ${who(pl)} !${cash}`, killer);
+  emit('kill', killer, pl, killer.car ? 'car' : killer.weapon);
+}
+/** killer : le joueur qui a porté le coup fatal (en ligne), ou null. */
+function wasted(pl, killer = null) {
   if (pl.over) return;
   if (pl.car) {
     const c = pl.car;
@@ -457,6 +474,7 @@ function wasted(pl) {
     pl.car = null;
   }
   pl.over = { type: 'dead', t: 220 };
+  if (killer && killer !== pl) killedBy(killer, pl);
   emit('playerDown', pl);
   sfxFor(pl, 'beep', 300, 0.6, 'sawtooth', 0.15, 80);
 }

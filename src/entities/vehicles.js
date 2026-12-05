@@ -925,10 +925,17 @@ function carProps(c) {
 }
 /** Le joueur responsable de ce qui arrive à cette voiture : son conducteur, ou le dernier à l'avoir touchée. */
 const culprit = (c) => c.player || c.lastHitBy || null;
+// un choc ou un tir ne compte plus pour la mort du conducteur au-delà de 10 s (images à 60 i/s)
+const ATTACK_MEMORY = 600;
+/** Joueur qui a tiré sur la voiture ou l'a percutée récemment (autre que son conducteur), ou null. */
+function attacker(c) {
+  const by = c.lastHitBy;
+  return by && by !== c.player && S.time - (c.lastHitT ?? -Infinity) < ATTACK_MEMORY ? by : null;
+}
 function carDamage(c, d) {
   if (c.wreck || c.mirrored || d <= 0) return;
   c.hp -= d * (c.m.fragile || 1);
-  if (c.player && d > 6) hurtPlayer(c.player, d * 0.25);
+  if (c.player && d > 6) hurtPlayer(c.player, d * 0.25, false, attacker(c));
   if (c.hp <= 0 && !c.burning) {
     c.hp = 0;
     c.burning = 150;
@@ -969,7 +976,7 @@ function explode(c) {
   c.siren = false;
   c.ai = false;
   blast(c.x, c.y, 115, culprit(c), c, !!c.lastHitBy);
-  if (c.player) hurtPlayer(c.player, 999);
+  if (c.player) hurtPlayer(c.player, 999, false, attacker(c));
   c.vx *= 0.2;
   c.vy *= 0.2;
   c.driver = false;
@@ -1009,6 +1016,7 @@ function blast(x, y, R0, by = null, skip = null, report = !!by) {
       const f = 1 - d / R0;
       if (o.ai) wake(o);
       o.lastHitBy = by;
+      o.lastHitT = S.time;
       carDamage(o, 75 * f);
       o.vx += ((o.x - x) / (d || 1)) * 5 * f;
       o.vy += ((o.y - y) / (d || 1)) * 5 * f;
@@ -1017,7 +1025,7 @@ function blast(x, y, R0, by = null, skip = null, report = !!by) {
   for (const pl of S.players) {
     if (pl.car) continue;
     const d = hyp(pl.x - x, pl.y - y);
-    if (d < R0) hurtPlayer(pl, 85 * (1 - d / R0));
+    if (d < R0) hurtPlayer(pl, 85 * (1 - d / R0), false, by);
   }
   if (report && by) witnessBlast(x, y, by);
 }
@@ -1094,8 +1102,8 @@ function carPairs(own = null) {
         b.vx += nx * J * mb;
         b.vy += ny * J * mb;
         const imp = -vn;
-        if (a.player) b.lastHitBy = a.player;
-        if (b.player) a.lastHitBy = b.player;
+        if (a.player) Object.assign(b, { lastHitBy: a.player, lastHitT: S.time });
+        if (b.player) Object.assign(a, { lastHitBy: b.player, lastHitT: S.time });
         if (imp > 2.2) {
           // le plus léger encaisse : une Twingo contre un bus, c'est la Twingo qui plie
           const share = (o, s) => clamp((2 * o.m.mass) / (o.m.mass + s.m.mass), 0.15, 1.85);
@@ -1176,7 +1184,7 @@ function carPeds() {
         d = hyp(dx, dy);
       if (d < rad + 1) {
         if (sp > 2.2 && !c.ai && pl.hitCd <= 0) {
-          hurtPlayer(pl, sp * 5);
+          hurtPlayer(pl, sp * 5, false, c.player || null);
           pl.kx = c.vx * 1.2;
           pl.ky = c.vy * 1.2;
           pl.hitCd = 30;
