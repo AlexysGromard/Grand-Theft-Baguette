@@ -76,12 +76,15 @@ function addRemote(p, id, cb) {
     id,
     name: p.name,
     color: col,
+    // marinière comme notre héros, béret de la couleur de son nom : on ne le prend pas pour un passant
     look: {
       type: 'player',
-      shirt: col,
+      shirt: '#f5f5f5',
+      stripes: true,
       skin: SKINS[usedColors % SKINS.length],
       pants: '#1f2a44',
       hat: 'beret',
+      hatColor: col,
     },
     track: new Track(),
     view: null,
