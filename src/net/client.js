@@ -2,7 +2,7 @@
 import { emit } from '../core/events.js';
 import { S, player, pp } from '../core/state.js';
 import { MODELS, makeCar } from '../entities/vehicles.js';
-import { WEAP } from '../entities/player.js';
+import { WEAP, WLABEL } from '../entities/player.js';
 import { toast } from '../game/objectives.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
@@ -24,6 +24,9 @@ const PALETTE = [
 const SKINS = ['#f1c9a5', '#e0ac80', '#c68863', '#8d5a3b'];
 
 const remotes = new Map();
+// fil des éliminations : { s: texte, t: heure locale d'arrivée (ms) }
+const feed = [];
+const FEED_MS = 8000;
 let room = null;
 let lastSend = 0;
 let lastCarAsk = 0;
@@ -128,9 +131,26 @@ async function connect(token) {
       lastSync = now;
       r.send('sync');
     }
-    // sorti de voiture par le serveur (mort, arrestation)
-    if (player.car && m?.me?.car === 0) leaveCar();
+    // sorti de voiture par le serveur (mort, arrestation, éjecté par un autre joueur) : à la place qu'il donne
+    if (player.car && m?.me?.car === 0) {
+      const { x, y } = m.me;
+      if (Number.isFinite(x) && Number.isFinite(y)) leaveCar(x, y);
+      else leaveCar();
+    }
     emit('personal');
+  });
+  // le serveur mesure notre ping : on répond tout de suite
+  r.onMessage('pi', (n) => {
+    if (Number.isInteger(n)) r.send('po', n);
+  });
+  // élimination d'un joueur par un autre : [tueur, victime, arme]
+  r.onMessage('k', (m) => {
+    if (!Array.isArray(m) || m.length !== 3 || !m.every((v) => typeof v === 'string' && v.length <= 40))
+      return;
+    const [killer, victim, how] = m;
+    const icon = how === 'car' ? '🚗' : WEAP.includes(how) ? WLABEL[how].split(' ')[0] : '💀';
+    feed.push({ s: `${killer}  ${icon}  ${victim}`, t: performance.now() });
+    if (feed.length > 5) feed.shift();
   });
   // réponse du vendeur à un achat
   r.onMessage('shop', (m) => {
@@ -379,4 +399,41 @@ function updRemotes(now, dt) {
 
 const isOnline = () => onlineMode;
 
-export { isOnline, joinOnline, remotes, requestAction, requestBuy, requestCar, sendState, updRemotes };
+/** Éliminations récentes à afficher, de la plus ancienne à la plus récente. */
+function killFeed(now) {
+  while (feed.length && now - feed[0].t > FEED_MS) feed.shift();
+  return feed;
+}
+
+/** Joueurs distants à pied, tels qu'affichés : les balles reçues s'arrêtent sur eux comme sur un passant. */
+function remoteBodies() {
+  const out = [];
+  for (const r of remotes.values()) if (r.view && !r.view.car && !r.view.dead) out.push(r.view);
+  return out;
+}
+
+/** Joueur distant dont on peut prendre la voiture (assez près et presque arrêtée), ou null. */
+function nearRemoteDriver() {
+  if (player.car || S.over) return null;
+  for (const r of remotes.values()) {
+    const c = r.car;
+    if (!c || !r.view?.car || Math.abs(c.fwd) > 1.2) continue;
+    if (Math.hypot(c.x - player.x, c.y - player.y) < c.m.l / 2 + 20) return r;
+  }
+  return null;
+}
+
+export {
+  FEED_MS,
+  isOnline,
+  joinOnline,
+  killFeed,
+  nearRemoteDriver,
+  remoteBodies,
+  remotes,
+  requestAction,
+  requestBuy,
+  requestCar,
+  sendState,
+  updRemotes,
+};

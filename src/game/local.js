@@ -15,6 +15,7 @@ import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from 
 import { MELEE_CD, walk } from '../entities/player.js';
 import { carPairs, updCar } from '../entities/vehicles.js';
 import { updEffects } from '../net/mirror.js';
+import { remoteBodies } from '../net/client.js';
 import { updBoats } from '../systems/boats.js';
 import { updDebris, updParts } from '../systems/effects.js';
 import { updPigeons } from '../systems/pigeons.js';
@@ -109,7 +110,7 @@ function predict(dt) {
   updBoats(dt);
   updParts(dt);
   updDebris(dt);
-  updEffects(dt);
+  updEffects(dt, remoteBodies());
   updPersonal(player, dt, true);
   if (S.running) updZone(player, dt);
 }

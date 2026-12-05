@@ -166,7 +166,7 @@ describe('plusieurs joueurs dans la même simulation', { timeout: 30_000 }, () =
     expect(player.hp).toBe(100);
   });
 
-  it('on ne monte pas dans la voiture conduite par un autre joueur', async () => {
+  it('on sort un autre joueur de sa voiture quand il roule au pas, pas quand il file', async () => {
     await simulate(
       6,
       1,
@@ -178,8 +178,16 @@ describe('plusieurs joueurs dans la même simulation', { timeout: 30_000 }, () =
         other.y = st.player.y = car.y;
         actions.vehicleAction(other);
         expect(other.car).toBe(car);
+        car.vx = 5;
         actions.vehicleAction(st.player);
         expect(st.player.car).not.toBe(car);
+        expect(other.car).toBe(car);
+        car.vx = 0.5;
+        actions.vehicleAction(st.player);
+        expect(st.player.car).toBe(car);
+        expect(car.player).toBe(st.player);
+        expect(other.car).toBe(null);
+        expect(Math.hypot(other.x - car.x, other.y - car.y)).toBeLessThan(60);
       },
     );
   });
