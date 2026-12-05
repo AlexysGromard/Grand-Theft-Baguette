@@ -61,11 +61,13 @@ describe('actions des joueurs', { timeout: 30_000 }, () => {
     expect(pl.patron).toBe(true);
   });
 
-  it('le coq ne paie pas un multiplicateur pas encore atteint', () => {
+  it('le coq ne paie pas un multiplicateur pas encore atteint', async () => {
     const pl = world.addPlayer();
     at(pl, 'casino');
     pl.money = 100;
-    // le point de chute reste sur le serveur pendant le vol
+    // le point de chute reste sur le serveur pendant le vol (tirage fixé : un coq tombé d'emblée à x1 se dirait tout de suite)
+    const { setRandom } = await import('../src/core/utils.js');
+    setRandom(() => 0.5);
     expect(world.action(pl, 'casino', { op: 'coqStart', stake: 10 })).toEqual({});
     expect(world.action(pl, 'casino', { op: 'coqPeek' })).toEqual({});
     const r = world.action(pl, 'casino', { op: 'coqCash', m: 50 });

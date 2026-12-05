@@ -113,6 +113,23 @@ class ParisRoom extends Room {
     return true;
   }
 
+  // Sans ce gestionnaire, une erreur dans la simulation ou un minuteur arrête le processus : tout le monde
+  // serait éjecté et la ville repartirait de zéro. On la note et la partie continue. Une erreur qui revient
+  // à chaque image n'est écrite qu'une fois toutes les 10 s.
+  errors = { last: 0, skipped: 0 };
+  onUncaughtException(err, method) {
+    const now = Date.now(),
+      e = this.errors;
+    if (now - e.last < 10_000) {
+      e.skipped++;
+      return;
+    }
+    const more = e.skipped ? ` (et ${e.skipped} autres depuis la précédente)` : '';
+    console.error(`erreur dans ${method}${more} :`, err.cause || err);
+    e.last = now;
+    e.skipped = 0;
+  }
+
   onCreate() {
     this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie
     this.setSimulationInterval(tick, 1000 / 60);
