@@ -22,6 +22,9 @@ class Track {
   }
 
   push(state, now) {
+    // un joueur qui vient d'arriver est annoncé avant son premier état : sans heure ni position, il fausserait
+    // le décalage d'horloge pour de bon, et le joueur resterait invisible
+    if (![state.t, state.x, state.y].every(Number.isFinite)) return;
     const last = this.buf[this.buf.length - 1];
     if (last && state.t <= last.t) return; // doublon ou paquet en retard
     this.offset = Math.min(this.offset, now - state.t);

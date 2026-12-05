@@ -63,6 +63,13 @@ describe('interpolation des autres joueurs', () => {
     // décalage retenu : le plus petit écart vu (50 ms), donc à 1250 avec 100 ms de retard on montre t = 1100
     expect(tr.sample(1250, 100).x).toBeCloseTo(100);
   });
+  it('un joueur annoncé avant son premier état (sans heure ni position) reste visible ensuite', () => {
+    const tr = new Track();
+    tr.push({ a: 0, car: '' }, 900); // ce qu'envoie la salle à l'arrivée d'un joueur
+    tr.push(st(1000, 0, 0), 1050);
+    tr.push(st(1066, 66, 0), 1116);
+    expect(tr.sample(1250, 100).x).toBeCloseTo(66);
+  });
   it('tient la dernière position connue si les paquets n arrivent plus', () => {
     const tr = new Track();
     tr.push(st(0, 0, 0), 0);
