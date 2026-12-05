@@ -100,6 +100,23 @@ describe('actions des joueurs', { timeout: 30_000 }, () => {
     expect(personalOf(pl).assets).toBeUndefined();
   });
 
+  it("deux joueurs n'apparaissent pas au même endroit, ni dans un mur", async () => {
+    const { insideSolid } = await import('../src/world/city.js');
+    const a = world.addPlayer(),
+      b = world.addPlayer(),
+      c = world.addPlayer();
+    for (const [p, q] of [
+      [a, b],
+      [a, c],
+      [b, c],
+    ])
+      expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(20);
+    for (const p of [a, b, c]) expect(insideSolid(p.x, p.y)).toBe(false);
+    // le navigateur part du point habituel : sa première position est refusée, le serveur lui donne la sienne
+    const fix = world.moveFromClient(b, { x: a.x, y: a.y, a: 0, moving: false, low: false, vx: 0, vy: 0 });
+    expect(fix).toEqual({ x: b.x, y: b.y });
+  });
+
   it('le métro fait payer le ticket et emmène le joueur à la station choisie', () => {
     const pl = world.addPlayer(),
       from = STATIONS[0],

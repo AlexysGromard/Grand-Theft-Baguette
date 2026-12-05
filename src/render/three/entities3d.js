@@ -935,7 +935,7 @@ function pedParts(p, weapon) {
     add('box', '#1c2a38', 3.6, 21, 0, 1, 2.2, 5.5); // visière
     add('box', '#2b2b2b', 0, 13, 0, 5.6, 7, 10.6); // gilet pare-balles
     add('box', '#1a1a1a', 7, 13, 3.5, 13, 2, 2); // fusil d'assaut
-  } else if (p.hat === 'beret') add('cyl', '#151515', -0.4, 23.6, 0, 4.3, 1.6, 4.3, 0, 0.15);
+  } else if (p.hat === 'beret') add('cyl', p.hatColor || '#151515', -0.4, 23.6, 0, 4.3, 1.6, 4.3, 0, 0.15);
   else if (p.hairStyle !== 'chauve') add('sphere', p.hair || '#2b1d12', -0.8, 21.4, 0, 3.8, 3.8 * 0.8, 3.8);
   if (p.hairStyle === 'long' && !['crs', 'cop', 'raid', 'mil'].includes(p.type))
     add('box', p.hair || '#2b1d12', -2.6, 18, 0, 2.6, 8, 7.2); // cheveux longs dans le dos

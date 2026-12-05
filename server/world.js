@@ -61,8 +61,26 @@ function takeSlowest() {
   return s;
 }
 
+// Places d'arrivée : le point de départ habituel, puis le long du trottoir, assez loin (plus que le crédit de
+// déplacement) pour que la première position envoyée par le navigateur soit refusée et corrigée par le
+// serveur : c'est ainsi que le joueur apprend où il apparaît.
+const SPAWN_STEP = 40,
+  SPAWN_FAR = 200;
+function spawnSpot() {
+  const { x: x0, y: y0 } = makePlayer();
+  const spots = [[x0, y0]];
+  for (let i = 0; i < 12; i++) {
+    const d = SPAWN_FAR + i * SPAWN_STEP;
+    spots.push([x0 + d, y0], [x0, y0 + d]);
+  }
+  const free = ([x, y]) =>
+    !insideSolid(x, y) && S.players.every((o) => Math.hypot(o.x - x, o.y - y) > SPAWN_STEP / 2);
+  return spots.find(free) || spots[0];
+}
+
 function addPlayer() {
-  const pl = makePlayer();
+  const [x, y] = spawnSpot();
+  const pl = makePlayer(x, y);
   pl.remote = true;
   pl.view = makeView();
   pl.movedAt = performance.now();
