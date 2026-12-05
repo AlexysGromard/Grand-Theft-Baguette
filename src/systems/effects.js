@@ -8,6 +8,7 @@ import { blast, carCircles, carDamage, wake } from '../entities/vehicles.js';
 import { collideCircle, insideSolid } from '../world/city.js';
 import { UNITS_PER_METER } from '../world/layout.js';
 import { THROW, landBoule, pickBoules, stepBoules } from './petanque.js';
+import { posAt } from './rewind.js';
 
 /* projectiles & effets */
 // éclairs lumineux au sol (explosions, tirs, feux d'artifice), dessinés et éteints par render/three/daynight.js
@@ -17,7 +18,7 @@ const FLASH_COL = { fire: { r: 1, g: 0.55, b: 0.15 }, muzzle: { r: 1, g: 0.85, b
 function lightFlash(x, y, r, life, col = FLASH_COL.fire, k = 1) {
   if (FLASHES.length < 40) FLASHES.push({ x, y, r, life, max: life, col, k });
 }
-/** owner : 'player' ou 'cop' ; by : le joueur qui a tiré. */
+/** owner : 'player' ou 'cop' ; by : le joueur qui a tiré ; rw (ajouté par tryFire) : voir systems/rewind.js. */
 function spawnBullet(x, y, a, sp, owner, dmg, life, by = null) {
   S.bullets.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: life || 45, owner, dmg, by });
 }
@@ -42,6 +43,19 @@ function updBullets(dt) {
           break;
         }
       }
+      if (b.life <= 0) break;
+      // en ligne : les autres joueurs à pied, là où le tireur les voyait
+      if (b.owner === 'player')
+        for (const o of S.players) {
+          if (o === b.by || o.car || o.over) continue;
+          const q = posAt(o, b.rw, S.time);
+          if (Math.abs(q.x - b.x) < 10 && Math.abs(q.y - b.y) < 10 && hyp(q.x - b.x, q.y - b.y) < 10) {
+            hurtPlayer(o, b.dmg, false, b.by);
+            sparks(b.x, b.y, 1);
+            b.life = 0;
+            break;
+          }
+        }
       if (b.life <= 0) break;
       for (const c of S.cars) {
         if (c.wreck) continue;

@@ -17,7 +17,9 @@ import {
   moveFromClient,
   removePlayer,
   resetView,
+  setPing,
   snapshot,
+  takeKills,
   takeSlowest,
   tick,
 } from './world.js';
@@ -42,6 +44,8 @@ const ParisState = schema({ players: t.map(Player) }, 'ParisState');
 
 // délai pour revenir après une coupure réseau (tunnel, wifi qui saute) avant de perdre sa place
 const RECONNECT_S = 15;
+// mesure du ping de chaque joueur, pour juger ses tirs là où il voyait les autres (src/systems/rewind.js)
+const PING_EVERY = 2000;
 
 class ParisRoom extends Room {
   maxClients = MAX_PLAYERS;
@@ -105,6 +109,14 @@ class ParisRoom extends Room {
       const r = carAction(pl, want === 1);
       if (r) client.send('car', r);
     },
+    // réponse au ping : seule la dernière demande compte, une seule fois (un client ne peut que l'allonger,
+    // et rewindOf plafonne le retard accordé)
+    po(client, n) {
+      const pl = this.sims.get(client.sessionId);
+      if (!pl || n !== pl.pingN) return;
+      pl.pingN = null;
+      setPing(pl, performance.now() - pl.pingAt);
+    },
   };
 
   // appelé sur la requête HTTP de connexion, avant de réserver une place
@@ -134,6 +146,17 @@ class ParisRoom extends Room {
     this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie
     this.setSimulationInterval(tick, 1000 / 60);
     this.clock.setInterval(() => this.sendWorld(), 1000 / SNAP_HZ);
+    let pings = 0;
+    this.clock.setInterval(() => {
+      pings = (pings + 1) % 1e6;
+      for (const client of this.clients) {
+        const pl = this.sims.get(client.sessionId);
+        if (!pl) continue;
+        pl.pingN = pings;
+        pl.pingAt = performance.now();
+        client.send('pi', pings);
+      }
+    }, PING_EVERY);
     // une fois par minute, le pas de simulation le plus lent : de quoi voir si le serveur tient la cadence
     this.clock.setInterval(() => {
       const ms = takeSlowest();
@@ -149,6 +172,7 @@ class ParisRoom extends Room {
       if (pl) client.send('w', snapshot(pl, t));
     }
     clearFx();
+    for (const k of takeKills()) this.broadcast('k', k);
   }
 
   onJoin(client, options) {
@@ -161,7 +185,7 @@ class ParisRoom extends Room {
     p.color = '';
     p.weapon = 'fists';
     this.state.players.set(client.sessionId, p);
-    this.sims.set(client.sessionId, addPlayer());
+    this.sims.set(client.sessionId, addPlayer(p.name));
     console.log(`+ ${p.name} (${this.clients.length}/${MAX_PLAYERS})`);
   }
 

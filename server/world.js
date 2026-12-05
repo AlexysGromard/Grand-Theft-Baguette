@@ -16,6 +16,8 @@ import '../src/game/bank.js';
 import '../src/game/casino.js';
 import '../src/game/metro.js';
 import { insideSolid } from '../src/world/city.js';
+import { INTERP_DELAY } from '../src/net/protocol.js';
+import { recordTrail, rewindOf } from '../src/systems/rewind.js';
 
 // Distance permise : un crédit qui se remplit à la vitesse max (unités par image à 60 i/s) et se dépense à
 // chaque déplacement accepté. La moyenne ne dépasse donc jamais la vitesse max, quel que soit le nombre de
@@ -38,6 +40,13 @@ on('sfx', (name, args, at) => {
   if (e) fx.push(e);
 });
 on('explosion', (x, y) => fx.push(['b', Math.round(x * 4), Math.round(y * 4)]));
+// éliminations entre joueurs, annoncées à toute la partie : [tueur, victime, arme]
+let kills = [];
+on('kill', (killer, victim, how) => kills.push([killer.name, victim.name, how]));
+// réapparu ailleurs : ses anciennes positions ne servent plus à juger les tirs
+on('respawn', (pl) => {
+  pl.trail = null;
+});
 
 let last = performance.now();
 let slowest = 0;
@@ -78,10 +87,17 @@ function spawnSpot() {
   return spots.find(free) || spots[0];
 }
 
-function addPlayer() {
+// avant la première mesure du ping : un aller-retour moyen
+const RTT0 = 80;
+// Colyseus envoie l'état des joueurs 20 fois par seconde : en moyenne une demi-période de retard en plus
+const PATCH_DELAY = 25;
+
+function addPlayer(name = 'Anonyme') {
   const [x, y] = spawnSpot();
   const pl = makePlayer(x, y);
+  pl.name = name;
   pl.remote = true;
+  pl.rewind = rewindOf(RTT0, INTERP_DELAY + PATCH_DELAY);
   pl.view = makeView();
   pl.movedAt = performance.now();
   S.players.push(pl);
@@ -131,6 +147,7 @@ function moveFromClient(pl, v) {
     c.vy = v.vy * k;
     c.fwd = c.vx * Math.cos(v.a) + c.vy * Math.sin(v.a);
     c.low = v.low;
+    recordTrail(pl, S.time, v.x, v.y);
     return null;
   }
   const d = Math.hypot(v.x - pl.x, v.y - pl.y);
@@ -142,7 +159,21 @@ function moveFromClient(pl, v) {
   pl.a = v.a;
   pl.moving = v.moving;
   pl.low = v.low;
+  recordTrail(pl, S.time, v.x, v.y);
   return null;
+}
+
+/** Aller-retour réseau mesuré par le serveur (ms) : il règle de combien juger les tirs du joueur dans le passé. */
+function setPing(pl, rtt) {
+  pl.rtt = pl.rtt === undefined ? rtt : pl.rtt * 0.7 + rtt * 0.3;
+  pl.rewind = rewindOf(pl.rtt, INTERP_DELAY + PATCH_DELAY);
+}
+
+/** Éliminations depuis le dernier appel, à annoncer à tous. */
+function takeKills() {
+  const k = kills;
+  kills = [];
+  return k;
 }
 
 /**
@@ -226,7 +257,9 @@ export {
   moveFromClient,
   removePlayer,
   resetView,
+  setPing,
   snapshot,
+  takeKills,
   takeSlowest,
   tick,
 };

@@ -928,7 +928,9 @@ const culprit = (c) => c.player || c.lastHitBy || null;
 function carDamage(c, d) {
   if (c.wreck || c.mirrored || d <= 0) return;
   c.hp -= d * (c.m.fragile || 1);
-  if (c.player && d > 6) hurtPlayer(c.player, d * 0.25);
+  // lastHitBy : le joueur qui a tiré sur la voiture ou l'a percutée en dernier
+  const by = c.lastHitBy !== c.player ? c.lastHitBy : null;
+  if (c.player && d > 6) hurtPlayer(c.player, d * 0.25, false, by);
   if (c.hp <= 0 && !c.burning) {
     c.hp = 0;
     c.burning = 150;
@@ -969,7 +971,7 @@ function explode(c) {
   c.siren = false;
   c.ai = false;
   blast(c.x, c.y, 115, culprit(c), c, !!c.lastHitBy);
-  if (c.player) hurtPlayer(c.player, 999);
+  if (c.player) hurtPlayer(c.player, 999, false, c.lastHitBy !== c.player ? c.lastHitBy : null);
   c.vx *= 0.2;
   c.vy *= 0.2;
   c.driver = false;
@@ -1017,7 +1019,7 @@ function blast(x, y, R0, by = null, skip = null, report = !!by) {
   for (const pl of S.players) {
     if (pl.car) continue;
     const d = hyp(pl.x - x, pl.y - y);
-    if (d < R0) hurtPlayer(pl, 85 * (1 - d / R0));
+    if (d < R0) hurtPlayer(pl, 85 * (1 - d / R0), false, by);
   }
   if (report && by) witnessBlast(x, y, by);
 }
@@ -1176,7 +1178,7 @@ function carPeds() {
         d = hyp(dx, dy);
       if (d < rad + 1) {
         if (sp > 2.2 && !c.ai && pl.hitCd <= 0) {
-          hurtPlayer(pl, sp * 5);
+          hurtPlayer(pl, sp * 5, false, c.player || null);
           pl.kx = c.vx * 1.2;
           pl.ky = c.vy * 1.2;
           pl.hitCd = 30;

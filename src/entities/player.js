@@ -16,6 +16,7 @@ import {
   throwNade,
 } from '../systems/effects.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
+import { posAt } from '../systems/rewind.js';
 import { SHOPS } from '../world/places.js';
 import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
@@ -100,8 +101,10 @@ function cycleWeapon(pl, d) {
 function heal(pl, n) {
   pl.hp = Math.min(100, pl.hp + n);
 }
-function hurtPlayer(pl, d, quiet) {
+/** by : le joueur qui a porté le coup (en ligne), pour le signaler au tireur et lui attribuer la mort. */
+function hurtPlayer(pl, d, quiet, by = null) {
   if (pl.over || !S.running) return;
+  const foe = by && by !== pl && S.players.includes(by) ? by : null;
   if (pl.armor > 0) {
     const a = Math.min(pl.armor, d * 0.7);
     pl.armor -= a;
@@ -109,9 +112,14 @@ function hurtPlayer(pl, d, quiet) {
   }
   pl.hp -= d;
   if (!quiet) pl.hurtT = 20;
+  // le tireur entend qu'il a touché (une seule fois pour les plombs d'une même cartouche)
+  if (foe && S.time - (foe.markT ?? -Infinity) > 6) {
+    foe.markT = S.time;
+    sfxFor(foe, 'hit');
+  }
   if (pl.hp <= 0) {
     pl.hp = 0;
-    wasted(pl);
+    wasted(pl, foe);
   }
 }
 /**
@@ -191,6 +199,19 @@ function tryFire(pl) {
         popText(p.x, p.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
     }
+    // les autres joueurs, là où le tireur les voyait (voir systems/rewind.js)
+    for (const o of S.players) {
+      if (o === pl || o.over || o.car) continue;
+      const q = posAt(o, pl.rewind, S.time),
+        dx = q.x - pl.x,
+        dy = q.y - pl.y,
+        d = hyp(dx, dy);
+      if (d < reach + 2 && d > 0 && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
+        hurtPlayer(o, def.melee, false, pl);
+        hit = true;
+        popText(q.x, q.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
+      }
+    }
     if (hit) sfxNear(pl.x, pl.y, 400, 'noise', 0.08, 0.3, 700);
     else sfxNear(pl.x, pl.y, 400, 'weapon', w);
     if (w === 'baguette' && hit) {
@@ -238,6 +259,7 @@ function tryFire(pl) {
       def.life,
       pl,
     );
+  if (pl.rewind) for (let i = 1; i <= (def.n || 1); i++) S.bullets[S.bullets.length - i].rw = pl.rewind;
   if (def.boom) S.bullets[S.bullets.length - 1].boom = def.boom;
   if (def.shake) pl.shake = Math.max(pl.shake, def.shake);
   S.parts.push({
@@ -325,6 +347,15 @@ function updatePlayer(pl, dt) {
   } else pl.arrest = Math.max(0, pl.arrest - dt * 2);
 }
 function enterCar(pl, c) {
+  // en ligne : le conducteur est un autre joueur, on le sort de force
+  const victim = c.player && c.player !== pl ? c.player : null;
+  if (victim) {
+    exitCar(victim);
+    victim.hurtT = 20;
+    toast(`😤 ${pl.name || 'Un joueur'} t'a sorti de ta voiture !`, victim);
+    popText(c.x, c.y - 20, 'DEHORS !', '#ff6b6b', 18);
+    sfxNear(c.x, c.y, 400, 'thump');
+  }
   if (c.driver && !c.player) {
     const lx = Math.sin(c.a),
       ly = -Math.cos(c.a);
@@ -393,11 +424,13 @@ function nearDoor(pl) {
   }
   return null;
 }
+// au-dessus (unités par image, ~18 km/h), on ne sort pas un autre joueur de sa voiture : il faut qu'il ralentisse
+const EJECT_SPEED = 1.2;
 function nearCar(pl) {
   let best = null,
     bd = 50; // portée pour monter, depuis l'axe du véhicule (un bus fait 170 de long)
   for (const c of S.cars) {
-    if (c.wreck || (c.player && c.player !== pl)) continue;
+    if (c.wreck || (c.player && (c.player === pl || hyp(c.vx, c.vy) > EJECT_SPEED))) continue;
     const fx = Math.cos(c.a),
       fy = Math.sin(c.a),
       o = c.m.l / 2 - c.m.w / 2,

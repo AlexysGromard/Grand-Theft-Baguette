@@ -253,9 +253,10 @@ function applyFx(f) {
 
 /**
  * Balles, grenades et nuages reçus : ils avancent comme sur le serveur, sans dégâts (le serveur les compte).
- * Une balle s'arrête sur un mur, une voiture ou un passant pour ne pas traverser ce qu'elle a touché là-bas.
+ * Une balle s'arrête sur un mur, une voiture, un passant ou un autre joueur à pied (`bodies`) pour ne pas
+ * traverser ce qu'elle a touché là-bas.
  */
-function updEffects(dt) {
+function updEffects(dt, bodies = []) {
   for (const b of S.bullets) {
     for (let st = 0; st < 2 && b.life > 0; st++) {
       b.x += (b.vx * dt) / 2;
@@ -263,7 +264,11 @@ function updEffects(dt) {
       if (insideSolid(b.x, b.y, true)) {
         b.life = 0;
         sparks(b.x, b.y, 2);
-      } else if (S.peds.some((p) => p.state !== 'dead' && hyp(p.x - b.x, p.y - b.y) < 10)) b.life = 0;
+      } else if (
+        S.peds.some((p) => p.state !== 'dead' && hyp(p.x - b.x, p.y - b.y) < 10) ||
+        bodies.some((p) => hyp(p.x - b.x, p.y - b.y) < 10)
+      )
+        b.life = 0;
       else if (
         S.cars.some(
           (c) =>
