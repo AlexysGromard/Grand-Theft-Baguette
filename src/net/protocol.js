@@ -60,4 +60,38 @@ function sanitizeState(m) {
   };
 }
 
-export { INTERP_DELAY, MAX_PLAYERS, ROOM, SEND_HZ, playerName, sanitizeState, uniqueName };
+/**
+ * Valeur simple venue du réseau : null, booléen, nombre fini, texte court, ou tableau et objet de ces valeurs
+ * (profondeur et taille bornées). Tout le reste devient null : à l'action ou à l'écran de juger le contenu.
+ */
+function readPlain(v, depth, maxStr, maxLen) {
+  if (v === null || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') return v.length <= maxStr ? v : null;
+  if (typeof v !== 'object' || depth <= 0) return null;
+  if (Array.isArray(v)) {
+    if (v.length > maxLen) return null;
+    return v.map((x) => readPlain(x, depth - 1, maxStr, maxLen));
+  }
+  const keys = Object.keys(v);
+  if (keys.length > maxLen) return null;
+  const o = {};
+  for (const k of keys) if (/^[a-zA-Z]\w{0,23}$/.test(k)) o[k] = readPlain(v[k], depth - 1, maxStr, maxLen);
+  return o;
+}
+/** Argument d'une action envoyé par un navigateur. */
+const readArg = (v) => readPlain(v, 2, 80, 16);
+/** Réponse du serveur à une action. */
+const readAnswer = (v) => readPlain(v, 4, 600, 64);
+
+export {
+  INTERP_DELAY,
+  MAX_PLAYERS,
+  ROOM,
+  SEND_HZ,
+  playerName,
+  readAnswer,
+  readArg,
+  sanitizeState,
+  uniqueName,
+};

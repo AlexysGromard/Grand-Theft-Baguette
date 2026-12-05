@@ -34,6 +34,11 @@ function collectFx(S, out) {
       n.sent = true;
       out.push(['n', q(n.x0), q(n.y0), q(n.x1), q(n.y1), n.dur]);
     }
+  for (const f of S.fw)
+    if (f.fuse !== undefined && !f.sent) {
+      f.sent = true;
+      out.push(['f', q(f.x), q(f.y), v100(f.vx), v100(f.vy), Math.round(f.fuse), f.ci]);
+    }
   for (const g of S.gas)
     if (!g.sent) {
       g.sent = true;
@@ -65,7 +70,7 @@ function fxFor(list, P, pl) {
 
 const int = (v) => Number.isInteger(v) && Math.abs(v) < 1e9;
 const COLOR_RE = /^#[0-9a-f]{3,6}$/i;
-const ARG_RE = /^[a-z]{1,12}$/;
+const ARG_RE = /^[a-z][a-z0-9]{0,11}$/; // mots courts : noms d'armes (frf2, aa52), types d'onde
 
 /**
  * Effet reçu, décodé en objet { kind, x, y, ... }, ou null s'il est invalide. Les sons ne sont joués que
@@ -119,6 +124,10 @@ function readFx(e) {
       return { kind: 'gas', x, y, max: e[3], life: e[4] };
     case 'b':
       return { kind: 'boom', x, y };
+    case 'f':
+      if (![3, 4, 5].every((i) => int(e[i])) || e[5] > 120 || !Number.isInteger(e[6]) || e[6] < 0 || e[6] > 5)
+        return null;
+      return { kind: 'rocket', x, y, vx: e[3] / 100, vy: e[4] / 100, fuse: e[5], ci: e[6] };
     case 's': {
       const args = e[4];
       if (typeof e[3] !== 'string' || !ARG_RE.test(e[3]) || !Array.isArray(args) || args.length > 6)

@@ -131,7 +131,7 @@ describe('plusieurs joueurs dans la même simulation', { timeout: 30_000 }, () =
       },
       (st, actions) => {
         other = two(st);
-        actions.addWanted(other, 2, 'Test');
+        actions.addWanted(other, 2, 'Test', 2); // au moins 2 étoiles, quelle que soit la jauge de recherche
         expect(other.wanted).toBe(2);
         expect(other.toasts.some((t) => t.s.includes('Test'))).toBe(true);
         expect(st.player.toasts.some((t) => t.s.includes('Test'))).toBe(false);
@@ -157,9 +157,9 @@ describe('plusieurs joueurs dans la même simulation', { timeout: 30_000 }, () =
         other.money = 500;
       },
     );
-    const hospital = SHOPS.find((s) => s.kind === 'hopital');
     expect(other.over).toBe(null);
-    expect([other.x, other.y]).toEqual([hospital.dx, hospital.dy]);
+    // réapparition à l'hôpital le plus proche
+    expect(SHOPS.some((s) => s.kind === 'hopital' && s.dx === other.x && s.dy === other.y)).toBe(true);
     expect(other.hp).toBe(100);
     expect(other.money).toBe(400);
     expect(player.over).toBe(null);

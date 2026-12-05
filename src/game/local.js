@@ -8,6 +8,7 @@ import { hyp } from '../core/utils.js';
 import { aimTarget, mouseGround } from '../render/three/camera.js';
 import { openShop } from '../ui/shop.js';
 import { ORIGIN } from '../world/layout.js';
+import { act } from './act.js';
 import { updGps } from './gps.js';
 import { updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
@@ -15,7 +16,7 @@ import { MELEE_CD, walk } from '../entities/player.js';
 import { carPairs, updCar } from '../entities/vehicles.js';
 import { updEffects } from '../net/mirror.js';
 import { updBoats } from '../systems/boats.js';
-import { updParts } from '../systems/effects.js';
+import { updDebris, updParts } from '../systems/effects.js';
 import { updPigeons } from '../systems/pigeons.js';
 import { updPersonal, updZone } from './update.js';
 
@@ -107,13 +108,27 @@ function predict(dt) {
   updPigeons(dt);
   updBoats(dt);
   updParts(dt);
+  updDebris(dt);
   updEffects(dt);
   updPersonal(player, dt, true);
   if (S.running) updZone(player, dt);
 }
 
+// réglage « Impôts prélevés » : la simulation (en ligne, le serveur) le reçoit comme une action du joueur
+let taxAsked = null;
+function syncTaxEvery() {
+  const want = Number(settings.taxEvery);
+  if (player.taxEvery === want || taxAsked === want) return;
+  taxAsked = want;
+  act('taxEvery', want).then((r) => {
+    if (r) player.taxEvery = want;
+    taxAsked = null;
+  });
+}
+
 /** Après la simulation : caméra, vue, sons continus, GPS et sauvegarde du joueur local. */
 function updLocal(dt) {
+  syncTaxEvery();
   updCamera(dt);
   updView(dt);
   updAudio(dt);

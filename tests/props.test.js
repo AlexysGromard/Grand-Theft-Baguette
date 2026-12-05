@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { METROS, PROPS } from '../src/world/props.js';
+import { METROS, PROPS, canBreak } from '../src/world/props.js';
 import { insideSolid } from '../src/world/city.js';
-import { POLICE_DOOR, RADARS, SHOPS } from '../src/world/places.js';
+import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../src/world/places.js';
 import { ORIGIN, SIDEWALK } from '../src/world/layout.js';
 
 const count = (type) => PROPS.filter((p) => p.type === type).length;
@@ -75,5 +75,26 @@ describe('mobilier urbain', () => {
       const near = PROPS.filter((p) => p.type === 'terrasse' && Math.hypot(p.x - s.dx, p.y - s.dy) < 110);
       expect(near.length, s.name).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('places de stationnement devant les boutiques', () => {
+  it('sont sur la chaussée, pas dans un bâtiment (vitrine de la concession comprise)', () => {
+    for (const s of SHOPS)
+      for (const along of s.kind === 'concession' ? [-250, -170, 0, 110, 190, 270] : [0]) {
+        const q = curbSpot(s, along);
+        expect(insideSolid(q.x, q.y), s.name + ' ' + along).toBe(false);
+      }
+  });
+});
+
+describe('mobilier cassable', () => {
+  it("le poids compte : un bus renverse ce qu'une citadine ne fait que heurter", () => {
+    expect(canBreak('wallace', 1.2, 6)).toBe(false); // Clio à fond
+    expect(canBreak('wallace', 19, 1.5)).toBe(true); // bus au pas
+    expect(canBreak('lamp', 1.2, 5)).toBe(true);
+    expect(canBreak('banc', 0.15, 4)).toBe(true); // même un scooter
+    expect(canBreak('metro', 19, 6)).toBe(false); // indestructible
+    expect(canBreak('banc', 19, 0.3)).toBe(false); // à l'arrêt, rien ne casse
   });
 });

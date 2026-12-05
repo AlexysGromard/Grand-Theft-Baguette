@@ -320,3 +320,49 @@ describe('dégâts', () => {
     expect(Math.abs(c.a)).toBeLessThan(0.15);
   });
 });
+
+describe('glisse', () => {
+  it('lancée, la voiture fait un demi-tour au frein à main', () => {
+    const c = makeTestCar({ l: 40 });
+    run(c, 120, 1);
+    run(c, 60, 0, 1, true); // une seconde
+    expect(Math.abs(c.a)).toBeGreaterThan(Math.PI * 0.8);
+    expect(Math.abs(c.a)).toBeLessThan(Math.PI * 1.4);
+  });
+
+  it('sans frein à main, la même manoeuvre ne fait pas de tête-à-queue', () => {
+    const c = makeTestCar({ l: 40 });
+    run(c, 120, 1);
+    run(c, 60, 0, 1);
+    expect(Math.abs(c.a)).toBeLessThan(Math.PI * 0.8);
+  });
+});
+
+describe('burn et wheeling', () => {
+  it('frein à main + accélérateur à l’arrêt : la voiture patine sur place puis part plus vite', () => {
+    const c = makeTestCar({ l: 40 });
+    run(c, 90, 1, 0, true);
+    expect(c.burn).toBe(true);
+    expect(Math.hypot(c.x - RC(1), c.y - RC(2))).toBeLessThan(1);
+    run(c, 1, 1);
+    const plain = makeTestCar({ l: 40 });
+    run(plain, 1, 1);
+    expect(c.fwd).toBeGreaterThan(plain.fwd + 0.5);
+  });
+
+  it('en burn, braquer fait tourner la voiture autour de son train avant', () => {
+    const c = makeTestCar({ l: 40 });
+    run(c, 60, 1, 1, true);
+    expect(Math.abs(c.a)).toBeGreaterThan(1);
+    expect(Math.hypot(c.x - RC(1), c.y - RC(2))).toBeLessThan(40);
+  });
+
+  it('une moto lancée lève la roue avant tant qu’on tient la touche, puis retombe', () => {
+    const c = makeTestCar({ moto: 'sport', l: 30 });
+    run(c, 60, 1);
+    for (let i = 0; i < 60; i++) carPhysics(c, 1, 0, false, 1, true);
+    expect(c.wheelie).toBeGreaterThan(0.6);
+    run(c, 60, 1);
+    expect(c.wheelie).toBe(0);
+  });
+});

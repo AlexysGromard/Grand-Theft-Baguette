@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { blocks, insideSolid, perimPos } from '../src/world/city.js';
-import { RING } from '../src/world/layout.js';
+import { NB, RING } from '../src/world/layout.js';
 import { isRing } from '../src/world/periph.js';
 
 const banlieue = blocks
   .flat()
-  .filter((b) => b.bx < RING - 1 || b.by < RING - 1 || b.bx > 12 - RING || b.by > 12 - RING);
+  .filter((b) => b.bx < RING - 1 || b.by < RING - 1 || b.bx > NB - RING || b.by > NB - RING);
 const types = new Set(banlieue.map((b) => b.type));
 
 describe('banlieue', () => {
@@ -15,6 +15,12 @@ describe('banlieue', () => {
     for (const b of blocks.flat())
       if (['pavillons', 'entrepot', 'mall'].includes(b.type))
         expect(banlieue.includes(b) && !isRing(b.bx, b.by)).toBe(true);
+  });
+
+  it('a ses bois et sa zone industrielle', () => {
+    const named = (t) => banlieue.filter((b) => b.type === t).map((b) => b.name);
+    expect(named('bois').sort()).toEqual(['Bois de Boulogne', 'Bois de Boulogne', 'Bois de Vincennes']);
+    expect(named('usine').sort()).toEqual(['Aubervilliers', 'Vitry-sur-Seine']);
   });
 
   it('les véhicules garés sont posés sur du libre, dans leur pâté', () => {

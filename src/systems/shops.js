@@ -1,11 +1,49 @@
 // Boutiques : catalogue et achats (pur : partagé par le solo et le serveur). L'interface est dans ui/shop.js.
 import { sfxFor } from '../core/sfx.js';
-import { fmt, pick, shade } from '../core/utils.js';
-import { exitCar, heal } from '../entities/player.js';
+import { S, posOf } from '../core/state.js';
+import { fmt, pick, ri, rnd, shade } from '../core/utils.js';
+import { WDEF, addWanted, exitCar, heal, nearDoor } from '../entities/player.js';
+import { copsNear } from '../entities/peds.js';
+import { MODELS, makeCar } from '../entities/vehicles.js';
+import { addActions } from '../game/actions.js';
+import { passTime } from '../game/metro.js';
 import { obj } from '../game/objectives.js';
-import { startJob } from './jobs.js';
+import { curbSpot } from '../world/places.js';
+import { cure, drink, stageOf } from './drunk.js';
+import { priceMult } from './events.js';
+import { malus, priceTTC, r2, tvaRate } from './fisc.js';
+import { RACE_STAKE, RACE_WIN, startJob } from './jobs.js';
+import { HOMES, LOOKS } from './poi.js';
 import { SCRATCH_PRICE, drawScratch } from './scratch.js';
 
+/** Kit tuning : plus rapide et plus nerveuse, aileron et néons. */
+function tune(c) {
+  c.tuned = true;
+  c.m = Object.assign({}, c.m, { max: c.m.max * 1.15, acc: c.m.acc * 1.15, spoiler: true });
+}
+const DRUNK_SAY = [
+  '',
+  'Tu te sens pompette.',
+  'La tête tourne... tu es bourré.',
+  'Tu vois double. Ivre mort.',
+];
+/** Boisson alcoolisée : n verres, les effets viennent petit à petit (systems/drunk.js). */
+function booze(pl, n, msg) {
+  drink(pl.drunk, n);
+  const s = stageOf(pl.drunk.alc);
+  return s ? `${msg} ${DRUNK_SAY[s]}` : msg;
+}
+/** Change de tenue : sans flic en vue, la police perd ta trace (-2 étoiles). */
+function wear(pl, k) {
+  if (pl.look === k) return '!Tu la portes déjà.';
+  pl.look = k;
+  if (pl.wanted > 0 && !copsNear(posOf(pl), 650)) {
+    pl.wanted = Math.max(0, pl.wanted - 2);
+    pl.calm = 0;
+    return "Méconnaissable ! Les flics cherchent quelqu'un d'autre.";
+  }
+  return 'Ça te va très bien.';
+}
 function scratch(pl) {
   const w = drawScratch();
   if (!w) return 'Perdu ! Retente ta chance... ou pas.';
@@ -16,13 +54,527 @@ function scratch(pl) {
       ? 'Remboursé : 5 € !'
       : `Gagné : ${w} € !`;
 }
+/** Une arme et, si elle tire, sa recharge. */
+function gun(w, l, d, p, n, ammoL, ammoP) {
+  const it = [
+    {
+      l,
+      d,
+      p,
+      own: w,
+      f: (pl, sh) => {
+        pl.owned[w] = true;
+        if (n) pl.ammo[w] += n;
+        pl.weapon = w;
+        obj('arme', pl);
+        return `Équipé : touche ${WDEF[w].cat}.`;
+      },
+    },
+  ];
+  if (ammoL)
+    it.push({
+      l: ammoL,
+      d: 'Recharge.',
+      p: ammoP,
+      ammoOf: w,
+      f: (pl, sh) => {
+        if (!pl.owned[w]) return "!Il te faut l'arme d'abord.";
+        pl.ammo[w] += n;
+      },
+    });
+  return it;
+}
 const ITEMS = {
+  cafe: [
+    {
+      l: "🙏 « S'il vous plaît ! »",
+      d: 'Le mot magique. Sans lui, le serveur ne te voit pas.',
+      p: 0,
+      f: (pl, sh) => {
+        pl.polite = sh;
+        return pick(['« Je vous écoute. »', 'Le serveur daigne tourner la tête. Victoire.']);
+      },
+    },
+    { l: '☕ Petit noir', d: '+10 PV. Serré, au comptoir, debout.', p: 2, f: (pl) => heal(pl, 10) },
+    {
+      l: '🫒 Apéro en terrasse',
+      d: '+20 PV. Rosé, planche de charcuterie, refaire le monde. Deux verres.',
+      p: 14,
+      f: (pl, sh) => {
+        heal(pl, 20);
+        return booze(
+          pl,
+          2,
+          'Apéro improvisé : à 19 h, vous avez réglé la dette publique et la réforme des retraites.',
+        );
+      },
+    },
+    { l: '🥪 Croque-monsieur', d: '+40 PV. Béchamel comprise.', p: 7, f: (pl) => heal(pl, 40) },
+    {
+      l: '🍺 Demi pression',
+      d: 'Un verre. Pas de quoi tituber... au premier.',
+      p: 4,
+      f: (pl) => booze(pl, 1, 'Glou glou.'),
+    },
+    {
+      l: '🥃 Pastis',
+      d: "Un verre et demi. Ça tape plus qu'on croit.",
+      p: 3,
+      f: (pl) => booze(pl, 1.5, 'Et un jaune !'),
+    },
+    {
+      l: '🍻 Tournée générale',
+      d: "-1 étoile : les habitués jurent qu'ils ne t'ont jamais vu.",
+      p: 300,
+      f: (pl, sh) => {
+        if (!pl.wanted) return '!Personne ne te cherche. Garde tes sous.';
+        if (copsNear(posOf(pl), 650)) return '!Pas devant les flics, voyons.';
+        pl.wanted--;
+        pl.calm = 0;
+        return booze(pl, 1, 'Santé ! Les habitués te couvrent.');
+      },
+    },
+  ],
+  pharmacie: [
+    { l: '💊 Doliprane 1000', d: '+25 PV. Le remède à tout.', p: 4, f: (pl) => heal(pl, 25) },
+    {
+      l: '🩹 Trousse de secours',
+      d: 'Tous tes PV. Pansements, compresses et bonne humeur.',
+      p: 45,
+      f: (pl) => heal(pl, 100),
+    },
+    {
+      l: '💊 Alka-Seltzer',
+      d: "Soigne la gueule de bois, ou l'évite si tu le prends avant.",
+      p: 6,
+      f: (pl, sh) => {
+        cure(pl.drunk);
+        return 'Pschhh... Ton crâne te dit merci.';
+      },
+    },
+    {
+      l: '💊 Dégrisol',
+      d: 'Tu dessoûles trois fois plus vite pendant une minute et demie.',
+      p: 15,
+      f: (pl, sh) => {
+        if (!pl.drunk.alc) return '!Tu es sobre comme un chameau.';
+        pl.drunk.fast = 90 * 60;
+        return 'La pharmacienne te regarde de travers. Ça va passer.';
+      },
+    },
+  ],
+  autoecole: [
+    {
+      l: '🚦 Stage de récupération de points',
+      d: '+4 points. Deux jours à regarder des diapos sur les ronds-points.',
+      p: 250,
+      f: (pl, sh) => {
+        if (pl.permis >= 12) return '!Ton permis est déjà plein.';
+        pl.permis = Math.min(12, pl.permis + 4);
+        return `Permis : ${pl.permis} points.`;
+      },
+    },
+    {
+      l: '🪪 Permis tout neuf',
+      d: '12 points. Ne pose pas de questions sur le moniteur.',
+      p: 1200,
+      f: (pl, sh) => {
+        if (pl.permis >= 12) return '!Ton permis est déjà plein.';
+        pl.permis = 12;
+        return 'Permis : 12 points. Tout neuf, ou presque.';
+      },
+    },
+  ],
+  fripes: Object.entries(LOOKS).map(([k, o]) => ({
+    l: '👕 ' + o.l,
+    d: 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
+    p: o.p,
+    look: k,
+    f: (pl) => wear(pl, k),
+  })),
+  immo: Object.entries(HOMES).map(([k, h]) => ({
+    l: '🏠 ' + h.l,
+    d: `Loyer : +${fmt(h.rent)} € par minute.`,
+    p: h.p,
+    ownHome: k,
+    f: (pl, sh) => {
+      pl.homes.push(k);
+      obj('proprio', pl);
+      return `Félicitations, propriétaire ! +${fmt(h.rent)} € par minute.`;
+    },
+  })),
+  impots: (pl) => {
+    const f = pl.fisc,
+      a = f.last;
+    return [
+      {
+        l: '📊 Ma situation fiscale',
+        d: `Revenus à déclarer : ${fmt(f.income)} €. TVA payée : ${fmt(f.tva)} €. URSSAF : ${fmt(f.cotis)} €.`,
+        p: 0,
+        f: (pl, sh) =>
+          `Depuis le début, tu as versé ${fmt(f.paid)} € au Trésor public. Réductions d'impôt en attente : ${fmt(f.credit)} €. Le Livret A et les gains du casino ne sont pas imposables, profites-en.`,
+      },
+      {
+        l: "📄 Mon dernier avis d'imposition",
+        d: a
+          ? `Total : ${fmt(a.total)} €, tranche à ${Math.round(a.rate * 100)} %.`
+          : 'Pas encore reçu. Ça viendra, ça vient toujours.',
+        p: 0,
+        f: (pl, sh) =>
+          a
+            ? `Revenus déclarés ${fmt(a.base)} € : impôt sur le revenu ${fmt(a.ir)} € (taux marginal ${Math.round(a.rate * 100)} %), taxe foncière ${fmt(a.fonciere)} €, taxe d'habitation (résidences secondaires, +60 % zone tendue) ${fmt(a.habitation)} €, IFI ${fmt(a.ifi)} €.`
+            : 'Rien pour le moment. Profite, ça ne durera pas.',
+      },
+      {
+        l: '💶 Régler ma dette fiscale',
+        d: f.debt
+          ? 'Majorations comprises. Le guichet accepte le liquide, à contrecoeur.'
+          : 'Tu es à jour. Bravo, citoyen modèle.',
+        p: f.debt,
+        f: (pl, sh) => {
+          if (!f.debt) return '!Rien à payer. Reviens quand tu seras endetté.';
+          f.paid = r2(f.paid + f.debt);
+          f.debt = 0;
+          return "Dette soldée. L'huissier range sa sacoche.";
+        },
+      },
+      {
+        l: '🤝 Don aux Restos du Coeur',
+        d: "1 000 € donnés, 750 € de réduction sur l'impôt sur le revenu (amendement Coluche).",
+        p: 1000,
+        f: (pl, sh) => {
+          f.credit = r2(f.credit + 750);
+          return 'Merci pour eux. Ça se retrouvera sur ton prochain avis.';
+        },
+      },
+      ...(f.declared < 1
+        ? [
+            {
+              l: '😇 Rectifier ma déclaration',
+              d: 'Tu déclares tout, spontanément. Pas de majoration, le guichetier verse une larme.',
+              p: 0,
+              f: (pl, sh) => {
+                f.declared = 1;
+                return 'Déclaration rectifiée. Le risque de contrôle retombe.';
+              },
+            },
+          ]
+        : []),
+      {
+        l: '📖 Tout comprendre à mes impôts',
+        d: 'Le guide complet : barème, TVA, flat tax, taxes locales, niches. Gratuit, sans rendez-vous.',
+        p: 0,
+        guide: 'impots',
+        f: () => {},
+      },
+      {
+        l: '☎️ Appeler le 0 809 401 401',
+        d: "Service gratuit + prix de l'appel. Temps d'attente estimé : oui.",
+        p: 0,
+        f: (pl, sh) =>
+          pick([
+            "Musique d'attente : Vivaldi, Les Quatre Saisons. Les quatre. En entier.",
+            '« Votre appel est important pour nous. » Il est 17 h 01 : fermé.',
+            'On te conseille de prendre rendez-vous en ligne. Le site est en maintenance.',
+            "Un conseiller décroche : « C'est pas mon service, je vous transfère. » Bip bip bip.",
+          ]),
+      },
+    ];
+  },
+  offshore: (pl) => {
+    const f = pl.fisc;
+    return [
+      ...[1000, 10000, 100000].map((v) => ({
+        l: `🏝️ Virer ${fmt(v)} € aux îles Caïmans`,
+        d: 'Commission du cabinet : 5 %. Invisible pour le fisc... tant que personne ne regarde.',
+        p: v * 1.05,
+        f: (pl, sh) => {
+          f.offshore = r2(f.offshore + v);
+          return `Virement parti via Chypre, le Luxembourg et un cousin. Solde aux Caïmans : ${fmt(f.offshore)} €.`;
+        },
+      })),
+      {
+        l: '🧳 Rapatrier le magot',
+        d: `Solde aux Caïmans : ${fmt(f.offshore)} €. Rapatriement : 5 % de commission, en petites coupures.`,
+        p: 0,
+        f: (pl, sh) => {
+          if (!f.offshore) return '!Ton compte offshore est vide. Comme ta conscience ?';
+          const back = r2(f.offshore * 0.95);
+          f.offshore = 0;
+          pl.money = r2(pl.money + back);
+          return `${fmt(back)} € en liquide dans une valise. Discret.`;
+        },
+      },
+      f.declared < 1
+        ? {
+            l: '😇 Arrêter de frauder',
+            d: 'Tu déclares à nouveau tous tes revenus.',
+            p: 0,
+            f: (pl, sh) => {
+              f.declared = 1;
+              return 'Le cabinet range ton dossier dans « clients perdus ».';
+            },
+          }
+        : {
+            l: '🕶️ « Oublier » 70 % de mes revenus',
+            d: "Le cabinet remplit ta déclaration. L'impôt fond, le risque de contrôle grimpe. Majoration de 80 % si ça tombe.",
+            p: 2000,
+            f: (pl, sh) => {
+              f.declared = 0.3;
+              return 'Ta déclaration est « optimisée ». Ne fais pas de vagues.';
+            },
+          },
+      {
+        l: '🌴 Défiscalisation Girardin outre-mer',
+        d: "Tu finances une centrale solaire en Guadeloupe : 10 000 € qui donnent 11 000 € de réduction d'impôt. Si le montage tient.",
+        p: 10000,
+        f: (pl, sh) => {
+          if (rnd() < 0.2)
+            return 'Le promoteur a disparu avec la centrale. Tu viens de financer ses vacances.';
+          f.credit = r2(f.credit + 11000);
+          return 'Montage validé ! 11 000 € de réduction sur ton prochain impôt sur le revenu.';
+        },
+      },
+    ];
+  },
+  interim: [
+    {
+      l: '🎲 Mission surprise',
+      d: 'On te file ce qui tombe : livraison, colis, client VTC ou convoi. Toujours une destination au hasard.',
+      p: 0,
+      job: '+ €',
+      f: (pl, sh) => startJob(pl, 'surprise', sh),
+    },
+    {
+      l: '🗳️ Distribution de tracts',
+      d: 'Cinq quartiers, une boîte aux lettres chacun. À pied, ça muscle.',
+      p: 0,
+      job: '+ 260 €',
+      f: (pl, sh) => startJob(pl, 'tracts', sh),
+    },
+    {
+      l: '🎬 Figurant de cinéma',
+      d: 'Rejoins le plateau et ne bouge plus pendant 15 s. Le rôle de ta vie.',
+      p: 0,
+      job: '+ 320 €',
+      f: (pl, sh) => startJob(pl, 'figurant', sh),
+    },
+    {
+      l: '🚚 Déménageur',
+      d: "L'utilitaire chargé t'attend devant. Chaque bosse abîme le piano, et ta paie.",
+      p: 0,
+      job: '+ course',
+      leave: true,
+      f: (pl, sh) => startJob(pl, 'demenagement', sh),
+    },
+    {
+      l: '🚲 Livreur à vélo',
+      d: "Un Vélib' t'attend devant. Pédale vite, le client note.",
+      p: 0,
+      job: '+ course',
+      leave: true,
+      f: (pl, sh) => startJob(pl, 'ubereats', sh),
+    },
+    {
+      l: '📦 Coursier',
+      d: "Un colis à récupérer, un client à l'autre bout de la ville. Les colis fragiles paient plus, si tu freines.",
+      p: 0,
+      job: '+ course',
+      f: (pl, sh) => startJob(pl, 'colis', sh),
+    },
+    {
+      l: '🚕 Course VTC',
+      d: "Va chercher un client et dépose-le. Pas de voiture ? La tienne (ou celle de l'agence) t'attend devant.",
+      p: 0,
+      job: '+ course',
+      leave: true,
+      f: (pl, sh) => startJob(pl, 'vtc', sh),
+    },
+    {
+      l: '🏎️ Convoyage sur commande',
+      d: "Un « collectionneur » veut une voiture de luxe précise. Trouve-la, livre-la aux docks sans l'abîmer.",
+      p: 0,
+      job: '+ commission',
+      f: (pl, sh) => startJob(pl, 'convoi', sh),
+    },
+    {
+      l: '🏁 Course de rue',
+      d: `Mise ${RACE_STAKE} €. 5 carrefours, les deux prochains affichés. ${fmt(RACE_WIN)} € au temps de référence (80 km/h de moyenne), jusqu'au double si tu vas plus vite, moins si tu traînes.`,
+      p: RACE_STAKE,
+      job: true,
+      leave: true,
+      f: (pl, sh) => startJob(pl, 'course', sh),
+    },
+    {
+      l: '💰 Braquage de fourgon blindé',
+      d: 'Un fourgon roule en ville. Arrête-le, les sacs de billets tombent. 4 étoiles garanties.',
+      p: 0,
+      job: '4 ⭐ + 💰',
+      f: (pl, sh) => startJob(pl, 'fourgon', sh),
+    },
+  ],
+  fromagerie: [
+    { l: '🧀 Camembert de Normandie', d: '+30 PV. Au lait cru, sinon rien.', p: 4, f: (pl) => heal(pl, 30) },
+    {
+      l: '🧀 Maroilles bien fait',
+      d: "+50 PV. Les gens s'écartent dans le métro.",
+      p: 6,
+      f: (pl, sh) => {
+        heal(pl, 50);
+        return 'Ça pique les yeux. Ça te va bien.';
+      },
+    },
+    {
+      l: '🍽️ Plateau de 12 fromages',
+      d: "Tous tes PV et +25 d'armure : l'odeur éloigne les balles.",
+      p: 40,
+      f: (pl, sh) => {
+        heal(pl, 100);
+        pl.armor = Math.min(100, pl.armor + 25);
+        return 'Tu dégages une aura. Littéralement.';
+      },
+    },
+  ],
+  prefecture: [
+    {
+      l: "🪪 Refaire sa carte d'identité",
+      d: 'Pièces à fournir : justificatif de domicile de moins de 3 mois. Et le reste.',
+      p: 0,
+      f: (pl, sh) => {
+        pl.prefTries = (pl.prefTries || 0) + 1;
+        if (pl.prefTries === 1) return '!Il manque un justificatif de domicile de moins de 3 mois.';
+        if (pl.prefTries === 2)
+          return '!Celui-ci date de 3 mois et 2 jours. Revenez avec un justificatif de moins de 3 mois.';
+        pl.prefTries = 0;
+        return 'Dossier complet ! Retrait dans 4 mois, sur rendez-vous. La photo est ratée.';
+      },
+    },
+    {
+      l: '🎟️ Prendre un ticket',
+      d: "Pour patienter dans la joie et l'allégresse.",
+      p: 0,
+      f: (pl) => `Ticket n°${ri(400, 999)}. On appelle le n°12. Bon courage.`,
+    },
+    {
+      l: '📋 Contester une amende',
+      d: 'Un recours en bonne et due forme. Une chance sur trois que ça passe.',
+      p: 20,
+      f: (pl, sh) => {
+        if (rnd() < 1 / 3) {
+          pl.money += 135;
+          return 'Recours accepté ! On te rembourse 135 €. Un miracle administratif.';
+        }
+        return "Recours rejeté : « formulaire Cerfa non conforme ». Comme d'hab.";
+      },
+    },
+    {
+      l: '✉️ Glisser une enveloppe',
+      d: 'Ton dossier se perd « malencontreusement ». Plus aucune étoile.',
+      p: 3000,
+      f: (pl, sh) => {
+        if (!pl.wanted) return '!Personne ne te cherche. Garde ton enveloppe.';
+        pl.wanted = 0;
+        pl.calm = 0;
+        pl.crsAngry = 0;
+        return "Quel dossier ? Il n'y a jamais eu de dossier.";
+      },
+    },
+  ],
+  caviste: [
+    {
+      l: '🍷 Petit rouge du comptoir',
+      d: '+10 PV et un verre. Ça réchauffe.',
+      p: 3,
+      f: (pl, sh) => {
+        heal(pl, 10);
+        return booze(pl, 1, 'Ça réchauffe.');
+      },
+    },
+    {
+      l: "🥃 Calvados hors d'âge",
+      d: "Deux verres d'un coup. Le trou normand.",
+      p: 12,
+      f: (pl) => booze(pl, 2, 'Ça brûle !'),
+    },
+    { l: '🥓 Saucisson sec', d: '+25 PV. Avec ou sans Opinel.', p: 7, f: (pl) => heal(pl, 25) },
+    {
+      l: '🍾 Champagne millésimé',
+      d: "+50 d'armure et deux verres. Le courage liquide, version chic.",
+      p: 150,
+      f: (pl, sh) => {
+        pl.armor = Math.min(100, pl.armor + 50);
+        return booze(pl, 2, 'Les bulles te rendent invincible. Enfin, tu le crois.');
+      },
+    },
+  ],
+  velib: [
+    {
+      l: "🚲 Vélib' électrique",
+      d: 'Location 3 €. Silencieux, discret, parfait pour semer les flics dans les petites rues.',
+      p: 3,
+      f: (pl, sh) => {
+        const q = curbSpot(sh),
+          c = makeCar('velib', q.x, q.y, q.a);
+        c.parked = true;
+        S.cars.push(c);
+        return "Il t'attend à la borne. La batterie est à 12 %, comme d'hab.";
+      },
+    },
+  ],
+  musee: [
+    {
+      l: '🔺 Entrée par la Pyramide',
+      d: 'La grande file devant la Pyramide. Une heure, au moins.',
+      p: 17,
+      f: (pl, sh) => {
+        passTime(1);
+        return "Une heure de queue... à la mauvaise entrée. Un gardien t'envoie au Carrousel, où il n'y avait personne.";
+      },
+    },
+    {
+      l: "🎫 Billet d'entrée",
+      d: 'Culture. Il y a un peu de monde devant la Joconde.',
+      p: 17,
+      f: (pl, sh) =>
+        pick([
+          'Tu as vu la Joconde de loin, derrière 300 téléphones.',
+          'La Victoire de Samothrace te regarde de haut.',
+          'Tu as surtout vu la boutique de souvenirs.',
+        ]),
+    },
+    {
+      l: '🖼️ Voler la Joconde',
+      d: '+25 000 € (un collectionneur attend), et 4 étoiles aux fesses.',
+      p: 0,
+      f: (pl, sh) => {
+        if (pl.louvreT > 0)
+          return `!Elle est en restauration. Reviens dans ${Math.ceil(pl.louvreT / 3600)} min.`;
+        pl.money += 25000;
+        pl.louvreT = 60 * 60 * 10;
+        addWanted(pl, 1, 'Vol de la Joconde ! Toutes les unités !', 4);
+        obj('joconde', pl);
+        return 'Tu ressors avec la Joconde sous le bras. Cours !';
+      },
+    },
+  ],
   boulangerie: [
+    {
+      l: '👑 Galette des rois',
+      d: 'Frangipane. Une chance sur six de tomber sur la fève.',
+      p: 16,
+      f: (pl, sh) => {
+        if (rnd() < 1 / 6) {
+          pl.money += 500;
+          return 'La fève ! Couronne en carton sur la tête, et 500 € de la tombola du quartier.';
+        }
+        return pick(["Pas de fève. Quelqu'un a triché, c'est sûr.", 'Pas de fève, mais une dent en moins.']);
+      },
+    },
     {
       l: '🥖 Baguette tradition',
       d: 'Arme de mêlée. Croustillante et redoutable.',
       p: 1.2,
-      f: (pl) => {
+      f: (pl, sh) => {
         pl.owned.baguette = true;
         pl.bagDur = 15;
         pl.weapon = 'baguette';
@@ -34,7 +586,7 @@ const ITEMS = {
       l: '🥐 Croissant',
       d: '+25 PV. Pur beurre, évidemment.',
       p: 1.5,
-      f: (pl) => {
+      f: (pl, sh) => {
         heal(pl, 25);
       },
     },
@@ -42,7 +594,7 @@ const ITEMS = {
       l: '🍫 Pain au chocolat',
       d: '+50 PV. (Ou chocolatine, on va pas se battre.)',
       p: 1.8,
-      f: (pl) => {
+      f: (pl, sh) => {
         heal(pl, 50);
       },
     },
@@ -71,19 +623,20 @@ const ITEMS = {
       d: '+24 balles. Le classique.',
       p: 300,
       own: 'pistol',
-      f: (pl) => {
+      f: (pl, sh) => {
         pl.owned.pistol = true;
         pl.ammo.pistol += 24;
         pl.weapon = 'pistol';
         obj('arme', pl);
-        return 'Pistolet équipé (touche 3).';
+        return 'Pistolet équipé (touche 2).';
       },
     },
     {
       l: '📦 Balles 9 mm × 24',
       d: 'Pour le pistolet.',
       p: 60,
-      f: (pl) => {
+      ammoOf: 'pistol',
+      f: (pl, sh) => {
         if (!pl.owned.pistol) return "!Il te faut un pistolet d'abord.";
         pl.ammo.pistol += 24;
       },
@@ -93,28 +646,101 @@ const ITEMS = {
       d: '+12 cartouches. Pour la chasse… urbaine.',
       p: 850,
       own: 'shotgun',
-      f: (pl) => {
+      f: (pl, sh) => {
         pl.owned.shotgun = true;
         pl.ammo.shotgun += 12;
         pl.weapon = 'shotgun';
         obj('arme', pl);
-        return 'Fusil équipé (touche 4).';
+        return 'Fusil équipé (touche 3).';
       },
     },
     {
       l: '📦 Cartouches × 12',
       d: 'Pour le fusil à pompe.',
       p: 90,
-      f: (pl) => {
+      ammoOf: 'shotgun',
+      f: (pl, sh) => {
         if (!pl.owned.shotgun) return "!Il te faut un fusil d'abord.";
         pl.ammo.shotgun += 12;
       },
+    },
+    ...gun('opinel', '🔪 Opinel n°8', 'Le couteau de pique-nique. Rapide et silencieux.', 120, 0),
+    ...gun(
+      'petanque',
+      '⚪ Jeu de pétanque',
+      '+3 boules et le cochonnet. Touche T : pointer, tirer ou lancer le cochonnet.',
+      200,
+      3,
+      '⚪ 3 boules',
+      60,
+    ),
+    ...gun(
+      'famas',
+      '🪖 FAMAS',
+      "+90 balles. Le clairon de l'armée française.",
+      2000,
+      90,
+      '📦 Chargeurs FAMAS × 90',
+      150,
+    ),
+    ...gun('frf2', '🎯 FR-F2', '+10 balles. Un tir, un client.', 4000, 10, '📦 Balles FR-F2 × 10', 200),
+    ...gun(
+      'aa52',
+      '🔥 AA-52',
+      '+200 balles. La mitrailleuse de papa.',
+      6000,
+      200,
+      '📦 Bande AA-52 × 200',
+      300,
+    ),
+    ...gun(
+      'grenade',
+      '💣 Grenades × 3',
+      'Ça part en cloche, ça finit en boum.',
+      300,
+      3,
+      '💣 Encore 3 grenades',
+      300,
+    ),
+    ...gun(
+      'lrac',
+      '🚀 LRAC 89 mm',
+      '+3 roquettes. Pour les livraisons urgentes.',
+      12000,
+      3,
+      '🚀 Roquettes × 3',
+      1500,
+    ),
+    ...gun(
+      'mortier',
+      '🎆 Mortier du 14 juillet',
+      '+5 fusées. Bal des pompiers garanti.',
+      2500,
+      5,
+      '🎆 Fusées × 5',
+      400,
+    ),
+    ...gun(
+      'artifice',
+      "🎇 Feux d'artifice",
+      '+10 fusées tirées vers le ciel. Aucun dégât, que du spectacle.',
+      150,
+      10,
+      '🎇 Fusées × 10',
+      80,
+    ),
+    {
+      l: '🕶️ Un tuyau « secret défense »',
+      d: "Le vendeur baisse la voix : une mallette, un fourgon de l'armée, un bouton rouge. Trois étapes, et après... la 6e étoile.",
+      p: 2000,
+      job: 'quête',
+      f: (pl, sh) => startJob(pl, 'nuke', sh),
     },
     {
       l: '🦺 Gilet pare-balles',
       d: 'Armure à 100.',
       p: 250,
-      f: (pl) => {
+      f: (pl, sh) => {
         pl.armor = 100;
       },
     },
@@ -125,7 +751,7 @@ const ITEMS = {
       d: 'Nouvelle couleur, nouvelle vie : efface tous tes gyrophares.',
       p: 200,
       car: true,
-      f: (pl) => {
+      f: (pl, sh) => {
         const c = pl.car;
         let col;
         do {
@@ -143,6 +769,7 @@ const ITEMS = {
         } while (col === c.color);
         c.color = col;
         c.roofCol = shade(col, -0.12);
+        c.flagged = false;
         pl.wanted = 0;
         pl.calm = 0;
         pl.crsAngry = 0;
@@ -156,9 +783,10 @@ const ITEMS = {
       p: 0,
       car: true,
       price: true,
-      f: (pl) => {
+      f: (pl, sh) => {
         const c = pl.car;
-        const v = carValue(c);
+        const v = resale(c);
+        if (c.owner === pl) pl.cars = pl.cars.filter((k) => k !== c.model);
         exitCar(pl);
         c.remove = true;
         pl.money += v;
@@ -171,7 +799,7 @@ const ITEMS = {
       d: 'Remise à neuf, plus de fumée.',
       p: 100,
       car: true,
-      f: (pl) => {
+      f: (pl, sh) => {
         pl.car.hp = 100;
         pl.car.burning = 0;
       },
@@ -181,7 +809,7 @@ const ITEMS = {
       d: '+15 % de vitesse. La classe à Dallas.',
       p: 400,
       car: true,
-      f: (pl) => {
+      f: (pl, sh) => {
         const c = pl.car;
         if (c.tuned) return '!Elle est déjà tunée à mort.';
         tune(c);
@@ -193,7 +821,7 @@ const ITEMS = {
       l: '🥙 Grec-frites sauce blanche',
       d: '+60 PV.',
       p: 7,
-      f: (pl) => {
+      f: (pl, sh) => {
         heal(pl, 60);
         obj('grec', pl);
       },
@@ -202,7 +830,7 @@ const ITEMS = {
       l: '🌶️ Supplément sauce samouraï',
       d: '+10 PV, la bouche en feu.',
       p: 0.5,
-      f: (pl) => {
+      f: (pl, sh) => {
         heal(pl, 10);
       },
     },
@@ -210,7 +838,7 @@ const ITEMS = {
       l: '🥤 Canette',
       d: '+15 PV.',
       p: 2,
-      f: (pl) => {
+      f: (pl, sh) => {
         heal(pl, 15);
       },
     },
@@ -218,12 +846,8 @@ const ITEMS = {
       l: '🛵 Livrer une commande',
       d: "Amène le sandwich au client avant la fin du chrono. Plus c'est loin, plus ça paie.",
       p: 0,
-      job: true,
-      f: (pl) => {
-        if (pl.job) return "!T'as déjà une livraison en cours.";
-        startJob(pl);
-        return 'Commande en main ! Suis le GPS. 🛵';
-      },
+      job: '+ pourboire',
+      f: (pl, sh) => startJob(pl, 'grec', sh),
     },
   ],
   hopital: [
@@ -231,53 +855,144 @@ const ITEMS = {
       l: '🩺 Consultation complète',
       d: 'Soins à 100 %. 25 € remboursés à 70 % par la Sécu.',
       p: 7.5,
-      f: (pl) => {
+      f: (pl, sh) => {
         pl.hp = 100;
       },
     },
   ],
 };
-const PRICE = {
-  deuxcv: 250,
-  twingo: 300,
-  clio: 400,
-  r5: 600,
-  p206: 450,
-  p308: 650,
-  espace: 550,
-  kangoo: 500,
-  scooter: 180,
-  police: 1500,
-  crs: 2200,
-};
-/** Prix de rachat d'une voiture au garage, selon le modèle et l'état. */
-const carValue = (c) =>
-  Math.round((PRICE[c.model] || 300) * (0.4 + (0.6 * c.hp) / 100) * (c.tuned ? 1.3 : 1));
-
-/** Kit tuning : plus rapide et plus nerveuse, aileron et néons. */
-function tune(c) {
-  c.tuned = true;
-  c.m = Object.assign({}, c.m, { max: c.m.max * 1.15, acc: c.m.acc * 1.15, spoiler: true });
+// rachat : moitié du prix neuf selon l'état ; bonus de tuning fixe pour qu'acheter, tuner et revendre ne rapporte rien
+const resale = (c) => Math.round((c.m.price || 600) * 0.5 * (0.4 + (0.6 * c.hp) / 100)) + (c.tuned ? 200 : 0);
+/** Voiture achetée : une seule à la fois par modèle et par joueur, garée devant la boutique. */
+function spawnOwned(pl, model, sh) {
+  for (const c of S.cars) if (c.owner === pl && c.model === model && c !== pl.car) c.remove = true;
+  const q = curbSpot(sh),
+    c = makeCar(model, q.x, q.y, q.a);
+  c.owner = pl;
+  c.parked = true;
+  S.cars.push(c);
 }
-
-/** Arme déjà possédée : on ne la revend pas (les munitions s'achètent à part). */
-const isOwned = (it, pl) => !!it.own && !!pl.owned[it.own];
+const TIER = ['', 'Populaire', 'Familiale', 'Sportive', 'Premium', 'Hypercar'];
+const CATS = { moto: '🏍️ Deux-roues', util: '🚐 Utilitaires', lourd: '🚛 Poids lourds' };
+const CAT = { 1: '🔪 Mêlée', 2: '🔫 Pistolets', 3: '🎯 Fusils', 4: '🪖 Automatiques', 5: '💣 Explosifs' };
+const carItems = () =>
+  Object.keys(MODELS)
+    .filter((k) => MODELS[k].tier || MODELS[k].cat)
+    .sort((a, b) => MODELS[a].price - MODELS[b].price)
+    .map((k) => {
+      const m = MODELS[k];
+      return {
+        l: m.name,
+        d: `« ${m.nick} »`,
+        tab: m.cat ? CATS[m.cat] : '⭐'.repeat(m.tier) + ' ' + TIER[m.tier],
+        p: m.price,
+        ownCar: k,
+        f: (pl, sh) => {
+          pl.cars.push(k);
+          spawnOwned(pl, k, sh);
+          return "Elle t'attend devant. Perdue ou cramée ? Ressors-la ici (🔑 Mes voitures) ou au garage.";
+        },
+      };
+    });
+const outItems = (pl) =>
+  pl.cars.map((k) => ({
+    l: '🔑 Sortir : ' + MODELS[k].name,
+    d: "Ta voiture, réparée et garée devant. Même si tu l'as cramée.",
+    p: 0,
+    f: (pl, sh) => {
+      if (pl.car && pl.car.owner === pl && pl.car.model === k) return "!T'es assis dedans, champion.";
+      spawnOwned(pl, k, sh);
+      return 'Elle est devant, comme neuve.';
+    },
+  }));
+const RUDE = [
+  "!Le serveur passe trois fois sans te voir. Un petit « s'il vous plaît », peut-être ?",
+  "!« Je ne suis pas un chien, monsieur. » Essaie avec « s'il vous plaît ».",
+  '!Le serveur essuie le même verre depuis 5 minutes. Il attend la formule de politesse.',
+];
+const politeOnly = (list) =>
+  list.map((it, i) =>
+    i === 0 ? it : { ...it, f: (pl, sh) => (pl.polite === sh ? it.f(pl, sh) : pick(RUDE)) },
+  );
+// l'armurerie est rangée par catégorie d'arme
+function decorate(kind, list) {
+  if (kind !== 'armurerie') return list;
+  return list.map((it) => {
+    const w = it.own || it.ammoOf;
+    return { ...it, tab: it.tab ?? (w ? CAT[WDEF[w].cat] : '🦺 Protection') };
+  });
+}
+/**
+ * Articles de la boutique `kind` pour le joueur `pl`, dans un ordre fixe : l'interface et le serveur
+ * calculent la même liste, et un achat désigne son article par sa place dans cette liste.
+ */
+function shopItems(pl, kind) {
+  const list =
+    kind === 'concession'
+      ? [...carItems(), ...outItems(pl).map((it) => ({ ...it, tab: '🔑 Mes voitures' }))]
+      : kind === 'garage'
+        ? [...ITEMS.garage, ...outItems(pl)]
+        : kind === 'cafe'
+          ? politeOnly(ITEMS.cafe)
+          : typeof ITEMS[kind] === 'function'
+            ? ITEMS[kind](pl)
+            : ITEMS[kind] || [];
+  return decorate(kind, list);
+}
+/** Arme, voiture, logement ou tenue déjà possédés : on ne les revend pas (les munitions s'achètent à part). */
+const isOwned = (it, pl) =>
+  (!!it.own && !!pl.owned[it.own]) ||
+  (!!it.ownCar && pl.cars.includes(it.ownCar)) ||
+  (!!it.ownHome && pl.homes.includes(it.ownHome)) ||
+  (!!it.look && pl.look === it.look);
+/** Prix à payer : taxes comprises pour un achat ; un boulot, une mise ou un virement ne prennent pas de TVA. */
+function costOf(it, kind, ev = S.event) {
+  if (it.job || it.price) return priceTTC(it.p, 0);
+  const rate = tvaRate(kind),
+    // soldes et pénuries : seulement sur ce qui se vend (pas sur une dette d'impôt)
+    m = it.ownHome || !rate ? 1 : priceMult(ev, kind, rate === 0.2);
+  return priceTTC(r2(it.p * m), rate, it.ownCar ? malus(MODELS[it.ownCar]) : 0);
+}
 
 /**
- * Achat de l'article `i` de la boutique `sh` par le joueur `pl`. Renvoie { ok, msg, say } : msg est la
- * réponse du vendeur (absente : formule de politesse), say un texte de la radio à piocher par l'interface.
+ * Achat de l'article `i` (place dans shopItems) de la boutique `sh` par le joueur `pl`. Renvoie
+ * { ok, msg, say, leave } : msg est la réponse du vendeur (absente : formule de politesse), say un texte
+ * de la radio à piocher par l'interface, leave : la boutique se ferme (le boulot attend dehors).
+ * `label`, s'il est donné, doit être celui de l'article : la liste a pu changer depuis l'affichage.
  */
-function purchase(pl, sh, i) {
-  const it = ITEMS[sh.kind]?.[i];
-  if (!it) return { ok: false };
-  if (isOwned(it, pl)) return { ok: false, msg: "Tu l'as déjà. Les munitions sont juste en dessous." };
+function purchase(pl, sh, i, label) {
+  const it = shopItems(pl, sh.kind)[i];
+  if (!it || it.guide || (label !== undefined && label !== it.l)) return { ok: false };
+  if (isOwned(it, pl))
+    return {
+      ok: false,
+      msg: it.own ? "Tu l'as déjà. Les munitions sont juste en dessous." : "Tu l'as déjà.",
+    };
   if (it.car && !pl.car) return { ok: false, msg: 'Viens avec une voiture, champion.' };
-  if (pl.money < it.p) return { ok: false, msg: "T'as pas les sous, mon grand." };
-  const r = it.f(pl);
+  const c = costOf(it, sh.kind);
+  if (pl.money < c.ttc) return { ok: false, msg: "T'as pas les sous, mon grand." };
+  let r = it.f(pl, sh);
   if (typeof r === 'string' && r[0] === '!') return { ok: false, msg: r.slice(1) };
-  pl.money -= it.p;
+  pl.money = r2(pl.money - c.ttc);
+  pl.fisc.tva = r2(pl.fisc.tva + c.tva);
+  if (c.tva || c.extra)
+    r =
+      (r || pick(['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !'])) +
+      ` (dont ${fmt(c.tva)} € de ${sh.kind === 'immo' ? 'frais de notaire' : 'TVA'}${c.extra ? ` et ${fmt(c.extra)} € de malus écologique` : ''})`;
   sfxFor(pl, 'coin');
-  return { ok: true, msg: r, say: it.say };
+  return { ok: true, msg: typeof r === 'string' ? r : undefined, say: it.say, leave: !!it.leave };
 }
 
-export { ITEMS, carValue, isOwned, purchase, tune };
+addActions({
+  // secret : au tabac, la monnaie tombée derrière le comptoir (aucun indice en jeu), ~12 pièces par seconde au plus
+  tip: {
+    run: (pl) => {
+      if (nearDoor(pl)?.kind !== 'tabac' || S.time - (pl.tipT ?? -Infinity) < 5) return false;
+      pl.tipT = S.time;
+      pl.money += 1;
+      return true;
+    },
+  },
+});
+
+export { ITEMS, costOf, isOwned, purchase, resale, shopItems, tune };

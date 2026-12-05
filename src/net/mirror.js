@@ -6,11 +6,14 @@ import { hyp, shade } from '../core/utils.js';
 import { makePed } from '../entities/peds.js';
 import { carCircles, carFx, makeCar } from '../entities/vehicles.js';
 import { OBJ, toast } from '../game/objectives.js';
-import { popText, sparks } from '../systems/effects.js';
+import { addRocket, debris, popText, sparks } from '../systems/effects.js';
+import { COMPANIES } from '../systems/market.js';
+import { PROPS } from '../world/props.js';
+import { readShared } from './shared.js';
 import { tune } from '../systems/shops.js';
 import { insideSolid } from '../world/city.js';
 import { readFx } from './fx.js';
-import { COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
+import { CENTS, COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
 import { BOATS } from '../systems/boats.js';
 import { lerpAngle } from './interp.js';
 import { SNAP_HZ, readCarLook, readPedLook, readPickup, readRow } from './snapshot.js';
@@ -62,13 +65,16 @@ function applyRows(rows, map, isCar, t) {
       e.hp = o.hp;
       e.wreck = o.wreck;
       e.burning = o.burning ? 1 : 0;
+      Object.assign(e, { sig: o.sig, lights: o.lights, beam: o.beam, owner: o.mine ? player : null });
       remember(e, t, { x, y, a });
       continue;
     }
-    Object.assign(e, rest);
+    const { mine, ...fields } = rest;
+    Object.assign(e, fields);
     if (isCar) {
       e.sayT = e.say ? 2 : 0;
       e.burning = o.burning ? 1 : 0;
+      e.owner = mine ? player : null; // le rendu et les cartes reconnaissent ainsi nos voitures
     } else e.sayT = e.say ? 2 : 0;
     remember(e, t, { x, y, a });
     if (e.__buf.length === 1) setPos(e, { x, y, a });
@@ -90,6 +96,8 @@ function applySnapshot(m, now) {
     S.bullets = [];
     S.gas = [];
     S.nades = [];
+    S.boules = [];
+    S.market = null; // la Bourse du serveur arrive avec l'instantané
     active = true;
   }
   offset = Math.min(offset, now - m.t);
@@ -138,6 +146,7 @@ function applySnapshot(m, now) {
       if (b && Number.isInteger(x) && Math.abs(b.x - x / 4) > 30) b.x = x / 4;
     });
   if (m.me) applyPersonal(readPersonal(m.me));
+  applyShared(readShared(m));
   if (Array.isArray(m.fx)) for (const e of m.fx) applyFx(readFx(e));
   // les voitures et passants sans état reçu (apparence seule) attendent leur première position ; la voiture
   // d'un autre joueur est dessinée avec lui, à partir de ce qu'il envoie (plus frais que l'instantané)
@@ -151,7 +160,10 @@ function applySnapshot(m, now) {
 function applyPersonal(me) {
   if (!me) return;
   const pl = player;
-  for (const k of [...COUNTS, ...LEVELS]) pl[k] = me[k];
+  for (const k of [...COUNTS, ...CENTS, ...LEVELS]) pl[k] = me[k];
+  pl.search = me.search;
+  pl.drunk = me.drunk;
+  if (me.assets) Object.assign(pl, me.assets);
   for (const k of FADES) pl[k] = Math.max(pl[k], me[k]);
   pl.owned = me.owned;
   pl.ammo = me.ammo;
@@ -171,6 +183,40 @@ function applyPersonal(me) {
     pl.y = me.y;
     emit('respawn', pl);
   }
+}
+
+/** Heure, événement, Bourse, mobilier renversé et boules : la ville commune, telle que le serveur la voit. */
+function applyShared(o) {
+  if (o.world) {
+    const { clock, day, event, rate } = o.world;
+    Object.assign(S, { clock, day, rate });
+    // la file des soldes est un détail de l'écran : on la garde tant que l'événement dure
+    S.event = event && S.event?.id === event.id ? Object.assign(S.event, { left: event.left }) : event;
+  }
+  if (o.market) {
+    const mk = (S.market ??= { price: {}, hist: {}, open: {}, trend: {} }),
+      { price, hist, news, t } = o.market;
+    COMPANIES.forEach((c, i) => {
+      if (hist) mk.hist[c.id] = hist[i];
+      else if (mk.hist[c.id] && mk.price[c.id] !== price[i]) {
+        mk.hist[c.id].push(price[i]);
+        mk.hist[c.id].shift();
+      } else mk.hist[c.id] ??= [price[i], price[i]];
+      mk.price[c.id] = price[i];
+      mk.open[c.id] = mk.hist[c.id][0];
+    });
+    mk.t = t;
+    S.news = news;
+  }
+  for (const i of o.broken || []) {
+    const p = PROPS[i];
+    if (p.broken) continue;
+    p.broken = true;
+    if (p.solid) p.block.solids.splice(p.block.solids.indexOf(p.solid), 1);
+    S.broken.push(p);
+    debris(p.type, p.x, p.y, 0, 0);
+  }
+  if (o.boules) S.boules = o.boules;
 }
 
 /** Effet envoyé par le serveur : pour l'oeil et l'oreille seulement, il ne touche à rien. */
@@ -195,6 +241,9 @@ function applyFx(f) {
       break;
     case 'boom':
       emit('explosion', x, y);
+      break;
+    case 'rocket':
+      addRocket(x, y, f.vx, f.vy, f.fuse, f.ci);
       break;
     case 'sound':
       emit('sfx', f.name, f.args, f.range ? { x, y, range: f.range } : undefined);

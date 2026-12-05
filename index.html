@@ -40,9 +40,72 @@
           <div id="smoney"></div>
         </div>
         <p id="sdesc"></p>
+        <div id="stabs"></div>
         <div id="slist"></div>
         <div id="smsg"></div>
-        <button id="sclose" class="ghost">Sortir (Échap)</button>
+        <div class="sfoot">
+          <span class="fine">1-9 : acheter · ← → ou Tab : changer de rayon</span>
+          <button id="sclose" class="ghost">Sortir (Échap)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="casino" class="ov hidden">
+      <div class="card casino">
+        <div class="shead">
+          <h2 id="cname"></h2>
+          <div id="cmoney"></div>
+        </div>
+        <div id="ctabs"></div>
+        <div class="cgame">
+          <canvas id="ccanvas" width="560" height="300"></canvas>
+          <div id="cside"></div>
+        </div>
+        <div class="cbet">
+          <label>Mise <input id="cstake" type="number" min="1" step="1" value="10" /> €</label>
+          <button id="c10" class="chip">+10</button>
+          <button id="c100" class="chip">+100</button>
+          <button id="c1000" class="chip">+1 000</button>
+          <button id="cx2" class="chip">x2</button>
+          <button id="chalf" class="chip">÷2</button>
+          <button id="callin" class="chip allin">TAPIS</button>
+          <button id="cplay">Jouer (Espace)</button>
+        </div>
+        <div id="cmsg"></div>
+        <div class="sfoot">
+          <span class="fine">La maison gagne toujours. Ou presque.</span>
+          <button id="cclose" class="ghost">Sortir (Échap)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="bank" class="ov hidden">
+      <div class="card bank">
+        <div class="shead">
+          <h2 id="bname"></h2>
+          <div id="bmoney"></div>
+        </div>
+        <div id="btabs"></div>
+        <div id="bbody"></div>
+        <div id="bmsg"></div>
+        <div class="sfoot">
+          <span class="fine">Les marchés ne dorment jamais. Les intérêts du Livret A non plus.</span>
+          <button id="bclose" class="ghost">Sortir (Échap)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="guide" class="ov hidden">
+      <div class="card guide">
+        <div class="shead">
+          <h2>📖 Guide de Paname</h2>
+        </div>
+        <div id="gtabs"></div>
+        <div id="gbody"></div>
+        <div class="sfoot">
+          <span class="fine">Maison France Services : un guichet, zéro attente. C'est un jeu.</span>
+          <button id="gclose" class="ghost">Fermer (Échap)</button>
+        </div>
       </div>
     </div>
 
@@ -93,11 +156,30 @@
             </select>
           </label>
           <label
+            >Images par seconde (max)
+            <select id="set-fpscap">
+              <option value="30">30</option>
+              <option value="60">60</option>
+              <option value="120">120</option>
+              <option value="144">144</option>
+              <option value="0">Illimité (fréquence de l'écran)</option>
+            </select>
+          </label>
+          <label
             >Direction (voiture, clavier)
             <select id="set-steering">
               <option value="soft">Douce</option>
               <option value="normal">Normale</option>
               <option value="sharp">Vive</option>
+            </select>
+          </label>
+          <label
+            >Impôts prélevés
+            <select id="set-taxevery">
+              <option value="5">toutes les 5 min (enfer fiscal)</option>
+              <option value="15">toutes les 15 min</option>
+              <option value="30">toutes les 30 min</option>
+              <option value="60">toutes les heures (paradis fiscal)</option>
             </select>
           </label>
           <label
@@ -113,6 +195,7 @@
           <label class="check"><input id="set-shake" type="checkbox" /> Tremblements d'écran</label>
           <label class="check"><input id="set-gpsvoice" type="checkbox" /> Voix du GPS en voiture</label>
         </div>
+        <button id="openguide" class="ghost">📖 Guide du jeu : impôts, banque, boulots, événements</button>
         <p class="fine">La partie est sauvegardée automatiquement sur ce navigateur.</p>
         <button id="restart" class="danger">Recommencer la partie</button>
       </div>

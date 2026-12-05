@@ -1,17 +1,21 @@
 // La ville du serveur : ce qu'il accepte des navigateurs (positions, voitures) et ce qu'il refuse.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-let world, S;
+let world, S, insideSolid;
 beforeEach(async () => {
   vi.resetModules();
   world = await import('../server/world.js');
   ({ S } = await import('../src/core/state.js'));
+  ({ insideSolid } = await import('../src/world/city.js'));
 });
 
+// rien ne barre les 300 unités à l'est (les tests de marche avancent vers l'est)
+const clearEast = (c) =>
+  Array.from({ length: 31 }, (_, i) => i * 10).every((d) => !insideSolid(c.x + d, c.y, true));
 // un joueur posé à côté d'une voiture garée, dont la dernière position date de `ms` millisecondes
-function besideParkedCar(ms = 100) {
+function besideParkedCar(ms = 100, walk = true) {
   const pl = world.addPlayer(),
-    car = S.cars.find((c) => c.parked && !c.wreck);
+    car = S.cars.find((c) => c.parked && !c.wreck && (!walk || clearEast(c)));
   pl.x = car.x;
   pl.y = car.y;
   pl.movedAt = performance.now() - ms;
@@ -108,7 +112,7 @@ describe('serveur : déplacements envoyés par les navigateurs', { timeout: 30_0
 describe('serveur : tir, état personnel et effets', { timeout: 30_000 }, () => {
   it('tire seulement avec une arme possédée et chargée, et envoie le tir et le son aux joueurs proches', async () => {
     const { advance } = await import('../src/game/update.js');
-    const { pl } = besideParkedCar();
+    const { pl } = besideParkedCar(100, false);
     const other = world.addPlayer();
     other.x = pl.x + 5000; // trop loin pour voir ou entendre
     world.commandFromClient(pl, { fire: true, weapon: 'pistol' });
@@ -121,11 +125,11 @@ describe('serveur : tir, état personnel et effets', { timeout: 30_000 }, () => 
     world.tick();
     expect(pl.ammo.pistol).toBe(2);
     const m = world.snapshot(pl, 0);
-    expect(m.me.ammo).toEqual([2, 0]);
+    expect(m.me.ammo.slice(0, 2)).toEqual([2, 0]); // pistolet, fusil, puis les autres armes
     expect(m.fx.some((e) => e[0] === 'u')).toBe(true);
-    expect(m.fx.some((e) => e[0] === 's' && e[3] === 'gun')).toBe(true);
+    expect(m.fx.some((e) => e[0] === 's' && e[3] === 'weapon' && e[4][0] === 'pistol')).toBe(true);
     const far = world.snapshot(other, 0);
-    expect(far.fx.some((e) => e[0] === 'u' || e[3] === 'gun')).toBe(false);
+    expect(far.fx.some((e) => e[0] === 'u' || e[3] === 'weapon')).toBe(false);
     world.clearFx();
     expect(world.snapshot(pl, 0).fx).toEqual([]);
   });
@@ -189,7 +193,8 @@ describe('serveur : boutiques, livraisons et objectifs de chaque joueur', { time
     pl.money = 1000;
     expect(world.buy(pl, 0).ok).toBe(true);
     expect(pl.owned.pistol).toBe(true);
-    expect(pl.money).toBe(1000 - 300 + 100); // + la prime de l objectif « arme »
+    expect(pl.money).toBe(1000 - 360 + 100); // 300 € HT + 20 % de TVA, + la prime de l objectif « arme »
+    expect(pl.fisc.tva).toBe(60);
     expect(world.buy(pl, 0).ok).toBe(false); // déjà possédé
     expect(world.buy(pl, 99).ok).toBe(false);
   });

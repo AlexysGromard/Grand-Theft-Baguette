@@ -5,7 +5,7 @@ import { MODELS } from '../entities/vehicles.js';
 
 const SNAP_HZ = 15;
 const VIEW = 1400; // rayon envoyé autour du joueur (l'écran en montre ~950)
-const PED_TYPES = ['civ', 'manif', 'crs', 'cop'];
+const PED_TYPES = ['civ', 'manif', 'crs', 'cop', 'raid', 'mil'];
 const PED_STATES = ['walk', 'knock', 'dead', 'flee', 'return', 'march', 'hold', 'chase'];
 const PICKUPS = ['cash', 'merguez', 'ammo'];
 const PED_LOOK = [
@@ -21,6 +21,8 @@ const PED_LOOK = [
   'acc',
   'accColor',
   'sign',
+  'rocket',
+  'bonneteur',
 ];
 // drapeaux d'une voiture
 const SIREN = 1,
@@ -29,7 +31,15 @@ const SIREN = 1,
   COP = 8,
   BURNING = 16,
   PARKED = 32,
-  DRIVEN = 64; // conduite par un joueur
+  DRIVEN = 64, // conduite par un joueur
+  SIG_L = 128, // clignotant gauche (sig -1), droit (sig 1), warnings (sig 2)
+  SIG_R = 256,
+  HAZARD = 512,
+  LIGHTS_SET = 1024, // phares réglés à la main (sinon automatiques, la nuit) ; LIGHTS : allumés
+  LIGHTS = 2048,
+  BEAM = 4096, // pleins phares
+  LOCKED = 8192,
+  MINE = 16384; // achetée par le joueur qui reçoit l'instantané
 
 const q = (v) => Math.round(v * 4); // positions au quart d'unité
 const qa = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
@@ -37,7 +47,8 @@ const qa = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
 /** Mémoire de ce qu'un joueur a déjà reçu (côté serveur). */
 const makeView = () => ({ known: new Map(), looks: new Map() });
 
-function carRow(c) {
+const SIGS = { '-1': SIG_L, 1: SIG_R, 2: HAZARD };
+function carRow(c, me) {
   const flags =
     (c.siren ? SIREN : 0) |
     (c.wreck ? WRECK : 0) |
@@ -45,7 +56,12 @@ function carRow(c) {
     (c.cop ? COP : 0) |
     (c.burning > 0 ? BURNING : 0) |
     (c.parked ? PARKED : 0) |
-    (c.player ? DRIVEN : 0);
+    (c.player ? DRIVEN : 0) |
+    (SIGS[c.sig] || 0) |
+    (c.lights !== undefined ? LIGHTS_SET | (c.lights ? LIGHTS : 0) : 0) |
+    (c.beam ? BEAM : 0) |
+    (c.locked ? LOCKED : 0) |
+    (me && c.owner === me ? MINE : 0);
   return [
     c.id,
     q(c.x),
@@ -81,8 +97,9 @@ function pedLook(p) {
  * Ce que le joueur placé en P doit recevoir de la ville S, depuis son dernier instantané.
  * t : heure du serveur (ms) ; nc, np : nouvelles voitures et nouveaux passants (apparence) ;
  * c, p : changements ; k : nouveaux objets à ramasser ; g : identifiants sortis de la vue ; b : bateaux.
+ * me : le joueur qui reçoit (ses voitures sont marquées).
  */
-function snapshotFor(view, P, S, boats, t) {
+function snapshotFor(view, P, S, boats, t, me = null) {
   // full : premier envoi depuis une vue vierge, il contient tout ce qui entoure le joueur
   const out = {
     t,
@@ -114,7 +131,7 @@ function snapshotFor(view, P, S, boats, t) {
       view.known.set(e.id, key);
     }
   };
-  for (const c of S.cars) if (near(c)) send(c, carRow(c), carLook, out.c, out.nc);
+  for (const c of S.cars) if (near(c)) send(c, carRow(c, me), carLook, out.c, out.nc);
   for (const p of S.peds) if (near(p)) send(p, pedRow(p), pedLook, out.p, out.np);
   for (const k of S.pickups) {
     if (!near(k) || k.life <= 0) continue;
@@ -159,6 +176,11 @@ function readRow(r, isCar) {
       burning: !!(r[5] & BURNING),
       parked: !!(r[5] & PARKED),
       driven: !!(r[5] & DRIVEN),
+      sig: r[5] & SIG_L ? -1 : r[5] & SIG_R ? 1 : r[5] & HAZARD ? 2 : 0,
+      lights: r[5] & LIGHTS_SET ? !!(r[5] & LIGHTS) : undefined,
+      beam: !!(r[5] & BEAM),
+      locked: !!(r[5] & LOCKED),
+      mine: !!(r[5] & MINE),
       hp: r[6],
     });
   } else {

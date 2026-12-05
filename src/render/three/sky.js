@@ -1,14 +1,12 @@
 // Ciel : dôme en dégradé avec halo du soleil, et nuages low-poly qui dérivent lentement.
 // Le brouillard prend la couleur de l'horizon pour que la ville se fonde dans le ciel.
 import * as T from 'three';
-import { camera, scene } from './engine.js';
+import { SUN_DIR, camera, scene } from './engine.js';
 import { WORLD } from '../../world/layout.js';
 
 const ZENITH = new T.Color('#5b9bdc'),
   HORIZON = new T.Color('#d6e6ef'),
   SUN = new T.Color('#fff1d6');
-// même direction que la lumière du soleil (engine.js : position relative à la cible)
-const SUN_DIR = new T.Vector3(380, 720, 260).normalize();
 
 const dome = new T.Mesh(
   new T.SphereGeometry(6000, 32, 16),
@@ -21,6 +19,7 @@ const dome = new T.Mesh(
       uHorizon: { value: HORIZON },
       uSun: { value: SUN },
       uSunDir: { value: SUN_DIR },
+      uNight: { value: 0 },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -30,12 +29,16 @@ const dome = new T.Mesh(
       }`,
     fragmentShader: `
       uniform vec3 uZenith, uHorizon, uSun, uSunDir;
+      uniform float uNight;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         vec3 col = mix(uHorizon, uZenith, smoothstep(0.0, 0.55, d.y));
         float s = max(dot(d, uSunDir), 0.0);
-        col += uSun * (pow(s, 600.0) * 1.2 + pow(s, 12.0) * 0.22); // disque + halo
+        col += uSun * (pow(s, 600.0) * 1.2 + pow(s, 12.0) * 0.22 * (1.0 - 0.8 * uNight)); // disque + halo
+        // étoiles : une cellule de direction sur quelques centaines s'allume, la nuit seulement
+        float h = fract(sin(dot(floor(d * 260.0), vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+        col += vec3(step(0.997, h) * uNight * smoothstep(0.08, 0.35, d.y));
         gl_FragColor = vec4(col, 1.0);
       }`,
   }),
@@ -50,11 +53,9 @@ scene.fog.color.copy(HORIZON);
 const CLOUDS = 26,
   PUFFS = 4,
   SPREAD = 9000;
-const clouds = new T.InstancedMesh(
-  new T.IcosahedronGeometry(1, 1),
-  new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x9aa8b8, fog: false }),
-  CLOUDS * PUFFS,
-);
+const CLOUD_GLOW = new T.Color(0x9aa8b8),
+  cloudMat = new T.MeshLambertMaterial({ color: 0xffffff, emissive: CLOUD_GLOW.clone(), fog: false });
+const clouds = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), cloudMat, CLOUDS * PUFFS);
 clouds.frustumCulled = false;
 const cloudData = [];
 {
@@ -94,4 +95,15 @@ function updateSky() {
   clouds.instanceMatrix.needsUpdate = true;
 }
 
-export { updateSky };
+/** Couleurs du ciel (daynight.js) ; night de 0 à 1 allume les étoiles et éteint les nuages. */
+function setSky(zenith, horizon, sunCol, night) {
+  ZENITH.copy(zenith);
+  HORIZON.copy(horizon); // aussi le fond de la scène
+  SUN.copy(sunCol);
+  dome.material.uniforms.uNight.value = night;
+  scene.fog.color.copy(HORIZON);
+  cloudMat.emissive.copy(CLOUD_GLOW).multiplyScalar(1 - 0.85 * night);
+  cloudMat.color.setScalar(1 - 0.8 * night);
+}
+
+export { setSky, updateSky };

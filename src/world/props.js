@@ -22,6 +22,12 @@ const FOOTPRINT = {
   metro: [17, 8],
 };
 
+/** Mobilier cassable : élan (masse en tonnes x vitesse) qu'il faut pour le renverser. Absent = indestructible. */
+const TOUGH = { poubelle: 0.3, banc: 0.6, lamp: 5, wallace: 10, morris: 14, kiosque: 24 };
+const canBreak = (type, mass, speed) => type in TOUGH && speed > 0.8 && mass * speed >= TOUGH[type];
+/** Rayon de contact d'un objet (les bancs et poubelles n'ont pas d'emprise d'obstacle). */
+const propRadius = (p) => (FOOTPRINT[p.type] ? Math.max(...FOOTPRINT[p.type]) : p.type === 'banc' ? 10 : 4);
+
 // Bouches de métro : quelques stations célèbres (bloc, côté, position le long du trottoir).
 const METROS = [
   { bx: RING + 1, by: RING + 1, side: 'S', t: 470, name: 'Opéra' },
@@ -33,6 +39,15 @@ const METROS = [
   { bx: RING + 6, by: RING + 3, side: 'N', t: 300, name: "Place d'Italie" },
   { bx: RING + 6, by: RING + 6, side: 'E', t: 250, name: 'Denfert-Rochereau' },
   { bx: RING + 2, by: RING + 6, side: 'N', t: 110, name: 'Bir-Hakeim' },
+  { bx: RING + 1, by: RING + 2, side: 'N', t: 300, name: 'Châtelet' },
+  { bx: RING + 0, by: RING + 3, side: 'S', t: 300, name: 'Montparnasse' },
+  { bx: RING + 5, by: RING + 1, side: 'E', t: 200, name: 'Saint-Lazare' },
+  { bx: RING + 1, by: RING + 4, side: 'N', t: 200, name: 'Bercy' },
+  { bx: RING + 4, by: RING + 0, side: 'S', t: 300, name: 'Pigalle' },
+  // banlieue : le bout des lignes
+  { bx: RING + 3, by: RING - 2, side: 'S', t: 300, name: 'Basilique de Saint-Denis' },
+  { bx: RING - 2, by: RING + 7, side: 'E', t: 300, name: 'Boulogne-Pont de Saint-Cloud' },
+  { bx: RING + 7, by: RING + 2, side: 'E', t: 300, name: 'Château de Vincennes' },
 ];
 
 const CHOICES = {
@@ -49,6 +64,8 @@ const CHOICES = {
   entrepot: ['poubelle', null, null],
   mall: ['banc', 'poubelle', 'poubelle', 'morris'],
   trocadero: ['wallace', 'banc', 'banc', null],
+  bois: ['banc', 'poubelle', null, null],
+  usine: ['poubelle', null, null],
 };
 const CAFES = new Set(['boulangerie', 'tabac', 'grec']);
 
@@ -136,7 +153,8 @@ function generateProps() {
     const along = p.side === 'N' || p.side === 'S';
     const hx = along ? fp[0] : fp[1],
       hy = along ? fp[1] : fp[0];
-    p.block.solids.push({ x0: p.x - hx, y0: p.y - hy, x1: p.x + hx, y1: p.y + hy, prop: true });
+    p.solid = { x0: p.x - hx, y0: p.y - hy, x1: p.x + hx, y1: p.y + hy, prop: true };
+    p.block.solids.push(p.solid);
   }
   return props;
 }
@@ -165,4 +183,11 @@ function streetProps() {
 }
 const STREET_PROPS = streetProps();
 
-export { METROS, PROPS, STREET_PROPS };
+/** Stations de métro : on entre et on ressort sur le trottoir, devant la bouche (dx, dy comme une boutique). */
+const STATIONS = PROPS.filter((p) => p.type === 'metro').map((p) => {
+  const c = sideCoords(p.block, p.side, p.x, p.y),
+    q = onSide(p.block, p.side, c.t, 12);
+  return { kind: 'metro', name: 'Métro ' + p.name, station: p.name, dx: q.x, dy: q.y };
+});
+
+export { METROS, PROPS, STATIONS, STREET_PROPS, TOUGH, canBreak, propRadius };

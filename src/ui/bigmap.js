@@ -1,24 +1,34 @@
 // Grande carte plein écran (touche G) : quartiers, légende, repère GPS posé au clic. Le jeu est en pause.
 import { H, W, ctx } from '../core/canvas.js';
-import { S, mouse, player, pp, releaseInput } from '../core/state.js';
-import { TAU } from '../core/utils.js';
+import { S, cam, mouse, player, pp, releaseInput } from '../core/state.js';
+import { TAU, fmt } from '../core/utils.js';
+import { act } from '../game/act.js';
 import { clearWaypoint, gps, setWaypoint } from '../game/gps.js';
+import { legsText, ticket } from '../game/metro.js';
 import { toast } from '../game/objectives.js';
 import { AF, otext, rrPath } from '../render/draw2d.js';
 import { blocks } from '../world/city.js';
 import { CELL, SEG, UNITS_PER_METER, WORLD } from '../world/layout.js';
 import { LANDMARKS } from '../world/etoile.js';
 import {
+  CATEGORIES,
   MAPC,
   ROUTE_COLOR,
   copDots,
   drawCopSight,
+  drawMetroLines,
   drawRoute,
   icon,
+  mapFilter,
   playerArrow,
   pois,
+  porteXY,
   remoteArrows,
 } from './minimap.js';
+import { STATIONS } from '../world/props.js';
+import { LINES, metroRoute } from '../world/metro.js';
+import { PORTES } from '../world/periph.js';
+import { dateText } from '../systems/daynight.js';
 import { closeWheel } from './wheel.js';
 
 /** Coupe un nom long en deux lignes, à l'espace ou au tiret le plus proche du milieu. */
@@ -50,19 +60,12 @@ const DISTRICTS = (() => {
   return [...m].map(([name, e]) => ({ name, x: e.x / e.n, y: e.y / e.n })).concat(LANDMARKS);
 })();
 
-const LEGEND = [
-  ['🥖', '#b5651d', 'Boulangerie'],
-  ['🚬', '#c0392b', 'Tabac-presse'],
-  ['🔫', '#2b2b2b', 'Armurerie'],
-  ['🔧', '#f1c40f', 'Garage'],
-  ['🥙', '#2a7a3b', 'Grec'],
-  ['🏥', '#d63031', 'Hôpital'],
-  ['🚔', '#22305a', 'Commissariat'],
-  ['✊', '#ef4135', 'Manif'],
-  ['📸', '#3a3d44', 'Radar'],
-  ['🚇', '#1f4a33', 'Métro'],
+// repères non filtrables, sous les catégories
+const LEGEND_FIXED = [
+  ['🛣️', '#ffd23f', 'Porte du périph'],
   ['📍', '#7a3fd1', 'Ton repère'],
 ];
+let legendHits = [];
 
 function layout() {
   const size = Math.max(200, Math.min(H - 130, W - 40));
@@ -77,10 +80,24 @@ function openMap() {
 }
 function closeMap() {
   S.mapOpen = false;
+  S.metroFrom = null;
 }
 
 /** Clic sur la grande carte : gauche = poser le repère (ou l'effacer si on clique dessus), droit = l'effacer. */
 function mapClick(button) {
+  if (S.metroFrom) {
+    const s = button === 0 && hoveredStation();
+    if (s) ride(s);
+    return;
+  }
+  const hit = legendHits.find(
+    (h) => mouse.x >= h.x && mouse.x < h.x + h.w && mouse.y >= h.y && mouse.y < h.y + h.h,
+  );
+  if (hit) {
+    if (hit.cat === '*') mapFilter.clear();
+    else if (!mapFilter.delete(hit.cat)) mapFilter.add(hit.cat);
+    return;
+  }
   const { x, y, k } = layout(),
     wx = (mouse.x - x) / k,
     wy = (mouse.y - y) / k;
@@ -97,29 +114,153 @@ function mapClick(button) {
   toast('📍 Repère placé : suis le GPS');
 }
 
-function drawLegend(lx, ly, inside) {
-  const rowH = 24,
-    w = 178,
-    h = LEGEND.length * rowH + 50;
+/** Légende en une ou plusieurs colonnes ; un clic sur une catégorie la filtre (sur les deux cartes). */
+function legendSize(maxH) {
+  const rowH = 21,
+    rows = CATEGORIES.length + LEGEND_FIXED.length + 2,
+    perCol = Math.max(8, Math.floor((maxH - 46) / rowH)),
+    cols = Math.ceil(rows / perCol);
+  return { rowH, perCol, cols, w: cols * 172, h: Math.min(rows, perCol) * rowH + 46 };
+}
+function drawLegend(lx, ly, inside, maxH) {
+  const { rowH, perCol, w, h } = legendSize(maxH);
   ctx.fillStyle = inside ? 'rgba(12,13,19,.82)' : 'rgba(22,24,33,.92)';
   rrPath(lx, ly, w, h, 10);
   ctx.fill();
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  otext('LÉGENDE', lx + 12, ly + 16, `15px ${AF}`, '#ffd23f');
-  LEGEND.forEach(([e, bg, label], i) => {
-    const ry = ly + 38 + i * rowH;
-    icon(lx + 22, ry, e, bg, 8.5);
+  otext('LÉGENDE', lx + 12, ly + 15, `15px ${AF}`, '#ffd23f');
+  otext('clic : filtrer', lx + 86, ly + 16, '600 11px system-ui', '#9aa');
+  legendHits = [];
+  const rows = [
+    ...(mapFilter.size ? [['*', '✖', '#555', 'Tout afficher']] : [['', '🔎', '#333', 'Choisis des lieux']]),
+    ...CATEGORIES,
+    ...LEGEND_FIXED.map(([e, bg, l]) => ['', e, bg, l]),
+  ];
+  rows.forEach(([cat, e, bg, label], i) => {
+    const rx = lx + Math.floor(i / perCol) * 172,
+      ry = ly + 36 + (i % perCol) * rowH,
+      on = mapFilter.has(cat);
+    if (on) {
+      ctx.fillStyle = 'rgba(255,210,63,.22)';
+      rrPath(rx + 6, ry - rowH / 2 + 1, 160, rowH - 2, 6);
+      ctx.fill();
+    }
+    icon(rx + 20, ry, e, bg, 8);
     ctx.textAlign = 'left'; // icon() recentre le texte
-    otext(label, lx + 40, ry, '600 13px system-ui', '#e8e8e8');
+    otext(
+      label,
+      rx + 36,
+      ry,
+      `${on ? 700 : 600} 12.5px system-ui`,
+      mapFilter.size && !on && cat ? '#888' : '#e8e8e8',
+    );
+    if (cat) legendHits.push({ x: rx, y: ry - rowH / 2, w: 168, h: rowH, cat });
   });
-  const ry = ly + 38 + LEGEND.length * rowH;
-  ctx.fillStyle = 'rgba(61,123,255,.35)';
-  ctx.beginPath();
-  ctx.arc(lx + 22, ry, 8.5, 0, TAU);
-  ctx.fill();
-  ctx.textAlign = 'left';
-  otext('Vue des flics', lx + 40, ry, '600 13px system-ui', '#e8e8e8');
+  const ry = ly + 36 + (rows.length % perCol) * rowH;
+  if (rows.length % perCol) {
+    const rx = lx + Math.floor(rows.length / perCol) * 172;
+    ctx.fillStyle = 'rgba(61,123,255,.35)';
+    ctx.beginPath();
+    ctx.arc(rx + 20, ry, 8, 0, TAU);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    otext('Vue des flics', rx + 36, ry, '600 12.5px system-ui', '#e8e8e8');
+  }
+}
+
+/* ---------- le métro : le plan s'ouvre à la station, un clic sur une autre y emmène ---------- */
+// étiquettes à gauche du point là où deux stations se touchent
+const LABEL_LEFT = new Set(['Opéra', 'Châtelet', 'Pigalle', 'Montparnasse']);
+function openMetro(station) {
+  if (!S.running || S.over) return;
+  if (S.event?.metro === false)
+    return toast(
+      `${S.event.icon} Grève : station fermée. Un agent te conseille la marche, « c'est bon pour la santé ».`,
+    );
+  closeWheel();
+  mouse.down = false;
+  S.metroFrom = station;
+  S.mapOpen = true;
+}
+/** Station sous la souris (à moins de 18 px), sauf celle de départ. */
+function hoveredStation() {
+  const { x, y, k } = layout();
+  let best = null,
+    bd = 18;
+  for (const s of STATIONS) {
+    const d = Math.hypot(x + s.dx * k - mouse.x, y + s.dy * k - mouse.y);
+    if (d < bd && s.station !== S.metroFrom.station) [best, bd] = [s, d];
+  }
+  return best;
+}
+/** Trajet jusqu'à la station `to` : la simulation (en ligne, le serveur) fait payer et déplace le joueur. */
+async function ride(to) {
+  closeMap();
+  const r = await act('metro', STATIONS.indexOf(to));
+  if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.y)) return;
+  player.x = cam.x = r.x;
+  player.y = cam.y = r.y;
+}
+function drawMetro(x, y, size, k) {
+  ctx.fillStyle = 'rgba(8,9,14,.55)';
+  ctx.fillRect(x, y, size, size);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  drawMetroLines(Math.max(4, 7 * (size / 870)) / k);
+  ctx.restore();
+  const hov = hoveredStation();
+  ctx.textBaseline = 'middle';
+  for (const s of STATIONS) {
+    const sx = x + s.dx * k,
+      sy = y + s.dy * k,
+      here = s.station === S.metroFrom.station,
+      hot = s === hov;
+    ctx.fillStyle = here ? '#ffd23f' : '#fff';
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sx, sy, hot || here ? 9 : 6.5, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    const left = LABEL_LEFT.has(s.station);
+    ctx.textAlign = left ? 'right' : 'left';
+    otext(
+      here ? s.station + ' (tu es ici)' : s.station,
+      sx + (left ? -12 : 12),
+      sy,
+      `${hot || here ? 700 : 600} ${hot ? 15 : 12.5}px system-ui`,
+      here ? '#ffd23f' : '#fff',
+      '#000',
+      3,
+    );
+  }
+  // les lignes, en légende
+  LINES.forEach((l, i) => {
+    const lx = x + 14,
+      ly = y + 16 + i * 26;
+    ctx.fillStyle = l.c;
+    rrPath(lx, ly, 44, 20, 10);
+    ctx.fill();
+    ctx.textAlign = 'center';
+    otext('M' + l.id, lx + 22, ly + 10, `14px ${AF}`, '#fff', '#000', 3);
+    ctx.textAlign = 'left';
+    otext(l.stops[0] + ' - ' + l.stops.at(-1), lx + 52, ly + 10, '600 12px system-ui', '#eee', '#000', 3);
+  });
+  ctx.textAlign = 'center';
+  const r = hov && metroRoute(S.metroFrom.station, hov.station);
+  otext(
+    r
+      ? `${legsText(r)} · ${r.stops} arrêt${r.stops > 1 ? 's' : ''} · ~${r.stops * 2} min · ticket ${fmt(ticket().ttc)} € (clic)`
+      : 'Clique sur une station pour y aller · Échap : rester ici',
+    W / 2,
+    y + size + 20,
+    '600 14px system-ui',
+    r ? '#ffd23f' : '#ddd',
+    '#000',
+    3,
+  );
 }
 
 function drawBigMap() {
@@ -129,7 +270,20 @@ function drawBigMap() {
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  otext('PLAN DE PANAME', W / 2, y - 26, `30px ${AF}`, '#fff', '#000', 5);
+  otext(S.metroFrom ? 'PLAN DU MÉTRO' : 'PLAN DE PANAME', W / 2, y - 26, `30px ${AF}`, '#fff', '#000', 5);
+  ctx.textAlign = 'right';
+  otext(
+    (S.clock >= 7 && S.clock < 20 ? '☀️ ' : '🌙 ') +
+      dateText(S.day, S.clock) +
+      (S.event ? `  ${S.event.icon} ${S.event.name}` : ''),
+    x + size,
+    y - 26,
+    `18px ${AF}`,
+    '#ffd23f',
+    '#000',
+    4,
+  );
+  ctx.textAlign = 'center';
 
   ctx.save();
   rrPath(x, y, size, size, 12);
@@ -137,7 +291,14 @@ function drawBigMap() {
   ctx.translate(x, y);
   ctx.scale(k, k);
   ctx.drawImage(MAPC, 0, 0, WORLD, WORLD);
+  if (S.metroFrom) {
+    ctx.restore();
+    return drawMetro(x, y, size, k);
+  }
   drawCopSight();
+  ctx.globalAlpha = 0.45;
+  drawMetroLines(4 / k);
+  ctx.globalAlpha = 1;
   drawRoute(5 / k);
   ctx.restore();
 
@@ -154,6 +315,21 @@ function drawBigMap() {
     const top = y + d.y * k - (SEG - CELL) * k * 0.3 - ((lines.length - 1) * fs) / 2;
     lines.forEach((l, i) =>
       otext(l, x + d.x * k, top + i * fs, `${fs}px ${AF}`, 'rgba(255,255,255,.9)', 'rgba(0,0,0,.75)', 4),
+    );
+  }
+
+  // le périph et ses portes, en petit sur l'anneau
+  const ps = Math.max(8, Math.round(size * 0.011));
+  for (const p of PORTES) {
+    const q = porteXY(p);
+    otext(
+      p.name.toUpperCase(),
+      x + q.x * k,
+      y + q.y * k + (p.side === 'N' ? -ps : ps),
+      `${ps}px ${AF}`,
+      '#ffd23f',
+      'rgba(0,0,0,.85)',
+      3,
     );
   }
 
@@ -182,8 +358,8 @@ function drawBigMap() {
   }
 
   const room = W - (x + size);
-  if (room >= 200) drawLegend(x + size + 16, y, false);
-  else drawLegend(x + 10, y + 10, true);
+  if (room >= legendSize(size).w + 16) drawLegend(x + size + 16, y, false, size);
+  else drawLegend(x + 10, y + 10, true, size - 20);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -201,4 +377,4 @@ function drawBigMap() {
   );
 }
 
-export { closeMap, drawBigMap, mapClick, openMap };
+export { closeMap, drawBigMap, mapClick, openMap, openMetro };

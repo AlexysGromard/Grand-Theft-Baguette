@@ -1,0 +1,104 @@
+// Actions des écrans (banque, casino, métro, boutiques) jugées par le serveur : lieu, argent et arguments.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+let world, S, STATIONS, SHOPS, readArg, readAnswer;
+beforeEach(async () => {
+  vi.resetModules();
+  world = await import('../server/world.js');
+  ({ S } = await import('../src/core/state.js'));
+  ({ STATIONS } = await import('../src/world/props.js'));
+  ({ SHOPS } = await import('../src/world/places.js'));
+  ({ readArg, readAnswer } = await import('../src/net/protocol.js'));
+});
+const at = (pl, kind) => {
+  const sh = SHOPS.find((s) => s.kind === kind);
+  pl.x = sh.dx;
+  pl.y = sh.dy;
+  return sh;
+};
+
+describe('actions des joueurs', { timeout: 30_000 }, () => {
+  it('refuse une action inconnue ou un argument mal formé', () => {
+    const pl = world.addPlayer();
+    expect(world.action(pl, 'constructor')).toBe(null);
+    expect(world.action(pl, 'signal', 7)).toBe(null);
+    expect(world.action(pl, 'bank', { op: 'move', from: 'money', to: 'livret', v: 10 })).toBe(null);
+    expect(readArg({ a: { b: { c: 1 } } })).toEqual({ a: { b: null } });
+    expect(readArg({ __proto__x: 1, ok: 'x'.repeat(200) })).toEqual({ ok: null });
+    expect(readAnswer([1, 'a', true, NaN])).toEqual([1, 'a', true, null]);
+  });
+
+  it("la banque n'ouvre qu'au guichet, et ne prête pas l'argent qu'on n'a pas", () => {
+    const pl = world.addPlayer();
+    pl.money = 500;
+    const dep = { op: 'move', from: 'money', to: 'bank', v: 200 };
+    expect(world.action(pl, 'bank', dep).kind).toBe('lose'); // loin de la banque
+    expect(pl.bank).toBe(0);
+    at(pl, 'banque');
+    expect(world.action(pl, 'bank', dep).kind).toBe('win');
+    expect([pl.money, pl.bank]).toEqual([300, 200]);
+    expect(world.action(pl, 'bank', { ...dep, v: 1000 }).kind).toBe('lose');
+    expect(world.action(pl, 'bank', { op: 'move', from: 'bank', to: 'livret', v: 50 }).kind).toBe('win');
+    expect(pl.livret).toBe(50);
+  });
+
+  it('le casino prend la mise et paie selon le tirage fait sur le serveur', () => {
+    const pl = world.addPlayer();
+    at(pl, 'casino');
+    pl.money = 100;
+    const r = world.action(pl, 'casino', { op: 'play', game: 'roulette', stake: 10, bet: 'rouge' });
+    expect(Number.isInteger(r.n)).toBe(true);
+    expect(pl.money).toBe(90 + r.gain);
+    expect(
+      world.action(pl, 'casino', { op: 'play', game: 'roulette', stake: 1000, bet: 'rouge' }).refused,
+    ).toBeTruthy();
+    // vingt-et-un : la carte cachée du croupier ne part pas avant la fin de la main
+    const d = world.action(pl, 'casino', { op: 'bjDeal', stake: 5 });
+    if (d.phase === 'turn') expect(d.dl[1]).toBe(0);
+    // la table du patron reste fermée sans le code
+    expect(world.action(pl, 'casino', { op: 'play', game: 'patron', stake: 1 }).refused).toBe('');
+    expect(world.action(pl, 'casino', { op: 'unlock', code: 'PASTIS' })).toEqual({});
+    expect(pl.patron).toBe(true);
+  });
+
+  it('le coq ne paie pas un multiplicateur pas encore atteint', () => {
+    const pl = world.addPlayer();
+    at(pl, 'casino');
+    pl.money = 100;
+    world.action(pl, 'casino', { op: 'coqStart', stake: 10 });
+    const r = world.action(pl, 'casino', { op: 'coqCash', m: 50 });
+    expect(r.gain).toBe(0);
+    expect(pl.money).toBe(90);
+  });
+
+  it('le métro fait payer le ticket et emmène le joueur à la station choisie', () => {
+    const pl = world.addPlayer(),
+      from = STATIONS[0],
+      to = STATIONS.findIndex((s) => s.station !== from.station);
+    pl.x = from.dx;
+    pl.y = from.dy;
+    pl.money = 10;
+    const r = world.action(pl, 'metro', to);
+    expect(r).toEqual({ x: STATIONS[to].dx, y: STATIONS[to].dy });
+    expect(pl.money).toBeLessThan(10);
+    expect(world.action(pl, 'metro', STATIONS.length)).toBe(null);
+  });
+
+  it("un achat désigne son article par sa place et son libellé : une liste qui a changé n'achète rien", () => {
+    const pl = world.addPlayer();
+    at(pl, 'armurerie');
+    pl.money = 10000;
+    expect(world.buy(pl, 0, 'autre chose').ok).toBe(false);
+    expect(pl.owned.pistol).toBeFalsy();
+    expect(world.buy(pl, 0, '🔫 Pistolet 9 mm').ok).toBe(true);
+    expect(pl.owned.pistol).toBe(true);
+    // concession : la voiture achetée est garée devant, au nom de l'acheteur
+    at(pl, 'concession');
+    const before = S.cars.length,
+      r = world.buy(pl, 0);
+    expect(r.ok).toBe(true);
+    expect(S.cars.length).toBe(before + 1);
+    expect(S.cars.at(-1).owner).toBe(pl);
+    expect(pl.cars).toHaveLength(1);
+  });
+});

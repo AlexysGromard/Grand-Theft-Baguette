@@ -9,6 +9,12 @@ import { personalOf } from '../src/net/personal.js';
 import { makeView, snapshotFor } from '../src/net/snapshot.js';
 import { BOATS } from '../src/systems/boats.js';
 import { purchase } from '../src/systems/shops.js';
+import { runAction } from '../src/game/actions.js';
+import { addShared } from '../src/net/shared.js';
+// écrans du jeu dont les opérations sont jugées ici (chacun ajoute ses actions)
+import '../src/game/bank.js';
+import '../src/game/casino.js';
+import '../src/game/metro.js';
 import { insideSolid } from '../src/world/city.js';
 
 // Distance permise : un crédit qui se remplit à la vitesse max (unités par image à 60 i/s) et se dépense à
@@ -142,8 +148,9 @@ function carAction(pl, want) {
 /** Instantané de la ville autour du joueur, depuis son précédent, avec son état et les effets proches. */
 function snapshot(pl, t) {
   const P = posOf(pl),
-    m = snapshotFor(pl.view, P, S, BOATS, t);
+    m = snapshotFor(pl.view, P, S, BOATS, t, pl);
   m.me = personalOf(pl);
+  addShared(m, pl, P, S);
   m.fx = fxFor(fx, P, pl);
   return m;
 }
@@ -160,10 +167,16 @@ function commandFromClient(pl, v) {
 }
 
 /** Achat dans la boutique devant laquelle le serveur voit le joueur (et non celle qu'il prétend). */
-function buy(pl, i) {
+function buy(pl, i, l) {
   const sh = pl.over ? null : nearDoor(pl);
   if (!sh) return { ok: false, msg: 'Approche-toi du comptoir.' };
-  return purchase(pl, sh, i);
+  return purchase(pl, sh, i, l);
+}
+
+/** Action d'un joueur (touches, menus) : refusée s'il est mort ou arrêté. */
+function action(pl, name, arg) {
+  if (pl.over) return null;
+  return runAction(pl, name, arg);
 }
 
 /** Joueur coupé du réseau : il ne garde pas le doigt sur la gâchette en attendant de revenir. */
@@ -180,9 +193,12 @@ function resetView(pl) {
   if (now - (pl.syncAt || -Infinity) < 1000) return;
   pl.syncAt = now;
   pl.view = makeView();
+  pl.sharedSent = null;
+  pl.assetsSent = null;
 }
 
 export {
+  action,
   addPlayer,
   buy,
   carAction,

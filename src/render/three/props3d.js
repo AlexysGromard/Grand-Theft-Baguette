@@ -2,7 +2,7 @@
 // Tout est statique : construit avant la fusion de la ville (city3d.js), donc quelques appels GPU seulement.
 import * as T from 'three';
 import { TAU } from '../../core/utils.js';
-import { PROPS, STREET_PROPS } from '../../world/props.js';
+import { PROPS, STREET_PROPS, TOUGH } from '../../world/props.js';
 import { ctex, mat } from './engine.js';
 
 const VERT = '#1f4a33', // vert « mobilier parisien »
@@ -144,13 +144,14 @@ const BUILD = {
 
 /** Construit tout le mobilier dans la scène (à appeler avant la fusion de la ville). */
 function buildProps(scene) {
-  for (const p of [...PROPS, ...STREET_PROPS]) {
+  [...PROPS, ...STREET_PROPS].forEach((p, i) => {
     const g = new T.Group();
     BUILD[p.type](g);
+    if (p.type in TOUGH) g.userData.breakId = i; // cassable : effacé du décor fusionné quand on le renverse
     g.position.set(p.x, 0, p.y);
     g.rotation.y = -p.a; // +x du modèle vers la rue
     scene.add(g);
-  }
+  });
   return PROPS.length;
 }
 

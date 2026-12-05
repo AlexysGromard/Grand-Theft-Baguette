@@ -1,28 +1,109 @@
 // État personnel d'un joueur en ligne : le serveur en décide (vie, argent, étoiles, armes...) et l'envoie à
 // son seul navigateur avec chaque instantané (pur : partagé par le serveur et le navigateur).
-import { WEAP } from '../entities/player.js';
+import { noAmmo } from '../core/state.js';
+import { BOUL_LABEL, WEAP } from '../entities/player.js';
+import { MODELS } from '../entities/vehicles.js';
 import { OBJ, doneBy } from '../game/objectives.js';
+import { TAX_EVERY } from '../game/taxes.js';
+import { COMPANIES } from '../systems/market.js';
+import { HOMES, LOOKS } from '../systems/poi.js';
 
-const COUNTS = ['money', 'wanted', 'permis', 'bagDur', 'jobs'];
-const LEVELS = ['hp', 'armor', 'arrest', 'calm', 'crsAngry'];
+const COUNTS = ['wanted', 'permis', 'bagDur', 'jobs'];
+const CENTS = ['money', 'bank', 'livret', 'ldds']; // au centime : les prix ont de la TVA
+const LEVELS = ['hp', 'armor', 'arrest', 'calm', 'crsAngry', 'heat', 'taxT', 'louvreT'];
 // effets passagers : le navigateur garde le plus fort des deux (les siens viennent de ses propres chocs)
 const FADES = ['hurtT', 'shake', 'flash', 'gasOn'];
 const OVER = ['dead', 'busted'];
+const AMMO = Object.keys(noAmmo());
+const DRUNK = ['alc', 'peak', 'hang', 'fast', 'inv'];
+// comptes et biens : gros, et changent rarement, ils ne partent que lorsqu'ils ont changé
+const FISC = [
+  't',
+  'income',
+  'tva',
+  'cotis',
+  'debt',
+  'paid',
+  'credit',
+  'gains',
+  'offshore',
+  'declared',
+  'audits',
+];
+const NOTICE = [
+  'base',
+  'ir',
+  'used',
+  'fonciere',
+  'habitation',
+  'ifi',
+  'total',
+  'income',
+  'gains',
+  'tva',
+  'cotis',
+  'rate',
+];
+const LOAN = ['amount', 'rate', 'r', 'n', 'left', 'due', 'pay'];
+const BOND = ['qty', 'rate', 'age', 'paid'];
+const AV = ['value', 'paid', 'risk', 'age', 't'];
 
 const r1 = (v) => Math.round(v * 10) / 10;
+const r2 = (v) => Math.round(v * 100) / 100;
+const pickNums = (o, keys) => Object.fromEntries(keys.map((k) => [k, o?.[k] ?? 0]));
+
+/** Comptes, biens et réglages du joueur, tels qu'envoyés quand ils changent. */
+function assetsOf(pl) {
+  const f = pl.fisc;
+  return {
+    look: pl.look,
+    homes: pl.homes,
+    cars: pl.cars,
+    patron: pl.patron,
+    boulMode: pl.boulMode,
+    taxEvery: pl.taxEvery,
+    fisc: { ...pickNums(f, FISC), last: f.last ? pickNums(f.last, NOTICE) : null },
+    loans: pl.loans.map((l) => ({ ...pickNums(l, LOAN), late: !!l.late })),
+    bonds: pl.bonds.map((b) => pickNums(b, BOND)),
+    av: pickNums(pl.av, AV),
+    shares: pl.shares,
+    cost: pl.cost,
+  };
+}
 
 /** Côté serveur : état du joueur `pl`, avec les messages qu'il n'a pas encore reçus. */
 function personalOf(pl) {
   const me = { x: Math.round(pl.x), y: Math.round(pl.y), car: pl.car ? pl.car.id : 0 };
   for (const k of COUNTS) me[k] = Math.round(pl[k]);
-  for (const k of LEVELS) me[k] = r1(pl[k]);
+  for (const k of CENTS) me[k] = r2(pl[k]);
+  for (const k of LEVELS) me[k] = r1(pl[k] || 0);
   for (const k of FADES) me[k] = r1(pl[k]);
+  me.search = !!pl.search;
+  me.drunk = DRUNK.map((k) => r1(pl.drunk[k]));
   me.owned = WEAP.filter((w) => pl.owned[w]);
-  me.ammo = [pl.ammo.pistol, pl.ammo.shotgun];
+  me.ammo = AMMO.map((w) => pl.ammo[w]);
   me.over = pl.over ? [OVER.indexOf(pl.over.type), Math.round(pl.over.t)] : null;
   const j = pl.job;
-  me.job = j ? [Math.round(j.x), Math.round(j.y), Math.round(j.t), j.reward, j.name] : null;
+  me.job = j
+    ? [
+        Math.round(j.x),
+        Math.round(j.y),
+        Math.round(j.t || 0),
+        Math.round(j.reward || 0),
+        j.name || '',
+        j.icon || '',
+        j.label || '',
+        j.next ? Math.round(j.next.x) : null,
+        j.next ? Math.round(j.next.y) : null,
+        j.kind || '',
+      ]
+    : null;
   me.objs = [...doneBy(pl)];
+  const assets = JSON.stringify(assetsOf(pl));
+  if (assets !== pl.assetsSent) {
+    pl.assetsSent = assets;
+    me.assets = JSON.parse(assets);
+  }
   me.toasts = [];
   for (const t of pl.toasts)
     if (!t.sent) {
@@ -39,21 +120,71 @@ function personalOf(pl) {
 
 // --- côté navigateur : lecture prudente ---
 
-const num = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9;
-const int = (v) => Number.isInteger(v) && Math.abs(v) < 1e9;
+const num = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e12;
+const int = (v) => Number.isInteger(v) && Math.abs(v) < 1e12;
 const str = (v, n) => typeof v === 'string' && v.length <= n;
+const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** Objet dont chaque clé de `keys` est un nombre, ou null. */
+const nums = (v, keys) => (plain(v) && keys.every((k) => num(v[k])) ? pickNums(v, keys) : null);
+/** Liste d'au plus `max` clés connues (`ok`). */
+const keysIn = (v, ok, max) =>
+  Array.isArray(v) ? v.filter((k) => typeof k === 'string' && ok(k)).slice(0, max) : [];
+/** Table entreprise -> nombre. */
+function perCompany(v) {
+  const o = {};
+  if (plain(v)) for (const c of COMPANIES) if (num(v[c.id])) o[c.id] = v[c.id];
+  return o;
+}
+
+/** Comptes et biens reçus, nettoyés, ou null s'ils sont inutilisables. */
+function readAssets(a) {
+  if (!plain(a) || !plain(a.fisc)) return null;
+  const fisc = nums(a.fisc, FISC),
+    av = nums(a.av, AV);
+  if (!fisc || !av || !Array.isArray(a.loans) || !Array.isArray(a.bonds)) return null;
+  fisc.last = a.fisc.last ? nums(a.fisc.last, NOTICE) : null;
+  return {
+    look: str(a.look, 20) && Object.hasOwn(LOOKS, a.look) ? a.look : 'mariniere',
+    homes: keysIn(a.homes, (k) => Object.hasOwn(HOMES, k), 20),
+    cars: keysIn(a.cars, (k) => Object.hasOwn(MODELS, k), 100),
+    patron: a.patron === true,
+    boulMode: Object.hasOwn(BOUL_LABEL, a.boulMode) ? a.boulMode : 'pointer',
+    taxEvery: TAX_EVERY.includes(a.taxEvery) ? a.taxEvery : 30,
+    fisc,
+    loans: a.loans
+      .slice(0, 50)
+      .map((l) => (nums(l, LOAN) ? { ...nums(l, LOAN), late: l.late === true } : null))
+      .filter(Boolean),
+    bonds: a.bonds
+      .slice(0, 200)
+      .map((b) => nums(b, BOND))
+      .filter(Boolean),
+    av,
+    shares: perCompany(a.shares),
+    cost: perCompany(a.cost),
+  };
+}
 
 /** État personnel reçu, nettoyé, ou null s'il est inutilisable. */
 function readPersonal(m) {
   if (!m || typeof m !== 'object' || !num(m.x) || !num(m.y) || !int(m.car)) return null;
   const o = { x: m.x, y: m.y, car: m.car };
   for (const k of COUNTS) if (!int(m[k])) return null;
-  for (const k of [...LEVELS, ...FADES]) if (!num(m[k])) return null;
-  for (const k of [...COUNTS, ...LEVELS, ...FADES]) o[k] = m[k];
-  if (!Array.isArray(m.owned) || !Array.isArray(m.ammo) || !m.ammo.every(int)) return null;
+  for (const k of [...CENTS, ...LEVELS, ...FADES]) if (!num(m[k])) return null;
+  for (const k of [...COUNTS, ...CENTS, ...LEVELS, ...FADES]) o[k] = m[k];
+  o.search = m.search === true;
+  if (!Array.isArray(m.drunk) || m.drunk.length !== DRUNK.length || !m.drunk.every(num)) return null;
+  o.drunk = Object.fromEntries(DRUNK.map((k, i) => [k, m.drunk[i]]));
+  if (
+    !Array.isArray(m.owned) ||
+    !Array.isArray(m.ammo) ||
+    m.ammo.length !== AMMO.length ||
+    !m.ammo.every(int)
+  )
+    return null;
   o.owned = { fists: true };
   for (const w of m.owned) if (WEAP.includes(w)) o.owned[w] = true;
-  o.ammo = { pistol: m.ammo[0] || 0, shotgun: m.ammo[1] || 0 };
+  o.ammo = Object.fromEntries(AMMO.map((w, i) => [w, m.ammo[i]]));
   o.over =
     Array.isArray(m.over) && OVER[m.over[0]] && num(m.over[1])
       ? { type: OVER[m.over[0]], t: m.over[1] }
@@ -61,9 +192,20 @@ function readPersonal(m) {
   const j = m.job;
   o.job =
     Array.isArray(j) && num(j[0]) && num(j[1]) && num(j[2]) && int(j[3]) && str(j[4], 60)
-      ? { x: j[0], y: j[1], t: j[2], reward: j[3], name: j[4] }
+      ? {
+          x: j[0],
+          y: j[1],
+          t: j[2],
+          reward: j[3],
+          name: j[4],
+          icon: str(j[5], 8) ? j[5] : '📍',
+          label: str(j[6], 120) ? j[6] : j[4],
+          next: num(j[7]) && num(j[8]) ? { x: j[7], y: j[8] } : null,
+          kind: str(j[9], 20) ? j[9] : '',
+        }
       : null;
   o.objs = Array.isArray(m.objs) ? new Set(m.objs.filter((id) => OBJ.some((x) => x.id === id))) : new Set();
+  o.assets = m.assets === undefined ? undefined : readAssets(m.assets);
   o.toasts = Array.isArray(m.toasts) ? m.toasts.filter((s) => str(s, 200)).slice(0, 5) : [];
   const b = m.big;
   o.big =
@@ -73,4 +215,4 @@ function readPersonal(m) {
   return o;
 }
 
-export { FADES, LEVELS, COUNTS, personalOf, readPersonal };
+export { CENTS, COUNTS, FADES, LEVELS, personalOf, readPersonal };

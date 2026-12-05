@@ -4,9 +4,10 @@ import { CloseCode, Room, ServerError } from '@colyseus/core';
 import { ALLOWED } from './guard.js';
 import { originAllowed } from './origin.js';
 import { schema, t } from '@colyseus/schema';
-import { MAX_PLAYERS, ROOM, playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
+import { MAX_PLAYERS, ROOM, playerName, readArg, sanitizeState, uniqueName } from '../src/net/protocol.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
+  action,
   addPlayer,
   buy,
   carAction,
@@ -83,11 +84,19 @@ class ParisRoom extends Room {
       if (pl) resetView(pl);
     },
     // achat de l'article i dans la boutique où se trouve le joueur
-    buy(client, i) {
+    buy(client, m) {
+      const pl = this.sims.get(client.sessionId),
+        i = m?.i,
+        l = m?.l;
+      if (!pl || !Number.isInteger(i) || i < 0 || i > 200 || typeof l !== 'string' || l.length > 120) return;
+      const { ok, msg, say, leave } = buy(pl, i, l);
+      client.send('shop', { ok, msg, say, leave });
+    },
+    // action du joueur (game/actions.js) : le nom et l'argument sont jugés par l'action elle-même
+    a(client, m) {
       const pl = this.sims.get(client.sessionId);
-      if (!pl || !Number.isInteger(i) || i < 0 || i > 20) return;
-      const { ok, msg, say } = buy(pl, i);
-      client.send('shop', { ok, msg, say });
+      if (!pl || !m || typeof m !== 'object' || !Number.isInteger(m.id)) return;
+      client.send('ar', { id: m.id, r: action(pl, m.n, readArg(m.v)) });
     },
     // monter (1) ou descendre (0) de voiture : le serveur choisit la voiture et la place du joueur
     f(client, want) {

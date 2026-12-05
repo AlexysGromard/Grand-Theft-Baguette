@@ -2,12 +2,14 @@
 import { DPR, H, W, ctx } from '../core/canvas.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
-import { WLABEL, nearCar, nearDoor } from '../entities/player.js';
+import { BOUL_LABEL, WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
 import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
 import { drawMinimap } from '../ui/minimap.js';
 import { KMH, UNITS_PER_METER } from '../world/layout.js';
+import { lightsOn, signalLit } from '../entities/vehicles.js';
+import { STAGES, stageOf } from '../systems/drunk.js';
 import { RADARS } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
 import { isThirdPerson, view } from '../game/view.js';
@@ -28,7 +30,7 @@ function drawCrosshair() {
   const x = W / 2,
     y = H / 2,
     aim = view.aiming || mouse.down,
-    melee = player.weapon === 'fists' || player.weapon === 'baguette';
+    melee = !!WDEF[player.weapon].melee;
   ctx.lineCap = 'round';
   for (const [w, c] of [
     [4, 'rgba(0,0,0,.6)'],
@@ -95,7 +97,14 @@ function drawHUD() {
     circ(x, y, 12);
     if (on) {
       const blink = Math.floor(S.time / 10 + i) % 2;
-      ctx.fillStyle = blink ? '#3d7bff' : '#ff3b3b';
+      // fouille : gyrophares gris qui clignotent lentement, comme dans GTA
+      ctx.fillStyle = S.search
+        ? Math.floor(S.time / 20) % 2
+          ? '#9aa3ab'
+          : '#4b5058'
+        : blink
+          ? '#3d7bff'
+          : '#ff3b3b';
       ctx.beginPath();
       ctx.arc(x, y + 3, 8, PI, 0);
       ctx.fill();
@@ -108,9 +117,23 @@ function drawHUD() {
       ctx.stroke();
     }
   }
+  if (S.wanted > 5) {
+    // 6e étoile cachée : l'armée. Icône à part, qui pulse en kaki et rouge
+    const x = W - pad - 12 - 5 * 28 - 6,
+      y = pad + (player.armor > 0 ? 88 : 82),
+      k = 0.5 + 0.5 * Math.sin(S.time * 0.15);
+    ctx.fillStyle = `rgba(${Math.round(90 + 140 * k)},${Math.round(100 - 40 * k)},40,.9)`;
+    circ(x, y, 15);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    otext('☢️', x, y + 1, '18px system-ui', '#fff', '#000', 2);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+  }
   const wl =
     WLABEL[player.weapon] +
-    (player.weapon === 'pistol' || player.weapon === 'shotgun' ? '  ' + player.ammo[player.weapon] : '');
+    (WDEF[player.weapon].melee ? '' : '  ' + player.ammo[player.weapon]) +
+    (player.weapon === 'petanque' ? `  ·  ${BOUL_LABEL[player.boulMode]} (T)` : '');
   ctx.textAlign = 'right';
   otext(wl, W - pad, pad + 104, `600 15px system-ui`, '#fff', '#000', 4);
   otext(
@@ -122,6 +145,18 @@ function drawHUD() {
     '#000',
     3,
   );
+  const dk = player.drunk,
+    dl = dk.hang > 0 ? '🤕 Gueule de bois' : STAGES[stageOf(dk.alc)][1];
+  if (dl || dk.fast > 0)
+    otext(
+      dl + (dk.fast > 0 ? '  💊 Dégrisol' : ''),
+      W - pad,
+      pad + 146,
+      '600 13px system-ui',
+      dk.hang > 0 ? '#ff8a80' : '#e9d3a0',
+      '#000',
+      3,
+    );
   // objectifs
   const todo = OBJ.filter((o) => !o.done).slice(0, 3);
   if (todo.length && !sm) {
@@ -174,7 +209,7 @@ function drawHUD() {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     otext(
-      `🛵 Livraison : ${Math.round(d / UNITS_PER_METER)} m · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · ${j.reward} €`,
+      `${j.icon} ${j.label} : ${Math.round(d / UNITS_PER_METER)} m · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}${j.reward ? ` · ${fmt(j.reward)} €` : ''}`,
       mx,
       my - 10,
       '700 15px system-ui',
@@ -213,6 +248,24 @@ function drawHUD() {
     const R = tachoR(),
       tx = W - pad - R - 6;
     drawTacho(c, tx, H - pad - R - 24, R, kmh, lim && kmh > lim);
+    // témoins au-dessus du compteur : clignotants, warnings, pleins phares
+    const wy = H - pad - 2 * R - 34;
+    if (signalLit(c)) {
+      if (c.sig !== 1)
+        otext('◀', tx - R * 0.45, wy, `700 ${Math.round(R * 0.3)}px system-ui`, '#3ddc5a', '#000', 3);
+      if (c.sig !== -1)
+        otext('▶', tx + R * 0.45, wy, `700 ${Math.round(R * 0.3)}px system-ui`, '#3ddc5a', '#000', 3);
+    }
+    // phares : jaune allumés, bleu en pleins phares, gris éteints
+    otext(
+      '≡D',
+      tx,
+      wy,
+      `800 ${Math.round(R * 0.22)}px system-ui`,
+      c.beam ? '#4d8bff' : lightsOn(c) ? '#ffd23f' : '#6b6f76',
+      '#000',
+      3,
+    );
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
     otext(
@@ -236,9 +289,14 @@ function drawHUD() {
       );
     const d = nearDoor(player);
     if (d) hint = 'E — ' + d.name;
+    else if (c.burn) hint = '🔥 Burn ! Lâche Espace pour un départ canon';
+    else if (c.wheelieT > 30) hint = `🏍️ Wheeling ! ${(c.wheelieT / 60).toFixed(1)} s`;
   } else if (!S.over) {
     const d = nearDoor(player);
-    if (d) hint = 'E — Entrer : ' + d.name;
+    if (d)
+      hint =
+        (d.kind === 'bonneteau' ? 'E - Jouer : ' : d.kind === 'metro' ? 'E - Prendre le ' : 'E - Entrer : ') +
+        d.name;
     else {
       const c = nearCar(player);
       if (c) hint = `F — ${c.driver ? 'Voler' : 'Prendre'} : ${c.m.name}${c.m.police ? ' (🚨 risqué)' : ''}`;
@@ -323,8 +381,28 @@ function drawHUD() {
  * Compte-tours : cadran à aiguille (en milliers de tours par minute) avec zone rouge, vitesse au centre
  * et rapport engagé. Le régime affiché suit le régime simulé (c.rpm, 0 = ralenti, 1 = rupteur).
  */
-const REDLINE = { small: 5500, scooter: 9000, city: 6500, sport: 7500, diesel: 4500 };
-const IDLE = { small: 900, scooter: 1500, city: 800, sport: 900, diesel: 750 };
+const REDLINE = {
+  small: 5500,
+  scooter: 9000,
+  city: 6500,
+  sport: 7500,
+  super: 8500,
+  diesel: 4500,
+  truck: 2600,
+  moto: 11500,
+  electric: 16000,
+};
+const IDLE = {
+  small: 900,
+  scooter: 1500,
+  city: 800,
+  sport: 900,
+  super: 1000,
+  diesel: 750,
+  truck: 600,
+  moto: 1300,
+  electric: 500,
+};
 const DIAL_FROM = Math.PI * 0.75, // aiguille au repos : en bas à gauche
   DIAL_SWEEP = Math.PI * 1.5; // 270 degrés, ouvert vers le bas
 let needle = 0;

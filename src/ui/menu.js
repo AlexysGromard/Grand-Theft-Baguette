@@ -1,5 +1,5 @@
 // Écran titre (continuer / nouvelle partie), menu pause avec réglages, bandeau d'erreur.
-import { applyVolume, initAudio } from '../audio/audio.js';
+import { applyVolume, initAudio, pauseAudio } from '../audio/audio.js';
 import { applyRadioVolume } from '../audio/radio.js';
 import { moveKeys, onSettingsChange, setSetting, settings } from '../core/settings.js';
 import { S, cam, player, releaseInput } from '../core/state.js';
@@ -12,6 +12,7 @@ import { closeWheel } from './wheel.js';
 import { isThirdPerson } from '../game/view.js';
 import { requestLock } from './pointer.js';
 import { setQuality } from '../render/quality.js';
+import { openGuide } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
 const kbd = (k) => `<kbd>${k}</kbd>`;
@@ -26,11 +27,11 @@ function controlsHTML() {
     ],
     [
       'Au volant',
-      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('C')} maintenu regarder derrière · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations)`,
+      `${kbd(m.up)} accélérer · ${kbd(m.down)} freiner / reculer · ${kbd(m.left)} ${kbd(m.right)} tourner · ${kbd('Espace')} frein à main · ${kbd('C')} maintenu regarder derrière · ${kbd('H')} ou clic klaxon · ${kbd('R')} radio (maintenu : roue des stations) · ${kbd(m.sigR)} clignotant droit · ${kbd('E')} gauche · ${kbd('T')} warnings · ${kbd('X')} phares · ${kbd(m.beam)} pleins phares · ${kbd('Espace')} + ${kbd(m.up)} burn · ${kbd('Maj')} wheeling (moto)`,
     ],
     [
       'Partout',
-      `${kbd('V')} changer de vue · ${kbd('F')} monter / descendre de voiture · ${kbd('E')} entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('4')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('P')} pause · ${kbd('M')} son`,
+      `${kbd('V')} changer de vue · ${kbd('F')} monter / descendre de voiture · ${kbd('E')} entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('5')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('P')} pause · ${kbd('M')} son`,
     ],
   ];
   return rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');
@@ -132,12 +133,15 @@ function syncForm() {
   $('set-autocam').checked = settings.autoCam;
   $('set-quality').value = settings.quality;
   $('set-steering').value = settings.steering;
+  $('set-taxevery').value = settings.taxEvery;
+  $('set-fpscap').value = settings.fpsCap;
   $('set-shake').checked = settings.shake;
   $('set-gpsvoice').checked = settings.gpsVoice;
 }
 
 function setPaused(v) {
   S.paused = v;
+  pauseAudio(v);
   $('pause').classList.toggle('hidden', !v);
   if (v) {
     closeWheel();
@@ -166,8 +170,11 @@ $('set-invert').onchange = (e) => setSetting('invertY', e.target.checked);
 $('set-autocam').onchange = (e) => setSetting('autoCam', e.target.checked);
 $('set-quality').onchange = (e) => setQuality(e.target.value);
 $('set-steering').onchange = (e) => setSetting('steering', e.target.value);
+$('set-taxevery').onchange = (e) => setSetting('taxEvery', e.target.value);
+$('set-fpscap').onchange = (e) => setSetting('fpsCap', e.target.value);
 $('set-shake').onchange = (e) => setSetting('shake', e.target.checked);
 $('set-gpsvoice').onchange = (e) => setSetting('gpsVoice', e.target.checked);
+$('openguide').onclick = () => openGuide(null);
 $('restart').onclick = () => {
   if (!confirm('Recommencer depuis le début ? Ta progression (argent, armes, objectifs) sera effacée.'))
     return;

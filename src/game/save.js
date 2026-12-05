@@ -4,7 +4,13 @@ import { insideSolid } from '../world/city.js';
 import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
-import { WEAP } from '../entities/player.js';
+import { AMMO, WEAP } from '../entities/player.js';
+import { MODELS } from '../entities/vehicles.js';
+import { HOMES, LOOKS } from '../systems/poi.js';
+import { freshDrunk } from '../systems/drunk.js';
+import { COMPANIES } from '../systems/market.js';
+import { freshFisc } from '../systems/fisc.js';
+import { RATE0 } from '../systems/finance.js';
 
 const KEY = 'gtb.save.v1';
 // 2 : Paris décalé de ORIGIN pour faire place au périph et à la banlieue
@@ -20,9 +26,22 @@ const FRESH = structuredClone({
   money: player.money,
   weapon: player.weapon,
   owned: player.owned,
+  cars: player.cars,
+  homes: player.homes,
+  look: player.look,
+  patron: player.patron,
   ammo: player.ammo,
   permis: player.permis,
   bagDur: player.bagDur,
+  bank: player.bank,
+  livret: player.livret,
+  shares: player.shares,
+  cost: player.cost,
+  fisc: player.fisc,
+  ldds: player.ldds,
+  loans: player.loans,
+  bonds: player.bonds,
+  av: player.av,
 });
 
 let disabled = false;
@@ -42,9 +61,26 @@ function snapshot() {
     money: player.money,
     weapon: player.weapon,
     owned: player.owned,
+    cars: player.cars,
+    homes: player.homes,
+    look: player.look,
+    patron: player.patron,
     ammo: player.ammo,
     permis: player.permis,
     bagDur: player.bagDur,
+    bank: player.bank,
+    livret: player.livret,
+    shares: player.shares,
+    cost: player.cost,
+    fisc: { ...player.fisc, last: null },
+    ldds: player.ldds,
+    loans: player.loans,
+    bonds: player.bonds,
+    av: player.av,
+    market: S.market ? S.market.price : S.marketSaved,
+    rate: S.rate,
+    day: S.day,
+    clock: S.clock,
     objectives: OBJ.filter((o) => o.done).map((o) => o.id),
     jobs: S.jobs || 0,
   };
@@ -62,7 +98,15 @@ function saveGame() {
 function readSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY));
-    return sanitizeSave(raw, { weapons: WEAP, objectives: OBJ.map((o) => o.id) });
+    return sanitizeSave(raw, {
+      weapons: WEAP,
+      ammo: AMMO,
+      objectives: OBJ.map((o) => o.id),
+      cars: Object.keys(MODELS).filter((k) => MODELS[k].tier || MODELS[k].cat),
+      homes: Object.keys(HOMES),
+      looks: Object.keys(LOOKS),
+      companies: COMPANIES.map((c) => c.id),
+    });
   } catch {
     return null;
   }
@@ -75,10 +119,30 @@ function applyState(d) {
     money: d.money,
     weapon: d.weapon,
     owned: structuredClone(d.owned),
+    cars: [...d.cars],
+    homes: [...d.homes],
+    look: d.look,
+    patron: d.patron,
+    drunk: freshDrunk(),
     ammo: structuredClone(d.ammo),
     permis: d.permis,
     bagDur: d.bagDur,
+    bank: d.bank,
+    livret: d.livret,
+    shares: { ...d.shares },
+    cost: { ...d.cost },
+    fisc: { ...freshFisc(), ...d.fisc },
+    ldds: d.ldds,
+    loans: structuredClone(d.loans),
+    bonds: structuredClone(d.bonds),
+    av: { ...d.av },
   });
+  // les cours repartent des derniers connus (le marché est recréé à la première cotation)
+  S.market = null;
+  S.marketSaved = d.market;
+  S.rate = d.rate;
+  S.day = d.day;
+  S.clock = d.clock;
   const shift = d.map < MAP_VERSION ? ORIGIN : 0,
     x = d.x + shift,
     y = d.y + shift;
@@ -109,7 +173,7 @@ function resetGame() {
   } catch {
     /* rien à effacer */
   }
-  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0 });
+  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0, rate: RATE0, day: 2, clock: 9 });
 }
 
 /** Sauvegarde automatique toutes les 5 s, appelée à chaque frame de simulation. */
