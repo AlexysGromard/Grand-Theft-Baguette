@@ -1,4 +1,5 @@
 // Niveaux de recherche à la GTA : points de chaleur, paliers d'étoiles, renforts par niveau (pur : testable).
+import { rnd } from '../core/utils.js';
 
 /** Chaleur minimale pour 0 à 5 étoiles : un délit simple vaut HEAT_PER, il en faut 7 pour 3 étoiles. */
 const HEAT_STARS = [0, 10, 35, 80, 150, 260];
@@ -49,11 +50,11 @@ const ARMY_AFTER = 60 * 180;
 
 /** Point de fouille propre à chaque agent autour de la dernière position connue, renouvelé une fois atteint. */
 /** spread : rayon de fouille, qui s'élargit tant qu'on reste caché (voir searchSpread). */
-function searchPoint(o, lx, ly, rnd = Math.random, spread = 320) {
+function searchPoint(o, lx, ly, rand = rnd, spread = 320) {
   const key = lx + ',' + ly;
   if (o.sk !== key || Math.hypot(o.sx - o.x, o.sy - o.y) < 40) {
-    const a = rnd() * Math.PI * 2,
-      r = 80 + rnd() * spread;
+    const a = rand() * Math.PI * 2,
+      r = 80 + rand() * spread;
     o.sx = lx + Math.cos(a) * r;
     o.sy = ly + Math.sin(a) * r;
     o.sk = key;

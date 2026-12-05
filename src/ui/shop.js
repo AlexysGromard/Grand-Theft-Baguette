@@ -255,7 +255,7 @@ const shownState = () =>
     player.homes,
     player.look,
     player.permis,
-    player.fisc,
+    { ...player.fisc, t: 0 },
     player.drunk.alc > 0,
   ]);
 let shown = '';

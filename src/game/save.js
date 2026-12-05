@@ -192,7 +192,7 @@ function disableSave() {
 /** Départ à zéro pour le multijoueur : la sauvegarde solo n'est ni lue ni écrasée. */
 function freshOnline() {
   disableSave();
-  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0 });
+  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0, rate: RATE0, day: 2, clock: 9 });
 }
 
 addEventListener('pagehide', saveGame);

@@ -726,14 +726,17 @@ const vingtEtUn = {
 };
 
 /* ---------- le coq qui s'envole ---------- */
-const CQ = { phase: 'idle', t0: 0, crash: 1, stake: 0, m: 1, hist: [] };
+// le point de chute n'est connu qu'à la fin : le serveur le garde pour lui pendant le vol
+const CQ = { phase: 'idle', t0: 0, crash: Infinity, stake: 0, m: 1, hist: [], peekT: 0, peeking: false };
 function coqEnd(r) {
+  if (CQ.phase === 'done' || CQ.phase === 'idle') return;
   CQ.phase = 'done';
   C.busy = false;
+  CQ.crash = num(r?.crash) >= 1 ? r.crash : CQ.m;
   CQ.hist.unshift(CQ.crash);
   CQ.hist.length = Math.min(CQ.hist.length, 8);
   if (!r || r.lost) {
-    CQ.m = Math.max(CQ.m, CQ.crash);
+    CQ.m = CQ.crash;
     pay(CQ.stake, 0, `Le coq est tombé à x${mx(CQ.crash.toFixed(2))}. -${fmt(CQ.stake)} €`);
   } else pay(CQ.stake, num(r.gain) / CQ.stake);
 }
@@ -748,9 +751,8 @@ const coq = {
     side.append(el('p', 'fine', 'Un coq gaulois ne vole jamais très longtemps. Mais parfois si.'));
   },
   async play(stake) {
-    const r = await ask({ op: 'coqStart', stake });
-    if (!r || num(r.crash) < 1) return;
-    Object.assign(CQ, { phase: 'fly', t0: performance.now(), crash: r.crash, stake, m: 1 });
+    if (!(await ask({ op: 'coqStart', stake }))) return;
+    Object.assign(CQ, { phase: 'fly', t0: performance.now(), crash: Infinity, stake, m: 1, peekT: 0 });
     C.busy = true;
     say('Il décolle ! Espace pour encaisser.');
     render();
@@ -761,6 +763,13 @@ const coq = {
     const r = await ask({ op: 'coqCash', m: CQ.m });
     coqEnd(r);
   },
+  async peek(t) {
+    CQ.peeking = true;
+    CQ.peekT = t;
+    const r = await ask({ op: 'coqPeek' });
+    CQ.peeking = false;
+    if (r?.lost && CQ.phase === 'fly') coqEnd(r);
+  },
   key(e) {
     if (e.code !== 'Space' || CQ.phase !== 'fly') return false;
     if (!e.repeat) coq.cashOut();
@@ -770,11 +779,9 @@ const coq = {
   abort: () => coq.cashOut(),
   draw() {
     if (CQ.phase === 'fly') {
-      CQ.m = coqMult((performance.now() - CQ.t0) / 1000);
-      if (CQ.m >= CQ.crash) {
-        CQ.m = CQ.crash;
-        coqEnd(null);
-      }
+      const t = performance.now();
+      CQ.m = coqMult((t - CQ.t0) / 1000);
+      if (!CQ.peeking && t - CQ.peekT > 250) coq.peek(t);
     }
     const sky = g.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#1b2a4a');
@@ -979,7 +986,7 @@ const quiz = {
     if (i >= 0) quizAnswer(i);
   },
   abort() {
-    // en partant avant de répondre, on reprend sa mise : la question suivante sera une autre
+    // partir avant de répondre ne rend que la moitié de la mise
     if (QZ.phase !== 'ask') return;
     QZ.phase = 'idle';
     C.busy = false;

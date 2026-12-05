@@ -84,8 +84,12 @@ function bondBuy(pl, { qty }) {
     `${qty} OAT à ${pctRate(S.rate)} achetées. Tu possèdes maintenant un bout de la dette française, félicitations.`,
   );
 }
-function bondSell(pl, { i }) {
-  const b = pl.bonds[i];
+// un lot se désigne par sa place et ce qu'il contient : la liste a pu bouger entre l'écran et le serveur
+// (lot arrivé à échéance, crédit soldé), on reprend alors le lot qui correspond
+const lot = (list, i, same) => (list[i] && same(list[i]) ? list[i] : list.find(same));
+
+function bondSell(pl, { i, qty, rate }) {
+  const b = lot(pl.bonds, i, (o) => o.qty === qty && o.rate === rate);
   if (!b) return lose('Ce lot a déjà été remboursé.');
   const v = r2(bondPrice(b, S.rate) * b.qty),
     gain = r2(v - BOND.face * b.qty);
@@ -139,8 +143,8 @@ function loan(pl, { v, n }) {
     `Prêt accordé : ${euros(v)} à ${pctRate(rate)}, ${n} échéances de ${euros(l.pay)}. Signe ici, ici, et là. Et l'assurance emprunteur ? On verra.`,
   );
 }
-function repay(pl, { i }) {
-  const l = pl.loans[i];
+function repay(pl, { i, amount: sum, rate }) {
+  const l = lot(pl.loans, i, (o) => o.amount === sum && o.rate === rate);
   if (!l) return lose('Ce crédit est déjà soldé.');
   const v = earlyRepay(l);
   if (v > pl.bank) return lose(`Il faut ${euros(v)} sur le compte courant.`);
@@ -153,18 +157,19 @@ function repay(pl, { i }) {
 }
 
 const amount = (v) => Number.isInteger(v) && v > 0 && v <= 1e9;
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const index = (v, max) => Number.isInteger(v) && v >= 0 && v < max;
 // chaque opération : son contrôle d'argument (venu du réseau) et sa fonction
 const OPS = {
   move: [(a) => Object.hasOwn(MOVES, `${a.from}>${a.to}`) && amount(a.v), move],
   trade: [(a) => typeof a.id === 'string' && amount(a.qty) && typeof a.buy === 'boolean', trade],
   bondBuy: [(a) => amount(a.qty) && a.qty <= 1000, bondBuy],
-  bondSell: [(a) => index(a.i, 1000), bondSell],
+  bondSell: [(a) => index(a.i, 1000) && amount(a.qty) && num(a.rate), bondSell],
   avRisk: [(a) => index(a.i, AV.profiles.length), avRisk],
   avIn: [(a) => amount(a.v), avIn],
   avOut: [(a) => amount(a.v), avOut],
   loan: [(a) => amount(a.v) && LOAN.terms.includes(a.n), loan],
-  repay: [(a) => index(a.i, 1000), repay],
+  repay: [(a) => index(a.i, 1000) && amount(a.amount) && num(a.rate), repay],
 };
 
 addActions({

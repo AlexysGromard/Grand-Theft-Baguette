@@ -1,6 +1,7 @@
 // Jeux du casino et du bonneteau : règles et tirages (pur : pas de DOM, testable).
 // La maison rend ~85 % des mises (machines, tiercé) ; la roulette garde ses vraies règles (un seul zéro) ;
 // le bonneteau, lui, est truqué.
+import { rnd } from '../core/utils.js';
 
 /* ---------- roulette française ---------- */
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -22,7 +23,7 @@ const ROULETTE = {
   d3: { l: '3e douzaine', pay: 3, win: (n) => n >= 25 },
   plein: { l: 'Plein', pay: 36, win: (n, pick) => n === pick },
 };
-const spinRoulette = (r = Math.random) => Math.floor(r() * 37);
+const spinRoulette = (r = rnd) => Math.floor(r() * 37);
 const rouletteGain = (bet, n, pick) => (ROULETTE[bet].win(n, pick) ? ROULETTE[bet].pay : 0);
 const rouletteColor = (n) => (n === 0 ? 'vert' : RED.has(n) ? 'rouge' : 'noir');
 
@@ -69,7 +70,7 @@ const SLOTS = {
   },
 };
 const jackpot = (level) => SLOTS[level].pays[5][2];
-function spinSlot(level, r = Math.random) {
+function spinSlot(level, r = rnd) {
   const strip = SLOTS[level].counts.flatMap((c, i) => Array(c).fill(i));
   return [0, 1, 2, 3].map(() => strip[Math.floor(r() * strip.length)]);
 }
@@ -111,7 +112,7 @@ const HORSES = [
 const HOUSE = 0.85;
 const round1 = (v) => Math.floor(v * 10) / 10;
 /** Une course de 8 chevaux : noms, cotes (x1,5 à x80) et probabilités de gagner qui en découlent. */
-function makeRace(r = Math.random) {
+function makeRace(r = rnd) {
   const names = [...HORSES];
   for (let i = names.length - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1));
@@ -124,7 +125,7 @@ function makeRace(r = Math.random) {
   return names.slice(0, 8).map((name, i) => ({ name, odds: odds[i], p: 1 / odds[i] / inv }));
 }
 /** Arrivée complète : chaque place est tirée parmi les chevaux restants, selon leurs chances. */
-function runRace(race, r = Math.random) {
+function runRace(race, r = rnd) {
   const left = race.map((h, i) => i),
     order = [];
   while (left.length) {
@@ -149,7 +150,7 @@ function tierceOdds(race, [a, b, c]) {
 // partie, pour appâter le pigeon. Même en suivant parfaitement : 45 % x2 = 0,9, la maison gagne.
 const BONNETEAU = { pay: 2, cheat: 0.55, swaps: 7 };
 /** Une manche. first : première partie à cette table. Renvoie le départ, les échanges (places) et l'arrivée. */
-function bonneteauRound(first, r = Math.random) {
+function bonneteauRound(first, r = rnd) {
   const start = Math.floor(r() * 3),
     swaps = Array.from({ length: BONNETEAU.swaps }, () => {
       const a = Math.floor(r() * 3);
@@ -163,11 +164,11 @@ function bonneteauRound(first, r = Math.random) {
 
 /* ---------- vingt-et-un (blackjack) : le seul jeu où bien jouer réduit l'avantage de la maison ---------- */
 // cartes = rangs 1 (as) à 13 (roi) ; sabot de 6 jeux
-function newShoe(rnd = Math.random) {
+function newShoe(rand = rnd) {
   const d = [];
   for (let k = 0; k < 24; k++) for (let r = 1; r <= 13; r++) d.push(r);
   for (let i = d.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [d[i], d[j]] = [d[j], d[i]];
   }
   return d;
@@ -298,8 +299,8 @@ const QUIZ = [
   ['Quel est le vrai nom de la Joconde ?', ['Mona Lisa', 'Monique', 'Gioconda Baguetti', 'Josiane'], 0],
 ].map(([q, a, ok]) => ({ q, a, ok }));
 /** Les quatre réponses dans un ordre mélangé ; renvoie aussi l'index de la bonne. */
-function quizShuffle(item, rnd = Math.random) {
-  const order = [0, 1, 2, 3].sort(() => rnd() - 0.5);
+function quizShuffle(item, rand = rnd) {
+  const order = [0, 1, 2, 3].sort(() => rand() - 0.5);
   return { q: item.q, a: order.map((i) => item.a[i]), ok: order.indexOf(item.ok) };
 }
 

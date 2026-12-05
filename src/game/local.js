@@ -115,13 +115,16 @@ function predict(dt) {
 }
 
 // réglage « Impôts prélevés » : la simulation (en ligne, le serveur) le reçoit comme une action du joueur
-let taxAsked = null;
+let taxAsked = null,
+  taxRetry = 0;
 function syncTaxEvery() {
   const want = Number(settings.taxEvery);
-  if (player.taxEvery === want || taxAsked === want) return;
+  if (player.taxEvery === want || taxAsked === want || S.time < taxRetry) return;
   taxAsked = want;
   act('taxEvery', want).then((r) => {
     if (r) player.taxEvery = want;
+    // refusé (mort, arrêté) : on redemande plus tard plutôt qu'à chaque réponse
+    else taxRetry = S.time + 120;
     taxAsked = null;
   });
 }

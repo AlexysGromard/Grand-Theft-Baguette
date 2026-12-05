@@ -65,10 +65,37 @@ describe('actions des joueurs', { timeout: 30_000 }, () => {
     const pl = world.addPlayer();
     at(pl, 'casino');
     pl.money = 100;
-    world.action(pl, 'casino', { op: 'coqStart', stake: 10 });
+    // le point de chute reste sur le serveur pendant le vol
+    expect(world.action(pl, 'casino', { op: 'coqStart', stake: 10 })).toEqual({});
+    expect(world.action(pl, 'casino', { op: 'coqPeek' })).toEqual({});
     const r = world.action(pl, 'casino', { op: 'coqCash', m: 50 });
     expect(r.gain).toBe(0);
     expect(pl.money).toBe(90);
+  });
+
+  it("un lot d'OAT se revend même si la liste a bougé entre-temps", () => {
+    const pl = world.addPlayer();
+    at(pl, 'banque');
+    pl.bank = 1e6;
+    pl.bonds = [
+      { qty: 1, rate: 0.03, age: 0, paid: 0 },
+      { qty: 2, rate: 0.04, age: 0, paid: 0 },
+    ];
+    const b = pl.bonds[1];
+    pl.bonds.shift(); // le premier lot vient d'arriver à échéance
+    const sell = { op: 'bondSell', i: 1, qty: 2, rate: 0.04 };
+    expect(world.action(pl, 'bank', sell).kind).not.toBe('lose');
+    expect(pl.bonds).not.toContain(b);
+    expect(world.action(pl, 'bank', sell).kind).toBe('lose');
+  });
+
+  it('les comptes ne repartent pas à chaque image', async () => {
+    const { personalOf } = await import('../src/net/personal.js');
+    const pl = world.addPlayer();
+    personalOf(pl);
+    pl.fisc.t += 1;
+    pl.av.age += 0.001;
+    expect(personalOf(pl).assets).toBeUndefined();
   });
 
   it('le métro fait payer le ticket et emmène le joueur à la station choisie', () => {

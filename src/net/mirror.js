@@ -334,7 +334,7 @@ function updMirror(now, dt) {
     place(c, t);
     c.vx = c.x - ox;
     c.vy = c.y - oy;
-    c.wheelSpin = (c.wheelSpin || 0) + Math.hypot(c.vx, c.vy) / 3.6;
+    c.fwd = dt > 0 ? (c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a)) / dt : 0;
   }
   for (const p of S.peds) {
     place(p, t);

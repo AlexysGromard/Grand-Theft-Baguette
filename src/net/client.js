@@ -361,9 +361,9 @@ function updRemotes(now, dt) {
         r.car = makeCar(model, s.x, s.y, s.a, s.color || undefined);
         r.car.driver = true;
       }
-      const c = r.car,
-        moved = Math.hypot(s.x - c.x, s.y - c.y);
-      c.wheelSpin = (c.wheelSpin || 0) + moved / 3.6; // roue de rayon ~3.6
+      const c = r.car;
+      // vitesse vers l'avant tirée du déplacement affiché : c'est elle qui fait tourner les roues
+      c.fwd = dt > 0 ? ((s.x - c.x) * Math.cos(c.a) + (s.y - c.y) * Math.sin(c.a)) / dt : 0;
       c.x = s.x;
       c.y = s.y;
       c.a = s.a;

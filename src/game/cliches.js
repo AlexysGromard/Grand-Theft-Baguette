@@ -5,6 +5,7 @@ import { hyp, pick, rnd } from '../core/utils.js';
 import { drink } from '../systems/drunk.js';
 import { ETOILE_C, RO } from '../world/etoile.js';
 import { QUAY_WALKS } from '../world/quais.js';
+import { addActions } from './actions.js';
 import { toast } from './objectives.js';
 
 const MIN = 3600;
@@ -80,5 +81,7 @@ function buyBeer(pl) {
     toast('🍺 Canette tiède à 3 €, en liquide, sans ticket. Pique-nique sur les quais réussi.', pl);
   }
 }
+
+addActions({ beer: { run: (pl) => buyBeer(pl) } });
 
 export { buyBeer, updCliches };

@@ -51,6 +51,8 @@ const AV = ['value', 'paid', 'risk', 'age', 't'];
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
 const pickNums = (o, keys) => Object.fromEntries(keys.map((k) => [k, o?.[k] ?? 0]));
+// compteurs qui avancent à chaque image : arrondis, sinon les biens repartiraient à chaque instantané
+const coarse = (o, k, step) => ({ ...o, [k]: Math.floor(o[k] / step) * step });
 
 /** Comptes, biens et réglages du joueur, tels qu'envoyés quand ils changent. */
 function assetsOf(pl) {
@@ -62,10 +64,10 @@ function assetsOf(pl) {
     patron: pl.patron,
     boulMode: pl.boulMode,
     taxEvery: pl.taxEvery,
-    fisc: { ...pickNums(f, FISC), last: f.last ? pickNums(f.last, NOTICE) : null },
+    fisc: { ...coarse(pickNums(f, FISC), 't', 600), last: f.last ? pickNums(f.last, NOTICE) : null },
     loans: pl.loans.map((l) => ({ ...pickNums(l, LOAN), late: !!l.late })),
-    bonds: pl.bonds.map((b) => pickNums(b, BOND)),
-    av: pickNums(pl.av, AV),
+    bonds: pl.bonds.map((b) => coarse(pickNums(b, BOND), 'age', 0.1)),
+    av: coarse(coarse(pickNums(pl.av, AV), 'age', 0.1), 't', 0.1),
     shares: pl.shares,
     cost: pl.cost,
   };

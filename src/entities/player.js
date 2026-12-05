@@ -4,6 +4,7 @@ import { emit } from '../core/events.js';
 import { S, posOf } from '../core/state.js';
 import { angDiff, clamp, hyp, pick, rand, rnd } from '../core/utils.js';
 import { copsNear, hitPed, makePed, say } from './peds.js';
+import { addActions } from '../game/actions.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
 import {
@@ -461,6 +462,13 @@ function honkPlayer(pl) {
     if (p.type === 'civ' && hyp(p.x - c.x, p.y - c.y) < 120 && rnd() < 0.5)
       say(p, pick(['Oh ça va hein !', 'On se calme !', 'Klaxonne pas !']));
 }
+
+addActions({
+  signal: { ok: (v) => v === -1 || v === 1 || v === 2, run: (pl, v) => toggleSignal(pl, v) },
+  lights: { run: (pl) => toggleLights(pl) },
+  beam: { run: (pl) => toggleBeam(pl) },
+  boulMode: { run: (pl) => cycleBoulMode(pl) },
+});
 
 export {
   AMMO,

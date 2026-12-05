@@ -182,24 +182,32 @@ function bjMove(pl, { move }) {
 }
 
 /*
- * le coq : le point de chute est envoyé pour l'animation. Encaisser se juge au temps écoulé ici : on peut
- * réclamer le multiplicateur atteint (à la marge réseau près), jamais un coq déjà tombé.
+ * le coq : le point de chute reste ici, sinon un écran modifié encaisserait juste avant. Encaisser se juge
+ * au temps écoulé : on peut réclamer le multiplicateur atteint (à la marge réseau près), jamais un coq déjà
+ * tombé. L'écran demande régulièrement si le coq est tombé ; il ne l'apprend qu'une fois la marge passée.
  */
 function coqStart(pl, a) {
   const no = bet(pl, a.stake);
   if (no) return no;
-  const crash = crashPoint(rnd());
-  cas(pl).coq = { t0: now(), crash, stake: a.stake };
-  return { crash };
+  cas(pl).coq = { t0: now(), crash: crashPoint(rnd()), stake: a.stake };
+  return {};
+}
+const coqFallen = (q) => coqMult(Math.max(0, now() - q.t0 - LAG)) >= q.crash;
+function coqPeek(pl) {
+  const c = cas(pl),
+    q = c.coq;
+  if (!q) return { refused: '' };
+  if (!coqFallen(q)) return {};
+  c.coq = null;
+  return { lost: true, crash: q.crash, gain: 0 };
 }
 function coqCash(pl, { m }) {
   const c = cas(pl),
     q = c.coq;
   if (!q) return { refused: '' };
   c.coq = null;
-  const t = now() - q.t0,
-    late = coqMult(Math.max(0, t - LAG)) >= q.crash;
-  if (m >= q.crash || late || m > coqMult(t + LAG)) return { lost: true, crash: q.crash, gain: 0 };
+  if (m >= q.crash || coqFallen(q) || m > coqMult(now() - q.t0 + LAG))
+    return { lost: true, crash: q.crash, gain: 0 };
   return { crash: q.crash, m, gain: pay(pl, q.stake, m) };
 }
 
@@ -243,14 +251,15 @@ function quizAnswer(pl, { i }) {
   const good = i === q.cur.ok && now() - q.t0 <= QUIZ_TIME + LAG;
   return { ok: q.cur.ok, gain: pay(pl, q.stake, good ? QUIZ_PAY : 0) };
 }
-/** En partant avant de répondre, on reprend sa mise : la question suivante sera une autre. */
+/** Partir sans répondre rend la moitié de la mise : sinon on ne répondrait qu'aux questions faciles. */
 function quizQuit(pl) {
   const c = cas(pl),
     q = c.qz;
   if (!q) return { refused: '' };
   c.qz = null;
-  pl.money += q.stake;
-  return {};
+  const back = Math.floor(q.stake / 2);
+  pl.money += back;
+  return { back };
 }
 
 const stake = (v) => Number.isInteger(v) && v >= 1 && v <= 1e9;
@@ -264,6 +273,7 @@ const OPS = {
   bjDeal: ['casino', (a) => stake(a.stake), bjDeal],
   bjMove: ['casino', (a) => ['hit', 'stand', 'double'].includes(a.move), bjMove],
   coqStart: ['casino', (a) => stake(a.stake), coqStart],
+  coqPeek: ['casino', () => true, coqPeek],
   coqCash: ['casino', (a) => typeof a.m === 'number' && a.m >= 1 && a.m < 1e6, coqCash],
   aimStart: ['casino', (a) => stake(a.stake), aimStart],
   aimShoot: ['casino', (a) => typeof a.t === 'number' && a.t >= 0 && a.t < 600, aimShoot],

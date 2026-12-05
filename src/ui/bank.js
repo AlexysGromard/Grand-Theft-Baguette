@@ -429,7 +429,7 @@ function renderWallet() {
 
 /* OAT : on prête à l'État, au taux du jour, pour 30 minutes */
 const buyBonds = (qty) => op({ op: 'bondBuy', qty });
-const sellBonds = (b) => op({ op: 'bondSell', i: player.bonds.indexOf(b) });
+const sellBonds = (b) => op({ op: 'bondSell', i: player.bonds.indexOf(b), qty: b.qty, rate: b.rate });
 function renderOat() {
   const buy = el('div', 'bbtns');
   buy.append(el('span', null, 'Acheter'));
@@ -543,7 +543,7 @@ function renderCredit() {
         `reste ${l.left} échéance${l.left > 1 ? 's' : ''} de ${euros(l.pay)} · clic : rembourser par anticipation (${euros(earlyRepay(l))})`,
         -l.due,
         null,
-        () => op({ op: 'repay', i: player.loans.indexOf(l) }),
+        () => op({ op: 'repay', i: player.loans.indexOf(l), amount: l.amount, rate: l.rate }),
       ),
     );
   body.replaceChildren(
@@ -626,8 +626,9 @@ const shownState = () =>
     player.ldds,
     player.shares,
     player.loans,
-    player.bonds,
-    player.av,
+    // les âges ne comptent qu'à la minute affichée près
+    player.bonds.map((b) => [b.qty, b.rate, b.paid, Math.ceil(BOND.life - b.age)]),
+    { ...player.av, age: Math.floor(player.av.age), t: 0 },
   ]);
 let shown = '';
 on('personal', () => {
