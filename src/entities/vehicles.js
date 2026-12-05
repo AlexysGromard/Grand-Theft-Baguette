@@ -1051,9 +1051,12 @@ const bumper = (c, other) => (c.m.scooter ? c.m.w / 2 - 1.5 : c.m.w / 2 + (other
  * Chocs entre véhicules. Avec `own` (en ligne, dans le navigateur) : seulement ceux de la voiture du joueur,
  * contre les autres qui ne bougent pas (le serveur, qui les fait rouler, décide de la suite).
  */
-function carPairs(own = null) {
-  const cs = S.cars,
-    n = cs.length;
+/**
+ * Chocs entre véhicules. own : en ligne, la voiture que conduit ce navigateur, seule à bouger (les autres
+ * sont des obstacles fixes) ; cs : les véhicules à prendre en compte (en ligne, avec ceux des autres joueurs).
+ */
+function carPairs(own = null, cs = S.cars) {
+  const n = cs.length;
   const fixed = (c) => c.ai || (own && c !== own);
   for (let i = 0; i < n; i++) {
     const a = cs[i];
@@ -1128,11 +1131,57 @@ function ramCop(pl, o) {
   addWanted(pl, 1, "Refus d'obtempérer !");
   pl.ramCd = 120;
 }
+// rayon de contact entre un joueur à pied et l'axe d'une voiture : sa demi-largeur, plus le corps
+const BODY = 7;
+/** Contact entre le joueur à pied `pl` et la voiture `c` : point de l'axe le plus proche et normale, ou null. */
+function carContact(pl, c) {
+  const reach = c.m.l / 2 + BODY + 8; // un bus fait 170 de long : on ne l'ignore pas à 70 de son centre
+  if (Math.abs(pl.x - c.x) > reach || Math.abs(pl.y - c.y) > reach) return null;
+  const fx = Math.cos(c.a),
+    fy = Math.sin(c.a),
+    off = c.m.l / 2 - c.m.w / 2,
+    rad = c.m.w / 2 + BODY,
+    q = closestOnSeg(pl.x, pl.y, c.x + fx * off, c.y + fy * off, c.x - fx * off, c.y - fy * off),
+    dx = pl.x - q[0],
+    dy = pl.y - q[1],
+    d = hyp(dx, dy);
+  if (d >= rad) return null;
+  // pile sur l'axe : on sort par le flanc
+  return d ? { q, nx: dx / d, ny: dy / d, rad } : { q, nx: -fy, ny: fx, rad };
+}
+/** Remet le joueur à pied au bord de la voiture touchée, sans le faire entrer dans un mur. */
+function pushOut(pl, hit) {
+  pl.x = hit.q[0] + hit.nx * hit.rad;
+  pl.y = hit.q[1] + hit.ny * hit.rad;
+  collideCircle(pl, 0, 0, 8);
+}
+/** Une voiture, même garée ou en épave, ne se traverse pas à pied (en ligne, le navigateur l'applique lui-même). */
+function pushOutOfCars(pl, cars) {
+  if (pl.car) return;
+  for (const c of cars) {
+    const hit = carContact(pl, c);
+    if (hit) pushOut(pl, hit);
+  }
+}
 function carPeds() {
   for (const c of S.cars) {
+    const sp = hyp(c.vx, c.vy);
+    // les joueurs à pied : renversés par une voiture rapide, sinon poussés sur le côté (une épave aussi)
+    for (const pl of S.players) {
+      if (pl.car || pl.over) continue;
+      const hit = carContact(pl, c);
+      if (!hit) continue;
+      if (!c.wreck && sp > 2.2 && !c.ai && pl.hitCd <= 0) {
+        hurtPlayer(pl, sp * 5, false, c.player || null);
+        pl.kx = c.vx * 1.2;
+        pl.ky = c.vy * 1.2;
+        pl.hitCd = 30;
+        popText(pl.x, pl.y - 16, 'OUCH !', '#ff6b6b');
+      }
+      pushOut(pl, hit);
+    }
     if (c.wreck) continue;
-    const sp = hyp(c.vx, c.vy),
-      fx = Math.cos(c.a),
+    const fx = Math.cos(c.a),
       fy = Math.sin(c.a),
       off = c.m.l / 2 - c.m.w / 2;
     const ax = c.x + fx * off,
@@ -1172,27 +1221,6 @@ function carPeds() {
           p.x = q[0] + (dx / n) * rad;
           p.y = q[1] + (dy / n) * rad;
         }
-      }
-    }
-    // les joueurs à pied : renversés par une voiture rapide, sinon poussés sur le côté
-    for (const pl of S.players) {
-      if (pl.car || pl.over) continue;
-      if (Math.abs(pl.x - c.x) > 70 || Math.abs(pl.y - c.y) > 70) continue;
-      const q = closestOnSeg(pl.x, pl.y, ax, ay, bx, by),
-        dx = pl.x - q[0],
-        dy = pl.y - q[1],
-        d = hyp(dx, dy);
-      if (d < rad + 1) {
-        if (sp > 2.2 && !c.ai && pl.hitCd <= 0) {
-          hurtPlayer(pl, sp * 5, false, c.player || null);
-          pl.kx = c.vx * 1.2;
-          pl.ky = c.vy * 1.2;
-          pl.hitCd = 30;
-          popText(pl.x, pl.y - 16, 'OUCH !', '#ff6b6b');
-        }
-        const n = d || 1;
-        pl.x = q[0] + (dx / n) * (rad + 1);
-        pl.y = q[1] + (dy / n) * (rad + 1);
       }
     }
   }
@@ -1683,6 +1711,7 @@ export {
   carDamage,
   carFx,
   carPairs,
+  pushOutOfCars,
   carPeds,
   makeCar,
   spawnRingCar,
