@@ -15,7 +15,7 @@ import { stationName } from '../audio/radio.js';
 import { isThirdPerson, view } from '../game/view.js';
 import { isLocked, lockUnavailable } from '../ui/pointer.js';
 import { boatHint } from '../systems/boats.js';
-import { killFeed, nearRemoteDriver } from '../net/client.js';
+import { FEED_MS, killFeed, nearRemoteDriver } from '../net/client.js';
 
 function bar(x, y, w, h, v, c) {
   ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -27,16 +27,17 @@ function bar(x, y, w, h, v, c) {
 }
 /** En ligne : les dernières éliminations, en haut à droite sous l'arme et le permis. */
 function drawKillFeed(pad) {
-  const list = killFeed(performance.now());
+  const now = performance.now(),
+    list = killFeed(now);
   if (!list.length) return;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
   ctx.font = '600 13px system-ui';
   list.forEach((k, i) => {
-    const age = performance.now() - k.t,
+    const age = now - k.t,
       w = ctx.measureText(k.s).width + 20,
       y = pad + 172 + i * 26;
-    ctx.globalAlpha = Math.min(1, (8000 - age) / 600);
+    ctx.globalAlpha = Math.min(1, (FEED_MS - age) / 600);
     ctx.fillStyle = 'rgba(60,10,10,.72)';
     rrPath(W - pad - w, y, w, 22, 6);
     ctx.fill();

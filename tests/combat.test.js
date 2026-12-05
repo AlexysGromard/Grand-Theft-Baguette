@@ -198,6 +198,26 @@ describe('combat entre joueurs', { timeout: 30_000 }, () => {
     expect(world.takeKills()).toEqual([['Alice', 'Bob', 'car']]);
   });
 
+  it('une voiture qui explose tue son conducteur au compte de celui qui l a abîmée, s il y a peu', async () => {
+    const { makeCar, carDamage } = await import('../src/entities/vehicles.js');
+    for (const [ago, credited] of [
+      [60, true],
+      [3000, false],
+    ]) {
+      const { a, b } = duel(300);
+      const car = makeCar('clio', b.x, b.y, 0);
+      S.cars.push(car);
+      world.carAction(b, true);
+      Object.assign(car, { lastHitBy: a, lastHitT: S.time - ago });
+      b.hp = 5;
+      carDamage(car, 40);
+      expect(b.over?.type).toBe('dead');
+      expect(world.takeKills().length).toBe(credited ? 1 : 0);
+      world.removePlayer(a);
+      world.removePlayer(b);
+    }
+  });
+
   it('on sort un autre joueur de sa voiture et on part avec, son navigateur l apprend', async () => {
     const { makeCar } = await import('../src/entities/vehicles.js');
     const { a, b } = duel(30);

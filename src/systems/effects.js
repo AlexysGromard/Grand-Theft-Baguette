@@ -68,6 +68,7 @@ function updBullets(dt) {
             if (c.ai) wake(c);
             if (b.by) {
               c.lastHitBy = b.by;
+              c.lastHitT = S.time;
               if (c.cop && b.by.lawHitCd <= 0) {
                 addWanted(b.by, 1, 'Tirs sur un véhicule de police !');
                 b.by.lawHitCd = 60;

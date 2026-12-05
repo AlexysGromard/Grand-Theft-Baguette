@@ -225,7 +225,7 @@ function applyFx(f) {
   const { x, y } = f;
   switch (f.kind) {
     case 'bullet':
-      S.bullets.push({ x, y, vx: f.vx, vy: f.vy, life: f.life, owner: f.owner, dmg: 0 });
+      S.bullets.push({ x, y, x0: x, y0: y, vx: f.vx, vy: f.vy, life: f.life, owner: f.owner, dmg: 0 });
       break;
     case 'text':
       popText(x, y, f.s, f.c, f.size);
@@ -256,6 +256,9 @@ function applyFx(f) {
  * Une balle s'arrête sur un mur, une voiture, un passant ou un autre joueur à pied (`bodies`) pour ne pas
  * traverser ce qu'elle a touché là-bas.
  */
+// un joueur est affiché un peu dans le passé : s'il recule en tirant, sa balle part de derrière lui à l'écran
+// et ne doit pas s'arrêter sur lui
+const OWN_SHOT = 30;
 function updEffects(dt, bodies = []) {
   for (const b of S.bullets) {
     for (let st = 0; st < 2 && b.life > 0; st++) {
@@ -266,7 +269,7 @@ function updEffects(dt, bodies = []) {
         sparks(b.x, b.y, 2);
       } else if (
         S.peds.some((p) => p.state !== 'dead' && hyp(p.x - b.x, p.y - b.y) < 10) ||
-        bodies.some((p) => hyp(p.x - b.x, p.y - b.y) < 10)
+        (hyp(b.x - b.x0, b.y - b.y0) > OWN_SHOT && bodies.some((p) => hyp(p.x - b.x, p.y - b.y) < 10))
       )
         b.life = 0;
       else if (

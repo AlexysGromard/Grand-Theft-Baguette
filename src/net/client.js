@@ -145,7 +145,8 @@ async function connect(token) {
   });
   // élimination d'un joueur par un autre : [tueur, victime, arme]
   r.onMessage('k', (m) => {
-    if (!Array.isArray(m) || !m.slice(0, 3).every((v) => typeof v === 'string' && v.length <= 40)) return;
+    if (!Array.isArray(m) || m.length !== 3 || !m.every((v) => typeof v === 'string' && v.length <= 40))
+      return;
     const [killer, victim, how] = m;
     const icon = how === 'car' ? '🚗' : WEAP.includes(how) ? WLABEL[how].split(' ')[0] : '💀';
     feed.push({ s: `${killer}  ${icon}  ${victim}`, t: performance.now() });
@@ -423,6 +424,7 @@ function nearRemoteDriver() {
 }
 
 export {
+  FEED_MS,
   isOnline,
   joinOnline,
   killFeed,

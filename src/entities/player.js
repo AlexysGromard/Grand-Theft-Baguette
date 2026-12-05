@@ -206,7 +206,7 @@ function tryFire(pl) {
         dx = q.x - pl.x,
         dy = q.y - pl.y,
         d = hyp(dx, dy);
-      if (d < reach + 2 && d > 0 && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
+      if (d < reach && d > 0 && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
         hurtPlayer(o, def.melee, false, pl);
         hit = true;
         popText(q.x, q.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
