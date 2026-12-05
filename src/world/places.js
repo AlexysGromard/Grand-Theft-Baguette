@@ -124,7 +124,7 @@ const SHOPS = [
     ['impots', 'Ministère des Finances (Bercy)', 3, 6, 'W'],
     ['impots', 'Centre des Finances Publiques du 13e', 9, 9, 'S'],
     ['services', 'Maison France Services', 6, 3, 'N'],
-    ['services', 'Maison France Services (Nation)', 8, 5, 'W'],
+    ['services', 'Maison France Services (Nation)', 6, 4, 'E'], // en face de la place de la Nation
     ['offshore', 'Cabinet « Optimisation & Discrétion »', 0, 2, 'E'],
   ].map(([kind, name, bx, by, side]) => ({ kind, name, bx, by, side, off: 0.5 })),
 ];

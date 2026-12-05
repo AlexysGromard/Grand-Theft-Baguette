@@ -616,7 +616,24 @@ function refresh() {
   if (B.tab === 'bourse') refreshBourse();
   else if (document.activeElement?.tagName !== 'INPUT') render();
 }
-// argent ou placements changés par le serveur : l'écran ouvert suit
-on('personal', () => B.open && refresh());
+// argent ou placements changés par le serveur (à chaque instantané) : l'écran ouvert suit, seulement s'ils
+// ont changé, sinon les boutons recréés sous la souris clignoteraient
+const shownState = () =>
+  JSON.stringify([
+    player.money,
+    player.bank,
+    player.livret,
+    player.ldds,
+    player.shares,
+    player.loans,
+    player.bonds,
+    player.av,
+  ]);
+let shown = '';
+on('personal', () => {
+  if (!B.open || shownState() === shown) return;
+  shown = shownState();
+  refresh();
+});
 
 export { bankOpen, closeBank, openBank, updBank };

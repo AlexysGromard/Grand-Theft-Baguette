@@ -322,14 +322,6 @@ describe('dégâts', () => {
 });
 
 describe('glisse', () => {
-  it('lancée, la voiture fait un demi-tour au frein à main', () => {
-    const c = makeTestCar({ l: 40 });
-    run(c, 120, 1);
-    run(c, 60, 0, 1, true); // une seconde
-    expect(Math.abs(c.a)).toBeGreaterThan(Math.PI * 0.8);
-    expect(Math.abs(c.a)).toBeLessThan(Math.PI * 1.4);
-  });
-
   it('sans frein à main, la même manoeuvre ne fait pas de tête-à-queue', () => {
     const c = makeTestCar({ l: 40 });
     run(c, 120, 1);

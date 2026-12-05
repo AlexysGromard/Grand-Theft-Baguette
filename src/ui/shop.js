@@ -156,6 +156,7 @@ function statsOf(it, kind) {
   return kind === 'armurerie' && it.own && WDEF[it.own] ? weaponStats(it.own) : null;
 }
 function renderShop() {
+  shown = shownState();
   const sh = S.shop,
     { tabs, tab, list } = shelf();
   document.getElementById('sname').textContent = sh.name;
@@ -242,8 +243,26 @@ function buy(i) {
   else answer(purchase(player, S.shop, e.at, e.it.l));
 }
 on('shopAnswer', answer);
-// argent, voiture ou livraison changés par le serveur : la boutique ouverte suit
-on('personal', () => S.shop && renderShop());
+// ce que la boutique affiche du joueur : si rien n'a changé, on ne recrée pas les boutons (le survol clignoterait)
+const shownState = () =>
+  JSON.stringify([
+    player.money,
+    player.car && resale(player.car),
+    !!player.job,
+    player.owned,
+    player.ammo,
+    player.cars,
+    player.homes,
+    player.look,
+    player.permis,
+    player.fisc,
+    player.drunk.alc > 0,
+  ]);
+let shown = '';
+// argent, voiture ou livraison changés par le serveur (à chaque instantané) : la boutique ouverte suit
+on('personal', () => {
+  if (S.shop && shownState() !== shown) renderShop();
+});
 function closeShop() {
   S.shop = null;
   shopEl.classList.add('hidden');

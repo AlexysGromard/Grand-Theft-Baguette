@@ -24,9 +24,6 @@ const TUNE = {
   brakeGrip: 0.8, // freiner allège l'arrière
   throttleGrip: 1.05,
   handbrakeGrip: 0.035,
-  hbYaw: 1.9, // rotation au frein à main (x braquage du modèle) : un demi-tour en un peu plus d'une demi-seconde
-  slideYawK: 0.1, // inertie de la rotation en glisse (plus petit = la voiture continue de tourner)
-  driftGrip: 0.72, // en glisse, accélérer fait encore décrocher l'arrière (drift)
   align: 0.05, // la voiture se remet dans l'axe de sa trajectoire quand on ne braque pas
   sickFrom: 60, // en dessous de cet état (sur 100), le moteur perd de la puissance
   pullFrom: 50, // en dessous, la voiture tire d'un côté
@@ -85,7 +82,6 @@ function carPhysics(c, thr, steer, hb, dt, lift = false) {
     c.hb = true;
     c.brake = true;
     c.wheelie = 0;
-    c.av = 0;
     return;
   }
   // au lâcher du frein à main, le burn se transforme en départ canon
@@ -107,18 +103,9 @@ function carPhysics(c, thr, steer, hb, dt, lift = false) {
   const lowK = clamp(f0 / TUNE.lowSpeed, -1, 1);
   const yawMax = (TUNE.latG * m.grip) / Math.max(Math.abs(f0), 0.1);
   const yaw = Math.min(m.turn * Math.abs(lowK), yawMax) * Math.sign(lowK);
-  // frein à main : l'arrière décroche, la voiture pivote bien plus que ce que les pneus permettraient
-  // (demi-tour au frein à main). La rotation a de l'inertie en glisse : une voiture lancée en travers
-  // continue de tourner, il faut contre-braquer pour la tenir.
-  // en travers, la vitesse vers l'avant tombe à zéro : la rotation suit la vitesse totale
-  const l0 = -c.vx * Math.sin(c.a) + c.vy * Math.cos(c.a),
-    back = f0 < 0 && -f0 > 2 * Math.abs(l0) && Math.abs(c.av || 0) < 0.02 ? -1 : 1, // marche arrière, pas une toupie
-    yawHb = m.turn * TUNE.hbYaw * clamp(Math.hypot(c.vx, c.vy) / TUNE.lowSpeed, 0, 1) * back;
-  // une voiture abîmée tire d'un côté (jusqu'à ~1/5 du braquage), sans devenir inconduisible
-  const yawT = (steer + dmg.pull * 0.2) * (hb ? yawHb : yaw) * Math.max(0.1, frontGrip),
-    sliding = hb || Math.abs(c.lat || 0) > TUNE.slipStart * 2;
-  c.av = (c.av || 0) + (yawT - (c.av || 0)) * Math.min(1, (sliding ? TUNE.slideYawK : 0.6) * dt);
-  c.a += c.av * dt;
+  // une voiture abîmée tire d'un côté (jusqu'à ~1/5 du braquage), sans devenir inconduisible ; une moto
+  // en wheeling ne dirige presque plus
+  c.a += (steer + dmg.pull * 0.2) * yaw * dt * (hb ? 1.6 : 1) * Math.max(0.1, frontGrip);
 
   const fx = Math.cos(c.a),
     fy = Math.sin(c.a);
@@ -171,7 +158,7 @@ function carPhysics(c, thr, steer, hb, dt, lift = false) {
   // adhérence latérale : les pneus tiennent, puis décrochent progressivement au-delà d'une limite
   let grip = m.grip * (1 - (1 - TUNE.slideGrip) * smooth(TUNE.slipStart, TUNE.slipFull, Math.abs(lat)));
   if (c.brake && !hb) grip *= TUNE.brakeGrip;
-  else if (thr > 0) grip *= Math.abs(lat) > TUNE.slipStart * 2 ? TUNE.driftGrip : TUNE.throttleGrip;
+  else if (thr > 0) grip *= TUNE.throttleGrip;
   if (hb) grip = TUNE.handbrakeGrip;
   lat *= Math.pow(1 - Math.min(grip, 0.9), dt);
 

@@ -109,10 +109,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && player.car && S.running) view.lookBack = true; // regarder derrière (maintenu)
   if (e.code === 'KeyH' && player.car && S.running) honkPlayer(player);
   if (player.car && S.running && !S.over) {
-    // touches physiques (libellés AZERTY) : A clignotant droit, E gauche, T warnings, X phares, W pleins phares.
+    // touches physiques (libellés AZERTY) : A clignotant gauche, E droit, T warnings, X phares, W pleins phares.
     // Près d'une boutique, E garde son rôle : entrer.
-    if (e.code === 'KeyQ') act('signal', 1);
-    if (e.code === 'KeyE' && !nearDoor(player)) act('signal', -1);
+    if (e.code === 'KeyQ') act('signal', -1);
+    if (e.code === 'KeyE' && !nearDoor(player)) act('signal', 1);
     if (e.code === 'KeyT') act('signal', 2);
     if (e.code === 'KeyX') act('lights');
     if (e.code === 'KeyZ') act('beam');

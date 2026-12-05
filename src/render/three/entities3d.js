@@ -1,7 +1,8 @@
 // Modèles 3D dynamiques (voitures, piétons, effets) et synchro avec l'état du jeu.
 import * as T from 'three';
 import { M, S, player } from '../../core/state.js';
-import { PI, hyp, shade } from '../../core/utils.js';
+import { PI, clamp, hyp, shade } from '../../core/utils.js';
+import { BODY } from '../../entities/carPhysics.js';
 import { nearDoor } from '../../entities/player.js';
 import { shopRings, waterTex } from './city3d.js';
 import { SHOPS } from '../../world/places.js';
@@ -1067,6 +1068,7 @@ function drawCar(c, blink, night) {
   _bodyBase.multiplyMatrices(_base, _body);
   const sig = signalLit(c) ? c.sig : 0,
     lit = lightsOn(c);
+  spinWheels(c);
   for (const part of c.__parts) {
     if (part.wheel) {
       POOL[part.pool].push(_world.multiplyMatrices(_base, wheelMatrix(c, part)), part.color);
@@ -1091,11 +1093,21 @@ const AXLE = 3.6,
   _unpivot = new T.Matrix4(),
   _wheel = new T.Matrix4(),
   _off = new T.Vector3();
+/**
+ * Rotation affichée des roues, depuis la vitesse et le temps écoulé depuis la dernière image. La barre
+ * d'enjoliveur a deux bouts identiques : au-delà d'un quart de tour par image, l'oeil la voit tourner à
+ * l'envers ou s'arrêter (effet stroboscopique). On plafonne donc la rotation par image affichée.
+ */
+function spinWheels(c) {
+  const step = (S.time - (c.spinT ?? S.time)) * (c.burn ? 2.5 : c.fwd || 0);
+  c.spinT = S.time;
+  c.spinShown = ((c.spinShown || 0) + clamp(step / BODY.wheelR, -1.2, 1.2)) % (PI * 2);
+}
 /** Matrice locale d'une roue (pneu ou barre d'enjoliveur) : braquage pour l'avant, rotation selon la vitesse. */
 function wheelMatrix(c, part) {
   const w = part.wheel,
     steer = w.front ? -(c.wheelSteer || 0) : 0, // rotation positive autour de y = vers la gauche de la voiture
-    spin = -(c.wheelSpin || 0);
+    spin = -(c.spinShown || 0);
   _e.set(PI / 2, steer, spin, 'YZX');
   _q.setFromEuler(_e);
   const k = w.k || 1;
