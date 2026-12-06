@@ -383,8 +383,12 @@ function updRemotes(now, dt) {
       if (!r.car || r.car.model !== model || (s.color && r.car.color !== s.color)) {
         r.car = makeCar(model, s.x, s.y, s.a, s.color || undefined);
         r.car.driver = true;
+        r.car.mirrored = true; // ses dégâts sont comptés par le serveur, pas ici (voir carDamage)
       }
       const c = r.car;
+      // vitesse affichée : un choc contre cette voiture tient compte de son élan
+      c.vx = dt > 0 ? (s.x - c.x) / dt : 0;
+      c.vy = dt > 0 ? (s.y - c.y) / dt : 0;
       // vitesse vers l'avant tirée du déplacement affiché : c'est elle qui fait tourner les roues
       c.fwd = dt > 0 ? ((s.x - c.x) * Math.cos(c.a) + (s.y - c.y) * Math.sin(c.a)) / dt : 0;
       c.x = s.x;
@@ -412,6 +416,13 @@ function remoteBodies() {
   return out;
 }
 
+/** Voitures des autres joueurs, telles qu'affichées : des obstacles pour nos pas et notre voiture. */
+function remoteCars() {
+  const out = [];
+  for (const r of remotes.values()) if (r.car && r.view?.car) out.push(r.car);
+  return out;
+}
+
 /** Joueur distant dont on peut prendre la voiture (assez près et presque arrêtée), ou null. */
 function nearRemoteDriver() {
   if (player.car || S.over) return null;
@@ -430,6 +441,7 @@ export {
   killFeed,
   nearRemoteDriver,
   remoteBodies,
+  remoteCars,
   remotes,
   requestAction,
   requestBuy,

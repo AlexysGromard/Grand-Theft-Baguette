@@ -13,9 +13,9 @@ import { updGps } from './gps.js';
 import { updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
 import { MELEE_CD, walk } from '../entities/player.js';
-import { carPairs, updCar } from '../entities/vehicles.js';
+import { carPairs, pushOutOfCars, updCar } from '../entities/vehicles.js';
 import { updEffects } from '../net/mirror.js';
-import { remoteBodies } from '../net/client.js';
+import { remoteBodies, remoteCars } from '../net/client.js';
 import { updBoats } from '../systems/boats.js';
 import { updDebris, updParts } from '../systems/effects.js';
 import { updPigeons } from '../systems/pigeons.js';
@@ -100,10 +100,15 @@ function predict(dt) {
       player.cd = MELEE_CD[player.weapon];
       player.swing = 10;
     }
-    if (!player.car) walk(player, dt);
-    else {
+    // les voitures des autres joueurs ne sont pas dans S.cars (dessinées à part) : obstacles en plus
+    const others = remoteCars();
+    if (!player.car) {
+      walk(player, dt);
+      pushOutOfCars(player, S.cars);
+      pushOutOfCars(player, others);
+    } else {
       updCar(player.car, dt);
-      carPairs(player.car);
+      carPairs(player.car, others);
     }
   }
   updPigeons(dt);
