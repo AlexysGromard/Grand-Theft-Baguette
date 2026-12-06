@@ -3,6 +3,7 @@ import { DPR, H, W, ctx } from '../core/canvas.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
 import { BOUL_LABEL, WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
+import { portalOf } from '../systems/cathedral.js';
 import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
@@ -80,6 +81,12 @@ function drawCrosshair() {
 
 function drawHUD() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (S.fadeT > 0) {
+    // passage du portail de Notre-Dame
+    ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.fadeT * 1.4)})`;
+    ctx.fillRect(0, 0, W, H);
+    S.fadeT -= 0.025;
+  }
   if (S.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${S.flash * 0.85})`;
     ctx.fillRect(0, 0, W, H);
@@ -314,11 +321,13 @@ function drawHUD() {
     else if (c.burn) hint = '🔥 Burn ! Lâche Espace pour un départ canon';
     else if (c.wheelieT > 30) hint = `🏍️ Wheeling ! ${(c.wheelieT / 60).toFixed(1)} s`;
   } else if (!S.over) {
-    const d = nearDoor(player);
+    const d = nearDoor(player),
+      portal = !d && portalOf(player);
     if (d)
       hint =
         (d.kind === 'bonneteau' ? 'E - Jouer : ' : d.kind === 'metro' ? 'E - Prendre le ' : 'E - Entrer : ') +
         d.name;
+    else if (portal) hint = portal === 'in' ? 'E - Entrer dans Notre-Dame' : 'E - Sortir sur le parvis';
     else {
       const c = nearCar(player),
         r = !c && nearRemoteDriver();

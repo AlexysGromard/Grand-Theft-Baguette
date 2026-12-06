@@ -6,7 +6,7 @@ import { MODELS } from '../entities/vehicles.js';
 const SNAP_HZ = 15;
 const VIEW = 1400; // rayon envoyé autour du joueur (l'écran en montre ~950)
 const PED_TYPES = ['civ', 'manif', 'crs', 'cop', 'raid', 'mil'];
-const PED_STATES = ['walk', 'knock', 'dead', 'flee', 'return', 'march', 'hold', 'chase', 'cower'];
+const PED_STATES = ['walk', 'knock', 'dead', 'flee', 'return', 'march', 'hold', 'chase', 'cower', 'sit'];
 // gestes d'un passant : arme levée, sursaut d'un coup léger
 const AIMING = 1,
   FLINCHING = 2;

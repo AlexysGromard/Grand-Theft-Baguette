@@ -39,6 +39,7 @@ import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
 import { ARMY_AFTER, DISPATCH, HEAT_STARS, SEARCH_AFTER, UNITS, searchTime } from '../systems/wanted.js';
 import { HOURS_PER_FRAME } from '../systems/daynight.js';
 import { updDangers } from '../systems/danger.js';
+import { bells, updCathedral } from '../systems/cathedral.js';
 import { declare, updTaxes } from './taxes.js';
 import { updAccounts, updMarket } from './finance.js';
 import { updEvents } from './events.js';
@@ -589,6 +590,8 @@ function update(dt) {
     }
   }
   population(dt);
+  updCathedral(dt);
+  bells();
   cleanup();
   for (const pl of S.players) updPersonal(pl, dt);
 }

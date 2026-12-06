@@ -1122,7 +1122,8 @@ function wheelMatrix(c, part) {
 /** Place les pièces d'un piéton (ou du joueur), avec la marche et le coup de poing. */
 /**
  * Un personnage. pose : hold, l'objet qui garde l'état de l'animation d'une image à l'autre (o est parfois
- * recréé à chaque image) ; flinch, sursaut d'un coup léger (0 à 1) ; crouch, recroquevillé.
+ * recréé à chaque image) ; flinch, sursaut d'un coup léger (0 à 1) ; crouch, recroquevillé ; sit, assis (sur une
+ * chaise de Notre-Dame : les hanches à hauteur d'assise, les jambes vers l'avant).
  */
 function drawPed(o, parts, t, moving, down, armSwing = 0, pose = NO_POSE) {
   const h = pose.hold || o;
@@ -1135,12 +1136,17 @@ function drawPed(o, parts, t, moving, down, armSwing = 0, pose = NO_POSE) {
   _q.setFromEuler(_e.set(0, -o.a, -(PI / 2) * fall - flinch * 0.35));
   const k = o.size || 1;
   const gy = o.boat ? deckY(o.boat) : groundY(o.x, o.y, o.low); // quais bas, pont d'un bateau
-  _base.compose(_p.set(o.x, 2.6 * fall + gy, o.y), _q, _s.set(k, pose.crouch ? k * 0.68 : k, k));
-  const sw = moving && fall < 0.5 ? Math.sin(t * 0.35) * 0.6 : 0;
+  _base.compose(
+    _p.set(o.x, 2.6 * fall + gy - (pose.sit ? 1.5 * k : 0), o.y),
+    _q,
+    _s.set(k, pose.crouch ? k * 0.68 : k, k),
+  );
+  const sw = moving && fall < 0.5 ? Math.sin(t * 0.35) * 0.6 : 0,
+    sit = pose.sit && fall < 0.5;
   for (const part of parts) {
     if (part.leg) {
       // pivot de la hanche, puis la jambe
-      local(0, 8, part.leg * 2.4, 1, 1, 1, 0, part.leg < 0 ? sw : -sw, _pivot);
+      local(0, 8, part.leg * 2.4, 1, 1, 1, 0, sit ? 1.45 : part.leg < 0 ? sw : -sw, _pivot);
       _world.multiplyMatrices(_base, _pivot).multiply(part.m);
     } else if (part.arm && armSwing && fall < 0.5) {
       // le bras tourne autour de l'épaule (y = 16.5), vers l'avant : il pend de 4 sous le pivot
@@ -1389,6 +1395,7 @@ function sync3D() {
     drawPed(p, p.__parts, p.t, p.moving, down, p.aim ? AIM_ARM : 0, {
       flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
       crouch: p.state === 'cower',
+      sit: p.state === 'sit',
     });
     if (p.sign && p.state === 'march') {
       // panneau de manif : sprite à part (texte différent pour chacun)

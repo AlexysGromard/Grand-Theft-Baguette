@@ -153,6 +153,16 @@ on('vehicleChange', (pl, fromYaw) => {
 on('shop', (shop, pl) => {
   if (pl === player) openShop(shop);
 });
+// portail de Notre-Dame : la simulation (en ligne, le serveur) fait passer le joueur, puis fondu au noir
+on('cathedral', async (pl) => {
+  if (pl !== player || S.fadeT > 0) return;
+  const r = await act('cathedral');
+  if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.y)) return;
+  player.x = cam.x = r.x;
+  player.y = cam.y = r.y;
+  if (Number.isFinite(r.a)) player.a = view.yaw = r.a;
+  S.fadeT = 1;
+});
 // mort ou arrestation : il faudra recliquer pour tirer
 on('playerDown', (pl) => {
   if (pl === player) mouse.down = false;

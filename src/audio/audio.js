@@ -5,6 +5,7 @@ import { settings } from '../core/settings.js';
 import { hyp } from '../core/utils.js';
 import { createEngine } from './engineSound.js';
 import { updEngine } from '../entities/carPhysics.js';
+import { inCathedral } from '../world/notredame.js';
 
 /* ================= AUDIO ================= */
 let AC = null,
@@ -13,13 +14,30 @@ let AC = null,
   sirenG,
   engine,
   voices = [],
-  NBUF;
+  NBUF,
+  revG, // part de réverbération (forte sous les voûtes de Notre-Dame)
+  conv,
+  convOn = false,
+  murmurG;
 function initAudio() {
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     MG = AC.createGain();
     MG.gain.value = S.muted ? 0 : settings.volume;
     MG.connect(AC.destination);
+    // réverbération : réponse impulsionnelle synthétique, bruit qui décroît en ~6 s (une nef de 130 m)
+    const len = AC.sampleRate * 6,
+      ir = AC.createBuffer(2, len, AC.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+    }
+    conv = AC.createConvolver();
+    conv.buffer = ir;
+    revG = AC.createGain();
+    revG.gain.value = 0;
+    conv.connect(revG);
+    revG.connect(AC.destination);
     NBUF = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
     const d = NBUF.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -34,6 +52,20 @@ function initAudio() {
     f.connect(sirenG);
     sirenG.connect(MG);
     sirenO.start();
+    // rumeur des visiteurs, seulement dans la cathédrale
+    const mur = AC.createBufferSource(),
+      bp = AC.createBiquadFilter();
+    mur.buffer = NBUF;
+    mur.loop = true;
+    bp.type = 'bandpass';
+    bp.frequency.value = 420;
+    bp.Q.value = 0.8;
+    murmurG = AC.createGain();
+    murmurG.gain.value = 0;
+    mur.connect(bp);
+    bp.connect(murmurG);
+    murmurG.connect(MG);
+    mur.start();
     engine = createEngine(AC, MG, NBUF, () => {
       sfxNoise(0.07, 0.16, 700);
       sfxBeep(70, 0.06, 'square', 0.06, 40);
@@ -210,10 +242,96 @@ function sfxHonk(v) {
   }, 220);
 }
 
+// grand orgue : quelques accords tenus, jeux de fond (scie douce et triangle à l'octave), attaque lente
+const ORGAN = [
+  [
+    [55, 82.4, 110, 138.6, 164.8],
+    [49, 73.4, 98, 123.5, 146.8],
+    [61.7, 92.5, 123.5, 155.6, 185],
+  ],
+  [
+    [43.7, 65.4, 87.3, 110, 130.8],
+    [49, 73.4, 98, 116.5, 146.8],
+    [55, 82.4, 110, 130.8, 164.8],
+  ],
+  [
+    [65.4, 98, 130.8, 164.8, 196],
+    [58.3, 87.3, 116.5, 146.8, 174.6],
+    [49, 73.4, 98, 123.5, 146.8],
+    [65.4, 98, 130.8, 164.8, 196],
+  ],
+];
+function sfxOrgan(k = 0) {
+  if (!AC) return;
+  const piece = ORGAN[Math.abs(k) % ORGAN.length],
+    t0 = AC.currentTime,
+    step = 2.6,
+    lp = AC.createBiquadFilter(),
+    out = AC.createGain();
+  lp.type = 'lowpass';
+  lp.frequency.value = 1300;
+  out.gain.value = 0.05;
+  lp.connect(out);
+  out.connect(MG);
+  piece.forEach((chord, i) => {
+    const t = t0 + i * step,
+      last = i === piece.length - 1,
+      d = last ? step * 1.8 : step;
+    for (const f of chord)
+      for (const [type, mul, v] of [
+        ['sawtooth', 1, 0.5],
+        ['triangle', 2, 0.6],
+      ]) {
+        const o = AC.createOscillator(),
+          g = AC.createGain();
+        o.type = type;
+        o.frequency.value = f * mul;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(v, t + 0.25);
+        g.gain.setValueAtTime(v, t + d - 0.2);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + d + (last ? 1.2 : 0.05));
+        o.connect(g);
+        g.connect(lp);
+        o.start(t);
+        o.stop(t + d + 1.3);
+      }
+  });
+  setTimeout(() => out.disconnect(), (piece.length * step + 6) * 1000);
+}
+// cloche : partiels inharmoniques d'un bourdon (hum, fondamentale, tierce mineure, quinte, nominal)
+const BELL = [
+  [0.5, 0.5, 7],
+  [1, 0.6, 5],
+  [1.2, 0.35, 4],
+  [1.5, 0.25, 3],
+  [2, 0.3, 3],
+  [2.74, 0.12, 1.5],
+];
+function sfxBell(n = 1) {
+  if (!AC) return;
+  for (let i = 0; i < Math.min(12, n); i++) {
+    const t = AC.currentTime + i * 2.4;
+    for (const [mul, v, d] of BELL) {
+      const o = AC.createOscillator(),
+        g = AC.createGain();
+      o.type = 'sine';
+      o.frequency.value = 185 * mul;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v * 0.18, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g);
+      g.connect(MG);
+      o.start(t);
+      o.stop(t + d + 0.05);
+    }
+  }
+}
+
 // sons demandés par la simulation (voir core/sfx.js)
 const SOUNDS = {
   alert: sfxAlert,
   beep: sfxBeep,
+  bell: sfxBell,
   boom: sfxBoom,
   clack: sfxClack,
   coin: sfxCoin,
@@ -224,6 +342,7 @@ const SOUNDS = {
   hit: sfxHit,
   honk: sfxHonk,
   noise: sfxNoise,
+  organ: sfxOrgan,
   scrape: sfxScrape,
   shotgun: sfxShotgun,
   thud: sfxThud,
@@ -304,6 +423,16 @@ function updAudio(dt = 1) {
   const dop = siren ? doppler(siren, L) : 1;
   sirenO.frequency.setTargetAtTime((Math.floor(S.time / 34) % 2 ? 435 : 580) * dop, t, 0.02);
   updVoices(L, dt);
+  const inside = inCathedral(cam.x, cam.y);
+  revG.gain.setTargetAtTime(inside ? 0.55 : 0, t, 0.4);
+  // la convolution coûte cher : branchée seulement dedans (et le temps que la réverbération s'éteigne)
+  if (inside && !convOn) MG.connect(conv);
+  if (inside) convOn = t;
+  else if (convOn && t - convOn > 8) {
+    MG.disconnect(conv);
+    convOn = false;
+  }
+  murmurG.gain.setTargetAtTime(inside ? 0.018 : 0, t, 0.6);
   engine.update(player.car && !S.over && !player.car.wreck ? player.car : null, dt);
 }
 
