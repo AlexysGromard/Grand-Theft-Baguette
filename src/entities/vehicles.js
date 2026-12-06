@@ -13,10 +13,9 @@ import { toast } from '../game/objectives.js';
 import { debris, lightFlash, popText, sparks } from '../systems/effects.js';
 import { PROPS, TOUGH, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
-import { ANG, DX, DY, KMH, LANE, NB, RC, RING } from '../world/layout.js';
-import { ETOILE, ETOILE_C, RING_R, RO, circleEntry, exitPoint, ringPos } from '../world/etoile.js';
-import { LANES, ringNearest, ringPoint } from '../world/periph.js';
-import { roadOpen } from '../world/roads.js';
+import { KMH } from '../world/layout.js';
+import { LANES, dipAt, ringNearest, ringPoint } from '../world/periph.js';
+import { aiSignal, ringExit, updTraffic } from './traffic.js';
 
 /* ================= VÉHICULES ================= */
 // mass : poids en tonnes (chocs entre véhicules, mobilier renversé). tier : gamme des voitures ;
@@ -1049,76 +1048,79 @@ function carCircles(c) {
 const bumper = (c, other) => (c.m.scooter ? c.m.w / 2 - 1.5 : c.m.w / 2 + (other.m.scooter ? -0.5 : 1));
 /**
  * Chocs entre véhicules. Avec `own` (en ligne, dans le navigateur) : seulement ceux de la voiture du joueur,
- * contre les autres qui ne bougent pas (le serveur, qui les fait rouler, décide de la suite).
+ * contre les autres qui ne bougent pas (le serveur, qui les fait rouler, décide de la suite) ; `extra` : les
+ * voitures des autres joueurs, qui ne sont pas dans S.cars.
  */
-function carPairs(own = null) {
-  const cs = S.cars,
-    n = cs.length;
+function carPairs(own = null, extra = []) {
+  const cs = S.cars;
+  if (own) {
+    for (const c of cs) if (c !== own) collide(own, c, own);
+    for (const c of extra) collide(own, c, own);
+    return;
+  }
+  for (let i = 0; i < cs.length; i++)
+    for (let j = i + 1; j < cs.length; j++) if (!cs[i].ai || !cs[j].ai) collide(cs[i], cs[j], null);
+}
+/** Choc entre les véhicules a et b, s'ils se touchent (own : voir carPairs). */
+function collide(a, b, own) {
+  if (Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) return;
+  if (!a.low !== !b.low) return; // l'un passe sous l'autre (quais bas, tranchée du périph)
+  const ca = carCircles(a),
+    cb = carCircles(b),
+    ra = bumper(a, b),
+    rb = bumper(b, a);
+  let best = null;
+  for (const p of ca)
+    for (const q of cb) {
+      const dx = q[0] - p[0],
+        dy = q[1] - p[1],
+        d = hyp(dx, dy);
+      if (d < ra + rb && (!best || d < best.d)) best = { d, dx, dy };
+    }
+  if (!best) return;
+  const d = best.d || 0.01,
+    nx = best.dx / d,
+    ny = best.dy / d,
+    pen = ra + rb - d;
+  const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (vn < -3.5) {
+    if (a.ai) wake(a);
+    if (b.ai) wake(b);
+  }
+  // un véhicule bien plus lourd bouscule la circulation au lieu de buter dessus
+  if (vn < -0.5 && a.ai && b.m.mass > a.m.mass * 1.5) wake(a);
+  if (vn < -0.5 && b.ai && a.m.mass > b.m.mass * 1.5) wake(b);
   const fixed = (c) => c.ai || (own && c !== own);
-  for (let i = 0; i < n; i++) {
-    const a = cs[i];
-    for (let j = i + 1; j < n; j++) {
-      const b = cs[j];
-      if (a.ai && b.ai) continue;
-      if (own && a !== own && b !== own) continue;
-      if (Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) continue;
-      const ca = carCircles(a),
-        cb = carCircles(b),
-        ra = bumper(a, b),
-        rb = bumper(b, a);
-      let best = null;
-      for (const p of ca)
-        for (const q of cb) {
-          const dx = q[0] - p[0],
-            dy = q[1] - p[1],
-            d = hyp(dx, dy);
-          if (d < ra + rb && (!best || d < best.d)) best = { d, dx, dy };
-        }
-      if (!best) continue;
-      const d = best.d || 0.01,
-        nx = best.dx / d,
-        ny = best.dy / d,
-        pen = ra + rb - d;
-      const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-      if (vn < -3.5) {
-        if (a.ai) wake(a);
-        if (b.ai) wake(b);
-      }
-      // un véhicule bien plus lourd bouscule la circulation au lieu de buter dessus
-      if (vn < -0.5 && a.ai && b.m.mass > a.m.mass * 1.5) wake(a);
-      if (vn < -0.5 && b.ai && a.m.mass > b.m.mass * 1.5) wake(b);
-      const ma = fixed(a) ? 0 : 1 / a.m.mass,
-        mb = fixed(b) ? 0 : 1 / b.m.mass,
-        mt = ma + mb;
-      if (mt === 0) continue;
-      a.x -= (nx * pen * ma) / mt;
-      a.y -= (ny * pen * ma) / mt;
-      b.x += (nx * pen * mb) / mt;
-      b.y += (ny * pen * mb) / mt;
-      if (vn < 0) {
-        const J = (-1.3 * vn) / mt;
-        a.vx -= nx * J * ma;
-        a.vy -= ny * J * ma;
-        b.vx += nx * J * mb;
-        b.vy += ny * J * mb;
-        const imp = -vn;
-        if (a.player) Object.assign(b, { lastHitBy: a.player, lastHitT: S.time });
-        if (b.player) Object.assign(a, { lastHitBy: b.player, lastHitT: S.time });
-        if (imp > 2.2) {
-          // le plus léger encaisse : une Twingo contre un bus, c'est la Twingo qui plie
-          const share = (o, s) => clamp((2 * o.m.mass) / (o.m.mass + s.m.mass), 0.15, 1.85);
-          carDamage(a, (imp - 2.2) * 5 * share(b, a));
-          carDamage(b, (imp - 2.2) * 5 * share(a, b));
-          sparks((a.x + b.x) / 2, (a.y + b.y) / 2, imp);
-          for (const pl of [a.player, b.player]) if (pl) sfxDriver(pl, 'crash', imp);
-          if (a.player) a.player.shake = Math.max(a.player.shake, imp * 1.5);
-          if (b.player) b.player.shake = Math.max(b.player.shake, imp * 1.5);
-        }
-        if (imp > 1.5 && !own) {
-          ramCop(a.player, b);
-          ramCop(b.player, a);
-        }
-      }
+  const ma = fixed(a) ? 0 : 1 / a.m.mass,
+    mb = fixed(b) ? 0 : 1 / b.m.mass,
+    mt = ma + mb;
+  if (mt === 0) return;
+  a.x -= (nx * pen * ma) / mt;
+  a.y -= (ny * pen * ma) / mt;
+  b.x += (nx * pen * mb) / mt;
+  b.y += (ny * pen * mb) / mt;
+  if (vn < 0) {
+    const J = (-1.3 * vn) / mt;
+    a.vx -= nx * J * ma;
+    a.vy -= ny * J * ma;
+    b.vx += nx * J * mb;
+    b.vy += ny * J * mb;
+    const imp = -vn;
+    if (a.player) Object.assign(b, { lastHitBy: a.player, lastHitT: S.time });
+    if (b.player) Object.assign(a, { lastHitBy: b.player, lastHitT: S.time });
+    if (imp > 2.2) {
+      // le plus léger encaisse : une Twingo contre un bus, c'est la Twingo qui plie
+      const share = (o, s) => clamp((2 * o.m.mass) / (o.m.mass + s.m.mass), 0.15, 1.85);
+      carDamage(a, (imp - 2.2) * 5 * share(b, a));
+      carDamage(b, (imp - 2.2) * 5 * share(a, b));
+      sparks((a.x + b.x) / 2, (a.y + b.y) / 2, imp);
+      for (const pl of [a.player, b.player]) if (pl) sfxDriver(pl, 'crash', imp);
+      if (a.player) a.player.shake = Math.max(a.player.shake, imp * 1.5);
+      if (b.player) b.player.shake = Math.max(b.player.shake, imp * 1.5);
+    }
+    if (imp > 1.5 && !own) {
+      ramCop(a.player, b);
+      ramCop(b.player, a);
     }
   }
 }
@@ -1128,11 +1130,57 @@ function ramCop(pl, o) {
   addWanted(pl, 1, "Refus d'obtempérer !");
   pl.ramCd = 120;
 }
+// rayon de contact entre un joueur à pied et l'axe d'une voiture : sa demi-largeur, plus le corps
+const BODY = 7;
+/** Contact entre le joueur à pied `pl` et la voiture `c` : point de l'axe le plus proche et normale, ou null. */
+function carContact(pl, c) {
+  const reach = c.m.l / 2 + BODY; // jusqu'au bout de la voiture : un bus fait 170 de long
+  if (Math.abs(pl.x - c.x) > reach || Math.abs(pl.y - c.y) > reach || !pl.low !== !c.low) return null;
+  const fx = Math.cos(c.a),
+    fy = Math.sin(c.a),
+    off = c.m.l / 2 - c.m.w / 2,
+    rad = c.m.w / 2 + BODY,
+    q = closestOnSeg(pl.x, pl.y, c.x + fx * off, c.y + fy * off, c.x - fx * off, c.y - fy * off),
+    dx = pl.x - q[0],
+    dy = pl.y - q[1],
+    d = hyp(dx, dy);
+  if (d >= rad) return null;
+  // pile sur l'axe : on sort par le flanc
+  return d ? { q, nx: dx / d, ny: dy / d, rad } : { q, nx: -fy, ny: fx, rad };
+}
+/** Remet le joueur à pied au bord de la voiture touchée, sans le faire entrer dans un mur. */
+function pushOut(pl, hit) {
+  pl.x = hit.q[0] + hit.nx * hit.rad;
+  pl.y = hit.q[1] + hit.ny * hit.rad;
+  collideCircle(pl, 0, 0, 8);
+}
+/** Une voiture, même garée ou en épave, ne se traverse pas à pied (en ligne, le navigateur l'applique lui-même). */
+function pushOutOfCars(pl, cars) {
+  if (pl.car) return;
+  for (const c of cars) {
+    const hit = carContact(pl, c);
+    if (hit) pushOut(pl, hit);
+  }
+}
 function carPeds() {
   for (const c of S.cars) {
+    const sp = hyp(c.vx, c.vy);
+    // les joueurs à pied : renversés par une voiture rapide, sinon poussés sur le côté (une épave aussi)
+    for (const pl of S.players) {
+      if (pl.car || pl.over) continue;
+      const hit = carContact(pl, c);
+      if (!hit) continue;
+      if (!c.wreck && sp > 2.2 && !c.ai && pl.hitCd <= 0) {
+        hurtPlayer(pl, sp * 5, false, c.player || null);
+        pl.kx = c.vx * 1.2;
+        pl.ky = c.vy * 1.2;
+        pl.hitCd = 30;
+        popText(pl.x, pl.y - 16, 'OUCH !', '#ff6b6b');
+      }
+      pushOut(pl, hit);
+    }
     if (c.wreck) continue;
-    const sp = hyp(c.vx, c.vy),
-      fx = Math.cos(c.a),
+    const fx = Math.cos(c.a),
       fy = Math.sin(c.a),
       off = c.m.l / 2 - c.m.w / 2;
     const ax = c.x + fx * off,
@@ -1142,7 +1190,7 @@ function carPeds() {
       rad = c.m.w / 2 + 6;
     const lethal = sp > 1.6 && !c.ai && !c.cop;
     for (const p of S.peds) {
-      if (p.state === 'dead') continue;
+      if (p.state === 'dead' || !p.low !== !c.low) continue;
       if (Math.abs(p.x - c.x) > 70 || Math.abs(p.y - c.y) > 70) continue;
       const q = closestOnSeg(p.x, p.y, ax, ay, bx, by),
         dx = p.x - q[0],
@@ -1174,249 +1222,9 @@ function carPeds() {
         }
       }
     }
-    // les joueurs à pied : renversés par une voiture rapide, sinon poussés sur le côté
-    for (const pl of S.players) {
-      if (pl.car || pl.over) continue;
-      if (Math.abs(pl.x - c.x) > 70 || Math.abs(pl.y - c.y) > 70) continue;
-      const q = closestOnSeg(pl.x, pl.y, ax, ay, bx, by),
-        dx = pl.x - q[0],
-        dy = pl.y - q[1],
-        d = hyp(dx, dy);
-      if (d < rad + 1) {
-        if (sp > 2.2 && !c.ai && pl.hitCd <= 0) {
-          hurtPlayer(pl, sp * 5, false, c.player || null);
-          pl.kx = c.vx * 1.2;
-          pl.ky = c.vy * 1.2;
-          pl.hitCd = 30;
-          popText(pl.x, pl.y - 16, 'OUCH !', '#ff6b6b');
-        }
-        const n = d || 1;
-        pl.x = q[0] + (dx / n) * (rad + 1);
-        pl.y = q[1] + (dy / n) * (rad + 1);
-      }
-    }
   }
 }
 
-/* trafic */
-// tronçon de la manif, ou rue qui s'arrête au bord de la Seine
-const segBlocked = (i, j, d) =>
-  (j === RING + 2 && ((i === RING + 2 && d === 0) || (i === RING + 3 && d === 2))) ||
-  !roadOpen(i, j, i + DX[d], j + DY[d]);
-function planTurn(c) {
-  const i = c.ti,
-    j = c.tj,
-    d = c.dir,
-    opts = [];
-  for (let nd = 0; nd < 4; nd++) {
-    if (nd === (d + 2) % 4) continue;
-    const ni = i + DX[nd],
-      nj = j + DY[nd];
-    if (ni < 0 || ni > NB || nj < 0 || nj > NB) continue;
-    if (segBlocked(i, j, nd)) continue;
-    opts.push(nd);
-    if (nd === d) opts.push(nd, nd);
-  }
-  const nd = opts.length ? pick(opts) : (d + 2) % 4;
-  c.turn = nd;
-  if (nd === d || nd === (d + 2) % 4) c.trig = d === 0 || d === 2 ? RC(i) : RC(j);
-  else c.trig = d === 0 || d === 2 ? RC(i) - DY[nd] * LANE : RC(j) + DX[nd] * LANE;
-}
-function spawnTraffic(P, init, forced, range) {
-  const [lo, hi] = range || [init ? 0 : viewR() + 60, 1500];
-  for (let t = 0; t < (forced ? 200 : 20); t++) {
-    const i = ri(0, NB),
-      j = ri(0, NB),
-      d = ri(0, 3),
-      ni = i + DX[d],
-      nj = j + DY[d];
-    if (ni < 0 || ni > NB || nj < 0 || nj > NB || segBlocked(i, j, d)) continue;
-    const tt = rand(90, 678),
-      x = RC(i) + DX[d] * tt - DY[d] * LANE,
-      y = RC(j) + DY[d] * tt + DX[d] * LANE;
-    const dd = hyp(x - P.x, y - P.y);
-    if (dd < lo || dd > hi) continue;
-    const model = forced || pick(TRAFFIC),
-      gap = 45 + MODELS[model].l / 2;
-    if (S.cars.some((c) => Math.abs(c.x - x) < gap + c.m.l / 2 && Math.abs(c.y - y) < gap + c.m.l / 2))
-      continue;
-    const c = makeCar(model, x, y, ANG[d]);
-    c.ai = true;
-    c.driver = true;
-    c.dir = d;
-    c.ti = ni;
-    c.tj = nj;
-    c.spd = rand(2.2, 3);
-    c.cur = c.spd;
-    planTurn(c);
-    S.cars.push(c);
-    return c;
-  }
-}
-/** Devant la voiture (cap fx, fy) : 1 voiture, 2 passant, 3 joueur à pied, 0 rien. */
-function aheadBlock(c, fx, fy) {
-  const reach = c.m.l / 2 + 30;
-  for (const o of S.cars) {
-    if (o === c) continue;
-    const rx = o.x - c.x,
-      ry = o.y - c.y;
-    if (Math.abs(rx) > 120 || Math.abs(ry) > 120) continue;
-    const ah = rx * fx + ry * fy;
-    if (ah > 0 && ah < reach + o.m.l / 2 && Math.abs(-rx * fy + ry * fx) < (c.m.w + o.m.w) / 2) return 1;
-  }
-  for (const p of S.peds) {
-    if (p.state === 'dead') continue;
-    const rx = p.x - c.x,
-      ry = p.y - c.y,
-      ah = rx * fx + ry * fy;
-    if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < c.m.w / 2 + 6) return 2;
-  }
-  return 0;
-}
-
-/* place de l'Étoile : on tourne autour de l'Arc avant de ressortir vers la rue prévue */
-const ETOILE_SAY = ['PRIORITÉ À DROITE !', 'AVANCE !', 'POUET POUET !', "C'EST MOI QUI PASSE !"];
-function updCircle(c, dt) {
-  const k = c.circ,
-    a = k.th - PI / 2,
-    block = c.ghost > 0 ? 0 : aheadBlock(c, Math.cos(a), Math.sin(a));
-  if (c.ghost > 0) c.ghost -= dt;
-  c.cur += clamp((block ? 0 : c.spd * 0.85) - c.cur, -0.22 * dt, 0.06 * dt);
-  if (block && c.cur < 0.15) {
-    c.stuck += dt;
-    if (c.stuck > 240 && block === 1) {
-      c.ghost = 90;
-      c.stuck = 0;
-    }
-  } else c.stuck = Math.max(0, c.stuck - dt);
-  if (c.sayT <= 0 && rnd() < 0.004 * dt) {
-    c.say = pick(ETOILE_SAY);
-    c.sayT = 70;
-    sfxNear(c.x, c.y, 500, 'honk', 0.4);
-  }
-  const step = (c.cur * dt) / RING_R;
-  k.th -= step;
-  k.left -= step;
-  k.r += (RING_R - k.r) * Math.min(1, 0.08 * dt); // on rejoint le milieu de l'anneau en douceur
-  const q = ringPos(k.th, k.r);
-  c.x = q.x;
-  c.y = q.y;
-  c.vx = Math.cos(q.a) * c.cur;
-  c.vy = Math.sin(q.a) * c.cur;
-  c.fwd = c.cur;
-  c.lat = 0;
-  c.brake = block > 0;
-  c.a += angDiff(c.a, q.a) * Math.min(1, 0.3 * dt);
-  if (k.left > 0) return;
-  // sortie : sur la voie de droite de la rue choisie, vers le carrefour suivant
-  const nd = k.nd,
-    e = exitPoint(nd);
-  c.circ = null;
-  c.x = e.x;
-  c.y = e.y;
-  c.dir = nd;
-  c.ti = ETOILE.i + DX[nd];
-  c.tj = ETOILE.j + DY[nd];
-  planTurn(c);
-}
-
-function updTraffic(c, dt) {
-  if (c.circ) {
-    updCircle(c, dt);
-    return;
-  }
-  if (c.ti === ETOILE.i && c.tj === ETOILE.j && hyp(c.x - ETOILE_C.x, c.y - ETOILE_C.y) < RO - 10) {
-    const e = circleEntry(c.x, c.y, c.turn);
-    c.circ = { ...e, nd: c.turn, r: hyp(c.x - ETOILE_C.x, c.y - ETOILE_C.y) };
-    return;
-  }
-  const d = c.dir,
-    fx = DX[d],
-    fy = DY[d];
-  let block = 0,
-    who = null;
-  if (c.ghost > 0) c.ghost -= dt;
-  else {
-    const reach = c.m.l / 2 + 30;
-    for (const o of S.cars) {
-      if (o === c) continue;
-      const rx = o.x - c.x,
-        ry = o.y - c.y;
-      if (Math.abs(rx) > 120 || Math.abs(ry) > 120) continue;
-      const ah = rx * fx + ry * fy;
-      if (ah <= 0) continue;
-      if (ah < reach + o.m.l / 2 && Math.abs(-rx * fy + ry * fx) < (c.m.w + o.m.w) / 2) {
-        block = 1;
-        who = o;
-        break;
-      }
-    }
-    if (!block)
-      for (const p of S.peds) {
-        if (p.state === 'dead') continue;
-        const rx = p.x - c.x,
-          ry = p.y - c.y;
-        if (Math.abs(rx) > 90 || Math.abs(ry) > 90) continue;
-        const ah = rx * fx + ry * fy;
-        if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < c.m.w / 2 + 6) {
-          block = 2;
-          break;
-        }
-      }
-    if (!block)
-      for (const pl of S.players) {
-        if (pl.car) continue;
-        const rx = pl.x - c.x,
-          ry = pl.y - c.y,
-          ah = rx * fx + ry * fy;
-        if (ah > 0 && ah < c.m.l / 2 + 26 && Math.abs(-rx * fy + ry * fx) < c.m.w / 2 + 6) block = 3;
-      }
-  }
-  c.cur += clamp((block ? 0 : c.spd) - c.cur, -0.22 * dt, 0.06 * dt);
-  if (block && c.cur < 0.15) {
-    c.stuck += dt;
-    // derrière le joueur, le Parisien klaxonne dans la demi-seconde
-    if (who?.player && c.stuck > 30 && c.sayT <= 0 && rnd() < 0.15 * dt)
-      honkAt(c, pick(["ALLEZ, C'EST VERT !", 'POUET ! On dort ?', 'Avance, toi !']));
-    else if (block > 1 && c.stuck > 60 && c.sayT <= 0 && rnd() < 0.03 * dt) honkAt(c);
-    if (c.stuck > 240 && block === 1 && !who?.player) {
-      c.ghost = 90;
-      c.stuck = 0;
-    }
-  } else c.stuck = Math.max(0, c.stuck - dt);
-  const st = c.cur * dt;
-  c.x += fx * st;
-  c.y += fy * st;
-  c.vx = fx * c.cur;
-  c.vy = fy * c.cur;
-  c.fwd = c.cur;
-  c.lat = 0;
-  c.brake = block > 0;
-  c.a += angDiff(c.a, ANG[d]) * Math.min(1, 0.3 * dt);
-  const pos = d === 0 || d === 2 ? c.x : c.y;
-  if (
-    (d === 0 && pos >= c.trig) ||
-    (d === 2 && pos <= c.trig) ||
-    (d === 1 && pos >= c.trig) ||
-    (d === 3 && pos <= c.trig)
-  ) {
-    const nd = c.turn;
-    if (nd !== d) {
-      if (d === 0 || d === 2) c.x = c.trig;
-      else c.y = c.trig;
-      if (nd === 0 || nd === 2) c.y = RC(c.tj) + DX[nd] * LANE;
-      else c.x = RC(c.ti) - DY[nd] * LANE;
-      c.dir = nd;
-    }
-    c.ti += DX[c.dir];
-    c.tj += DY[c.dir];
-    if (c.ti < 0 || c.ti > NB || c.tj < 0 || c.tj > NB) {
-      c.remove = true;
-      return;
-    }
-    planTurn(c);
-  }
-}
 /* circulation du périph : chaque voiture suit l'anneau dans sa voie */
 function spawnRingCar(P, init) {
   const near = ringNearest(P.x, P.y);
@@ -1450,12 +1258,14 @@ function updRing(c, dt) {
   if (c.ghost > 0) c.ghost -= dt;
   else {
     for (const o of S.cars) {
-      if (o === c) continue;
+      if (o === c || !o.low !== !c.low) continue;
       const rx = o.x - c.x,
         ry = o.y - c.y;
       if (Math.abs(rx) > 170 || Math.abs(ry) > 170) continue;
-      const ah = rx * fx + ry * fy;
-      if (ah <= 0 || Math.abs(-rx * fy + ry * fx) > (c.m.w + o.m.w) / 2) continue;
+      const ah = rx * fx + ry * fy,
+        // celui qui arrive par une bretelle est prioritaire : on le laisse s'insérer devant
+        side = o.path?.merge ? 50 : 0;
+      if (ah <= 0 || Math.abs(-rx * fy + ry * fx) > (c.m.w + o.m.w) / 2 + side) continue;
       const gap = ah - (c.m.l + o.m.l) / 2;
       if (gap < 25) {
         block = 1;
@@ -1465,7 +1275,7 @@ function updRing(c, dt) {
       if (gap < 120) want = Math.min(want, Math.max(0, Math.abs(o.fwd ?? o.cur ?? 0)) * 0.95);
     }
     for (const pl of S.players) {
-      if (pl.car) continue;
+      if (pl.car || !pl.low !== !c.low) continue;
       const rx = pl.x - c.x,
         ry = pl.y - c.y,
         ah = rx * fx + ry * fy;
@@ -1484,7 +1294,9 @@ function updRing(c, dt) {
       c.stuck = 0;
     }
   } else c.stuck = Math.max(0, c.stuck - dt);
+  const s0 = R.s;
   R.s += R.dir * c.cur * dt;
+  if (ringExit(c, s0)) return;
   const q = ringPoint(R.s, R.off),
     a = q.a + (R.dir > 0 ? 0 : PI);
   c.x = q.x;
@@ -1495,6 +1307,9 @@ function updRing(c, dt) {
   c.lat = 0;
   c.brake = want < c.cur - 0.05;
   c.a += angDiff(c.a, a) * Math.min(1, 0.4 * dt);
+  // sous l'avenue, aux portes
+  const low = !!dipAt(c.x, c.y);
+  if (low || c.low) c.low = low;
 }
 
 function honkAt(c, say = 'POUET POUET !') {
@@ -1664,13 +1479,6 @@ const isNight = () => daylight(S.clock).day < 0.45;
 const lightsOn = (c) => !c.wreck && (!!c.beam || (c.lights ?? (!!(c.driver || c.player) && isNight())));
 /** Clignotant allumé à cet instant (environ 1,5 clignotement par seconde, comme une vraie voiture). */
 const signalLit = (c) => !!c.sig && Math.floor(S.time / 20) % 2 === 0;
-/** Trafic : clignotant du côté du prochain virage, dans les derniers mètres avant le carrefour. */
-function aiSignal(c) {
-  if (c.circ || c.turn === undefined || c.trig === undefined) return (c.sig = 0);
-  const along = c.dir % 2 === 0 ? c.x : c.y,
-    soon = Math.abs(along - c.trig) < 380; // à peu près la moitié d'un pâté de maisons avant de tourner
-  c.sig = !soon ? 0 : c.turn === (c.dir + 1) % 4 ? 1 : c.turn === (c.dir + 3) % 4 ? -1 : 0;
-}
 
 export {
   MODELS,
@@ -1685,8 +1493,9 @@ export {
   carPairs,
   carPeds,
   makeCar,
+  pushOutOfCars,
   spawnRingCar,
-  spawnTraffic,
+  honkAt,
   updCar,
   wake,
 };
