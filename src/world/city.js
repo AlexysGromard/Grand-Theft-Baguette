@@ -5,6 +5,7 @@ import { dipAt, isRing, onRamp, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
 import { clampLow, levelAt, openingAt, stripAt, stripSolids } from './quais.js';
 import { PEDESTRIAN, pedestrianRect, rectWalk } from './roads.js';
+import { SOLIDS as ND_SOLIDS, inCathedral } from './notredame.js';
 import { ARC_PIERS, AVENUE, AV_HALF, AV_ROAD, ETOILE_C, RO, blockShift } from './etoile.js';
 
 // un tirage seedé par bloc : changer un quartier ne redistribue pas les arbres et les toits des autres
@@ -393,13 +394,18 @@ function nearestBlock(x, y) {
 const EMPTY = [];
 function solidsAt(x, y) {
   // la dernière rue (bord est ou sud) appartient au dernier bloc : la Seine la coupe aussi
-  if (x < 0 || y < 0 || x > WORLD || y > WORLD) return EMPTY;
+  if (x < 0 || y < 0 || x > WORLD || y > WORLD) return inCathedral(x, y) ? ND_SOLIDS : EMPTY;
   return nearestBlock(x, y).solids;
 }
 /** overWater : les balles passent au-dessus de la Seine. */
 /** overWater : au-dessus de la Seine et des quais bas (balles). low : au niveau des quais bas. */
 function insideSolid(x, y, overWater = false, low = false) {
-  if (x < 0 || y < 0 || x > WORLD || y > WORLD) return true;
+  if (x < 0 || y < 0 || x > WORLD || y > WORLD) {
+    // hors de la carte, seul l'intérieur de Notre-Dame existe
+    if (low || !inCathedral(x, y)) return true;
+    for (const s of ND_SOLIDS) if (x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1) return true;
+    return false;
+  }
   if (low && !stripAt(x, y) && !openingAt(x, y) && !dipAt(x, y)) return true;
   const ss = solidsAt(x, y);
   for (const s of ss) {
@@ -482,6 +488,8 @@ function collideCircle(o, ox, oy, r) {
       hn = { nx: 0, ny: c.ny };
     }
   }
+  // bords de la carte ; l'intérieur de Notre-Dame, hors carte, a ses propres murs
+  if (inCathedral(px, py)) return hn;
   if (px < r) {
     o.x += r - px;
     hn = { nx: 1, ny: 0 };

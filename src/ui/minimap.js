@@ -17,6 +17,7 @@ import { PROPS, STATIONS } from '../world/props.js';
 import { LINES } from '../world/metro.js';
 import { dateText } from '../systems/daynight.js';
 import { remotes } from '../net/client.js';
+import { BOUNDS, CHAIRS, SOLIDS as ND_SOLIDS, inCathedral, wx, wy } from '../world/notredame.js';
 
 const COP_SIGHT = 840; // portée de copSees() (peds.js) : hors de vue, les étoiles finissent par retomber
 const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
@@ -445,6 +446,30 @@ function copDots(toScreen, r) {
     }
 }
 
+/* ---------- plan de Notre-Dame ---------- */
+// L'intérieur est hors de la carte : sur la minimap, on dessine son plan à la place de la campagne.
+let ndPlan = null;
+function drawNotreDamePlan() {
+  if (!ndPlan) {
+    const w = BOUNDS.x1 - BOUNDS.x0,
+      h = BOUNDS.y1 - BOUNDS.y0,
+      sc = 0.5;
+    ndPlan = document.createElement('canvas');
+    ndPlan.width = w * sc;
+    ndPlan.height = h * sc;
+    const g = ndPlan.getContext('2d');
+    g.scale(sc, sc);
+    g.translate(-BOUNDS.x0, -BOUNDS.y0);
+    g.fillStyle = '#cbbfa8';
+    g.fillRect(BOUNDS.x0, BOUNDS.y0, w, h);
+    g.fillStyle = '#7a6d5c';
+    for (const c of CHAIRS) g.fillRect(wx(c.u) - 3, wy(c.v) - 3, 6, 6);
+    g.fillStyle = '#3b342c';
+    for (const r of ND_SOLIDS) g.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+  }
+  ctx.drawImage(ndPlan, BOUNDS.x0, BOUNDS.y0, BOUNDS.x1 - BOUNDS.x0, BOUNDS.y1 - BOUNDS.y0);
+}
+
 /* ---------- minimap ---------- */
 // La minimap suit la caméra : nord en haut en vue du dessus, cap de la voiture en haut en caméra poursuite.
 const view = { rot: 0, r: 420 };
@@ -480,6 +505,7 @@ function drawMinimap(x, y, size) {
   ctx.scale(k, k);
   ctx.translate(-P.x, -P.y);
   ctx.drawImage(MAPC, 0, 0, WORLD, WORLD);
+  if (inCathedral(P.x, P.y)) drawNotreDamePlan();
   drawCopSight();
   if (mapFilter.has('metro')) drawMetroLines(5 / k);
   drawRoute(7 / k);

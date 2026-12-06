@@ -408,6 +408,11 @@ function bonneteurHit(p, src, by) {
   if (seen) addWanted(by, 1, 'Un passant a vu tabasser le bonneteur : il appelle le 17 !');
 }
 function updCiv(p, dt) {
+  if (p.state === 'sit') {
+    // fidèle assis dans la nef de Notre-Dame : il ne bouge pas
+    p.moving = false;
+    return;
+  }
   if (p.react) {
     // la panique se propage : on réagit un peu après, d'autant plus tard qu'on est loin
     p.react.t -= dt;

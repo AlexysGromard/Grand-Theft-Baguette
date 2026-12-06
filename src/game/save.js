@@ -1,6 +1,8 @@
 // Sauvegarde de la progression dans le localStorage (argent, armes, objectifs, permis, position).
 import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
+import { inCathedral } from '../world/notredame.js';
+import { EXIT } from '../systems/cathedral.js';
 import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
@@ -48,14 +50,16 @@ let disabled = false;
 let lastSave = performance.now();
 
 function snapshot() {
-  const onFoot = !player.car;
+  const onFoot = !player.car,
+    inND = onFoot && inCathedral(player.x, player.y);
   return {
     v: 1,
     map: MAP_VERSION,
     savedAt: Date.now(),
-    // en voiture, on sauvegarde la position de la voiture (le joueur réapparaîtra à pied à côté)
-    x: onFoot ? player.x : player.car.x,
-    y: onFoot ? player.y : player.car.y,
+    // en voiture, on sauvegarde la position de la voiture (le joueur réapparaîtra à pied à côté) ; dans
+    // Notre-Dame, le parvis
+    x: inND ? EXIT.x : onFoot ? player.x : player.car.x,
+    y: inND ? EXIT.y : onFoot ? player.y : player.car.y,
     hp: Math.max(1, Math.round(player.hp)),
     armor: Math.round(player.armor),
     money: player.money,

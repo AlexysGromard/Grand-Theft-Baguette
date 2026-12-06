@@ -18,6 +18,7 @@ import {
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { posAt } from '../systems/rewind.js';
 import { FIGHT, alarm } from '../systems/danger.js';
+import { hushed, portalOf } from '../systems/cathedral.js';
 import { SHOPS } from '../world/places.js';
 import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
@@ -182,7 +183,7 @@ function aimPoint(pl) {
 }
 function tryFire(pl) {
   const w = pl.weapon;
-  if (pl.cd > 0) return;
+  if (pl.cd > 0 || hushed(pl)) return;
   const a = pl.a,
     fx = Math.cos(a),
     fy = Math.sin(a);
@@ -456,6 +457,7 @@ function interact(pl) {
   // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
   const sh = nearDoor(pl);
   if (sh) emit('shop', sh, pl);
+  else if (portalOf(pl)) emit('cathedral', pl);
 }
 
 /** Touche F : monter dans la voiture la plus proche, ou en descendre. */

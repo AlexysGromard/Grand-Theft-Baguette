@@ -48,6 +48,7 @@ import { ARC, ARC_PIERS, AVENUE, ETOILE_C } from '../../world/etoile.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { buildProps } from './props3d.js';
 import { buildFacades } from './facades.js';
+import { buildNotreDame } from './notredame3d.js';
 import { BAY, FLOOR, parcelsOf, streetSides } from '../../world/buildings.js';
 
 // tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
@@ -1520,10 +1521,13 @@ for (const s of SHOPS) {
 /* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro...) */
 buildProps(scene);
 
+/* intérieur de Notre-Dame, hors de la carte */
+const { vaults: ndVaults } = buildNotreDame(scene, occluders);
+
 /* fusion de tout le décor statique (un maillage par matériau) */
 const cityStats = mergeStatic(
   scene,
   scene.children.filter((o) => !existing.has(o)),
 );
 
-export { WINDOW_MATS, cityStats, cullStatic, occluders, shopRings, waterTex };
+export { WINDOW_MATS, cityStats, cullStatic, ndVaults, occluders, shopRings, waterTex };
