@@ -11,7 +11,7 @@ import { PEDESTRIAN, pedestrianRect } from '../world/roads.js';
 import { AXIS, CORNER_R, PORTES, ROAD, WALL1 } from '../world/periph.js';
 import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../world/places.js';
-import { rrPath } from '../render/draw2d.js';
+import { drawRamps, rrPath } from '../render/draw2d.js';
 import { isThirdPerson, viewYaw } from '../game/view.js';
 import { PROPS, STATIONS } from '../world/props.js';
 import { LINES } from '../world/metro.js';
@@ -169,6 +169,10 @@ MAPC.width = MAPC.height = MAP_PX;
   m.fill();
   m.fillStyle = '#e8e0cc';
   m.fillRect(ETOILE_C.x - ARC.hx, ETOILE_C.y - ARC.hz, 2 * ARC.hx, 2 * ARC.hz);
+  // les rues qui butaient sur le périph s'arrêtent au boulevard
+  m.fillStyle = '#6f8f4f';
+  for (const row of blocks)
+    for (const b of row) for (const r of b.talus || []) m.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
   // le périph : un anneau d'asphalte, glissières claires
   for (const [w, c] of [
     [WALL1, '#8f8b83'],
@@ -180,7 +184,8 @@ MAPC.width = MAPC.height = MAP_PX;
     m.roundRect(AXIS.x0, AXIS.y0, AXIS.x1 - AXIS.x0, AXIS.y1 - AXIS.y0, CORNER_R);
     m.stroke();
   }
-  // les portes : l'avenue coupe l'anneau, c'est le seul endroit où l'on monte ou descend du périph
+  drawRamps(m);
+  // les portes : l'avenue passe sur un pont, des bretelles montent et descendent du périph
   for (const p of PORTES) {
     const { x, y } = porteXY(p),
       vertical = p.side === 'N' || p.side === 'S',
