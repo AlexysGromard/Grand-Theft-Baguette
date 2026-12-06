@@ -18,17 +18,9 @@ import {
 } from '../entities/peds.js';
 import { addWanted, exitCar, goArmy, updatePlayer } from '../entities/player.js';
 import { roadblock, spawnCopCar } from '../entities/police.js';
-import {
-  MODELS,
-  TRAFFIC,
-  carPairs,
-  carPeds,
-  makeCar,
-  spawnRingCar,
-  spawnTraffic,
-  updCar,
-} from '../entities/vehicles.js';
+import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnRingCar, updCar } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
+import { spawnTraffic } from '../entities/traffic.js';
 import { flashed, obj, toast } from './objectives.js';
 import {
   popText,
