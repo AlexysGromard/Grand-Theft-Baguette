@@ -32,7 +32,7 @@ const S = {
   running: false,
   paused: false,
   shop: null,
-  noise: null,
+  dangers: [], // coups de feu, explosions entendus (systems/danger.js)
   muted: false,
   allDone: false,
 };

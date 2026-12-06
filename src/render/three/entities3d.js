@@ -3,7 +3,7 @@ import * as T from 'three';
 import { M, S, player } from '../../core/state.js';
 import { PI, clamp, hyp, shade } from '../../core/utils.js';
 import { BODY } from '../../entities/carPhysics.js';
-import { nearDoor } from '../../entities/player.js';
+import { WDEF, nearDoor } from '../../entities/player.js';
 import { shopRings, waterTex } from './city3d.js';
 import { SHOPS } from '../../world/places.js';
 import { BOATS, deckY } from '../../systems/boats.js';
@@ -1120,23 +1120,45 @@ function wheelMatrix(c, part) {
 }
 
 /** Place les pièces d'un piéton (ou du joueur), avec la marche et le coup de poing. */
-function drawPed(o, parts, t, moving, down, armSwing = 0) {
-  _q.setFromEuler(_e.set(0, -o.a, down ? -PI / 2 : 0));
+/**
+ * Un personnage. pose : hold, l'objet qui garde l'état de l'animation d'une image à l'autre (o est parfois
+ * recréé à chaque image) ; flinch, sursaut d'un coup léger (0 à 1) ; crouch, recroquevillé.
+ */
+function drawPed(o, parts, t, moving, down, armSwing = 0, pose = NO_POSE) {
+  const h = pose.hold || o;
+  // chute et relevé progressifs, plutôt qu'une bascule d'une image à l'autre ; un corps déjà au sol quand
+  // il entre dans la vue y reste
+  if (h.__fall === undefined) h.__fall = down ? 1 : 0;
+  h.__fall = clamp(h.__fall + (down ? 0.1 : -0.07) * frameK, 0, 1);
+  const fall = h.__fall * h.__fall * (3 - 2 * h.__fall),
+    flinch = pose.flinch || 0;
+  _q.setFromEuler(_e.set(0, -o.a, -(PI / 2) * fall - flinch * 0.35));
   const k = o.size || 1;
   const gy = o.boat ? deckY(o.boat) : groundY(o.x, o.y, o.low); // quais bas, pont d'un bateau
-  _base.compose(_p.set(o.x, (down ? 2.6 : 0) + gy, o.y), _q, _s.set(k, k, k));
-  const sw = moving && !down ? Math.sin(t * 0.35) * 0.6 : 0;
+  _base.compose(_p.set(o.x, 2.6 * fall + gy, o.y), _q, _s.set(k, pose.crouch ? k * 0.68 : k, k));
+  const sw = moving && fall < 0.5 ? Math.sin(t * 0.35) * 0.6 : 0;
   for (const part of parts) {
     if (part.leg) {
       // pivot de la hanche, puis la jambe
       local(0, 8, part.leg * 2.4, 1, 1, 1, 0, part.leg < 0 ? sw : -sw, _pivot);
       _world.multiplyMatrices(_base, _pivot).multiply(part.m);
-    } else if (part.arm && armSwing) {
-      _world.multiplyMatrices(_base, local(0, 12.5, 6.3, 2.6, 8, 2.6, 0, armSwing, _pivot));
+    } else if (part.arm && armSwing && fall < 0.5) {
+      // le bras tourne autour de l'épaule (y = 16.5), vers l'avant : il pend de 4 sous le pivot
+      const t = -armSwing;
+      _world.multiplyMatrices(
+        _base,
+        local(4 * Math.sin(t), 16.5 - 4 * Math.cos(t), 6.3, 2.6, 8, 2.6, 0, t, _pivot),
+      );
     } else _world.multiplyMatrices(_base, part.m);
-    POOL[part.pool].push(_world, part.color);
+    // un coup encaissé fait pâlir le personnage un court instant
+    POOL[part.pool].push(_world, flinch > 0 ? _flash.copy(part.color).lerp(WHITE, flinch * 0.6) : part.color);
   }
 }
+const NO_POSE = {},
+  AIM_ARM = -1.45, // bras tendu, arme pointée devant soi
+  _flash = new T.Color();
+let frameK = 1, // images de 60 i/s écoulées depuis la précédente : l'animation ne dépend pas de l'écran
+  lastFrame = 0;
 
 // ramassables : un pool de panneaux par emoji
 const EMO = {};
@@ -1344,12 +1366,16 @@ function drawRemotes(blink) {
       r.__parts = pedParts(r.look, s.weapon);
       r.__partsKey = s.weapon;
     }
-    drawPed(s, r.__parts, r.walk, s.moving, s.dead);
+    const arm = r.actT > 0 ? (WDEF[s.weapon]?.melee ? -1.3 : AIM_ARM) : 0;
+    drawPed(s, r.__parts, r.walk, s.moving, s.dead, arm, { hold: r, flinch: (r.hitT || 0) / 14 });
   }
 }
 
 function sync3D() {
   FR++;
+  const now = performance.now();
+  frameK = lastFrame ? clamp((now - lastFrame) / 16.67, 0, 4) : 1;
+  lastFrame = now;
   const blink = Math.floor(S.time / 8) % 2,
     night = daylight(S.clock).day < 0.45;
   for (const pool of Object.values(POOL)) pool.begin();
@@ -1360,7 +1386,10 @@ function sync3D() {
     if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
     if (!p.__parts) p.__parts = pedParts(p);
     const down = p.state === 'dead' || p.state === 'knock';
-    drawPed(p, p.__parts, p.t, p.moving, down);
+    drawPed(p, p.__parts, p.t, p.moving, down, p.aim ? AIM_ARM : 0, {
+      flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
+      crouch: p.state === 'cower',
+    });
     if (p.sign && p.state === 'march') {
       // panneau de manif : sprite à part (texte différent pour chacun)
       const holder = p.__signHolder || (p.__signHolder = {});
@@ -1379,7 +1408,10 @@ function sync3D() {
       player.__parts = pedParts(plook(), player.weapon);
       player.__partsKey = key;
     }
-    drawPed(player, player.__parts, player.walk, player.moving, dead, player.swing > 0 ? -1.3 : 0);
+    const arm = player.swing > 0 ? -1.3 : player.cmd.aiming && !WDEF[player.weapon]?.melee ? AIM_ARM : 0;
+    drawPed(player, player.__parts, player.walk, player.moving, dead, arm, {
+      flinch: S.hurtT > 0 ? Math.min(1, S.hurtT / 20) : 0,
+    });
   }
   drawRemotes(blink);
   drawPigeons();

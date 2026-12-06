@@ -7,6 +7,7 @@ import { hyp, pick, rand, rnd } from '../core/utils.js';
 import { blocks, insideSolid, perimPos } from '../world/city.js';
 import { PROPS } from '../world/props.js';
 import { ORIGIN } from '../world/layout.js';
+import { dangerNear } from './danger.js';
 
 const FLOCKS = 10,
   BIRDS = 7;
@@ -99,8 +100,7 @@ function updPigeons(dt) {
             threat = c;
             break;
           }
-      if (!threat && S.noise && S.time - S.noise.t < 30 && hyp(S.noise.x - f.x, S.noise.y - f.y) < SCARE_SHOT)
-        threat = S.noise;
+      if (!threat) threat = dangerNear(f.x, f.y, SCARE_SHOT);
       if (threat) {
         scare(f, threat.x, threat.y);
         continue;

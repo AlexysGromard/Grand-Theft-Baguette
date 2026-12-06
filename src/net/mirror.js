@@ -75,7 +75,12 @@ function applyRows(rows, map, isCar, t) {
       e.sayT = e.say ? 2 : 0;
       e.burning = o.burning ? 1 : 0;
       e.owner = mine ? player : null; // le rendu et les cartes reconnaissent ainsi nos voitures
-    } else e.sayT = e.say ? 2 : 0;
+    } else {
+      e.sayT = e.say ? 2 : 0;
+      // le sursaut se rejoue ici, à partir du moment où le serveur le signale
+      if (o.hurt && !e.__hurt) e.flinch = 14;
+      e.__hurt = o.hurt;
+    }
     remember(e, t, { x, y, a });
     if (e.__buf.length === 1) setPos(e, { x, y, a });
   }
@@ -347,6 +352,7 @@ function updMirror(now, dt) {
   for (const p of S.peds) {
     place(p, t);
     if (p.moving) p.t += dt;
+    if (p.flinch > 0) p.flinch -= dt;
   }
 }
 

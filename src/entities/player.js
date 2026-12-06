@@ -17,6 +17,7 @@ import {
 } from '../systems/effects.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { posAt } from '../systems/rewind.js';
+import { FIGHT, alarm } from '../systems/danger.js';
 import { SHOPS } from '../world/places.js';
 import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
@@ -111,7 +112,10 @@ function hurtPlayer(pl, d, quiet, by = null) {
     d -= a;
   }
   pl.hp -= d;
-  if (!quiet) pl.hurtT = 20;
+  if (!quiet) {
+    pl.hurtT = 20;
+    pl.hitN = (pl.hitN || 0) + 1; // compteur envoyé aux autres joueurs : ils le voient encaisser
+  }
   // le tireur entend qu'il a touché (une seule fois pour les plombs d'une même cartouche)
   if (foe && S.time - (foe.markT ?? -Infinity) > 6) {
     foe.markT = S.time;
@@ -186,6 +190,7 @@ function tryFire(pl) {
   if (def.melee) {
     pl.cd = def.cd;
     pl.swing = 10;
+    pl.actN = (pl.actN || 0) + 1; // compteur envoyé aux autres joueurs : ils voient le geste
     let hit = false;
     const reach = def.reach;
     for (const p of S.peds) {
@@ -212,8 +217,10 @@ function tryFire(pl) {
         popText(q.x, q.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
     }
-    if (hit) sfxNear(pl.x, pl.y, 400, 'noise', 0.08, 0.3, 700);
-    else sfxNear(pl.x, pl.y, 400, 'weapon', w);
+    if (hit) {
+      sfxNear(pl.x, pl.y, 400, 'noise', 0.08, 0.3, 700);
+      alarm(pl.x, pl.y, FIGHT);
+    } else sfxNear(pl.x, pl.y, 400, 'weapon', w);
     if (w === 'baguette' && hit) {
       pl.bagDur--;
       if (pl.bagDur <= 0) {
@@ -234,6 +241,7 @@ function tryFire(pl) {
   }
   if (!free) pl.ammo[w]--;
   pl.cd = def.cd;
+  pl.actN = (pl.actN || 0) + 1;
   sfxNear(pl.x, pl.y, 900, 'weapon', w);
   if (def.sky) {
     launchFirework(pl.x + fx * 8, pl.y + fy * 8, fx, fy);
@@ -272,7 +280,7 @@ function tryFire(pl) {
     size: 9,
     type: 'muzzle',
   });
-  S.noise = { x: pl.x, y: pl.y, t: S.time };
+  alarm(pl.x, pl.y);
   if (copsNear(pl, 550)) {
     if (pl.wanted < 1) addWanted(pl, 1, 'Coups de feu signalés !');
     else pl.calm = 0;

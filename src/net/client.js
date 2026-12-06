@@ -70,6 +70,8 @@ function snapshotOf(p) {
     moving: p.moving,
     dead: p.dead,
     low: p.low,
+    act: Number.isInteger(p.act) ? p.act : 0,
+    hit: Number.isInteger(p.hit) ? p.hit : 0,
   };
 }
 
@@ -397,6 +399,11 @@ function updRemotes(now, dt) {
       c.low = s.low;
     } else r.car = null;
     if (s.moving && !s.car) r.walk += dt;
+    // geste ou coup encaissé depuis l'état précédent : on le joue un instant (bras levé, sursaut)
+    if (r.view && s.act !== r.view.act) r.actT = 14;
+    if (r.view && s.hit !== r.view.hit) r.hitT = 14;
+    r.actT = Math.max(0, (r.actT || 0) - dt);
+    r.hitT = Math.max(0, (r.hitT || 0) - dt);
     r.view = s;
   }
 }

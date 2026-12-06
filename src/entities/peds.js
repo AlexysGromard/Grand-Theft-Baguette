@@ -14,6 +14,7 @@ import { NB, ORIGIN, RC, RING } from '../world/layout.js';
 import { BRIDGE_WALKS } from '../world/seine.js';
 import { QUAY_WALKS } from '../world/quais.js';
 import { PEDESTRIAN_WALKS } from '../world/roads.js';
+import { SHOT, alarm, dangerNear } from '../systems/danger.js';
 
 /* ================= PIÉTONS ================= */
 const SKINS = ['#f1c9a5', '#e0ac80', '#c68863', '#8d5a3b', '#5e3a24', '#f5d6b8'];
@@ -153,26 +154,62 @@ function say(p, s) {
   p.say = s;
   p.sayT = 110;
 }
+/**
+ * Panique d'un passant face à un danger en (tx, ty). Il garde sa direction de fuite tant qu'une nouvelle
+ * menace n'est pas nettement plus proche : sinon il ferait demi-tour à chaque bruit.
+ */
 function scare(p, tx, ty) {
+  if (p.state === 'knock' || p.state === 'dead') return;
   if (p.type === 'civ') {
-    if (p.state === 'knock' || p.state === 'dead') return;
-    if (p.state === 'return') {
-      p.fleeT = 180;
+    if (p.state === 'flee' || p.state === 'cower' || (p.state === 'return' && p.fleeT > 0)) {
+      p.fleeT = Math.max(p.fleeT, 150);
+      if (hyp(tx - p.x, ty - p.y) < 0.5 * hyp(p.fx - p.x, p.fy - p.y)) {
+        p.fx = tx;
+        p.fy = ty;
+        if (p.state === 'flee') fleeFrom(p);
+      }
       return;
     }
-    const a = perimPos(p.blk.pr, p.s + 6),
-      b = perimPos(p.blk.pr, p.s - 6);
-    p.dirS = hyp(a[0] - tx, a[1] - ty) > hyp(b[0] - tx, b[1] - ty) ? 1 : -1;
-    if (p.fleeT <= 0 && rnd() < 0.45) say(p, pick(CIV_SAY));
-    p.fleeT = 180;
-    p.state = 'flee';
-  } else if (p.type === 'manif' && p.state !== 'knock' && p.state !== 'dead') {
+    p.fx = tx;
+    p.fy = ty;
+    p.react = null;
+    if (rnd() < 0.45) say(p, pick(CIV_SAY));
+    // tout près du danger, certains se baissent d'abord, les mains sur la tête, puis détalent
+    if (hyp(tx - p.x, ty - p.y) < 260 && rnd() < 0.35) {
+      p.state = 'cower';
+      p.timer = rand(50, 110);
+      p.fleeT = 180;
+      p.moving = false;
+      return;
+    }
+    fleeFrom(p);
+  } else if (p.type === 'manif') {
     p.state = 'flee';
     p.fx = tx;
     p.fy = ty;
     p.timer = rand(100, 170);
     if (rnd() < 0.25) say(p, pick(CIV_SAY));
   }
+}
+/** Le passant part en courant à l'opposé de (fx, fy) : à travers la ville s'il est dans une rue, sinon le long de sa promenade. */
+function fleeFrom(p) {
+  p.blk ||= nearestBlock(p.x, p.y); // le bonneteur n'a pas de trottoir avant son premier coup
+  p.state = 'flee';
+  p.fleeT = Math.max(p.fleeT, rand(150, 210));
+  p.free = !p.low && blocks[p.blk.by]?.[p.blk.bx] === p.blk;
+  if (p.free) {
+    const away = Math.atan2(p.y - p.fy, p.x - p.fx);
+    p.fa = (Number.isFinite(away) ? away : p.a) + rand(-0.5, 0.5);
+    p.side = rnd() < 0.5 ? 1 : -1;
+    return;
+  }
+  const a = perimPos(p.blk.pr, p.s + 6),
+    b = perimPos(p.blk.pr, p.s - 6);
+  p.dirS = hyp(a[0] - p.fx, a[1] - p.fy) > hyp(b[0] - p.fx, b[1] - p.fy) ? 1 : -1;
+}
+/** Se tourne vers l'angle a, à vitesse limitée : plus de demi-tour instantané. */
+function turn(p, a, dt, rate = 0.25) {
+  p.a += clamp(angDiff(p.a, a), -rate * dt, rate * dt);
 }
 const LAW = new Set(['cop', 'crs', 'raid', 'mil']);
 const isLaw = (p) => LAW.has(p.type);
@@ -226,16 +263,31 @@ function updCall(pl, dt) {
     addWanted(pl, 2, 'Un témoin a signalé une explosion !');
   }
 }
+const KNOCK_DOWN = 4.5, // en dessous, le coup fait reculer sans faire tomber
+  FLINCH = 14;
 /** src : 'player', 'cop', 'car' ou 'boom' ; by : le joueur responsable, s'il y en a un. */
 function hitPed(p, dmg, kx, ky, src, kt, by = null) {
   if (p.state === 'dead') return;
   const alive = p.hp > 0;
   p.hp -= p.type === 'raid' || p.type === 'mil' ? dmg * 0.5 : p.type === 'crs' ? dmg * 0.6 : dmg;
-  p.vx = kx;
-  p.vy = ky;
-  p.spin = rand(-0.25, 0.25);
-  p.state = 'knock';
-  p.timer = kt || (hyp(kx, ky) > 3 ? 45 : 14);
+  // les agents équipés sont plus lourds : ils reculent moins
+  const mass = p.type === 'civ' || p.type === 'manif' ? 1 : 0.5;
+  kx *= mass;
+  ky *= mass;
+  p.token = false;
+  if (p.hp > 0 && hyp(kx, ky) < KNOCK_DOWN) {
+    // coup léger (balle, poing) : il sursaute et recule sans tomber
+    p.flinch = FLINCH;
+    p.kx = kx * 0.6;
+    p.ky = ky * 0.6;
+    if (p.type === 'civ' || p.type === 'manif') scare(p, p.x - kx * 40, p.y - ky * 40);
+  } else {
+    p.vx = p.kdx = kx;
+    p.vy = p.kdy = ky;
+    p.spin = rand(-0.12, 0.12);
+    p.state = 'knock';
+    p.timer = Math.max(kt || (hyp(kx, ky) > 3 ? 45 : 14), p.hp > 0 ? 0 : 24);
+  }
   if (rnd() < 0.5)
     popText(p.x, p.y - 14, pick(['AÏE !', 'OUILLE !', 'PAF !', 'BOUM !', 'AÏEUH !']), '#ffd93b');
   sfxNear(p.x, p.y, 500, 'hit');
@@ -271,9 +323,15 @@ function hitPed(p, dmg, kx, ky, src, kt, by = null) {
 }
 function recover(p) {
   if (p.type === 'civ') {
-    p.state = 'return';
-    p.fleeT = 200;
+    // il se relève et fuit à l'opposé du coup
+    p.fx = p.x - (p.kdx || 0) * 40;
+    p.fy = p.y - (p.kdy || 0) * 40;
     if (rnd() < 0.5) say(p, pick(CIV_SAY));
+    if (!p.low && blocks[p.blk.by]?.[p.blk.bx] === p.blk) fleeFrom(p);
+    else {
+      p.state = 'return';
+      p.fleeT = 200;
+    }
   } else if (p.type === 'manif') {
     p.state = 'flee';
     p.fx = p.x - p.vx * 10;
@@ -287,6 +345,16 @@ function updPed(p, dt) {
   if (p.state === 'dead') {
     p.deadT -= dt;
     return;
+  }
+  if (p.flinch > 0) p.flinch -= dt;
+  if (p.kx || p.ky) {
+    // recul d'un coup léger, amorti
+    p.x += p.kx * dt;
+    p.y += p.ky * dt;
+    const f = Math.pow(0.82, dt);
+    p.kx = Math.abs(p.kx) < 0.02 ? 0 : p.kx * f;
+    p.ky = Math.abs(p.ky) < 0.02 ? 0 : p.ky * f;
+    collideCircle(p, 0, 0, 6);
   }
   if (p.state === 'knock') {
     p.x += p.vx * dt;
@@ -340,6 +408,23 @@ function bonneteurHit(p, src, by) {
   if (seen) addWanted(by, 1, 'Un passant a vu tabasser le bonneteur : il appelle le 17 !');
 }
 function updCiv(p, dt) {
+  if (p.react) {
+    // la panique se propage : on réagit un peu après, d'autant plus tard qu'on est loin
+    p.react.t -= dt;
+    if (p.react.t <= 0) {
+      const r = p.react;
+      p.react = null;
+      scare(p, r.x, r.y);
+    }
+  }
+  if (p.state === 'cower') {
+    p.moving = false;
+    p.timer -= dt;
+    turn(p, Math.atan2(p.fy - p.y, p.fx - p.x), dt, 0.15);
+    if (p.timer <= 0) fleeFrom(p);
+    return;
+  }
+  if (p.state === 'flee' && p.free) return runAway(p, dt);
   if (p.state === 'return') {
     const pr = p.blk.pr,
       s = nearestS(pr, p.x, p.y),
@@ -350,12 +435,13 @@ function updCiv(p, dt) {
     if (p.fleeT > 0) p.fleeT -= dt;
     if (d < 3) {
       p.s = s;
-      p.state = p.fleeT > 0 ? 'flee' : 'walk';
+      if (p.fleeT > 0) fleeFrom(p);
+      else p.state = 'walk';
     } else {
       const sp = Math.min(d, (p.fleeT > 0 ? 2.4 : 1.2) * dt);
       p.x += (dx / d) * sp;
       p.y += (dy / d) * sp;
-      p.a = Math.atan2(dy, dx);
+      turn(p, Math.atan2(dy, dx), dt);
       p.moving = true;
       collideCircle(p, 0, 0, 6);
     }
@@ -365,12 +451,12 @@ function updCiv(p, dt) {
     p.fleeT -= dt;
     if (p.fleeT <= 0) p.state = 'walk';
   }
-  const fl = p.fleeT > 0;
+  const fl = p.state === 'flee';
   p.s += p.dirS * (fl ? 2.5 : p.spd * 0.75) * dt;
   const q = perimPos(p.blk.pr, p.s),
     dx = q[0] - p.x,
     dy = q[1] - p.y;
-  if (dx || dy) p.a = Math.atan2(dy, dx);
+  if (dx || dy) turn(p, Math.atan2(dy, dx), dt, 0.3);
   p.x = q[0];
   p.y = q[1];
   p.moving = true;
@@ -387,10 +473,6 @@ function updCiv(p, dt) {
         break;
       }
     }
-    if (tx === null && S.noise && S.time - S.noise.t < 25 && hyp(S.noise.x - p.x, S.noise.y - p.y) < 380) {
-      tx = S.noise.x;
-      ty = S.noise.y;
-    }
     if (tx === null)
       for (const g of S.gas)
         if (hyp(g.x - p.x, g.y - p.y) < g.r + 30) {
@@ -398,10 +480,58 @@ function updCiv(p, dt) {
           ty = g.y;
           break;
         }
-    if (tx !== null) scare(p, tx, ty);
-    else if (!fl && rnd() < 0.002 * dt && S.players.some((pl) => hyp(pl.x - p.x, pl.y - p.y) < 300))
+    if (tx !== null) return scare(p, tx, ty);
+    if (fl) return hearDanger(p, 0, true);
+    if (p.react) return;
+    const d = dangerNear(p.x, p.y);
+    if (d) {
+      p.react = { x: d.x, y: d.y, t: (d.dist / SHOT) * 20 + rand(0, 8) };
+      return;
+    }
+    // un voisin qui détale : on ne sait pas pourquoi, mais on suit le mouvement (pas toujours)
+    for (const o of S.peds)
+      if (
+        o.type === 'civ' &&
+        o !== p &&
+        (o.state === 'flee' || o.state === 'cower') &&
+        Math.abs(o.x - p.x) < PANIC_SEE &&
+        Math.abs(o.y - p.y) < PANIC_SEE &&
+        hyp(o.x - p.x, o.y - p.y) < PANIC_SEE
+      ) {
+        if (rnd() < 0.6) p.react = { x: o.fx, y: o.fy, t: rand(12, 30) };
+        return;
+      }
+    if (rnd() < 0.002 * dt && S.players.some((pl) => hyp(pl.x - p.x, pl.y - p.y) < 300))
       say(p, pick(CIV_IDLE));
   }
+}
+const PANIC_SEE = 120; // ~9 m
+/** En pleine fuite, les tirs qui continuent prolongent la panique (et la réorientent s'ils sont plus proches). */
+function hearDanger(p, dt, now = false) {
+  if (!now && (p.scan -= dt) > 0) return;
+  p.scan = 12;
+  const d = dangerNear(p.x, p.y);
+  if (d) scare(p, d.x, d.y);
+}
+/** Fuite à travers la ville, cap gardé ; contre un mur, il le longe. Puis il revient vers le trottoir le plus proche. */
+function runAway(p, dt) {
+  const sp = 2.6 * dt,
+    ox = p.x,
+    oy = p.y;
+  turn(p, p.fa, dt, 0.2);
+  p.x += Math.cos(p.a) * sp;
+  p.y += Math.sin(p.a) * sp;
+  collideCircle(p, 0, 0, 6);
+  if (hyp(p.x - ox, p.y - oy) < sp * 0.4) p.fa += p.side * 0.5 * dt;
+  p.moving = true;
+  p.fleeT -= dt;
+  hearDanger(p, dt);
+  if (p.fleeT > 0) return;
+  const b = nearestBlock(p.x, p.y);
+  if (b.pr && b.type !== 'periph' && b.type !== 'seine') p.blk = b;
+  p.free = false;
+  p.fleeT = 0;
+  p.state = 'return';
 }
 function updManif(p, dt) {
   if (p.state === 'flee') {
@@ -411,7 +541,7 @@ function updManif(p, dt) {
       d = hyp(dx, dy) || 1;
     p.x += (dx / d) * 2.3 * dt;
     p.y += (dy / d) * 2.3 * dt;
-    p.a = Math.atan2(dy, dx);
+    turn(p, Math.atan2(dy, dx), dt);
     p.moving = true;
     collideCircle(p, 0, 0, 7);
     if (p.timer <= 0) p.state = 'march';
@@ -428,10 +558,10 @@ function updManif(p, dt) {
     const sp = Math.min(d, (d > 40 ? 1.6 : 0.6) * dt);
     p.x += (dx / d) * sp;
     p.y += (dy / d) * sp;
-    p.a = Math.atan2(dy, dx);
+    turn(p, Math.atan2(dy, dx), dt);
     p.moving = true;
   } else {
-    p.a = M.dir > 0 ? 0 : PI;
+    turn(p, M.dir > 0 ? 0 : PI, dt);
     p.moving = M.pause <= 0;
   }
   collideCircle(p, 0, 0, 7);
@@ -443,8 +573,8 @@ function updManif(p, dt) {
         scare(p, g.x, g.y);
         break;
       }
-    if (S.noise && S.time - S.noise.t < 25 && hyp(S.noise.x - p.x, S.noise.y - p.y) < 300)
-      scare(p, S.noise.x, S.noise.y);
+    const d = dangerNear(p.x, p.y, 300);
+    if (d) scare(p, d.x, d.y);
   }
 }
 function updCrs(p, dt) {
@@ -472,7 +602,7 @@ function updCrs(p, dt) {
     const sp = Math.min(d, 1.3 * dt);
     p.x += (dx / d) * sp;
     p.y += (dy / d) * sp;
-    p.a = Math.atan2(dy, dx);
+    turn(p, Math.atan2(dy, dx), dt);
     p.moving = true;
   } else {
     p.a += angDiff(p.a, PI) * 0.1;
@@ -487,17 +617,56 @@ function updCop(p, dt) {
   // agent de barrage : il tient sa position tant que le joueur n'est pas tout près
   if (p.post && hyp(P.x - p.x, P.y - p.y) > 380) {
     p.moving = false;
-    p.a = Math.atan2(P.y - p.y, P.x - p.x);
+    turn(p, Math.atan2(P.y - p.y, P.x - p.x), dt);
     p.cd -= dt;
-    if (!pl.search && los(p.x, p.y, P.x, P.y)) fire(p, pl, hyp(P.x - p.x, P.y - p.y));
+    const dP = hyp(P.x - p.x, P.y - p.y);
+    tryFire(p, pl, dP, !pl.search && dP < COP_SEES && los(p.x, p.y, P.x, P.y), dt);
     return;
   }
   chaseP(p, dt, p.type === 'raid' || p.type === 'mil' ? 1.8 : 1.95);
 }
-/** Tir selon le niveau de `pl` : pistolet à partir de 2 étoiles, rafales de fusil d'assaut pour le RAID. */
+// distance de tir de chaque agent armé : il s'arrête dedans pour viser, recule s'il est trop près
+const BAND = { cop: [130, 300], raid: [190, 460], mil: [190, 460] },
+  AIM = 24, // ~0,4 s entre l'arme levée et la première balle
+  SHOOTERS = [0, 2, 2, 3, 4, 5, 5]; // agents qui tirent en même temps sur un joueur, selon ses étoiles
+/**
+ * Jeton de tir : seuls quelques agents tirent à la fois sur un même joueur ; un agent rend le sien après
+ * sa rafale et attend un peu avant d'en redemander un, pour laisser tirer les autres.
+ */
+function takeToken(p, pl) {
+  if (p.token) return true;
+  if (p.tokCd > 0) return false;
+  let n = 0;
+  for (const q of S.peds) if (q.token && q.target === pl && q.state !== 'dead' && q.state !== 'knock') n++;
+  if (n >= SHOOTERS[Math.min(pl.wanted, SHOOTERS.length - 1)]) return false;
+  p.token = true;
+  return true;
+}
+/** L'agent qui voit le joueur prend un jeton, lève son arme, puis tire. */
+function tryFire(p, pl, dP, sees, dt) {
+  if (p.tokCd > 0) p.tokCd -= dt;
+  p.seenT = sees ? 0 : (p.seenT || 0) + dt;
+  const raid = p.type === 'raid' || p.type === 'mil',
+    range = p.rocket ? 650 : raid ? 520 : 360;
+  if (!DISPATCH[pl.wanted].shoot || !sees || dP > range || !takeToken(p, pl)) {
+    if (p.seenT > 20 || dP > range) {
+      p.token = false;
+      p.aimT = 0;
+    }
+    p.aim = false;
+    return;
+  }
+  p.aim = true;
+  p.aimT = (p.aimT || 0) + dt * (p.moving ? 0.5 : 1);
+  if (p.aimT < AIM || !fire(p, pl, dP)) return;
+  p.token = false;
+  p.tokCd = rand(30, 70);
+  p.aimT = AIM * 0.5;
+}
+/** Tir selon le niveau de `pl` : pistolet à partir de 2 étoiles, rafales de fusil d'assaut pour le RAID. Vrai s'il a tiré. */
 function fire(p, pl, dP) {
   const lvl = DISPATCH[pl.wanted];
-  if (!lvl.shoot || p.cd > 0) return;
+  if (!lvl.shoot || p.cd > 0) return false;
   const P = posOf(pl),
     raid = p.type === 'raid' || p.type === 'mil';
   if (p.rocket && dP > 120 && dP < 650) {
@@ -508,9 +677,10 @@ function fire(p, pl, dP) {
     lightFlash(p.x + Math.cos(a) * 12, p.y + Math.sin(a) * 12, 70, 9, FLASH_COL.muzzle);
     p.cd = rand(170, 230);
     sfxNear(p.x, p.y, 700, 'weapon', 'lrac');
-    return;
+    alarm(p.x, p.y);
+    return true;
   }
-  if (dP > (raid ? 520 : 360)) return;
+  if (dP > (raid ? 520 : 360)) return false;
   const a0 = Math.atan2(P.y - p.y, P.x - p.x);
   const mil = p.type === 'mil';
   for (let k = 0; k < (mil ? 4 : raid ? 3 : 1); k++) {
@@ -528,6 +698,8 @@ function fire(p, pl, dP) {
   p.cd = raid ? rand(60, 80) : pl.wanted >= 3 ? rand(40, 60) : rand(55, 85);
   if (raid) sfxNear(p.x, p.y, 600, 'weapon', mil ? 'famas' : 'aa52');
   else sfxNear(p.x, p.y, 600, 'gun', 0.45);
+  alarm(p.x, p.y);
+  return true;
 }
 function leave(p, dt) {
   const pl = nearestPlayer(p.x, p.y);
@@ -541,8 +713,10 @@ function leave(p, dt) {
     d = hyp(dx, dy) || 1;
   p.x += (dx / d) * 1.3 * dt;
   p.y += (dy / d) * 1.3 * dt;
-  p.a = Math.atan2(dy, dx);
+  turn(p, Math.atan2(dy, dx), dt);
   p.moving = true;
+  p.aim = false;
+  p.token = false;
   collideCircle(p, 0, 0, 7);
   if (d > 1100) p.remove = true;
 }
@@ -550,6 +724,7 @@ function chaseP(p, dt, spd) {
   const pl = p.target;
   if (!pl || pl.over) {
     p.moving = false;
+    p.aim = false;
     return;
   }
   // en fouille, chacun inspecte son coin autour de la dernière position connue, sans courir
@@ -561,17 +736,28 @@ function chaseP(p, dt, spd) {
     dx = tx - p.x,
     dy = ty - p.y,
     d = hyp(dx, dy),
-    dP = hyp(P.x - p.x, P.y - p.y);
+    dP = hyp(P.x - p.x, P.y - p.y),
+    sees = !search && dP < COP_SEES && los(p.x, p.y, P.x, P.y),
+    band = BAND[p.type];
   if (search) spd *= 0.6;
-  if (dP > (pl.car ? 28 : 15) && d > 1) {
+  // agent armé qui voit le joueur à portée de tir : il s'arrête pour viser, ou recule s'il est trop près
+  const shooting = band && sees && DISPATCH[pl.wanted].shoot && dP < band[1],
+    back = shooting && dP < band[0] * 0.6;
+  if (back) {
+    p.x -= ((P.x - p.x) / (dP || 1)) * spd * 0.45 * dt;
+    p.y -= ((P.y - p.y) / (dP || 1)) * spd * 0.45 * dt;
+    p.moving = true;
+  } else if (!shooting && dP > (pl.car ? 28 : 15) && d > 1) {
     p.x += (dx / d) * spd * dt;
     p.y += (dy / d) * spd * dt;
     p.moving = true;
   } else p.moving = false;
-  p.a = nav ? Math.atan2(dy, dx) : Math.atan2(P.y - p.y, P.x - p.x);
+  turn(p, nav && !shooting ? Math.atan2(dy, dx) : Math.atan2(P.y - p.y, P.x - p.x), dt);
   collideCircle(p, 0, 0, 7);
   p.cd -= dt;
   if (search) {
+    p.aim = false;
+    p.token = false;
     if (rnd() < 0.002 * dt)
       say(p, pick(['Il est passé par où ?', 'Fouillez le secteur !', "On l'a perdu..."]));
     return;
@@ -585,17 +771,18 @@ function chaseP(p, dt, spd) {
         popText(pl.x, pl.y - 16, 'MATRAQUE !', '#ff6b6b');
       }
       sfxNear(p.x, p.y, 500, 'hit');
-    } else if (pl.wanted >= 3 && dP < 380 && dP > 100 && p.cd <= 0 && rnd() < 0.02 * dt) {
+    } else if (sees && pl.wanted >= 3 && dP < 380 && dP > 100 && p.cd <= 0 && rnd() < 0.02 * dt) {
       throwNade(p.x, p.y, P.x + rand(-30, 30), P.y + rand(-30, 30));
       p.cd = 120;
-    } else if (pl.wanted >= 4 && dP < 420 && dP > 60 && p.cd <= 0 && !nav && rnd() < 0.03 * dt) {
+    } else if (sees && pl.wanted >= 4 && dP < 420 && dP > 60 && p.cd <= 0 && rnd() < 0.03 * dt) {
       // LBD (flash-ball) : balle en caoutchouc, moins mortelle mais qui fait mal
       const a = Math.atan2(P.y - p.y, P.x - p.x) + rand(-0.08, 0.08);
       spawnBullet(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, a, 10, 'cop', 14);
       p.cd = 90;
       sfxNear(p.x, p.y, 600, 'gun', 0.3);
+      alarm(p.x, p.y);
     }
-  } else if (!nav) fire(p, pl, dP);
+  } else tryFire(p, pl, dP, sees, dt);
   if (rnd() < 0.003 * dt) say(p, pick(p.type === 'crs' ? CRS_SAY : p.type === 'mil' ? MIL_SAY : COP_SAY));
 }
 function spawnCiv(P, init) {
@@ -652,6 +839,8 @@ export {
   COP_SAY,
   CRS_SAY,
   MIL_SAY,
+  AIM,
+  SHOOTERS,
   copSees,
   copsNear,
   freeSlot,

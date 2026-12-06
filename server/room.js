@@ -37,6 +37,9 @@ const Player = schema(
     moving: t.boolean(),
     dead: t.boolean(),
     low: t.boolean(),
+    // compteurs de gestes (tir, coup) et de coups encaissés : chaque hausse se rejoue chez les autres
+    act: t.uint16(),
+    hit: t.uint16(),
   },
   'Player',
 );
@@ -80,6 +83,8 @@ class ParisRoom extends Room {
         moving: v.moving,
         dead: pl.over?.type === 'dead',
         low: v.low,
+        act: (pl.actN || 0) & 0xffff,
+        hit: (pl.hitN || 0) & 0xffff,
       });
     },
     // le navigateur a perdu le fil : il veut toute la ville autour de lui
