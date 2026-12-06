@@ -14,6 +14,7 @@ import { debris, lightFlash, popText, sparks } from '../systems/effects.js';
 import { PROPS, TOUGH, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { KMH } from '../world/layout.js';
+import { BLAST, alarm } from '../systems/danger.js';
 import { LANES, dipAt, ringNearest, ringPoint } from '../world/periph.js';
 import { aiSignal, ringExit, updTraffic } from './traffic.js';
 
@@ -998,6 +999,7 @@ function blast(x, y, R0, by = null, skip = null, report = !!by) {
       type: i % 3 ? 'fire' : 'smoke',
     });
   emit('explosion', x, y);
+  alarm(x, y, BLAST);
   popText(x, y - 20, 'BOUM !', '#ff9f1a', 26);
   lightFlash(x, y, R0 * 3, 45);
   for (const p of S.peds) {

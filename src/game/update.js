@@ -38,6 +38,7 @@ import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
 import { ARMY_AFTER, DISPATCH, HEAT_STARS, SEARCH_AFTER, UNITS, searchTime } from '../systems/wanted.js';
 import { HOURS_PER_FRAME } from '../systems/daynight.js';
+import { updDangers } from '../systems/danger.js';
 import { declare, updTaxes } from './taxes.js';
 import { updAccounts, updMarket } from './finance.js';
 import { updEvents } from './events.js';
@@ -559,6 +560,7 @@ function update(dt) {
   for (const p of S.peds) updPed(p, dt);
   updManifLeader(dt);
   updBullets(dt);
+  updDangers();
   updNades(dt);
   updBoules(dt);
   updBonneteur(dt);
