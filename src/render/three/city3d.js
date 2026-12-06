@@ -3,6 +3,7 @@ import * as T from 'three';
 import { withCtx } from '../../core/canvas.js';
 import { PI, TAU, mulberry } from '../../core/utils.js';
 import {
+  cutDips,
   cutRiver,
   drawBlock,
   drawEtoile,
@@ -19,18 +20,27 @@ import { seeThrough } from './seeThrough.js';
 import { BillboardPool, InstancePool } from './instancing.js';
 import { cullTiles, mergeStatic } from './staticMerge.js';
 import { FOUNTAIN, blocks } from '../../world/city.js';
-import { CELL, RC, SEG, WORLD } from '../../world/layout.js';
+import { CELL, HALF_ROAD, RC, SEG, WORLD } from '../../world/layout.js';
 import {
   AXIS,
+  DIPS,
+  DIP_HALF,
+  DIP_SLOPE,
+  DIP_Y,
   LANES,
   MEDIAN,
   PERIPH_HI,
   PERIPH_LO,
   PORTES,
   ROAD,
+  WALL0,
+  WALL1,
+  dipAt,
   isRing,
+  rectMinus,
   ringNearest,
   ringPoint,
+  toWorld,
 } from '../../world/periph.js';
 import { BRIDGES, PIER_HALF, RIVER, RIVER_MID, WATER_DEPTH, bridgePiers } from '../../world/seine.js';
 import { LOW_Y, OPENING, RAMPS, RAMP_LEN, STRIPS, WATER_Y } from '../../world/quais.js';
@@ -329,6 +339,7 @@ function blockRoofTex(b) {
           drawPedestrian();
           drawEtoile();
           cutRiver();
+          cutDips();
         });
       });
       // la Seine est transparente dans la texture : le sol s'arrête au bord des quais
@@ -515,6 +526,52 @@ function buildBridge(br, stone) {
   }
 }
 
+/* tranchées des portes : le périph descend sous l'avenue, portée par un pont */
+const localBox = (f, a0, a1, c0, c1) => {
+  const [x0, z0] = toWorld(f, a0, c0),
+    [x1, z1] = toWorld(f, a1, c1);
+  return { x0: Math.min(x0, x1), y0: Math.min(z0, z1), x1: Math.max(x0, x1), y1: Math.max(z0, z1) };
+};
+const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, MEDIAN + 1));
+{
+  const concrete = M6(mConc, mConcTop),
+    asphalt = mat('#3a3b40'),
+    tilt = Math.atan2(-DIP_Y, DIP_SLOPE),
+    len = Math.hypot(DIP_SLOPE, DIP_Y),
+    add = (r, y0, h, m) => addBox(r.x0, r.y0, r.x1, r.y1, y0, h, m);
+  for (const f of DIPS) {
+    // descentes : un plan incliné de chaque côté du pont, et le terre-plein qui le suit
+    for (const s of [-1, 1]) {
+      const [x, z] = toWorld(f, s * (HALF_ROAD + DIP_SLOPE / 2), 0);
+      for (const [w, h, y, m] of [
+        [2 * WALL0, 4, DIP_Y / 2 - 2, asphalt],
+        [2 * MEDIAN, 11, DIP_Y / 2 + 5.5, concrete[0]],
+      ]) {
+        const me = new T.Mesh(f.horiz ? box(len, h, w) : box(w, h, len), m);
+        me.position.set(x, y, z);
+        if (f.horiz) me.rotation.z = s * tilt;
+        else me.rotation.x = -s * tilt;
+        me.receiveShadow = true;
+        scene.add(me);
+      }
+    }
+    add(localBox(f, -HALF_ROAD, HALF_ROAD, -WALL0, WALL0), DIP_Y - 4, 4, M6(asphalt, asphalt));
+    add(localBox(f, -HALF_ROAD, HALF_ROAD, -MEDIAN, MEDIAN), DIP_Y, 11, concrete);
+    // murs de la tranchée, sous les glissières
+    for (const c of [-1, 1])
+      add(localBox(f, -DIP_HALF, DIP_HALF, c * WALL0, c * WALL1), DIP_Y, -DIP_Y, concrete);
+    // le pont : tablier sous l'avenue (le dessus est la texture du sol) et parapets
+    add(localBox(f, -HALF_ROAD, HALF_ROAD, -WALL1, WALL1), -12, 11.5, concrete);
+    for (const s of [-1, 1])
+      add(
+        localBox(f, s > 0 ? HALF_ROAD - 6 : -HALF_ROAD, s > 0 ? HALF_ROAD : 6 - HALF_ROAD, -WALL1, WALL1),
+        0,
+        13,
+        concrete,
+      );
+  }
+}
+
 /* le périphérique : glissières en béton, lampadaires sur le terre-plein, portiques avant les portes */
 {
   const concrete = M6(mConc, mConcTop),
@@ -523,7 +580,12 @@ function buildBridge(br, stone) {
   for (const row of blocks)
     for (const b of row) {
       if (!isRing(b.bx, b.by)) continue;
-      for (const r of b.solids) if (r.wall) addBox(r.x0, r.y0, r.x1, r.y1, 0, 11, concrete, 32, 11);
+      for (const r of b.solids) {
+        if (!r.wall) continue;
+        // le terre-plein descend avec la chaussée dans les tranchées : dessiné plus bas
+        const parts = r.median ? DIP_BOXES.reduce((rs, h) => rs.flatMap((q) => rectMinus(q, h)), [r]) : [r];
+        for (const q of parts) addBox(q.x0, q.y0, q.x1, q.y1, 0, 11, concrete, 32, 11);
+      }
       // lampadaires doubles au milieu des côtés droits (pas dans les coins)
       const horiz = b.by === PERIPH_LO || b.by === PERIPH_HI,
         vert = b.bx === PERIPH_LO || b.bx === PERIPH_HI;
@@ -532,6 +594,7 @@ function buildBridge(br, stone) {
         cy = (b.y0 + b.y1) / 2;
       for (const t of [-200, 0, 200]) {
         const [x, z] = horiz ? [cx + t, cy] : [cx, cy + t];
+        if (dipAt(x, z)) continue;
         addBox(x - 1.5, z - 1.5, x + 1.5, z + 1.5, 0, 72, post);
         const [ax, az] = horiz ? [0, 48] : [48, 0];
         addBox(x - ax - 1, z - az - 1, x + ax + 1, z + az + 1, 70, 2, post);
@@ -563,9 +626,9 @@ function buildBridge(br, stone) {
         p.side === 'N' || p.side === 'S'
           ? ringNearest(g, p.side === 'N' ? AXIS.y0 : AXIS.y1)
           : ringNearest(p.side === 'W' ? AXIS.x0 : AXIS.x1, g);
-    // un portique par sens, 300 avant le carrefour, au-dessus de ses trois voies
+    // un portique par sens, avant la bretelle de sortie, au-dessus de ses trois voies
     for (const dir of [1, -1]) {
-      const q = ringPoint(at.s - dir * 300, dir * LANES[1]),
+      const q = ringPoint(at.s - dir * 760, dir * LANES[1]),
         a = q.a + (dir > 0 ? 0 : Math.PI),
         nx = -Math.sin(a), // vers la droite du conducteur
         nz = Math.cos(a);

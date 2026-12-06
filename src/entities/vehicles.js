@@ -14,8 +14,8 @@ import { debris, lightFlash, popText, sparks } from '../systems/effects.js';
 import { PROPS, TOUGH, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { KMH } from '../world/layout.js';
-import { LANES, ringNearest, ringPoint } from '../world/periph.js';
-import { aiSignal, updTraffic } from './traffic.js';
+import { LANES, dipAt, ringNearest, ringPoint } from '../world/periph.js';
+import { aiSignal, ringExit, updTraffic } from './traffic.js';
 
 /* ================= VÉHICULES ================= */
 // mass : poids en tonnes (chocs entre véhicules, mobilier renversé). tier : gamme des voitures ;
@@ -1064,6 +1064,7 @@ function carPairs(own = null, extra = []) {
 /** Choc entre les véhicules a et b, s'ils se touchent (own : voir carPairs). */
 function collide(a, b, own) {
   if (Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) return;
+  if (!a.low !== !b.low) return; // l'un passe sous l'autre (quais bas, tranchée du périph)
   const ca = carCircles(a),
     cb = carCircles(b),
     ra = bumper(a, b),
@@ -1134,7 +1135,7 @@ const BODY = 7;
 /** Contact entre le joueur à pied `pl` et la voiture `c` : point de l'axe le plus proche et normale, ou null. */
 function carContact(pl, c) {
   const reach = c.m.l / 2 + BODY; // jusqu'au bout de la voiture : un bus fait 170 de long
-  if (Math.abs(pl.x - c.x) > reach || Math.abs(pl.y - c.y) > reach) return null;
+  if (Math.abs(pl.x - c.x) > reach || Math.abs(pl.y - c.y) > reach || !pl.low !== !c.low) return null;
   const fx = Math.cos(c.a),
     fy = Math.sin(c.a),
     off = c.m.l / 2 - c.m.w / 2,
@@ -1189,7 +1190,7 @@ function carPeds() {
       rad = c.m.w / 2 + 6;
     const lethal = sp > 1.6 && !c.ai && !c.cop;
     for (const p of S.peds) {
-      if (p.state === 'dead') continue;
+      if (p.state === 'dead' || !p.low !== !c.low) continue;
       if (Math.abs(p.x - c.x) > 70 || Math.abs(p.y - c.y) > 70) continue;
       const q = closestOnSeg(p.x, p.y, ax, ay, bx, by),
         dx = p.x - q[0],
@@ -1257,12 +1258,14 @@ function updRing(c, dt) {
   if (c.ghost > 0) c.ghost -= dt;
   else {
     for (const o of S.cars) {
-      if (o === c) continue;
+      if (o === c || !o.low !== !c.low) continue;
       const rx = o.x - c.x,
         ry = o.y - c.y;
       if (Math.abs(rx) > 170 || Math.abs(ry) > 170) continue;
-      const ah = rx * fx + ry * fy;
-      if (ah <= 0 || Math.abs(-rx * fy + ry * fx) > (c.m.w + o.m.w) / 2) continue;
+      const ah = rx * fx + ry * fy,
+        // celui qui arrive par une bretelle est prioritaire : on le laisse s'insérer devant
+        side = o.path?.merge ? 50 : 0;
+      if (ah <= 0 || Math.abs(-rx * fy + ry * fx) > (c.m.w + o.m.w) / 2 + side) continue;
       const gap = ah - (c.m.l + o.m.l) / 2;
       if (gap < 25) {
         block = 1;
@@ -1272,7 +1275,7 @@ function updRing(c, dt) {
       if (gap < 120) want = Math.min(want, Math.max(0, Math.abs(o.fwd ?? o.cur ?? 0)) * 0.95);
     }
     for (const pl of S.players) {
-      if (pl.car) continue;
+      if (pl.car || !pl.low !== !c.low) continue;
       const rx = pl.x - c.x,
         ry = pl.y - c.y,
         ah = rx * fx + ry * fy;
@@ -1291,7 +1294,9 @@ function updRing(c, dt) {
       c.stuck = 0;
     }
   } else c.stuck = Math.max(0, c.stuck - dt);
+  const s0 = R.s;
   R.s += R.dir * c.cur * dt;
+  if (ringExit(c, s0)) return;
   const q = ringPoint(R.s, R.off),
     a = q.a + (R.dir > 0 ? 0 : PI);
   c.x = q.x;
@@ -1302,6 +1307,9 @@ function updRing(c, dt) {
   c.lat = 0;
   c.brake = want < c.cur - 0.05;
   c.a += angDiff(c.a, a) * Math.min(1, 0.4 * dt);
+  // sous l'avenue, aux portes
+  const low = !!dipAt(c.x, c.y);
+  if (low || c.low) c.low = low;
 }
 
 function honkAt(c, say = 'POUET POUET !') {

@@ -6,6 +6,7 @@ import { S, viewR } from '../core/state.js';
 import { hyp, pick, PI, rand, ri, rnd } from '../core/utils.js';
 import { ANG, DX, DY, HALF_ROAD, LANE, NB, RC, RING } from '../world/layout.js';
 import { ETOILE, ETOILE_C, RING_R, RO, circleEntry, exitPoint, ringPos } from '../world/etoile.js';
+import { LOOP, PERIPH_RAMPS, RAMP_R } from '../world/periph.js';
 import { roadOpen } from '../world/roads.js';
 import { MODELS, TRAFFIC, carCircles, honkAt, makeCar } from './vehicles.js';
 
@@ -96,7 +97,7 @@ function mayEnter(c) {
       if (!compatible(mv, o.mv)) return false;
       continue;
     }
-    if (o.box || o.dir !== right || o.ti !== c.ti || o.tj !== c.tj || o.ghost > 0) continue;
+    if (o.box || o.path || o.dir !== right || o.ti !== c.ti || o.tj !== c.tj || o.ghost > 0) continue;
     const od = toBox(o);
     if (od < 0 || od > DECIDE) continue;
     // arrêtée sans attendre son tour, elle est coincée dans sa file : on ne l'attend pas
@@ -184,7 +185,7 @@ function leader(c, a) {
     v = 0,
     who = null;
   for (const o of S.cars) {
-    if (o === c) continue;
+    if (o === c || !o.low !== !c.low) continue;
     const rx = o.x - c.x,
       ry = o.y - c.y;
     if (Math.abs(rx) > LOOK || Math.abs(ry) > LOOK) continue;
@@ -209,8 +210,8 @@ function leader(c, a) {
       who = p;
     }
   };
-  for (const p of S.peds) if (p.state !== 'dead') walker(p);
-  for (const pl of S.players) if (!pl.car && !pl.over) walker(pl);
+  for (const p of S.peds) if (p.state !== 'dead' && !p.low) walker(p);
+  for (const pl of S.players) if (!pl.car && !pl.over && !pl.low) walker(pl);
   return gap < LOOK ? { gap, v, who } : null;
 }
 /**
@@ -238,13 +239,13 @@ function probe(c, pts) {
     }
   };
   for (const o of S.cars) {
-    if (o === c || Math.abs(o.x - c.x) > reach || Math.abs(o.y - c.y) > reach) continue;
+    if (o === c || o.low || Math.abs(o.x - c.x) > reach || Math.abs(o.y - c.y) > reach) continue;
     test(o, carCircles(o), o.m.w / 2, Math.max(0, hyp(o.vx || 0, o.vy || 0)));
   }
   for (const p of S.peds)
-    if (p.state !== 'dead' && Math.abs(p.x - c.x) < reach && Math.abs(p.y - c.y) < reach)
+    if (p.state !== 'dead' && !p.low && Math.abs(p.x - c.x) < reach && Math.abs(p.y - c.y) < reach)
       test(p, [[p.x, p.y]], 6, 0);
-  for (const pl of S.players) if (!pl.car && !pl.over) test(pl, [[pl.x, pl.y]], 6, 0);
+  for (const pl of S.players) if (!pl.car && !pl.over && !pl.low) test(pl, [[pl.x, pl.y]], 6, 0);
   return who ? { gap: Math.max(0, gap - 4), v, who } : null;
 }
 /** Positions à venir le long de la courbe en cours, puis tout droit dans son prolongement. */
@@ -260,6 +261,17 @@ function pathPoints(c) {
     px = q.x;
     py = q.y;
     pts.push([q.x, q.y, Math.atan2(q.dy, q.dx), d]);
+  }
+  if (P.next) {
+    // la courbe suivante d'une bretelle
+    for (let k = 1; k <= 6; k++) {
+      const q = onCurve(P.next.p, k / 6);
+      d += hyp(q.x - px, q.y - py);
+      px = q.x;
+      py = q.y;
+      pts.push([q.x, q.y, Math.atan2(q.dy, q.dx), d]);
+    }
+    return pts;
   }
   const a = pts[pts.length - 1][2];
   for (let k = 1; k <= 3; k++)
@@ -349,7 +361,16 @@ function updTraffic(c, dt) {
   const lead = c.ghost > 0 ? null : c.path ? probe(c, pathPoints(c)) : leader(c, c.a);
   let a;
   if (c.path) {
-    a = accel(c, Math.min(c.spd, c.path.v), lead);
+    // sur une bretelle, on freine à temps pour la courbe suivante
+    const P = c.path,
+      nx = P.next;
+    let front = lead;
+    if (nx?.give && !laneClear(c, nx.give)) {
+      // au bout de la bretelle, on attend un trou sur l'avenue
+      const stop = { gap: (1 - P.t) * P.len + GAP0 - 8, v: 0, who: null };
+      if (!front || stop.gap < front.gap) front = stop;
+    }
+    a = accel(c, Math.min(c.spd, P.v), front, nx ? brakeFor(c.cur, nx.v, (1 - P.t) * P.len) : 0);
   } else {
     const d = toBox(c),
       turning = c.turn !== c.dir;
@@ -384,10 +405,17 @@ function updTraffic(c, dt) {
   const st = c.cur * dt;
   if (c.path) {
     if (followPath(c, st)) {
-      if (c.path.circ) {
-        c.circ = c.path.circ;
+      const P = c.path;
+      if (P.next) c.path = P.next;
+      else if (P.circ) {
+        c.circ = P.circ;
         c.path = null;
-      } else nextBox(c, c.path.nd);
+      } else if (P.ring) joinRing(c, P.ring);
+      else if (P.grid) {
+        // descendue de la bretelle : de retour dans les rues
+        c.path = null;
+        planTurn(c);
+      } else nextBox(c, P.nd);
     }
   } else {
     const d = c.dir,
@@ -395,13 +423,14 @@ function updTraffic(c, dt) {
     c.x += DX[d] * st;
     c.y += DY[d] * st;
     c.a = ANG[d];
+    if (takeEntry(c, st)) return setMotion(c, a);
     const left = toBox(c);
     if (before > 0 && left <= 0 && !c.box && !isEtoile(c) && c.ghost <= 0) {
       // pas engagée, donc pas son tour, mais arrivée trop vite pour s'arrêter avant : on pile au bord
       c.x += DX[d] * (left - 0.01);
       c.y += DY[d] * (left - 0.01);
       c.cur = 0;
-    } else if (before > 0 && left <= 0) enterBox(c);
+    } else if (left <= 0 && (before > 0 || isEtoile(c))) enterBox(c);
     // tout droit : le carrefour est traversé une fois passé son autre bord
     else if (!isEtoile(c) && left <= -2 * BOX) nextBox(c, d);
   }
@@ -479,8 +508,104 @@ function updCircle(c, dt) {
   c.path = { p: curve(c.x, c.y, q.a, e.x, e.y, ANG[nd], h, h), t: 0, v: 1.8, nd };
 }
 
+/* bretelles du périph */
+const TAKE_ENTRY = 0.35, // part des voitures de l'avenue qui prennent le périph
+  TAKE_EXIT = 0.3, // et de celles du périph qui sortent à une porte
+  EXITS = PERIPH_RAMPS.filter((r) => r.exit),
+  ENTRIES = new Map(
+    PERIPH_RAMPS.filter((r) => !r.exit).map((r) => [`${r.start.dir},${r.start.ti},${r.start.tj}`, r]),
+  );
+/** Longueur d'une courbe, assez précise pour freiner à temps. */
+function curveLen(p) {
+  let d = 0,
+    q = onCurve(p, 0);
+  for (let k = 1; k <= 12; k++) {
+    const n = onCurve(p, k / 12);
+    d += hyp(n.x - q.x, n.y - q.y);
+    q = n;
+  }
+  return d;
+}
+/** Les courbes d'une bretelle, prêtes à suivre ; end : ce qui se passe au bout (rejoindre l'anneau ou les rues). */
+function rampPath(r, end) {
+  const slow = turnSpeed(RAMP_R),
+    // sortie : on quitte le périph, on longe le talus, on tourne sur l'avenue ; entrée : l'inverse
+    plan = r.exit
+      ? [{ v: 3.2, sig: 1 }, { v: 2.4 }, { v: slow, sig: 1 }]
+      : [{ v: slow, sig: 1 }, { v: 2.6 }, { v: 4, sig: -1, merge: true }];
+  let path = null;
+  for (let k = r.segs.length - 1; k >= 0; k--) {
+    const p = r.segs[k].p;
+    path = { p, t: 0, len: curveLen(p), give: r.segs[k].give, ...plan[k], next: path };
+  }
+  let last = path;
+  while (last.next) last = last.next;
+  Object.assign(last, end);
+  return path;
+}
+const mod = (v) => ((v % LOOP) + LOOP) % LOOP;
+/** Personne sur la voie de l'avenue (débouché g et son cap) n'arrive au bout de la bretelle. */
+function laneClear(c, g) {
+  for (const o of S.cars) {
+    if (o === c || o.low || o.ring) continue;
+    const rx = o.x - g.x,
+      ry = o.y - g.y,
+      along = rx * g.ax + ry * g.ay;
+    if (along < -170 || along > 40 || Math.abs(rx * g.ay - ry * g.ax) > LANE) continue;
+    // sur la voie juste devant, ou qui arrive dans le bon sens
+    if (along > 0 || (o.vx || 0) * g.ax + (o.vy || 0) * g.ay > 0.2) return false;
+  }
+  return true;
+}
+/** Voiture du périph qui vient de passer le début d'une bretelle de sortie : la prend-elle ? */
+function ringExit(c, s0) {
+  const R = c.ring;
+  for (const r of EXITS) {
+    if (r.ring.dir !== R.dir || r.ring.off !== R.off) continue;
+    // la distance jusqu'à la bretelle repasse par zéro : on vient de l'atteindre
+    if (mod((r.ring.s - R.s) * R.dir) <= mod((r.ring.s - s0) * R.dir)) continue;
+    if (c.ghost > 0 || rnd() >= TAKE_EXIT) return false;
+    c.ring = null;
+    c.low = false;
+    Object.assign(c, r.grid, {
+      spd: rand(2.2, 3),
+      box: null,
+      mv: null,
+      waitT: 0,
+      stuck: 0,
+      turnV: undefined,
+    });
+    c.path = rampPath(r, { grid: true });
+    return true;
+  }
+  return false;
+}
+/** Voiture de l'avenue qui arrive à hauteur d'une bretelle d'entrée : la prend-elle ? */
+function takeEntry(c, st) {
+  const r = ENTRIES.get(`${c.dir},${c.ti},${c.tj}`);
+  if (!r || c.box || c.ghost > 0) return false;
+  const fx = DX[c.dir],
+    fy = DY[c.dir],
+    ahead = (r.start.x - c.x) * fx + (r.start.y - c.y) * fy;
+  if (ahead > 0 || ahead <= -st || Math.abs((r.start.x - c.x) * fy - (r.start.y - c.y) * fx) > 8)
+    return false;
+  if (rnd() >= TAKE_ENTRY) return false;
+  c.x = r.start.x;
+  c.y = r.start.y;
+  c.path = rampPath(r, { ring: r.ring });
+  return true;
+}
+/** Au bout de la bretelle : la voiture roule désormais avec celles du périph. */
+function joinRing(c, ring) {
+  c.path = null;
+  c.box = null;
+  c.mv = null;
+  c.ring = { s: ring.s, dir: ring.dir, off: ring.off, want: rand(3.4, 4.9) };
+}
+
 /** Clignotant du côté du prochain virage, dans le dernier demi-pâté avant le carrefour, et pendant le virage. */
 function aiSignal(c) {
+  if (c.path?.sig !== undefined) return (c.sig = c.path.sig);
   const mv = c.path && !c.path.circ && c.mv;
   if (mv) return (c.sig = isRight(mv[0], mv[1]) ? 1 : mv[1] === (mv[0] + 3) % 4 ? -1 : 0);
   if (c.circ || c.path || isEtoile(c) || toBox(c) > 380) return (c.sig = 0);
@@ -501,6 +626,8 @@ function spawnTraffic(P, init, forced, range) {
       y = RC(j) + DY[d] * tt + DX[d] * LANE;
     const dd = hyp(x - P.x, y - P.y);
     if (dd < lo || dd > hi) continue;
+    // pas au milieu de la place de l'Étoile : on n'y entre que par le bord de l'anneau
+    if (hyp(x - ETOILE_C.x, y - ETOILE_C.y) < ENTER_ETOILE + 60) continue;
     const model = forced || pick(TRAFFIC),
       gap = 45 + MODELS[model].l / 2;
     if (S.cars.some((c) => Math.abs(c.x - x) < gap + c.m.l / 2 && Math.abs(c.y - y) < gap + c.m.l / 2))
@@ -523,4 +650,4 @@ function spawnTraffic(P, init, forced, range) {
   }
 }
 
-export { aiSignal, compatible, spawnTraffic, updTraffic };
+export { aiSignal, compatible, ringExit, spawnTraffic, updTraffic };

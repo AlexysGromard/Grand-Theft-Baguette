@@ -3,6 +3,10 @@
 // quand on la pousse et se rattrape seule.
 import { clamp } from '../core/utils.js';
 import { blockAt } from '../world/city.js';
+import { onRamp } from '../world/periph.js';
+
+const onTalus = (b, x, y) =>
+  b.talus.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1) && !onRamp(x, y);
 
 const smooth = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
@@ -147,6 +151,8 @@ function carPhysics(c, thr, steer, hb, dt, lift = false) {
     c.y < b.y1 - 20
   )
     drag *= 0.975;
+  // l'herbe des talus du périph freine autant qu'un parc, sauf sur les bretelles
+  else if (b?.talus && onTalus(b, c.x, c.y)) drag *= 0.975;
   fwd *= Math.pow(drag, dt);
   // au pas et sans commande, la voiture finit par s'arrêter au lieu de ramper
   if (thr === 0 && Math.abs(fwd) < 0.25) fwd *= Math.pow(0.85, dt);

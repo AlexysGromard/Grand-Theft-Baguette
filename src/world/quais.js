@@ -4,6 +4,7 @@
 // obstacles marqués `high` ne gênent que ceux d'en haut. Sous les ponts, le niveau ne change pas : on y
 // passe en bas pendant qu'on roule sur le pont en haut.
 import { ORIGIN, WORLD } from './layout.js';
+import { dipDepth, dipLevel } from './periph.js';
 import { BRIDGES, QUAI_BAS, RIVER } from './seine.js';
 import { rectWalk } from './roads.js';
 
@@ -44,8 +45,13 @@ function openingAt(x, y) {
   return null;
 }
 
-/** Niveau d'un point : sur un quai bas -> en bas ; ailleurs -> en haut ; sous un pont, on garde le niveau. */
+/**
+ * Niveau d'un point : sur un quai bas ou dans une tranchée du périph -> en bas ; ailleurs -> en haut ; sous
+ * un pont, on garde le niveau.
+ */
 function levelAt(x, y, wasLow) {
+  const dip = dipLevel(x, y, wasLow);
+  if (dip !== null) return dip;
   if (!stripAt(x, y)) return false;
   return underDeck(x) ? !!wasLow : true;
 }
@@ -53,6 +59,8 @@ function levelAt(x, y, wasLow) {
 /** Hauteur du sol sous une entité (pour le rendu). */
 function groundY(x, y, low) {
   if (!low) return 0;
+  const dip = dipDepth(x, y);
+  if (dip) return dip;
   for (const r of RAMPS) {
     if (x < r.x0 || x > r.x1 || stripAt(x, y) !== r.strip) continue; // la rampe de ce quai-là
     const t = Math.abs(x - r.top) / RAMP_LEN;

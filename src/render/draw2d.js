@@ -3,7 +3,21 @@ import { ctx } from '../core/canvas.js';
 import { TAU, mulberry } from '../core/utils.js';
 import { HALF_ROAD, LANE, NB, NR, RC, WORLD } from '../world/layout.js';
 import { blocks } from '../world/city.js';
-import { AXIS, LANES, LOOP, MEDIAN, ROAD, WALL1, ringPoint } from '../world/periph.js';
+import {
+  AXIS,
+  DIPS,
+  DIP_HALF,
+  LANES,
+  LOOP,
+  MEDIAN,
+  RAMP_HALF,
+  RAMP_PTS,
+  ROAD,
+  WALL0,
+  WALL1,
+  ringPoint,
+  toWorld,
+} from '../world/periph.js';
 import { AVENUE, AV_HALF, AV_ROAD, ETOILE_C, ISLAND, RING_R, RO } from '../world/etoile.js';
 import { PEDESTRIAN, pedestrianRect, roadOpen } from '../world/roads.js';
 import { BRIDGES, RIVER, SEINE_ROW } from '../world/seine.js';
@@ -237,6 +251,9 @@ function drawPeriph() {
   ctx.fillStyle = '#6f8f4f';
   for (const row of blocks)
     for (const b of row) if (b.type === 'periph') ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  // les rues qui butaient sur le périph s'arrêtent au boulevard : de l'herbe à la place
+  for (const row of blocks)
+    for (const b of row) for (const r of b.talus || []) ctx.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
   // chaussée (bandes droites ; les coins sont des carrés que les voies traversent en courbe)
   for (const [w, c] of [
     [WALL1, '#8d8a83'], // bas-côtés jusqu'aux glissières
@@ -266,6 +283,7 @@ function drawPeriph() {
     along(sg * (MEDIAN + 6), 0, 0, 3);
     for (const k of [0, 1]) along(sg * (LANES[k] + 20), 24, 30, 3);
   }
+  drawRamps(ctx);
   // losanges de la voie réservée au covoiturage (la plus proche du terre-plein)
   ctx.fillStyle = 'rgba(255,255,255,.85)';
   for (const sg of [-1, 1])
@@ -282,6 +300,43 @@ function drawPeriph() {
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+    }
+  // aux portes, l'avenue passe sur un pont : sa chaussée recouvre le périph et le bout des bretelles
+  ctx.fillStyle = '#3c3d42';
+  for (const f of DIPS) {
+    const [x0, y0] = toWorld(f, -HALF_ROAD, -2 * WALL1),
+      [x1, y1] = toWorld(f, HALF_ROAD, 2 * WALL1);
+    ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+  }
+}
+
+/** Bretelles du périph : bas-côtés, chaussée et lignes de rive (aussi sur la minimap). */
+function drawRamps(g) {
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const [w, c] of [
+    [2 * RAMP_HALF + 8, '#8d8a83'],
+    [2 * RAMP_HALF - 4, '#3a3b40'],
+  ]) {
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    g.beginPath();
+    for (const pts of RAMP_PTS) {
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (const [x, y] of pts) g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  g.lineCap = 'butt';
+  g.lineJoin = 'miter';
+}
+/** Descentes de la tranchée, sous chaque porte : le sol s'y ouvre sur la chaussée en contrebas (rendu 3D). */
+function cutDips() {
+  for (const f of DIPS)
+    for (const s of [-1, 1]) {
+      const [x0, y0] = toWorld(f, s * HALF_ROAD, -WALL0),
+        [x1, y1] = toWorld(f, s * DIP_HALF, WALL0);
+      ctx.clearRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
     }
 }
 
@@ -808,7 +863,9 @@ export {
   drawBlock,
   drawEtoile,
   drawPedestrian,
+  cutDips,
   drawPeriph,
+  drawRamps,
   drawQuays,
   drawRoads,
   drawShopFront,

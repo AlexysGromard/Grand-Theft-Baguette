@@ -1,7 +1,7 @@
 // Génération des blocs de la ville et collisions avec le décor.
 import { PI, clamp, hyp, mulberry } from '../core/utils.js';
 import { BT, CELL, CHIC, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
-import { isRing, periphSolids } from './periph.js';
+import { dipAt, isRing, onRamp, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
 import { clampLow, levelAt, openingAt, stripAt, stripSolids } from './quais.js';
 import { PEDESTRIAN, pedestrianRect, rectWalk } from './roads.js';
@@ -232,11 +232,17 @@ function buildBlocks() {
           if (r.x1 > bx * SEG - 1 && r.x0 < (bx + 1) * SEG + (bx === NB - 1 ? CELL : 1)) b.solids.push(r);
         if (isRing(bx, by)) for (const r of periphSolids(bx, by, true)) b.solids.push(r);
       } else if (t === 'periph') {
-        for (const r of periphSolids(bx, by, false)) b.solids.push(r);
-        // arbres sur les talus
-        for (const r of b.solids.filter((q) => q.talus))
-          for (let k = 0; k < ((r.x1 - r.x0) * (r.y1 - r.y0)) / 9000; k++)
-            b.ptrees.push([rr(r.x0 + 16, r.x1 - 16), rr(r.y0 + 16, r.y1 - 16), rr(13, 20)]);
+        // les talus ne bloquent pas : on y roule au ralenti (voir carPhysics.js)
+        b.talus = [];
+        for (const r of periphSolids(bx, by, false)) (r.talus ? b.talus : b.solids).push(r);
+        // arbres sur les talus, hors des bretelles
+        for (const r of b.talus)
+          for (let k = 0; k < ((r.x1 - r.x0) * (r.y1 - r.y0)) / 9000; k++) {
+            const x = rr(r.x0 + 16, r.x1 - 16),
+              y = rr(r.y0 + 16, r.y1 - 16),
+              size = rr(13, 20);
+            if (!onRamp(x, y, 30)) b.ptrees.push([x, y, size]);
+          }
       } else if (t === 'pavillons') {
         // neuf pavillons, chacun dans son jardin
         b.houses = [];
@@ -394,12 +400,12 @@ function solidsAt(x, y) {
 /** overWater : au-dessus de la Seine et des quais bas (balles). low : au niveau des quais bas. */
 function insideSolid(x, y, overWater = false, low = false) {
   if (x < 0 || y < 0 || x > WORLD || y > WORLD) return true;
-  if (low && !stripAt(x, y) && !openingAt(x, y)) return true;
+  if (low && !stripAt(x, y) && !openingAt(x, y) && !dipAt(x, y)) return true;
   const ss = solidsAt(x, y);
   for (const s of ss) {
     if (x <= s.x0 || x >= s.x1 || y <= s.y0 || y >= s.y1) continue;
     if (overWater && (s.water || s.drop)) continue;
-    if (low && s.high) continue;
+    if (low ? s.high : s.under) continue;
     return true;
   }
   return false;
@@ -424,7 +430,7 @@ function collideCircle(o, ox, oy, r) {
   const ss = solidsAt(px, py);
   for (let i = 0; i < ss.length; i++) {
     const s = ss[i];
-    if (o.low && s.high) continue;
+    if (o.low ? s.high : s.under) continue;
     const cx = clamp(px, s.x0, s.x1),
       cy = clamp(py, s.y0, s.y1);
     const dx = px - cx,
@@ -467,7 +473,7 @@ function collideCircle(o, ox, oy, r) {
     o.y += ny * pen;
     hn = hn ? { nx: hn.nx + nx, ny: hn.ny + ny } : { nx, ny };
   }
-  if (o.low) {
+  if (o.low && !dipAt(o.x, o.y)) {
     // en bas, on reste sur le quai : le mur ne se grimpe qu'en haut des rampes
     const c = clampLow(px, py, r);
     if (c) {
