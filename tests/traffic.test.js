@@ -101,4 +101,15 @@ describe('priorité à droite', () => {
     expect(c.box).toBe(null);
     expect(overlap(c, jam)).toBe(false);
   });
+
+  it('une épave qui bouche la sortie ne bloque pas les autres indéfiniment', () => {
+    const wreck = carTo(0, -L.HALF_ROAD - 30);
+    Object.assign(wreck, { ai: false, wreck: true });
+    const c = carTo(1, 300, 0); // tourne à gauche vers la rue bouchée : l'épave n'est pas droit devant elle
+    for (let n = 0; n < 900; n++) step();
+    expect(c.box).toBe(null);
+    for (let n = 0; n < 900 && !c.box; n++) step();
+    expect(c.box).not.toBe(null);
+    expect(c.ghost || 0).toBeLessThanOrEqual(0);
+  });
 });

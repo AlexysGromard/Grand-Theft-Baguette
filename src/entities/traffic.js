@@ -1,6 +1,6 @@
 // Circulation en ville (pur : ni DOM ni three.js). Chaque voiture suit sa voie, ralentit avant de tourner,
 // traverse le carrefour en courbe quand c'est son tour (priorité à droite) et règle sa vitesse sur celle de
-// devant (modèle du conducteur intelligent, IDM). Place de l'Étoile : un tour de l'Arc avant de ressortir.
+// devant (modèle du conducteur intelligent, IDM). Place de l'Étoile : on tourne autour de l'Arc jusqu'à sa sortie.
 import { sfxNear } from '../core/sfx.js';
 import { S, viewR } from '../core/state.js';
 import { hyp, pick, PI, rand, ri, rnd } from '../core/utils.js';
@@ -21,6 +21,7 @@ const ACC = 0.008, // accélération, ~2 m/s²
   DECIDE = 130, // à cette distance du carrefour, on regarde si on peut passer
   COMMIT = 30, // et à celle-ci, on s'engage
   STUCK_GHOST = 300, // bloqué aussi longtemps derrière une voiture : on finit par passer au travers
+  WAIT_MAX = 600, // au bout de 10 s d'attente (sortie bouchée par une épave, anneau plein), on s'engage
   ENTER_ETOILE = RO + 15,
   EXIT_LEAD = 0.5; // angle avant la sortie de l'Étoile où l'on commence à rejoindre l'avenue
 const HANDLE = 0.5523; // poignées d'un quart de cercle en courbe de Bézier
@@ -104,7 +105,7 @@ function mayEnter(c) {
     if (c.waitT > 90 && (o.waitT ? c.waitT >= o.waitT : od > 70)) continue;
     return false;
   }
-  return exitRoom(c);
+  return c.waitT > WAIT_MAX || exitRoom(c);
 }
 /** Assez de place à la sortie pour ne pas rester planté au milieu du carrefour. */
 function exitRoom(c) {
@@ -113,7 +114,8 @@ function exitRoom(c) {
     cy = RC(c.tj),
     room = BOX + c.m.l + GAP0;
   for (const o of S.cars) {
-    if (o === c || o.cur > 0.6 || o.path) continue;
+    // vitesse réelle : `cur` n'est tenu à jour que par la circulation, pas pour une épave ou le joueur
+    if (o === c || o.path || hyp(o.vx || 0, o.vy || 0) > 0.6) continue;
     const rx = o.x - cx,
       ry = o.y - cy,
       along = rx * DX[nd] + ry * DY[nd],
@@ -329,6 +331,7 @@ function nextBox(c, nd) {
   c.box = null;
   c.mv = null;
   c.path = null;
+  c.turnV = undefined;
   if (c.ti < 0 || c.ti > NB || c.tj < 0 || c.tj > NB) c.remove = true;
   else planTurn(c);
 }
@@ -355,11 +358,11 @@ function updTraffic(c, dt) {
     if (isEtoile(c)) {
       vt = 1.6;
       // on n'entre sur l'anneau que s'il est libre : ceux qui tournent déjà passent d'abord
-      if (d < DECIDE && c.ghost <= 0 && !ringFree(c)) {
+      if (d < DECIDE && c.ghost <= 0 && c.waitT <= WAIT_MAX && !ringFree(c)) {
         stop = { gap: d + GAP0 - 6, v: 0, who: null };
         if (c.cur < 0.1) c.waitT = (c.waitT || 0) + dt;
-      } else c.waitT = 0;
-    } else if (turning) vt = c.turn === (c.dir + 2) % 4 ? turnSpeed(LANE) : boxPath(c, c.dir, c.turn).v;
+      }
+    } else if (turning) vt = c.turnV ??= boxPath(c, c.dir, c.turn).v;
     if (!c.box && !isEtoile(c) && d < DECIDE && d > -1) {
       if (c.ghost > 0 || mayEnter(c)) {
         if (d < COMMIT) {
@@ -393,8 +396,8 @@ function updTraffic(c, dt) {
     c.y += DY[d] * st;
     c.a = ANG[d];
     const left = toBox(c);
-    if (before > 0 && left <= 0 && !c.box && !isEtoile(c) && c.ghost <= 0 && !mayEnter(c)) {
-      // arrivée trop vite pour s'arrêter avant : on pile au bord plutôt que d'entrer sans priorité
+    if (before > 0 && left <= 0 && !c.box && !isEtoile(c) && c.ghost <= 0) {
+      // pas engagée, donc pas son tour, mais arrivée trop vite pour s'arrêter avant : on pile au bord
       c.x += DX[d] * (left - 0.01);
       c.y += DY[d] * (left - 0.01);
       c.cur = 0;
@@ -409,6 +412,7 @@ function enterBox(c) {
   const d = c.dir;
   if (isEtoile(c)) {
     // vers l'anneau : une courbe jusqu'au milieu de la chaussée, un peu plus loin dans le sens giratoire
+    c.waitT = 0;
     const th = mergeAt(c.x, c.y),
       q = ringPos(th),
       k = 0.4 * hyp(q.x - c.x, q.y - c.y),
