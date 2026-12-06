@@ -4,7 +4,8 @@ import { sfxFor } from '../core/sfx.js';
 import { S, posOf } from '../core/state.js';
 import { fmt, hyp, pick, rand, ri, rnd } from '../core/utils.js';
 import { addWanted, enterCar, exitCar, goArmy } from '../entities/player.js';
-import { MODELS, makeCar, spawnTraffic } from '../entities/vehicles.js';
+import { MODELS, makeCar } from '../entities/vehicles.js';
+import { spawnTraffic } from '../entities/traffic.js';
 import { popText } from './effects.js';
 import {
   RACE_KMH,
