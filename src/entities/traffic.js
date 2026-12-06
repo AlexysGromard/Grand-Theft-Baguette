@@ -430,7 +430,7 @@ function updTraffic(c, dt) {
       c.x += DX[d] * (left - 0.01);
       c.y += DY[d] * (left - 0.01);
       c.cur = 0;
-    } else if (before > 0 && left <= 0) enterBox(c);
+    } else if (left <= 0 && (before > 0 || isEtoile(c))) enterBox(c);
     // tout droit : le carrefour est traversé une fois passé son autre bord
     else if (!isEtoile(c) && left <= -2 * BOX) nextBox(c, d);
   }
@@ -626,6 +626,8 @@ function spawnTraffic(P, init, forced, range) {
       y = RC(j) + DY[d] * tt + DX[d] * LANE;
     const dd = hyp(x - P.x, y - P.y);
     if (dd < lo || dd > hi) continue;
+    // pas au milieu de la place de l'Étoile : on n'y entre que par le bord de l'anneau
+    if (hyp(x - ETOILE_C.x, y - ETOILE_C.y) < ENTER_ETOILE + 60) continue;
     const model = forced || pick(TRAFFIC),
       gap = 45 + MODELS[model].l / 2;
     if (S.cars.some((c) => Math.abs(c.x - x) < gap + c.m.l / 2 && Math.abs(c.y - y) < gap + c.m.l / 2))

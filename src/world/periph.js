@@ -25,26 +25,23 @@ const PORTES = [
   { name: 'Porte de Versailles', side: 'S', k: RING + 2 },
   { name: 'Porte de Saint-Cloud', side: 'W', k: RING + 7 },
   { name: 'Porte Maillot', side: 'W', k: RING + 2 },
-  { name: "Porte d'Asnières", side: 'N', k: RING },
   { name: 'Porte de Clignancourt', side: 'N', k: RING + 4 },
-  { name: 'Porte des Lilas', side: 'E', k: RING },
   { name: 'Porte de Vincennes', side: 'E', k: RING + 4 },
   { name: "Porte d'Orléans", side: 'S', k: RING + 4 },
-  { name: "Porte d'Ivry", side: 'S', k: RING + 7 },
-  { name: 'Porte de Champerret', side: 'W', k: RING },
   { name: 'Porte de la Muette', side: 'W', k: RING + 4 },
 ];
 
 /* portes : tranchée sous l'avenue et bretelles */
-const SLOPE = 180, // longueur de chaque descente, de part et d'autre du pont
+// les portes sont à deux pâtés au moins les unes des autres, et loin des coins : de quoi descendre en douceur
+const SLOPE = 360, // longueur de chaque descente, de part et d'autre du pont (pente ~17 %)
   DIP_HALF = HALF_ROAD + SLOPE, // demi-longueur de la tranchée, depuis le milieu de l'avenue
   DIP_Y = -60, // fond de la tranchée, sous le pont
   DROP_OPEN = 90, // haut de la descente, sans chute : on y passe d'un niveau à l'autre
   RAMP_OFF = 190, // axe des bretelles, depuis l'axe du périph (dans le talus)
   RAMP_HALF = 30, // demi-largeur d'une bretelle
   RAMP_R = 45, // rayon du virage entre la bretelle et l'avenue
-  RAMP_JOIN = 380, // où la bretelle rejoint la voie de droite, depuis le milieu de l'avenue
-  RAMP_BEND = 235; // où elle devient droite, le long du talus
+  RAMP_JOIN = 720, // où la bretelle rejoint la voie de droite, depuis le milieu de l'avenue
+  RAMP_BEND = 500; // où elle devient droite, le long du talus
 
 /**
  * Repère d'une porte : along le long du périph (vecteur u), across vers Paris (vecteur n), depuis le point

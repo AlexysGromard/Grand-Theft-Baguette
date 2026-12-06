@@ -113,3 +113,14 @@ describe('priorité à droite', () => {
     expect(c.ghost || 0).toBeLessThanOrEqual(0);
   });
 });
+
+describe("place de l'Étoile", () => {
+  it("aucune voiture n'apparaît au milieu de la place : elle filerait tout droit à travers l'Arc", async () => {
+    const { ETOILE_C, RO } = await import('../src/world/etoile.js');
+    for (let n = 0; n < 300; n++) {
+      S.cars = [];
+      const c = T.spawnTraffic(ETOILE_C, true, null, [0, 700]);
+      if (c) expect(Math.hypot(c.x - ETOILE_C.x, c.y - ETOILE_C.y)).toBeGreaterThan(RO);
+    }
+  });
+});

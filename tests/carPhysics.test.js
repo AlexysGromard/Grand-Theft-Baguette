@@ -288,7 +288,11 @@ describe('dégâts', () => {
   const topSpeed = (hp) => {
     const c = makeTestCar();
     c.hp = hp;
-    run(c, 1500, 1);
+    // sur place, sur la chaussée : sans quoi la voiture finirait sa course dans l'herbe d'un talus
+    for (let i = 0; i < 1500; i++) {
+      run(c, 1, 1);
+      Object.assign(c, { x: RC(1), y: RC(2) });
+    }
     return c.fwd;
   };
 

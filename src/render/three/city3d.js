@@ -628,7 +628,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
           : ringNearest(p.side === 'W' ? AXIS.x0 : AXIS.x1, g);
     // un portique par sens, avant la bretelle de sortie, au-dessus de ses trois voies
     for (const dir of [1, -1]) {
-      const q = ringPoint(at.s - dir * 470, dir * LANES[1]),
+      const q = ringPoint(at.s - dir * 760, dir * LANES[1]),
         a = q.a + (dir > 0 ? 0 : Math.PI),
         nx = -Math.sin(a), // vers la droite du conducteur
         nz = Math.cos(a);
