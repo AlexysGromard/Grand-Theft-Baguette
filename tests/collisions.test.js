@@ -82,7 +82,7 @@ describe('en ligne : notre voiture contre celle d un autre joueur', () => {
     for (let i = 0; i < 60; i++) {
       own.x += own.vx * 0.5;
       own.y += own.vy * 0.5;
-      V.carPairs(own, [own, other]);
+      V.carPairs(own, [other]);
     }
     expect(own.x).toBeLessThan(x - own.m.l + 2);
     expect(own.vx).toBeLessThan(0.5);

@@ -100,15 +100,15 @@ function predict(dt) {
       player.cd = MELEE_CD[player.weapon];
       player.swing = 10;
     }
-    // les voitures des autres joueurs ne sont pas dans S.cars (dessinées à part) : on les ajoute comme obstacles
-    const others = remoteCars(),
-      cars = others.length ? [...S.cars, ...others] : S.cars;
+    // les voitures des autres joueurs ne sont pas dans S.cars (dessinées à part) : obstacles en plus
+    const others = remoteCars();
     if (!player.car) {
       walk(player, dt);
-      pushOutOfCars(player, cars);
+      pushOutOfCars(player, S.cars);
+      pushOutOfCars(player, others);
     } else {
       updCar(player.car, dt);
-      carPairs(player.car, cars);
+      carPairs(player.car, others);
     }
   }
   updPigeons(dt);

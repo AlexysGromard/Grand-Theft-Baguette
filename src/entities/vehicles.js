@@ -1049,79 +1049,78 @@ function carCircles(c) {
 const bumper = (c, other) => (c.m.scooter ? c.m.w / 2 - 1.5 : c.m.w / 2 + (other.m.scooter ? -0.5 : 1));
 /**
  * Chocs entre véhicules. Avec `own` (en ligne, dans le navigateur) : seulement ceux de la voiture du joueur,
- * contre les autres qui ne bougent pas (le serveur, qui les fait rouler, décide de la suite).
+ * contre les autres qui ne bougent pas (le serveur, qui les fait rouler, décide de la suite) ; `extra` : les
+ * voitures des autres joueurs, qui ne sont pas dans S.cars.
  */
-/**
- * Chocs entre véhicules. own : en ligne, la voiture que conduit ce navigateur, seule à bouger (les autres
- * sont des obstacles fixes) ; cs : les véhicules à prendre en compte (en ligne, avec ceux des autres joueurs).
- */
-function carPairs(own = null, cs = S.cars) {
-  const n = cs.length;
+function carPairs(own = null, extra = []) {
+  const cs = S.cars;
+  if (own) {
+    for (const c of cs) if (c !== own) collide(own, c, own);
+    for (const c of extra) collide(own, c, own);
+    return;
+  }
+  for (let i = 0; i < cs.length; i++)
+    for (let j = i + 1; j < cs.length; j++) if (!cs[i].ai || !cs[j].ai) collide(cs[i], cs[j], null);
+}
+/** Choc entre les véhicules a et b, s'ils se touchent (own : voir carPairs). */
+function collide(a, b, own) {
+  if (Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) return;
+  const ca = carCircles(a),
+    cb = carCircles(b),
+    ra = bumper(a, b),
+    rb = bumper(b, a);
+  let best = null;
+  for (const p of ca)
+    for (const q of cb) {
+      const dx = q[0] - p[0],
+        dy = q[1] - p[1],
+        d = hyp(dx, dy);
+      if (d < ra + rb && (!best || d < best.d)) best = { d, dx, dy };
+    }
+  if (!best) return;
+  const d = best.d || 0.01,
+    nx = best.dx / d,
+    ny = best.dy / d,
+    pen = ra + rb - d;
+  const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (vn < -3.5) {
+    if (a.ai) wake(a);
+    if (b.ai) wake(b);
+  }
+  // un véhicule bien plus lourd bouscule la circulation au lieu de buter dessus
+  if (vn < -0.5 && a.ai && b.m.mass > a.m.mass * 1.5) wake(a);
+  if (vn < -0.5 && b.ai && a.m.mass > b.m.mass * 1.5) wake(b);
   const fixed = (c) => c.ai || (own && c !== own);
-  for (let i = 0; i < n; i++) {
-    const a = cs[i];
-    for (let j = i + 1; j < n; j++) {
-      const b = cs[j];
-      if (a.ai && b.ai) continue;
-      if (own && a !== own && b !== own) continue;
-      if (Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) continue;
-      const ca = carCircles(a),
-        cb = carCircles(b),
-        ra = bumper(a, b),
-        rb = bumper(b, a);
-      let best = null;
-      for (const p of ca)
-        for (const q of cb) {
-          const dx = q[0] - p[0],
-            dy = q[1] - p[1],
-            d = hyp(dx, dy);
-          if (d < ra + rb && (!best || d < best.d)) best = { d, dx, dy };
-        }
-      if (!best) continue;
-      const d = best.d || 0.01,
-        nx = best.dx / d,
-        ny = best.dy / d,
-        pen = ra + rb - d;
-      const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-      if (vn < -3.5) {
-        if (a.ai) wake(a);
-        if (b.ai) wake(b);
-      }
-      // un véhicule bien plus lourd bouscule la circulation au lieu de buter dessus
-      if (vn < -0.5 && a.ai && b.m.mass > a.m.mass * 1.5) wake(a);
-      if (vn < -0.5 && b.ai && a.m.mass > b.m.mass * 1.5) wake(b);
-      const ma = fixed(a) ? 0 : 1 / a.m.mass,
-        mb = fixed(b) ? 0 : 1 / b.m.mass,
-        mt = ma + mb;
-      if (mt === 0) continue;
-      a.x -= (nx * pen * ma) / mt;
-      a.y -= (ny * pen * ma) / mt;
-      b.x += (nx * pen * mb) / mt;
-      b.y += (ny * pen * mb) / mt;
-      if (vn < 0) {
-        const J = (-1.3 * vn) / mt;
-        a.vx -= nx * J * ma;
-        a.vy -= ny * J * ma;
-        b.vx += nx * J * mb;
-        b.vy += ny * J * mb;
-        const imp = -vn;
-        if (a.player) Object.assign(b, { lastHitBy: a.player, lastHitT: S.time });
-        if (b.player) Object.assign(a, { lastHitBy: b.player, lastHitT: S.time });
-        if (imp > 2.2) {
-          // le plus léger encaisse : une Twingo contre un bus, c'est la Twingo qui plie
-          const share = (o, s) => clamp((2 * o.m.mass) / (o.m.mass + s.m.mass), 0.15, 1.85);
-          carDamage(a, (imp - 2.2) * 5 * share(b, a));
-          carDamage(b, (imp - 2.2) * 5 * share(a, b));
-          sparks((a.x + b.x) / 2, (a.y + b.y) / 2, imp);
-          for (const pl of [a.player, b.player]) if (pl) sfxDriver(pl, 'crash', imp);
-          if (a.player) a.player.shake = Math.max(a.player.shake, imp * 1.5);
-          if (b.player) b.player.shake = Math.max(b.player.shake, imp * 1.5);
-        }
-        if (imp > 1.5 && !own) {
-          ramCop(a.player, b);
-          ramCop(b.player, a);
-        }
-      }
+  const ma = fixed(a) ? 0 : 1 / a.m.mass,
+    mb = fixed(b) ? 0 : 1 / b.m.mass,
+    mt = ma + mb;
+  if (mt === 0) return;
+  a.x -= (nx * pen * ma) / mt;
+  a.y -= (ny * pen * ma) / mt;
+  b.x += (nx * pen * mb) / mt;
+  b.y += (ny * pen * mb) / mt;
+  if (vn < 0) {
+    const J = (-1.3 * vn) / mt;
+    a.vx -= nx * J * ma;
+    a.vy -= ny * J * ma;
+    b.vx += nx * J * mb;
+    b.vy += ny * J * mb;
+    const imp = -vn;
+    if (a.player) Object.assign(b, { lastHitBy: a.player, lastHitT: S.time });
+    if (b.player) Object.assign(a, { lastHitBy: b.player, lastHitT: S.time });
+    if (imp > 2.2) {
+      // le plus léger encaisse : une Twingo contre un bus, c'est la Twingo qui plie
+      const share = (o, s) => clamp((2 * o.m.mass) / (o.m.mass + s.m.mass), 0.15, 1.85);
+      carDamage(a, (imp - 2.2) * 5 * share(b, a));
+      carDamage(b, (imp - 2.2) * 5 * share(a, b));
+      sparks((a.x + b.x) / 2, (a.y + b.y) / 2, imp);
+      for (const pl of [a.player, b.player]) if (pl) sfxDriver(pl, 'crash', imp);
+      if (a.player) a.player.shake = Math.max(a.player.shake, imp * 1.5);
+      if (b.player) b.player.shake = Math.max(b.player.shake, imp * 1.5);
+    }
+    if (imp > 1.5 && !own) {
+      ramCop(a.player, b);
+      ramCop(b.player, a);
     }
   }
 }
@@ -1135,7 +1134,7 @@ function ramCop(pl, o) {
 const BODY = 7;
 /** Contact entre le joueur à pied `pl` et la voiture `c` : point de l'axe le plus proche et normale, ou null. */
 function carContact(pl, c) {
-  const reach = c.m.l / 2 + BODY + 8; // un bus fait 170 de long : on ne l'ignore pas à 70 de son centre
+  const reach = c.m.l / 2 + BODY; // jusqu'au bout de la voiture : un bus fait 170 de long
   if (Math.abs(pl.x - c.x) > reach || Math.abs(pl.y - c.y) > reach) return null;
   const fx = Math.cos(c.a),
     fy = Math.sin(c.a),
@@ -1711,9 +1710,9 @@ export {
   carDamage,
   carFx,
   carPairs,
-  pushOutOfCars,
   carPeds,
   makeCar,
+  pushOutOfCars,
   spawnRingCar,
   spawnTraffic,
   updCar,
