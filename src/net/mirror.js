@@ -2,11 +2,12 @@
 // S.pickups pour que le rendu reste le même qu'en solo, et on lisse leurs mouvements entre deux instantanés.
 import { emit } from '../core/events.js';
 import { S, player } from '../core/state.js';
-import { hyp, shade } from '../core/utils.js';
+import { hyp, rnd, shade } from '../core/utils.js';
 import { makePed } from '../entities/peds.js';
 import { carCircles, carFx, makeCar } from '../entities/vehicles.js';
 import { OBJ, toast } from '../game/objectives.js';
-import { addRocket, debris, popText, sparks } from '../systems/effects.js';
+import { FLASH_COL, backblast, debris, fireball, lightFlash, popText, sparks } from '../systems/effects.js';
+import { addRocket, groundBurst } from '../systems/fireworks.js';
 import { COMPANIES } from '../systems/market.js';
 import { PROPS } from '../world/props.js';
 import { readShared } from './shared.js';
@@ -170,8 +171,11 @@ function applyPersonal(me) {
   pl.drunk = me.drunk;
   if (me.assets) Object.assign(pl, me.assets);
   for (const k of FADES) pl[k] = Math.max(pl[k], me[k]);
+  // arme achetée à l'instant : on la prend en main, comme en solo
+  const bought = Object.keys(me.owned).find((w) => !pl.owned[w]);
   pl.owned = me.owned;
   pl.ammo = me.ammo;
+  if (bought) pl.weapon = bought;
   if (!pl.owned[pl.weapon]) pl.weapon = 'fists';
   pl.job = me.job;
   for (const o of OBJ) o.done = me.objs.has(o.id);
@@ -229,26 +233,36 @@ function applyFx(f) {
   if (!f) return;
   const { x, y } = f;
   switch (f.kind) {
-    case 'bullet':
-      S.bullets.push({ x, y, x0: x, y0: y, vx: f.vx, vy: f.vy, life: f.life, owner: f.owner, dmg: 0 });
+    case 'bullet': {
+      const { vx, vy, life, owner, rocket } = f;
+      S.bullets.push({ x, y, x0: x, y0: y, vx, vy, life, owner, dmg: 0, boom: rocket ? 1 : 0 });
+      const v = hyp(vx, vy);
+      if (rocket && v) backblast(x, y, vx / v, vy / v);
       break;
+    }
     case 'text':
       popText(x, y, f.s, f.c, f.size);
       break;
     case 'part':
       S.parts.push({ x, y, vx: f.vx, vy: f.vy, life: f.life, max: f.max, size: f.size, type: f.type });
+      if (f.type === 'muzzle') lightFlash(x, y, 45, 5, FLASH_COL.muzzle);
       break;
-    case 'nade':
-      S.nades.push({ x0: x, y0: y, x1: f.x1, y1: f.y1, t: 0, dur: f.dur });
+    case 'nade': {
+      const cochon = f.what === 'cochon',
+        kind = cochon ? 'boule' : f.what === 'lacrymo' ? undefined : f.what,
+        mode = cochon ? 'cochonnet' : undefined;
+      S.nades.push({ x0: x, y0: y, x1: f.x1, y1: f.y1, t: 0, dur: f.dur, h: f.h, kind, mode });
       break;
+    }
     case 'gas':
       S.gas.push({ x, y, r: 10, max: f.max, life: f.life });
       break;
     case 'boom':
+      fireball(x, y, 110);
       emit('explosion', x, y);
       break;
     case 'rocket':
-      addRocket(x, y, f.vx, f.vy, f.fuse, f.ci);
+      addRocket(x, y, f.vx, f.vy, f.fuse, f.ci, f.si);
       break;
     case 'sound':
       emit('sfx', f.name, f.args, f.range ? { x, y, range: f.range } : undefined);
@@ -269,6 +283,8 @@ function updEffects(dt, bodies = []) {
     for (let st = 0; st < 2 && b.life > 0; st++) {
       b.x += (b.vx * dt) / 2;
       b.y += (b.vy * dt) / 2;
+      if (b.boom && rnd() < 0.5 * dt)
+        S.parts.push({ x: b.x, y: b.y, z: 14, vx: 0, vy: 0, life: 25, max: 25, size: 5, type: 'smoke' });
       if (insideSolid(b.x, b.y, true)) {
         b.life = 0;
         sparks(b.x, b.y, 2);
@@ -281,8 +297,9 @@ function updEffects(dt, bodies = []) {
         S.cars.some(
           (c) =>
             c !== player.car &&
-            Math.abs(c.x - b.x) < 30 &&
-            Math.abs(c.y - b.y) < 30 &&
+            !c.wreck &&
+            Math.abs(c.x - b.x) < c.m.l / 2 + 2 &&
+            Math.abs(c.y - b.y) < c.m.l / 2 + 2 &&
             carCircles(c).some((q) => hyp(q[0] - b.x, q[1] - b.y) < c.m.w / 2 + 1),
         )
       )
@@ -291,7 +308,10 @@ function updEffects(dt, bodies = []) {
     b.life -= dt;
   }
   S.bullets = S.bullets.filter((b) => b.life > 0);
-  for (const n of S.nades) n.t += dt;
+  for (const n of S.nades) {
+    n.t += dt;
+    if (n.t >= n.dur && n.kind === 'mortier') groundBurst(n.x1, n.y1);
+  }
   S.nades = S.nades.filter((n) => n.t < n.dur);
   for (const g of S.gas) {
     g.life -= dt;

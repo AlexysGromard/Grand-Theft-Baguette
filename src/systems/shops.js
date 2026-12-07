@@ -579,7 +579,7 @@ const ITEMS = {
         pl.bagDur = 15;
         pl.weapon = 'baguette';
         obj('baguette', pl);
-        return 'Baguette en main ! (touche 2)';
+        return `Baguette en main ! (touche ${WDEF.baguette.cat})`;
       },
     },
     {

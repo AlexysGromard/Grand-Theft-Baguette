@@ -1,9 +1,11 @@
 // Effets passagers de la ville du serveur (tirs, étincelles, textes, lacrymos, explosions, sons), relevés à
 // chaque pas et envoyés avec l'instantané suivant aux joueurs qui sont assez près pour les voir ou les
 // entendre (pur : partagé par le serveur et le navigateur).
+import { FIREWORKS, SHELLS } from '../systems/fireworks.js';
 import { VIEW } from './snapshot.js';
 
 const PARTS = ['spark', 'muzzle'];
+const NADES = ['lacrymo', 'grenade', 'mortier', 'boule', 'cochon'];
 const q = (v) => Math.round(v * 4);
 const v100 = (v) => Math.round(v * 100);
 
@@ -15,7 +17,16 @@ function collectFx(S, out) {
   for (const b of S.bullets)
     if (!b.sent) {
       b.sent = true;
-      out.push(['u', q(b.x), q(b.y), v100(b.vx), v100(b.vy), Math.round(b.life), b.owner === 'cop' ? 1 : 0]);
+      out.push([
+        'u',
+        q(b.x),
+        q(b.y),
+        v100(b.vx),
+        v100(b.vy),
+        Math.round(b.life),
+        b.owner === 'cop' ? 1 : 0,
+        b.boom ? 1 : 0,
+      ]);
     }
   for (const t of S.texts)
     if (!t.sent) {
@@ -32,12 +43,13 @@ function collectFx(S, out) {
   for (const n of S.nades)
     if (!n.sent) {
       n.sent = true;
-      out.push(['n', q(n.x0), q(n.y0), q(n.x1), q(n.y1), n.dur]);
+      const k = n.mode === 'cochonnet' ? 'cochon' : n.kind || 'lacrymo';
+      out.push(['n', q(n.x0), q(n.y0), q(n.x1), q(n.y1), n.dur, NADES.indexOf(k), n.h]);
     }
   for (const f of S.fw)
     if (f.fuse !== undefined && !f.sent) {
       f.sent = true;
-      out.push(['f', q(f.x), q(f.y), v100(f.vx), v100(f.vy), Math.round(f.fuse), f.ci]);
+      out.push(['f', q(f.x), q(f.y), v100(f.vx), v100(f.vy), Math.round(f.fuse), f.ci, f.si]);
     }
   for (const g of S.gas)
     if (!g.sent) {
@@ -91,6 +103,7 @@ function readFx(e) {
         vy: e[4] / 100,
         life: e[5],
         owner: e[6] ? 'cop' : 'player',
+        rocket: e[7] === 1,
       };
     case 't':
       if (typeof e[3] !== 'string' || e[3].length > 60) return null;
@@ -117,17 +130,19 @@ function readFx(e) {
         type: PARTS[e[8]],
       };
     case 'n':
-      if (!int(e[3]) || !int(e[4]) || !int(e[5]) || e[5] > 300) return null;
-      return { kind: 'nade', x, y, x1: e[3] / 4, y1: e[4] / 4, dur: e[5] };
+      if (![3, 4, 5, 7].every((i) => int(e[i])) || e[5] <= 0 || e[5] > 300 || e[7] < 0 || e[7] > 300)
+        return null;
+      if (!Number.isInteger(e[6]) || !NADES[e[6]]) return null;
+      return { kind: 'nade', x, y, x1: e[3] / 4, y1: e[4] / 4, dur: e[5], what: NADES[e[6]], h: e[7] };
     case 'g':
       if (!int(e[3]) || !int(e[4]) || e[3] > 200 || e[4] > 1000) return null;
       return { kind: 'gas', x, y, max: e[3], life: e[4] };
     case 'b':
       return { kind: 'boom', x, y };
     case 'f':
-      if (![3, 4, 5].every((i) => int(e[i])) || e[5] > 120 || !Number.isInteger(e[6]) || e[6] < 0 || e[6] > 5)
+      if (![3, 4, 5, 6, 7].every((i) => int(e[i])) || e[5] > 120 || !FIREWORKS[e[6]] || !SHELLS[e[7]])
         return null;
-      return { kind: 'rocket', x, y, vx: e[3] / 100, vy: e[4] / 100, fuse: e[5], ci: e[6] };
+      return { kind: 'rocket', x, y, vx: e[3] / 100, vy: e[4] / 100, fuse: e[5], ci: e[6], si: e[7] };
     case 's': {
       const args = e[4];
       if (typeof e[3] !== 'string' || !ARG_RE.test(e[3]) || !Array.isArray(args) || args.length > 6)

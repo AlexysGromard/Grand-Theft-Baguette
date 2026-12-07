@@ -3,7 +3,7 @@ import * as T from 'three';
 import { M, S, player } from '../../core/state.js';
 import { PI, clamp, hyp, shade } from '../../core/utils.js';
 import { BODY } from '../../entities/carPhysics.js';
-import { WDEF, nearDoor } from '../../entities/player.js';
+import { nearDoor } from '../../entities/player.js';
 import { shopRings, waterTex } from './city3d.js';
 import { SHOPS } from '../../world/places.js';
 import { BOATS, deckY } from '../../systems/boats.js';
@@ -18,6 +18,7 @@ import { LOOKS } from '../../systems/poi.js';
 import { daylight } from '../../systems/daynight.js';
 import { lightsOn, signalLit } from '../../entities/vehicles.js';
 import { remotes } from '../../net/client.js';
+import { GUNS, MAX_ARM, SHOULDER_Y, SHOULDER_Z, partShift, weaponPose } from './weapons.js';
 
 /* ---------- voitures et piétons : pièces instanciées ---------- */
 // Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
@@ -846,67 +847,7 @@ function heavyRear({ L, Wd, add, tails }, y) {
   tails(y, 2.5, 4, Wd / 2 - 3);
 }
 
-// arme en main : pièces [réserve, couleur, x, y, z, sx, sy, sz, rx, rz] autour de la main (x vers l'avant)
-const WOOD = '#6b4423',
-  STEEL = '#26282c',
-  OLIVE = '#3d4a2c';
-const HELD = {
-  opinel: [
-    ['box', '#a87a4a', 3.5, 12, 6.6, 4, 1.4, 1.2],
-    ['box', '#c9a227', 5.6, 12, 6.6, 0.5, 1.6, 1.4], // virole
-    ['box', '#e0e0e0', 8, 12.2, 6.6, 4.5, 1, 0.4],
-  ],
-  pistol: [
-    ['box', STEEL, 6, 12.8, 6.6, 7, 1.8, 1.5],
-    ['box', '#1a1a1a', 3.6, 10.8, 6.6, 1.8, 3.2, 1.3],
-  ],
-  shotgun: [
-    ['box', STEEL, 10, 12.6, 6.6, 15, 1.3, 1.3],
-    ['box', WOOD, 11, 11.6, 6.6, 5, 1.4, 1.7], // pompe
-    ['box', WOOD, 0.5, 11.8, 6.6, 7, 2.4, 1.6], // crosse
-  ],
-  frf2: [
-    ['box', OLIVE, 11, 12.6, 6.6, 20, 1.2, 1.2],
-    ['box', OLIVE, 1, 12, 6.6, 9, 2.6, 1.8],
-    ['cyl', '#111', 5, 14.6, 6.6, 1, 7, 1, 0, PI / 2], // lunette
-    ['box', STEEL, 17, 10.2, 5.4, 0.5, 4, 0.5, 0.35], // bipied
-    ['box', STEEL, 17, 10.2, 7.8, 0.5, 4, 0.5, -0.35],
-  ],
-  famas: [
-    ['box', OLIVE, 5, 12.6, 6.6, 14, 2.8, 1.8],
-    ['box', '#222', 6, 15.4, 6.6, 9, 0.9, 0.8], // poignée de transport
-    ['box', '#222', 13.5, 12.9, 6.6, 4, 0.8, 0.8], // canon
-    ['box', '#222', 1, 10.4, 6.6, 2, 3, 1.2], // chargeur derrière la poignée
-  ],
-  aa52: [
-    ['box', STEEL, 6, 12.6, 6.6, 12, 2.8, 2.2],
-    ['box', STEEL, 15.5, 12.8, 6.6, 8, 1, 1],
-    ['box', WOOD, -2, 12.2, 6.6, 6, 2.4, 1.6],
-    ['box', '#c9a227', 4, 10.6, 8.6, 5, 0.8, 2.6], // bande de cartouches
-    ['box', STEEL, 18, 10, 5.4, 0.5, 5, 0.5, 0.35],
-    ['box', STEEL, 18, 10, 7.8, 0.5, 5, 0.5, -0.35],
-  ],
-  lrac: [
-    ['cyl', '#4a5a3a', 6, 15, 6.6, 2.6, 24, 2.6, 0, PI / 2],
-    ['box', '#222', 4, 12, 6.6, 2, 3.6, 1.6],
-    ['box', '#222', 3, 17.8, 5, 3, 1.6, 1], // viseur
-  ],
-  mortier: [
-    ['cyl', '#1d3f8f', 6, 14, 6.6, 2.4, 10, 2.4, 0, PI / 2 - 0.5],
-    ['cyl', '#f2f2f2', 6.9, 14.6, 6.6, 2.5, 2, 2.5, 0, PI / 2 - 0.5],
-    ['cyl', '#c8102e', 8.6, 15.5, 6.6, 2.5, 2, 2.5, 0, PI / 2 - 0.5],
-  ],
-  artifice: [
-    ['cyl', '#ffd23f', 6, 16, 6.6, 1.6, 9, 1.6, 0, 0.3], // fusée tenue pointée vers le ciel
-    ['cyl', '#c8102e', 5.6, 21, 6.6, 1.7, 2, 1.7, 0, 0.3],
-  ],
-  petanque: [['sphere', '#b9bec6', 5, 12, 6.6, 2, 2, 2]],
-  grenade: [
-    ['sphere', '#3b4a2a', 5, 12, 6.6, 1.8, 2.2, 1.8],
-    ['box', '#9a9a9a', 5, 14.4, 6.6, 0.8, 0.8, 0.8],
-  ],
-};
-function pedParts(p, weapon) {
+function pedParts(p) {
   const parts = [],
     shirtPool = p.stripes ? 'stripe' : 'box',
     shirt = p.stripes ? '#ffffff' : p.shirt;
@@ -915,8 +856,8 @@ function pedParts(p, weapon) {
   // jambes : articulées à la hanche (y = 8), la pièce pend de 4 sous le pivot
   for (const s of [-1, 1]) add('box', p.pants || '#2c3440', 0, -4, 0, 3, 8, 3, 0, 0, { leg: s });
   add(shirtPool, shirt, 0, 12.5, 0, 5, 9, 10);
-  add(shirtPool, shirt, 0, 12.5, -6.3, 2.6, 8, 2.6);
-  add(shirtPool, shirt, 0, 12.5, 6.3, 2.6, 8, 2.6, 0, 0, { arm: true }); // bras qui frappe (joueur)
+  for (const s of [-1, 1]) add(shirtPool, shirt, 0, 12.5, s * SHOULDER_Z, 2.6, 8, 2.6, 0, 0, { arm: s });
+  parts.skin = color(p.skin);
   add('sphere', p.skin, 0, 20.5, 0, 3.6, 3.6, 3.6);
   if (p.type === 'crs') {
     add('sphere', '#1b2740', 0, 21.3, 0, 4.6, 4.6, 4.6);
@@ -927,14 +868,10 @@ function pedParts(p, weapon) {
   } else if (p.type === 'mil') {
     add('sphere', '#4f5a33', 0, 21.4, 0, 4.7, 4.4, 4.7); // casque
     add('box', '#3e4530', 0, 13, 0, 5.8, 7, 10.8); // gilet de combat
-    if (p.rocket)
-      add('cyl', '#4a5a3a', 1, 22, -3.5, 2.4, 24, 2.4, 0, PI / 2); // lance-roquettes sur l'épaule
-    else add('box', '#1a1a1a', 7, 13, 3.5, 12, 2, 2); // FAMAS
   } else if (p.type === 'raid') {
     add('sphere', '#111', 0, 21.3, 0, 4.6, 4.6, 4.6); // casque
     add('box', '#1c2a38', 3.6, 21, 0, 1, 2.2, 5.5); // visière
     add('box', '#2b2b2b', 0, 13, 0, 5.6, 7, 10.6); // gilet pare-balles
-    add('box', '#1a1a1a', 7, 13, 3.5, 13, 2, 2); // fusil d'assaut
   } else if (p.hat === 'beret') add('cyl', p.hatColor || '#151515', -0.4, 23.6, 0, 4.3, 1.6, 4.3, 0, 0.15);
   else if (p.hairStyle !== 'chauve') add('sphere', p.hair || '#2b1d12', -0.8, 21.4, 0, 3.8, 3.8 * 0.8, 3.8);
   if (p.hairStyle === 'long' && !['crs', 'cop', 'raid', 'mil'].includes(p.type))
@@ -967,8 +904,7 @@ function pedParts(p, weapon) {
     ])
       add('box', ac, x, 2, z, 1.2, 4, 1.2);
   }
-  if (p.baguette || weapon === 'baguette') add('cyl', '#d39b4a', 4, 11, 6.6, 1.1, 18, 1.1, 0, PI / 2);
-  for (const g of HELD[weapon] || []) add(...g);
+  if (p.baguette) add('cyl', '#d39b4a', 4, 11, 6.6, 1.1, 18, 1.1, 0, PI / 2);
   if (p.sign) add('cyl', '#6b4a2a', 1, 27, 0, 0.6, 16, 0.6);
   return parts;
 }
@@ -1119,13 +1055,81 @@ function wheelMatrix(c, part) {
   return _wheel.compose(_p.set(w.x + _off.x, AXLE * k + _off.y, w.z + _off.z), _q, _s.set(4.6 * k, 1, 0.4));
 }
 
-/** Place les pièces d'un piéton (ou du joueur), avec la marche et le coup de poing. */
+/* armes en main (formes et gestes dans weapons.js) */
+const gunParts = {};
+for (const w in GUNS)
+  gunParts[w] = GUNS[w].parts.map(([pool, col, x, y, z, sx, sy, sz, rx, rz, move]) => ({
+    pool,
+    color: color(col),
+    m: local(x, y, z, sx, sy, sz, rx, rz),
+    move,
+  }));
+const _grip = new T.Matrix4(),
+  _shift = new T.Matrix4(),
+  _from = new T.Vector3(),
+  _dir = new T.Vector3(),
+  DOWN = new T.Vector3(0, -1, 0),
+  FLASH_IN = color('#fffbe0'),
+  FLASH_OUT = color('#ffb640'),
+  AIM_HAND = [7.9, 15.5, SHOULDER_Z], // bras tendu devant soi, sans arme
+  HOLD_AIM = 45; // images pendant lesquelles on garde l'arme épaulée après un tir
+/** Fait avancer le geste du personnage (état gardé dans h) et renvoie sa pose, ou null s'il a les bras ballants. */
+function gesture(h, pose) {
+  const n = pose.n || 0;
+  if (h.__gun !== pose.gun || h.__n === undefined) {
+    h.__gun = pose.gun;
+    h.__n = n;
+    h.__f = 999;
+  } else if (h.__n !== n) {
+    h.__n = n;
+    h.__f = 0;
+  } else h.__f += frameK;
+  const G = GUNS[pose.gun],
+    fired = h.__f < HOLD_AIM && (G?.tip || G?.hold === 'sky');
+  h.__aim = clamp((h.__aim || 0) + (pose.aim || fired ? 0.2 : -0.1) * frameK, fired ? 0.6 : 0, 1);
+  if (G) return weaponPose(pose.gun, h.__aim, h.__f, n);
+  return pose.aim ? { right: AIM_HAND, left: null } : null;
+}
+/** Bras tendu de l'épaule (side : -1 gauche, 1 droite) vers la main : matrice locale dans _pivot, bout du bras dans _p. */
+function reach(side, hand, from) {
+  if (from) _from.fromArray(from);
+  else _from.set(0, SHOULDER_Y, side * SHOULDER_Z);
+  _dir.set(hand[0], hand[1], hand[2]).sub(_from);
+  const len = clamp(_dir.length(), 5, MAX_ARM);
+  _q.setFromUnitVectors(DOWN, _dir.normalize());
+  _pivot.compose(_p.copy(_from).addScaledVector(_dir, len / 2), _q, _s.set(2.6, len, 2.6));
+  _p.copy(_from).addScaledVector(_dir, len);
+}
+/** L'arme dans la main droite, avec ses pièces mobiles et la flamme de bouche (_base : le personnage). */
+function drawGun(w, g, f) {
+  _grip.multiplyMatrices(_base, local(g.right[0], g.right[1], g.right[2], 1, 1, 1, 0, g.tilt, _pivot));
+  for (const part of gunParts[w]) {
+    const dx = partShift(part.move, f);
+    _world.copy(_grip);
+    if (dx) _world.multiply(_shift.makeTranslation(dx, 0, 0));
+    POOL[part.pool].push(_world.multiply(part.m), part.color);
+  }
+  if (!g.flash) return;
+  const [x, y] = GUNS[w].tip,
+    k = 0.5 + g.flash,
+    put = (sx, sy, sz, rx, col) =>
+      POOL.light.push(
+        _world.multiplyMatrices(_grip, local(x + sx / 2, y, 0, sx, sy, sz, rx, 0, _pivot)),
+        col,
+      );
+  const turn = Math.random() * PI;
+  put(6 * k, 1 * k, 1 * k, turn, FLASH_IN);
+  put(1.2 * k, 4 * k, 0.5 * k, turn, FLASH_OUT);
+  put(1.2 * k, 4 * k, 0.5 * k, turn + PI / 2, FLASH_OUT);
+}
+
 /**
  * Un personnage. pose : hold, l'objet qui garde l'état de l'animation d'une image à l'autre (o est parfois
- * recréé à chaque image) ; flinch, sursaut d'un coup léger (0 à 1) ; crouch, recroquevillé ; sit, assis (sur une
- * chaise de Notre-Dame : les hanches à hauteur d'assise, les jambes vers l'avant).
+ * recréé à chaque image) ; gun, l'arme en main ; aim, il vise ; n, son compteur de tirs et de coups ; flinch,
+ * sursaut d'un coup léger (0 à 1) ; crouch, recroquevillé ; sit, assis (sur une chaise de Notre-Dame : les
+ * hanches à hauteur d'assise, les jambes vers l'avant).
  */
-function drawPed(o, parts, t, moving, down, armSwing = 0, pose = NO_POSE) {
+function drawPed(o, parts, t, moving, down, pose = NO_POSE) {
   const h = pose.hold || o;
   // chute et relevé progressifs, plutôt qu'une bascule d'une image à l'autre ; un corps déjà au sol quand
   // il entre dans la vue y reste
@@ -1142,26 +1146,33 @@ function drawPed(o, parts, t, moving, down, armSwing = 0, pose = NO_POSE) {
     _s.set(k, pose.crouch ? k * 0.68 : k, k),
   );
   const sw = moving && fall < 0.5 ? Math.sin(t * 0.35) * 0.6 : 0,
-    sit = pose.sit && fall < 0.5;
+    sit = pose.sit && fall < 0.5,
+    act = gesture(h, pose),
+    g = fall < 0.5 ? act : null;
   for (const part of parts) {
+    const hand = part.arm && g && (part.arm > 0 ? g.right : g.left);
     if (part.leg) {
       // pivot de la hanche, puis la jambe
       local(0, 8, part.leg * 2.4, 1, 1, 1, 0, sit ? 1.45 : part.leg < 0 ? sw : -sw, _pivot);
       _world.multiplyMatrices(_base, _pivot).multiply(part.m);
-    } else if (part.arm && armSwing && fall < 0.5) {
-      // le bras tourne autour de l'épaule (y = 16.5), vers l'avant : il pend de 4 sous le pivot
-      const t = -armSwing;
-      _world.multiplyMatrices(
-        _base,
-        local(4 * Math.sin(t), 16.5 - 4 * Math.cos(t), 6.3, 2.6, 8, 2.6, 0, t, _pivot),
-      );
+    } else if (hand) {
+      reach(part.arm, hand, part.arm < 0 ? g.from : null);
+      _world.multiplyMatrices(_base, _pivot);
+      _shift.makeScale(1.5, 1.5, 1.5).setPosition(_p);
+      POOL.sphere.push(_grip.multiplyMatrices(_base, _shift), parts.skin);
     } else _world.multiplyMatrices(_base, part.m);
     // un coup encaissé fait pâlir le personnage un court instant
     POOL[part.pool].push(_world, flinch > 0 ? _flash.copy(part.color).lerp(WHITE, flinch * 0.6) : part.color);
   }
+  if (g?.shown) drawGun(pose.gun, g, h.__f);
+}
+/** Arme d'un passant ou d'un agent : le policier ne sort la sienne que pour viser. */
+function gunOf(p) {
+  if (p.type === 'mil') return p.rocket ? 'lrac' : 'famas';
+  if (p.type === 'raid') return 'hk416';
+  return p.type === 'cop' && p.aim ? 'pistol' : undefined;
 }
 const NO_POSE = {},
-  AIM_ARM = -1.45, // bras tendu, arme pointée devant soi
   _flash = new T.Color();
 let frameK = 1, // images de 60 i/s écoulées depuis la précédente : l'animation ne dépend pas de l'écran
   lastFrame = 0;
@@ -1214,41 +1225,161 @@ const PT = {
   smoke: mkPts(17, 0x555555, false, 0.35),
   spark: mkPts(3, 0xffe066, true, 1),
   gas: mkPts(18, 0xe3f0da, false, 0.3),
-  bullet: mkPts(4, 0xfff2a0, true, 1),
 };
-// feux d'artifice : étoiles colorées (une couleur par point), qui pâlissent en tombant
+// feux d'artifice : un point par étoile, plus ceux de sa traînée ; couleur et grosseur propres à chaque point
+const FW_PTS = 12000;
 const fwGeo = new T.BufferGeometry();
-fwGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(800 * 3), 3));
-fwGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(800 * 3), 3));
-const fwPts = new T.Points(
-  fwGeo,
-  new T.PointsMaterial({
-    size: 14,
-    map: DOT,
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-    fog: false,
-  }),
-);
+for (const [name, size] of [
+  ['position', 3],
+  ['color', 3],
+  ['aSize', 1],
+])
+  fwGeo.setAttribute(
+    name,
+    new T.BufferAttribute(new Float32Array(FW_PTS * size), size).setUsage(T.DynamicDrawUsage),
+  );
+const fwMat = new T.PointsMaterial({
+  size: 24,
+  map: DOT,
+  vertexColors: true,
+  transparent: true,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+  fog: false,
+});
+fwMat.onBeforeCompile = (s) => {
+  s.vertexShader =
+    'attribute float aSize;\n' +
+    s.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;');
+};
+const fwPts = new T.Points(fwGeo, fwMat);
 fwPts.frustumCulled = false;
 scene.add(fwPts);
+const TRAIL_STEP = 2.2; // images entre deux points d'une traînée
 function drawFireworks() {
-  const a = fwGeo.attributes.position.array,
-    col = fwGeo.attributes.color.array;
+  const { position, color: tint, aSize } = fwGeo.attributes;
   let n = 0;
+  const put = (x, y, z, r, g, b, size) => {
+    if (n >= FW_PTS) return;
+    position.setXYZ(n, x, y, z);
+    tint.setXYZ(n, r, g, b);
+    aSize.setX(n++, size);
+  };
   for (const s of S.fw) {
-    if (n >= 800) break;
-    const k = s.fuse !== undefined ? 1 : Math.min(1, (s.life / s.max) * 1.6);
-    a.set([s.x, s.z, s.y], n * 3);
-    col.set([s.col.r * k, s.col.g * k, s.col.b * k], n * 3);
-    n++;
+    const { r, g, b } = s.col;
+    if (s.fuse !== undefined) {
+      drawShell(s);
+      put(s.x, s.z - 5, s.y, 1, 0.8, 0.45, 1.2);
+      continue;
+    }
+    const age = 1 - s.life / s.max,
+      hot = Math.max(0, 1 - age * 7); // blanche à la naissance, puis sa couleur
+    let k = Math.min(1, (1 - age) * 1.8);
+    if (s.glitter && age > 0.4) k *= Math.random() < 0.45 ? 0.25 : 1.2;
+    put(s.x, s.z, s.y, (r + (1 - r) * hot) * k, (g + (1 - g) * hot) * k, (b + (1 - b) * hot) * k, s.size);
+    const len = s.trail || 0;
+    for (let j = 1; j <= len; j++) {
+      const back = j * TRAIL_STEP,
+        dim = k * 0.6 * (1 - j / (len + 1));
+      put(s.x - s.vx * back, s.z - s.vz * back, s.y - s.vy * back, r * dim, g * dim, b * dim, s.size * 0.7);
+    }
   }
   fwGeo.setDrawRange(0, n);
-  fwGeo.attributes.position.needsUpdate = true;
-  fwGeo.attributes.color.needsUpdate = true;
   fwPts.visible = n > 0;
+  if (!n) return;
+  for (const at of [position, tint, aSize]) {
+    at.clearUpdateRanges();
+    at.addUpdateRange(0, n * at.itemSize);
+    at.needsUpdate = true;
+  }
+}
+
+/* projectiles en vol : les mêmes réserves que le reste, aucun appel de dessin en plus */
+const SHOT = {
+  red: color('#c8102e'),
+  white: color('#f2f2f2'),
+  blue: color('#1d3f8f'),
+  olive: color('#3b4a2a'),
+  dark: color('#26282c'),
+  grey: color('#8d9299'),
+  tracer: color('#fff0a8'),
+  flame: color('#ffb640'),
+  glow: color('#fffbe0'),
+};
+/** Repère d'un projectile dans _base : x vers l'avant, cap a, montée up, et roulis. */
+function aimAt(x, y, z, a, up = 0, roll = 0) {
+  _q.setFromEuler(_e.set(roll, -a, up, 'YZX'));
+  _e.order = 'XYZ';
+  _base.compose(_p.set(x, y, z), _q, _s.set(1, 1, 1));
+}
+const shot = (pool, col, x, y, z, sx, sy, sz, rx = 0, rz = 0) =>
+  POOL[pool].push(_world.multiplyMatrices(_base, local(x, y, z, sx, sy, sz, rx, rz, _pivot)), col);
+/** Fusée tricolore (feu d'artifice qui monte, mortier), dans le sens de sa course. */
+function rocketBody() {
+  shot('cyl', SHOT.blue, -3, 0, 0, 1.5, 3, 1.5, 0, PI / 2);
+  shot('cyl', SHOT.white, 0, 0, 0, 1.5, 3, 1.5, 0, PI / 2);
+  shot('cyl', SHOT.red, 3, 0, 0, 1.5, 3, 1.5, 0, PI / 2);
+  shot('sphere', SHOT.red, 4.5, 0, 0, 2.2, 1.4, 1.4);
+  shot('light', SHOT.flame, -6, 0, 0, 2 + Math.random() * 3, 1.2, 1.2);
+}
+function drawShell(s) {
+  aimAt(s.x, s.z, s.y, Math.atan2(s.vy, s.vx), Math.atan2(s.vz, hyp(s.vx, s.vy)));
+  rocketBody();
+}
+const SHOT_Y = 13;
+function drawBullets() {
+  for (const b of S.bullets) {
+    aimAt(b.x, b.boom ? SHOT_Y + 2 : SHOT_Y, b.y, Math.atan2(b.vy, b.vx), 0, b.boom ? S.time * 0.3 : 0);
+    if (!b.boom) {
+      shot('light', SHOT.tracer, -5, 0, 0, 12, 0.6, 0.6);
+      continue;
+    }
+    shot('cyl', SHOT.olive, 0, 0, 0, 1.5, 9, 1.5, 0, PI / 2);
+    shot('sphere', SHOT.dark, 4.5, 0, 0, 3.2, 1.5, 1.5); // ogive
+    for (const rx of [0, PI / 2]) shot('box', SHOT.grey, -4, 0, 0, 2.4, 6, 0.3, rx); // ailettes
+    shot('light', SHOT.glow, -6, 0, 0, 3, 1.4, 1.4);
+    shot('light', SHOT.flame, -8, 0, 0, 5 + Math.random() * 4, 0.9, 0.9);
+  }
+}
+function drawNades() {
+  for (const n of S.nades) {
+    const t = Math.min(1, n.t / n.dur),
+      h = n.h || 60,
+      dx = n.x1 - n.x0,
+      dy = n.y1 - n.y0,
+      x = n.x0 + dx * t,
+      y = n.y0 + dy * t,
+      z = 14 * (1 - t) + 2 + Math.sin(t * PI) * h,
+      a = Math.atan2(dy, dx);
+    if (n.kind === 'mortier') {
+      aimAt(x, z, y, a, Math.atan2(Math.cos(t * PI) * PI * h - 14, hyp(dx, dy)));
+      rocketBody();
+    } else {
+      aimAt(x, z, y, a, -n.t * 0.25); // tourne sur elle-même en vol
+      if (n.kind === 'boule') {
+        const cochon = n.mode === 'cochonnet',
+          r = RADIUS[cochon ? 'cochon' : 'boule'];
+        shot('sphere', BOULE_COL[cochon ? 'cochon' : 'boule'], 0, 0, 0, r, r, r);
+        continue; // pas de traînée derrière une boule
+      }
+      if (n.kind === 'grenade') {
+        shot('sphere', SHOT.olive, 0, 0, 0, 1.7, 2.1, 1.7);
+        shot('cyl', SHOT.grey, 0, 2.3, 0, 0.7, 1.1, 0.7);
+      } else shot('cyl', SHOT.grey, 0, 0, 0, 1.4, 4, 1.4);
+    }
+    if (Math.random() < 0.5 * frameK)
+      S.parts.push({
+        x,
+        y,
+        z,
+        vx: 0,
+        vy: 0,
+        life: 20,
+        max: 20,
+        size: 4,
+        type: n.kind ? 'smoke' : 'gas',
+      });
+  }
 }
 function fillPts(pts, list, fn) {
   const a = pts.geometry.attributes.position.array;
@@ -1270,8 +1401,7 @@ const skidLines = new T.LineSegments(
 skidLines.frustumCulled = false;
 scene.add(skidLines);
 const GASGEO = new T.SphereGeometry(1, 14, 10),
-  gasPool = [],
-  nadePool = [];
+  gasPool = [];
 const jobBeam = new T.Mesh(
   new T.CylinderGeometry(14, 14, 170, 18, 1, true),
   new T.MeshBasicMaterial({
@@ -1368,12 +1498,13 @@ function drawRemotes(blink) {
       drawCar(r.car, blink);
       continue;
     }
-    if (r.__partsKey !== s.weapon) {
-      r.__parts = pedParts(r.look, s.weapon);
-      r.__partsKey = s.weapon;
-    }
-    const arm = r.actT > 0 ? (WDEF[s.weapon]?.melee ? -1.3 : AIM_ARM) : 0;
-    drawPed(s, r.__parts, r.walk, s.moving, s.dead, arm, { hold: r, flinch: (r.hitT || 0) / 14 });
+    r.__parts ||= pedParts(r.look);
+    drawPed(s, r.__parts, r.walk, s.moving, s.dead, {
+      hold: r,
+      gun: s.weapon,
+      n: s.act,
+      flinch: (r.hitT || 0) / 14,
+    });
   }
 }
 
@@ -1392,7 +1523,9 @@ function sync3D() {
     if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
     if (!p.__parts) p.__parts = pedParts(p);
     const down = p.state === 'dead' || p.state === 'knock';
-    drawPed(p, p.__parts, p.t, p.moving, down, p.aim ? AIM_ARM : 0, {
+    drawPed(p, p.__parts, p.t, p.moving, down, {
+      gun: gunOf(p),
+      aim: p.aim,
       flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
       crouch: p.state === 'cower',
       sit: p.state === 'sit',
@@ -1410,13 +1543,14 @@ function sync3D() {
   }
   if (!player.car) {
     const dead = S.over && S.over.type === 'dead';
-    const key = player.weapon + player.look;
-    if (player.__partsKey !== key) {
-      player.__parts = pedParts(plook(), player.weapon);
-      player.__partsKey = key;
+    if (player.__partsKey !== player.look) {
+      player.__parts = pedParts(plook());
+      player.__partsKey = player.look;
     }
-    const arm = player.swing > 0 ? -1.3 : player.cmd.aiming && !WDEF[player.weapon]?.melee ? AIM_ARM : 0;
-    drawPed(player, player.__parts, player.walk, player.moving, dead, arm, {
+    drawPed(player, player.__parts, player.walk, player.moving, dead, {
+      gun: player.weapon,
+      aim: player.cmd.aiming,
+      n: player.actN,
       flinch: S.hurtT > 0 ? Math.min(1, S.hurtT / 20) : 0,
     });
   }
@@ -1424,6 +1558,8 @@ function sync3D() {
   drawPigeons();
   drawBoules();
   drawFireworks();
+  drawBullets();
+  drawNades();
   drawDebris();
   for (const p of S.broken.splice(0)) hideStatic(PROPS.indexOf(p));
   for (const pool of Object.values(POOL)) pool.end();
@@ -1445,12 +1581,12 @@ function sync3D() {
   }
   fillPts(PT.fire, bk.fire, (p, a, i) => {
     a[i] = p.x;
-    a[i + 1] = p.type === 'muzzle' ? 12 : 6 + (p.max - p.life) * 0.5;
+    a[i + 1] = p.type === 'muzzle' ? SHOT_Y + 1 : (p.z ?? 6) + (p.max - p.life) * 0.5;
     a[i + 2] = p.y;
   });
   fillPts(PT.smoke, bk.smoke, (p, a, i) => {
     a[i] = p.x;
-    a[i + 1] = 10 + (p.max - p.life) * 0.8;
+    a[i + 1] = (p.z ?? 10) + (p.max - p.life) * (p.z === undefined ? 0.8 : 0.3);
     a[i + 2] = p.y;
   });
   fillPts(PT.spark, bk.spark, (p, a, i) => {
@@ -1461,13 +1597,8 @@ function sync3D() {
   // gaz lacrymogène et fumée de pneus partagent la même réserve de points (même teinte claire)
   fillPts(PT.gas, bk.gas.concat(bk.tire), (p, a, i) => {
     a[i] = p.x;
-    a[i + 1] = p.type === 'tire' ? 4 + (p.max - p.life) * 0.25 : 14;
+    a[i + 1] = p.type === 'tire' ? 4 + (p.max - p.life) * 0.25 : (p.z ?? 14);
     a[i + 2] = p.y;
-  });
-  fillPts(PT.bullet, S.bullets, (b, a, i) => {
-    a[i] = b.x;
-    a[i + 1] = 12;
-    a[i + 2] = b.y;
   });
   {
     const a = skidGeo.attributes.position.array,
@@ -1502,34 +1633,6 @@ function sync3D() {
     m.material.opacity = Math.min(1, g.life / 120) * 0.4;
   });
   for (let i = S.gas.length; i < gasPool.length; i++) gasPool[i].visible = false;
-  const NADE_COL = { boule: '#b9bec6', cochon: '#e67e22', grenade: '#3b4a2a', mortier: '#c0392b' };
-  S.nades.forEach((n, i) => {
-    const m =
-      nadePool[i] ||
-      (nadePool[i] = (() => {
-        const x = new T.Mesh(new T.SphereGeometry(2.5, 8, 6), new T.MeshLambertMaterial());
-        scene.add(x);
-        return x;
-      })());
-    const t = n.t / n.dur;
-    m.visible = true;
-    m.position.set(n.x0 + (n.x1 - n.x0) * t, 8 + Math.sin(t * PI) * (n.h || 60), n.y0 + (n.y1 - n.y0) * t);
-    m.material.color.set(NADE_COL[n.mode === 'cochonnet' ? 'cochon' : n.kind] || '#556');
-    m.scale.setScalar(n.kind === 'boule' ? (n.mode === 'cochonnet' ? 0.5 : 0.8) : 1);
-    // traînée : lacrymo blanche pour les CRS, fumée pour grenades et fusées, rien pour une boule
-    if (n.kind !== 'boule' && Math.random() < 0.5)
-      S.parts.push({
-        x: m.position.x,
-        y: m.position.z,
-        vx: 0,
-        vy: 0,
-        life: 20,
-        max: 20,
-        size: 4,
-        type: n.kind ? 'smoke' : 'gas',
-      });
-  });
-  for (let i = S.nades.length; i < nadePool.length; i++) nadePool[i].visible = false;
   const nd = nearDoor(player),
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
   waterTex.offset.x = S.time * 0.0009; // la Seine coule vers l'ouest

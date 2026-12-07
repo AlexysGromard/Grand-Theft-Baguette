@@ -348,7 +348,8 @@ function sendState(now) {
   if (!room?.connection.isOpen || now - lastSend < 1000 / SEND_HZ - 2) return;
   lastSend = now;
   const P = pp(),
-    car = player.car;
+    car = player.car,
+    cmd = player.cmd;
   room.send('s', {
     t: now,
     x: P.x,
@@ -361,6 +362,7 @@ function sendState(now) {
     vx: car ? car.vx : 0,
     vy: car ? car.vy : 0,
     fire: firing && !S.over,
+    aim: !car && cmd.look ? Math.hypot(cmd.lookX - P.x, cmd.lookY - P.y) : 0,
     dead: S.over?.type === 'dead',
     low: !!P.low,
   });
@@ -399,10 +401,8 @@ function updRemotes(now, dt) {
       c.low = s.low;
     } else r.car = null;
     if (s.moving && !s.car) r.walk += dt;
-    // geste ou coup encaissé depuis l'état précédent : on le joue un instant (bras levé, sursaut)
-    if (r.view && s.act !== r.view.act) r.actT = 14;
+    // coup encaissé depuis l'état précédent : sursaut (ses tirs et ses coups se rejouent au rendu, depuis act)
     if (r.view && s.hit !== r.view.hit) r.hitT = 14;
-    r.actT = Math.max(0, (r.actT || 0) - dt);
     r.hitT = Math.max(0, (r.hitT || 0) - dt);
     r.view = s;
   }

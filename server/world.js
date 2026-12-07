@@ -209,9 +209,13 @@ function clearFx() {
   fx = [];
 }
 
-/** Commandes du joueur reçues avec sa position : tir et arme choisie (seulement parmi celles qu'il a). */
+/** Commandes du joueur reçues avec sa position : tir, point visé et arme choisie (parmi celles qu'il a). */
 function commandFromClient(pl, v) {
-  pl.cmd.fire = v.fire;
+  const cmd = pl.cmd;
+  cmd.fire = v.fire;
+  cmd.look = v.aim > 0;
+  cmd.lookX = pl.x + Math.cos(pl.a) * v.aim;
+  cmd.lookY = pl.y + Math.sin(pl.a) * v.aim;
   if (Object.hasOwn(pl.owned, v.weapon) && pl.owned[v.weapon]) pl.weapon = v.weapon;
 }
 

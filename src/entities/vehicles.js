@@ -10,7 +10,7 @@ import { hitPed, makePed, say, witnessBlast } from './peds.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
 import { toast } from '../game/objectives.js';
-import { debris, lightFlash, popText, sparks } from '../systems/effects.js';
+import { debris, fireball, popText, sparks } from '../systems/effects.js';
 import { PROPS, TOUGH, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { KMH } from '../world/layout.js';
@@ -987,21 +987,10 @@ function explode(c) {
  */
 function blast(x, y, R0, by = null, skip = null, report = !!by) {
   const src = by ? 'player' : 'boom';
-  for (let i = 0; i < 34; i++)
-    S.parts.push({
-      x,
-      y,
-      vx: rand(-4, 4),
-      vy: rand(-4, 4),
-      life: rand(30, 60),
-      max: 60,
-      size: rand(8, 20),
-      type: i % 3 ? 'fire' : 'smoke',
-    });
+  fireball(x, y, R0);
   emit('explosion', x, y);
   alarm(x, y, BLAST);
   popText(x, y - 20, 'BOUM !', '#ff9f1a', 26);
-  lightFlash(x, y, R0 * 3, 45);
   for (const p of S.peds) {
     if (p.state === 'dead') continue;
     const d = hyp(p.x - x, p.y - y);
@@ -1011,8 +1000,9 @@ function blast(x, y, R0, by = null, skip = null, report = !!by) {
     }
   }
   for (const o of S.cars) {
-    if (o === skip || o.wreck) continue;
-    const d = hyp(o.x - x, o.y - y);
+    if (o === skip || o.wreck || hyp(o.x - x, o.y - y) > R0 + o.m.l / 2) continue;
+    // distance à la partie la plus proche du véhicule : le bout d'un bus est loin de son centre
+    const d = Math.min(...carCircles(o).map((q) => hyp(q[0] - x, q[1] - y)));
     if (d < R0) {
       const f = 1 - d / R0;
       if (o.ai) wake(o);

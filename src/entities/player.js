@@ -7,14 +7,8 @@ import { copsNear, hitPed, makePed, say } from './peds.js';
 import { addActions } from '../game/actions.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
-import {
-  FLASH_COL,
-  launchFirework,
-  lightFlash,
-  popText,
-  spawnBullet,
-  throwNade,
-} from '../systems/effects.js';
+import { FLASH_COL, backblast, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
+import { launchFirework } from '../systems/fireworks.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { posAt } from '../systems/rewind.js';
 import { FIGHT, alarm } from '../systems/danger.js';
@@ -75,8 +69,6 @@ const WDEF = {
   artifice: { cat: 5, cd: 35, sky: true, unit: 'fusées' },
 };
 const AMMO = WEAP.filter((w) => !WDEF[w].melee);
-// armes de mêlée : délai entre deux coups (images à 60 i/s)
-const MELEE_CD = Object.fromEntries(WEAP.filter((w) => WDEF[w].melee).map((w) => [w, WDEF[w].cd]));
 const BOUL_LABEL = { pointer: '🎯 Tu pointes', tirer: '💥 Tu tires', cochonnet: '🟠 Lancer du cochonnet' };
 /** Touche T avec la pétanque : pointer, tirer ou lancer le cochonnet. */
 function cycleBoulMode(pl) {
@@ -181,6 +173,18 @@ function aimPoint(pl) {
     ? { x: c.lookX, y: c.lookY }
     : { x: pl.x + Math.cos(pl.a) * 200, y: pl.y + Math.sin(pl.a) * 200 };
 }
+// le cochonnet est gratuit et réutilisable : il ne consomme pas de boule
+const freeShot = (pl) => pl.weapon === 'petanque' && pl.boulMode === 'cochonnet';
+/**
+ * En ligne, dans le navigateur : joue tout de suite le geste (coup, recul, lancer) au rythme du serveur, qui
+ * décide seul de ce qui est tiré et touché.
+ */
+function predictFire(pl) {
+  const def = WDEF[pl.weapon];
+  if (pl.cd > 0 || hushed(pl) || (!def.melee && !freeShot(pl) && !(pl.ammo[pl.weapon] > 0))) return;
+  pl.cd = def.cd;
+  pl.actN = (pl.actN || 0) + 1;
+}
 function tryFire(pl) {
   const w = pl.weapon;
   if (pl.cd > 0 || hushed(pl)) return;
@@ -190,7 +194,6 @@ function tryFire(pl) {
   const def = WDEF[w];
   if (def.melee) {
     pl.cd = def.cd;
-    pl.swing = 10;
     pl.actN = (pl.actN || 0) + 1; // compteur envoyé aux autres joueurs : ils voient le geste
     let hit = false;
     const reach = def.reach;
@@ -232,8 +235,7 @@ function tryFire(pl) {
     }
     return;
   }
-  // le cochonnet est gratuit et réutilisable : il ne consomme pas de boule
-  const free = w === 'petanque' && pl.boulMode === 'cochonnet';
+  const free = freeShot(pl);
   if (!free && pl.ammo[w] <= 0) {
     pl.cd = 20;
     sfxFor(pl, 'beep', 200, 0.05, 'square', 0.1);
@@ -269,7 +271,10 @@ function tryFire(pl) {
       pl,
     );
   if (pl.rewind) for (let i = 1; i <= (def.n || 1); i++) S.bullets[S.bullets.length - i].rw = pl.rewind;
-  if (def.boom) S.bullets[S.bullets.length - 1].boom = def.boom;
+  if (def.boom) {
+    S.bullets[S.bullets.length - 1].boom = def.boom;
+    backblast(pl.x, pl.y, fx, fy);
+  }
   if (def.shake) pl.shake = Math.max(pl.shake, def.shake);
   S.parts.push({
     x: pl.x + fx * 16,
@@ -329,7 +334,6 @@ const LAW = new Set(['cop', 'raid', 'mil']);
 function updatePlayer(pl, dt) {
   pl.cd = Math.max(0, pl.cd - dt);
   pl.hitCd = Math.max(0, pl.hitCd - dt);
-  if (pl.swing > 0) pl.swing -= dt;
   const cmd = pl.cmd;
   if (pl.car) {
     if (cmd.fire && pl.cd <= 0) {
@@ -516,7 +520,6 @@ addActions({
 export {
   AMMO,
   BOUL_LABEL,
-  MELEE_CD,
   WDEF,
   WEAP,
   WLABEL,
@@ -532,6 +535,7 @@ export {
   interact,
   nearCar,
   nearDoor,
+  predictFire,
   selectCategory,
   selectWeapon,
   toggleBeam,
