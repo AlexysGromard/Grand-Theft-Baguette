@@ -139,7 +139,6 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     kx: 0,
     ky: 0,
     hitCd: 0,
-    swing: 0,
     bagDur: 0,
     bank: 0, // compte courant
     livret: 0, // Livret A

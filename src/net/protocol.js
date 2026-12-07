@@ -12,8 +12,9 @@ const INTERP_DELAY = 110;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const MODEL_RE = /^[a-z0-9]{1,12}$/;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
-const WEAPON_RE = /^[a-z]{1,12}$/;
+const WEAPON_RE = /^[a-z][a-z0-9]{0,11}$/; // frf2, aa52 : des chiffres aussi
 const MAX_SPEED = 20;
+const MAX_AIM = 2500; // au-delà, aucune arme ne porte
 
 /** Pseudo propre, ou un nom par défaut. */
 function playerName(raw) {
@@ -56,6 +57,8 @@ function sanitizeState(m) {
     weapon: typeof m.weapon === 'string' && WEAPON_RE.test(m.weapon) ? m.weapon : 'fists',
     moving: m.moving === true,
     fire: m.fire === true,
+    // distance du point visé, pour les armes de jet (0 : le joueur ne vise pas)
+    aim: num(m.aim) ? Math.min(MAX_AIM, Math.max(0, m.aim)) : 0,
     dead: m.dead === true,
     low: m.low === true, // sur un quai bas
     vx: speed(m.vx),

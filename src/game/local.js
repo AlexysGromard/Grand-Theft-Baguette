@@ -12,7 +12,7 @@ import { act } from './act.js';
 import { updGps } from './gps.js';
 import { updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
-import { MELEE_CD, walk } from '../entities/player.js';
+import { predictFire, walk } from '../entities/player.js';
 import { carPairs, pushOutOfCars, updCar } from '../entities/vehicles.js';
 import { updEffects } from '../net/mirror.js';
 import { remoteBodies, remoteCars } from '../net/client.js';
@@ -92,14 +92,9 @@ function updCamera(dt) {
  */
 function predict(dt) {
   S.time += dt;
-  // coup de poing ou de baguette : le bras part tout de suite, au rythme du serveur qui décide s'il touche
   player.cd = Math.max(0, player.cd - dt);
-  if (player.swing > 0) player.swing -= dt;
   if (S.running && !S.over) {
-    if (!player.car && player.cmd.fire && player.cd <= 0 && Object.hasOwn(MELEE_CD, player.weapon)) {
-      player.cd = MELEE_CD[player.weapon];
-      player.swing = 10;
-    }
+    if (!player.car && player.cmd.fire) predictFire(player);
     // les voitures des autres joueurs ne sont pas dans S.cars (dessinées à part) : obstacles en plus
     const others = remoteCars();
     if (!player.car) {
