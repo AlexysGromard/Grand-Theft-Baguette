@@ -107,6 +107,18 @@ describe("failles d'argent", { timeout: 30_000 }, () => {
     expect(S.cars.length).toBe(n);
   });
 
+  it("en ligne, l'écran sait qu'une voiture prêtée ne se revend pas", async () => {
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const { readRow } = await import('../src/net/snapshot.js');
+    const pl = world.addPlayer(),
+      c = Object.assign(makeCar('clio', pl.x + 40, pl.y, 0), { owner: pl, loan: true, parked: true });
+    S.cars.push(c);
+    const row = world.snapshot(pl, 0).c.find((r) => r[0] === c.id),
+      seen = readRow(row, true);
+    expect(seen).toMatchObject({ mine: true, loan: true });
+    expect(shops.resale({ ...c, ...seen, owner: pl }, pl)).toBe(0);
+  });
+
   it("deux voitures achetées ne sont pas garées l'une sur l'autre", () => {
     const pl = world.addPlayer(),
       sh = at(pl, 'concession'),

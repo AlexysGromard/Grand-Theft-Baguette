@@ -43,7 +43,8 @@ const SIREN = 1,
   BEAM = 4096, // pleins phares
   LOCKED = 8192,
   MINE = 16384, // achetée par le joueur qui reçoit l'instantané
-  LOW = 32768; // en bas : sous l'avenue aux portes du périph, sur un quai bas
+  LOW = 32768, // en bas : sous l'avenue aux portes du périph, sur un quai bas
+  LOAN = 65536; // prêtée (Vélib', véhicule de service) : le garage ne la rachète pas
 
 const q = (v) => Math.round(v * 4); // positions au quart d'unité
 const qa = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
@@ -66,7 +67,8 @@ function carRow(c, me) {
     (c.beam ? BEAM : 0) |
     (c.locked ? LOCKED : 0) |
     (me && c.owner === me ? MINE : 0) |
-    (c.low ? LOW : 0);
+    (c.low ? LOW : 0) |
+    (c.loan ? LOAN : 0);
   return [
     c.id,
     q(c.x),
@@ -188,6 +190,7 @@ function readRow(r, isCar) {
       locked: !!(r[5] & LOCKED),
       mine: !!(r[5] & MINE),
       low: !!(r[5] & LOW),
+      loan: !!(r[5] & LOAN),
       hp: r[6],
     });
   } else {
