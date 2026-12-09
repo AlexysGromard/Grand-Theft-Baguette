@@ -311,12 +311,12 @@ function drawPeriph() {
 }
 
 /** Bretelles du périph : bas-côtés, chaussée et lignes de rive (aussi sur la minimap). */
-function drawRamps(g) {
+function drawRamps(g, edge = '#8d8a83', road = '#3a3b40') {
   g.lineCap = 'round';
   g.lineJoin = 'round';
   for (const [w, c] of [
-    [2 * RAMP_HALF + 8, '#8d8a83'],
-    [2 * RAMP_HALF - 4, '#3a3b40'],
+    [2 * RAMP_HALF + 8, edge],
+    [2 * RAMP_HALF - 4, road],
   ]) {
     g.strokeStyle = c;
     g.lineWidth = w;

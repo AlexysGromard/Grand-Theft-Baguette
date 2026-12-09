@@ -22,6 +22,7 @@ import { bankOpen, closeBank } from './ui/bank.js';
 import { closeGuide, guideOpen } from './ui/guide.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
+import { closePhone, openPhone, phoneBack, phoneKey, phoneOpen } from './ui/phone.js';
 import { togglePerfOverlay } from './render/quality.js';
 import { jumpBoat } from './systems/boats.js';
 import { isOnline, requestCar } from './net/client.js';
@@ -82,6 +83,24 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Tab') e.preventDefault();
     return;
   }
+  // téléphone sorti (clavier seulement, la souris reste au jeu) : flèches, Entrée, Retour arrière et Échap
+  // sont à lui ; le reste continue de piloter (on peut conduire en regardant Wazo)
+  if (phoneOpen()) {
+    // Échap revient en arrière dans le téléphone, sans ouvrir le menu pause
+    if (e.code === 'Escape') {
+      phoneBack();
+      return;
+    }
+    // Entrée ou Retour arrière maintenus ne valident pas deux fois (décrocher puis raccrocher)
+    if (e.repeat && (e.code === 'Enter' || e.code === 'Backspace')) {
+      e.preventDefault();
+      return;
+    }
+    if (phoneKey(e.code)) {
+      e.preventDefault();
+      return;
+    }
+  }
   K[e.code] = true;
   const k = e.key.toLowerCase();
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code))
@@ -100,7 +119,11 @@ addEventListener('keydown', (e) => {
     const said = jumpBoat();
     if (said) toast(said);
   }
-  if (e.code === 'KeyG') openMap();
+  if (e.code === 'KeyG') {
+    closePhone();
+    openMap();
+  }
+  if (e.code === 'ArrowUp' && S.running && !S.over) openPhone();
   if (e.code === 'Tab' && S.running && !S.over) openWheel('weapon');
   if (e.code === 'KeyV' && S.running) {
     cycleView();
@@ -188,6 +211,9 @@ function syncPointer() {
 onUnexpectedUnlock(() => {
   view.aiming = false;
   mouse.down = false;
+  // téléphone sorti : Échap revient en arrière dedans, pas de menu pause (le navigateur libère la souris ;
+  // un clic la recapture sans tirer)
+  if (phoneOpen()) return phoneBack(true);
   if (S.running && !S.over && !S.paused && !S.shop && !S.mapOpen) setPaused(true);
 });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());

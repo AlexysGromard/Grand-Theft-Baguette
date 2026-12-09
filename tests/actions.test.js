@@ -147,4 +147,39 @@ describe('actions des joueurs', { timeout: 30_000 }, () => {
     expect(S.cars.at(-1).owner).toBe(pl);
     expect(pl.cars).toHaveLength(1);
   });
+  it('au téléphone : virements entre comptes partout, espèces seulement au guichet (#125)', () => {
+    const pl = world.addPlayer();
+    pl.money = 500;
+    pl.bank = 300;
+    expect(world.action(pl, 'bank', { op: 'move', from: 'bank', to: 'livret', v: 100 }).kind).toBe('win');
+    expect(world.action(pl, 'bank', { op: 'move', from: 'livret', to: 'bank', v: 40 }).kind).toBe('win');
+    expect([pl.bank, pl.livret]).toEqual([240, 60]);
+    expect(world.action(pl, 'bank', { op: 'move', from: 'money', to: 'bank', v: 100 }).kind).toBe('lose');
+    expect(world.action(pl, 'bank', { op: 'move', from: 'bank', to: 'money', v: 100 }).kind).toBe('lose');
+    expect(world.action(pl, 'bank', { op: 'trade', id: 'x', qty: 1, buy: true }).kind).toBe('lose');
+    expect(pl.money).toBe(500);
+  });
+
+  it('au téléphone : une voiture neuve livrée devant la concession, rien d autre (#125)', async () => {
+    const { shopItems } = await import('../src/systems/shops.js');
+    const pl = world.addPlayer();
+    const list = shopItems(pl, 'concession'),
+      i = list.findIndex((it) => it.ownCar),
+      it = list[i];
+    pl.money = 0;
+    expect(world.action(pl, 'phoneCar', { i, l: it.l }).ok).toBe(false); // pas les sous
+    pl.money = 1e7;
+    const before = S.cars.length,
+      r = world.action(pl, 'phoneCar', { i, l: it.l });
+    expect(r.ok).toBe(true);
+    expect(pl.cars).toContain(it.ownCar);
+    const car = S.cars.slice(before).find((c) => c.owner === pl);
+    const sh = SHOPS.find((s) => s.kind === 'concession');
+    expect(Math.hypot(car.x - sh.dx, car.y - sh.dy)).toBeLessThan(200);
+    expect(world.action(pl, 'phoneCar', { i, l: it.l }).ok).toBe(false); // déjà à lui
+    expect(world.action(pl, 'phoneCar', { i, l: 'autre chose' }).ok).toBe(false); // liste changée
+    const out = list.findIndex((x) => !x.ownCar);
+    if (out >= 0) expect(world.action(pl, 'phoneCar', { i: out, l: list[out].l }).ok).toBe(false);
+    expect(world.action(pl, 'phoneCar', { i: -1, l: '' })).toBe(null);
+  });
 });
