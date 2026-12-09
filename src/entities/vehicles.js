@@ -1169,7 +1169,9 @@ function carPeds() {
         pl.hitCd = 30;
         popText(pl.x, pl.y - 16, 'OUCH !', '#ff6b6b');
       }
-      pushOut(pl, hit);
+      // en ligne, le navigateur s'écarte lui-même des voitures qu'il voit : le serveur, qui les voit plus tôt,
+      // déplacerait le joueur sans que son navigateur le sache
+      if (!pl.remote) pushOut(pl, hit);
     }
     if (c.wreck) continue;
     const fx = Math.cos(c.a),
