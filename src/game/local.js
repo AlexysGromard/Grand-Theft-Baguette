@@ -1,13 +1,14 @@
 // Ce qui ne concerne que le joueur de ce navigateur : ses commandes, lues au clavier, à la souris et à la
 // caméra, et les réactions aux événements de la simulation.
-import { sfxBoom, updAudio } from '../audio/audio.js';
+import { sfxBeep, sfxBoom, updAudio } from '../audio/audio.js';
 import { on } from '../core/events.js';
 import { settings } from '../core/settings.js';
 import { K, S, cam, mouse, player, pp } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 import { aimTarget, mouseGround } from '../render/three/camera.js';
 import { openShop } from '../ui/shop.js';
-import { ORIGIN } from '../world/layout.js';
+import { KMH, ORIGIN } from '../world/layout.js';
+import { RADAR_WARN, radarAhead } from '../world/places.js';
 import { act } from './act.js';
 import { updGps } from './gps.js';
 import { updSave } from './save.js';
@@ -131,8 +132,37 @@ function syncTaxEvery() {
 }
 
 /** Après la simulation : caméra, vue, sons continus, GPS et sauvegarde du joueur local. */
+// avertisseur radar : un bip en entrant dans la zone, puis des bips de plus en plus serrés en approchant
+// tant qu'on roule au-dessus de la limite
+let radarZone = null,
+  radarBeepT = 0;
+function updRadarBeep(dt) {
+  const c = player.car,
+    ahead = c && !S.over ? radarAhead(c.x, c.y, c.a) : null;
+  if (!ahead) {
+    radarZone = null;
+    return;
+  }
+  if (ahead.r !== radarZone) {
+    radarZone = ahead.r;
+    radarBeepT = 0;
+    sfxBeep(988, 0.12, 'sine', 0.1);
+    return;
+  }
+  if (Math.abs(c.fwd) * KMH <= ahead.r.lim + (S.event?.radar || 0)) {
+    radarBeepT = 0;
+    return;
+  }
+  radarBeepT -= dt;
+  if (radarBeepT <= 0) {
+    sfxBeep(1568, 0.07, 'square', 0.07);
+    radarBeepT = 8 + (40 * ahead.d) / RADAR_WARN; // en images : ~0,8 s à 300 m, ~0,13 s sous le radar
+  }
+}
+
 function updLocal(dt) {
   syncTaxEvery();
+  updRadarBeep(dt);
   updCamera(dt);
   updView(dt);
   updAudio(dt);

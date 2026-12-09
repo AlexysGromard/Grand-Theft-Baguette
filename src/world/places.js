@@ -1,7 +1,7 @@
 // Boutiques, commissariat, ronds-points et radars.
 import { PI } from '../core/utils.js';
 import { blocks } from './city.js';
-import { HALF_ROAD, PARK, RC, RING, SEG, SIDEWALK } from './layout.js';
+import { HALF_ROAD, PARK, RING, SEG, SIDEWALK, UNITS_PER_METER } from './layout.js';
 import { AXIS, LANES, PERIPH_LIMIT, ROAD, WALL1 } from './periph.js';
 
 /* boutiques */
@@ -192,44 +192,31 @@ const ROUNDS = [
   [6, 7],
   [2, 7],
 ].map(([i, j]) => [i + RING, j + RING]);
-const RADARS = [
-  { ax: 'h', k: 1, seg: 0, lim: 50 },
-  { ax: 'h', k: 4, seg: 2, lim: 50 },
-  { ax: 'v', k: 1, seg: 3, lim: 50 },
-  { ax: 'v', k: 4, seg: 1, lim: 50 },
-  { ax: 'h', k: 3, seg: 3, lim: 30 },
-  { ax: 'h', k: 0, seg: 2, lim: 70 },
-  { ax: 'v', k: 0, seg: 1, lim: 70 },
-  { ax: 'v', k: 2, seg: 0, lim: 50 },
-  { ax: 'h', k: 7, seg: 6, lim: 50 },
-  { ax: 'v', k: 6, seg: 2, lim: 50 },
-  { ax: 'h', k: 4, seg: 6, lim: 50 },
-  { ax: 'v', k: 6, seg: 6, lim: 70 },
-  { ax: 'h', k: 7, seg: 1, lim: 70 },
-]
-  .map((r) => {
-    const k = r.k + RING,
-      al = RC(r.seg + RING) + SEG / 2, // au milieu du tronçon
-      x = r.ax === 'h' ? al : RC(k),
-      y = r.ax === 'h' ? RC(k) : al;
-    // le poteau se plante au bord du trottoir, même là où la rue est élargie (Étoile, Champs-Élysées)
-    const b = r.ax === 'h' ? blocks[k]?.[Math.floor(x / SEG)] : blocks[Math.floor(y / SEG)]?.[k],
-      edge = b ? (r.ax === 'h' ? b.y0 - y : b.x0 - x) : HALF_ROAD;
-    return { ...r, x, y, off: edge + 10, half: edge, cd: 0 };
-  })
-  .concat(
-    // radars du périph, au milieu des côtés nord et sud, un par sens
-    [AXIS.y0, AXIS.y1].flatMap((y) =>
-      [-1, 1].map((sg) => ({
-        ax: 'h',
-        x: (AXIS.x0 + AXIS.x1) / 2 + SEG / 2,
-        y: y + sg * LANES[1],
-        off: sg * (WALL1 + 12 - LANES[1]),
-        half: ROAD - LANES[1],
-        lim: PERIPH_LIMIT,
-        cd: 0,
-      })),
-    ),
-  );
+// radars : seulement sur le périph (la ville en avait 13, on se faisait flasher sans arrêt). Un par sens de
+// l'anneau, au milieu des côtés nord (intérieur) et sud (extérieur) : les deux se prennent en roulant vers
+// l'est (dir). Tous sur un côté horizontal (ax), ce que supposent radarAhead et le flash (update.js).
+const RADARS = [AXIS.y0, AXIS.y1].map((y) => ({
+  ax: 'h',
+  dir: 1,
+  x: (AXIS.x0 + AXIS.x1) / 2 + SEG / 2,
+  y: y + LANES[1],
+  off: WALL1 + 12 - LANES[1], // poteau derrière la glissière, à droite des voies contrôlées
+  half: ROAD - LANES[1],
+  lim: PERIPH_LIMIT,
+  cd: 0,
+}));
+// l'avertisseur prévient à 300 m ; le panneau « Contrôle radar » est planté à 200 m
+const RADAR_WARN = 300 * UNITS_PER_METER,
+  RADAR_SIGN = 200 * UNITS_PER_METER;
 
-export { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE, curbSpot };
+/** Radar devant un véhicule en (x, y) cap a, dans son sens et à moins de 300 m : { r, d } (d en unités), sinon null. */
+function radarAhead(x, y, a) {
+  for (const r of RADARS) {
+    if (Math.cos(a) * r.dir < 0.5 || Math.abs(y - r.y) >= r.half) continue;
+    const d = (r.x - x) * r.dir;
+    if (d > -30 && d < RADAR_WARN) return { r, d: Math.max(0, d) };
+  }
+  return null;
+}
+
+export { POLICE_DOOR, RADARS, RADAR_SIGN, RADAR_WARN, ROUNDS, SHOPS, SHOPSTYLE, curbSpot, radarAhead };

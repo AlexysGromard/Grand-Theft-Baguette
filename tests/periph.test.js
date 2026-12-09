@@ -99,7 +99,7 @@ describe('le périphérique', () => {
 
   it('ses radars flashent à 90 km/h, sur la chaussée', () => {
     const rs = RADARS.filter((r) => r.lim === 90);
-    expect(rs).toHaveLength(4);
+    expect(rs).toHaveLength(2);
     for (const r of rs) expect(insideSolid(r.x, r.y)).toBe(false);
   });
 });
