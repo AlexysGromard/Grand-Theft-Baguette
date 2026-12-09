@@ -53,6 +53,7 @@ import { CELL, HALF_ROAD, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../wo
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../world/places.js';
 import { updPigeons } from '../systems/pigeons.js';
 import { updBoats } from '../systems/boats.js';
+import { rememberParking, updRepair } from '../systems/repair.js';
 
 /* ================= BOUCLE ================= */
 // La simulation avance toujours du même pas, quel que soit l'écran : 0,5 image à 60 i/s, soit 1/120 s.
@@ -158,6 +159,7 @@ function respawnWorld() {
     spawnManif(i, M.x - r * 24, RC(RING + 2) + (c - 2) * 18);
   }
   for (let i = 0; i < 8; i++) spawnCrs(i, 2288 + ORIGIN, 1548 + ORIGIN + i * 15);
+  rememberParking();
   for (let i = 0; i < 50; i++) spawnWorldCash();
   for (let i = 0; i < 22; i++) spawnTraffic(player, true);
   for (let i = 0; i < 12; i++) spawnRingCar(player, true);
@@ -597,6 +599,7 @@ function update(dt) {
   population(dt);
   updCathedral(dt);
   bells();
+  updRepair(dt);
   cleanup();
   for (const pl of S.players) updPersonal(pl, dt);
 }

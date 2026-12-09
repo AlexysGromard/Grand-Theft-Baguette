@@ -11,7 +11,7 @@ import { addWanted, hurtPlayer } from './player.js';
 import { deploy, updCopCar } from './police.js';
 import { toast } from '../game/objectives.js';
 import { debris, fireball, popText, sparks } from '../systems/effects.js';
-import { PROPS, TOUGH, canBreak, propRadius } from '../world/props.js';
+import { PROPS, TOUGH, breakProp, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { KMH } from '../world/layout.js';
 import { BLAST, alarm } from '../systems/danger.js';
@@ -908,9 +908,9 @@ function carProps(c) {
     if (!canBreak(p.type, c.m.mass, sp)) continue;
     const tough = TOUGH[p.type],
       slow = 1 - Math.min(0.6, tough / (c.m.mass * sp));
-    p.broken = true;
-    if (p.solid) p.block.solids.splice(p.block.solids.indexOf(p.solid), 1);
+    breakProp(p);
     S.broken.push(p);
+    S.propsV++;
     debris(p.type, p.x, p.y, c.vx, c.vy);
     c.vx *= slow;
     c.vy *= slow;

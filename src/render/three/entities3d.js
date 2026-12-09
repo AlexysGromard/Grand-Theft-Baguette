@@ -13,7 +13,7 @@ import { BillboardPool, color, InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE } f
 import { flocks } from '../../systems/pigeons.js';
 import { RADIUS } from '../../systems/petanque.js';
 import { PROPS } from '../../world/props.js';
-import { hideStatic } from './staticMerge.js';
+import { hideStatic, showStatic } from './staticMerge.js';
 import { LOOKS } from '../../systems/poi.js';
 import { daylight } from '../../systems/daynight.js';
 import { lightsOn, signalLit } from '../../entities/vehicles.js';
@@ -930,6 +930,25 @@ const signMat = (s) =>
 
 /* pétanque : boules et cochonnet au sol (rayon dans RADIUS) */
 const BOULE_COL = { boule: color('#b9bec6'), cochon: color('#e67e22') };
+// mobilier effacé du décor fusionné, tenu à jour quand S.propsV change (casse ou réparation)
+const hidden = new Set();
+let propsSeen = -1;
+function syncProps() {
+  if (S.propsV === propsSeen) return;
+  propsSeen = S.propsV;
+  const now = new Set(S.broken);
+  for (const p of hidden)
+    if (!now.has(p)) {
+      showStatic(PROPS.indexOf(p));
+      hidden.delete(p);
+    }
+  for (const p of now)
+    if (!hidden.has(p)) {
+      hideStatic(PROPS.indexOf(p));
+      hidden.add(p);
+    }
+}
+
 /** Débris du mobilier renversé. */
 function drawDebris() {
   for (const d of S.debris) {
@@ -1561,7 +1580,7 @@ function sync3D() {
   drawBullets();
   drawNades();
   drawDebris();
-  for (const p of S.broken.splice(0)) hideStatic(PROPS.indexOf(p));
+  syncProps();
   for (const pool of Object.values(POOL)) pool.end();
   for (const p of Object.values(EMO)) p.begin();
   for (const k of S.pickups) {

@@ -21,7 +21,9 @@ const S = {
   boules: [], // pétanque : boules et cochonnet posés au sol
   debris: [], // morceaux de mobilier renversé
   bonnClosed: 0, // le bonneteur a fui : temps avant son retour
-  broken: [], // mobilier cassé à effacer du décor fusionné (rendu)
+  broken: [], // mobilier cassé en ce moment (effacé du décor fusionné)
+  parking: [], // places des voitures garées au lancement, où la ville les remet (systems/repair.js)
+  propsV: 0, // change à chaque mobilier cassé ou réparé : le rendu et le réseau se remettent à jour
   skids: [],
   players: [],
   time: 0,

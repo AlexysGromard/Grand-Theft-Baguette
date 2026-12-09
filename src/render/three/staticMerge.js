@@ -196,13 +196,25 @@ function cullTiles(x, z, r) {
   for (const t of TILED) t.mesh.setVisibleAt(t.i, Math.hypot(t.cx - x, t.cz - z) - t.r < r);
 }
 
-/** Efface un objet fusionné (mobilier renversé) : ses sommets sont écrasés sur un point sous le sol. */
+// Effacer un objet du décor fusionné : ses sommets sont repliés sous le sol. On garde leur position
+// d'origine pour pouvoir le remettre (mobilier réparé, voir systems/repair.js).
 function hideStatic(id) {
-  for (const { pos, start, count } of PIECES.get(id) || []) {
+  for (const piece of PIECES.get(id) || []) {
+    const { pos, start, count } = piece;
+    piece.orig ??= pos.array.slice(start * 3, (start + count) * 3);
     for (let i = start; i < start + count; i++) pos.setXYZ(i, pos.getX(start), -50, pos.getZ(start));
     pos.addUpdateRange(start * 3, count * 3);
     pos.needsUpdate = true;
   }
 }
 
-export { cullTiles, hideStatic, mergeStatic };
+function showStatic(id) {
+  for (const { pos, start, count, orig } of PIECES.get(id) || []) {
+    if (!orig) continue;
+    pos.array.set(orig, start * 3);
+    pos.addUpdateRange(start * 3, count * 3);
+    pos.needsUpdate = true;
+  }
+}
+
+export { cullTiles, hideStatic, mergeStatic, showStatic };
