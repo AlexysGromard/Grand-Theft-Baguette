@@ -12,9 +12,18 @@ import {
   readChat,
   readVoice,
   sanitizeState,
-  uniqueName,
 } from '../src/net/protocol.js';
 import { Calls } from './calls.js';
+import {
+  accounts,
+  codeTries,
+  loginOptions,
+  newTries,
+  loginPasskey,
+  registerPasskey,
+  registrationOptions,
+} from './auth.js';
+import { applyProgress, progressOf, readProgress } from '../src/game/progress.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   action,
@@ -58,6 +67,10 @@ const ParisState = schema({ players: t.map(Player) }, 'ParisState');
 
 // délai pour revenir après une coupure réseau (tunnel, wifi qui saute) avant de perdre sa place
 const RECONNECT_S = 15;
+// progression enregistrée toutes les 30 s, et quand le joueur part
+const SAVE_EVERY = 30_000;
+// fins de session que le navigateur ne doit pas réparer en revenant tout seul
+const CLOSE = { replaced: 4100, passkey: 4101, deleted: 4103 };
 // mesure du ping de chaque joueur, pour juger ses tirs là où il voyait les autres (src/systems/rewind.js)
 const PING_EVERY = 2000;
 
@@ -73,6 +86,10 @@ class ParisRoom extends Room {
   state = new ParisState();
   sims = new Map(); // sessionId -> joueur de la simulation
   calls = new Calls();
+  accountOf = new Map(); // sessionId -> compte
+  origins = new Map(); // sessionId -> origine de la page (domaine des passkeys)
+  challenges = new Map(); // sessionId -> défi WebAuthn en cours { kind, challenge }
+  waiting = new Map(); // sessionId -> reconnexion attendue (allowReconnection)
 
   messages = {
     s(client, msg) {
@@ -171,6 +188,59 @@ class ParisRoom extends Room {
       if (pl.vBudget < 0) return;
       this.clients.find((c) => c.sessionId === peer)?.send('v', frames);
     },
+    // passkey : le navigateur répond au défi de connexion envoyé à l'arrivée (onJoin)
+    async pka(client, response) {
+      const sid = client.sessionId,
+        c = this.challenges.get(sid);
+      if (c?.kind !== 'login' || this.sims.has(sid)) return;
+      this.challenges.delete(sid);
+      const { account, unknown } = await loginPasskey(this.origins.get(sid), c.challenge, response);
+      if (!this.clients.includes(client)) return; // parti pendant la vérification
+      if (!account) {
+        client.send('pk', { step: 'fail', unknown: !!unknown });
+        return client.leave(CLOSE.passkey);
+      }
+      this.enter(client, { account, key: accounts.addKey(account.id), origin: this.origins.get(sid) });
+    },
+    // créer une passkey pour son compte (appli Compte du téléphone) : défi, puis réponse du navigateur
+    async pkr(client) {
+      const sid = client.sessionId,
+        a = accounts.get(this.accountOf.get(sid)),
+        pl = this.sims.get(sid),
+        now = performance.now();
+      if (!a || !pl || now - (pl.pkAt || 0) < 1000) return;
+      pl.pkAt = now;
+      const options = await registrationOptions(this.origins.get(sid), a);
+      this.challenges.set(sid, { kind: 'register', challenge: options.challenge });
+      client.send('pk', { step: 'register', options });
+    },
+    async pkv(client, response) {
+      const sid = client.sessionId,
+        c = this.challenges.get(sid),
+        a = accounts.get(this.accountOf.get(sid));
+      if (c?.kind !== 'register' || !a) return;
+      this.challenges.delete(sid);
+      const ok = await registerPasskey(this.origins.get(sid), a, c.challenge, response);
+      client.send('pk', { step: 'registered', ok, count: accounts.passkeysOf(a.id).length });
+    },
+    // nouveau code de récupération (l'ancien ne marche plus)
+    rc(client) {
+      const sid = client.sessionId,
+        id = this.accountOf.get(sid),
+        pl = this.sims.get(sid),
+        now = performance.now();
+      if (!id || !pl || now - (pl.rcAt || 0) < 3000) return;
+      pl.rcAt = now;
+      client.send('rc', accounts.newCode(id));
+    },
+    // supprimer son compte : la progression n'est plus enregistrée, la session se ferme
+    del(client, m) {
+      const id = this.accountOf.get(client.sessionId);
+      if (!id || m !== 'supprimer') return;
+      this.accountOf.delete(client.sessionId);
+      accounts.remove(id);
+      client.leave(CLOSE.deleted);
+    },
     // réponse au ping : seule la dernière demande compte, une seule fois (un client ne peut que l'allonger,
     // et rewindOf plafonne le retard accordé)
     po(client, n) {
@@ -182,9 +252,31 @@ class ParisRoom extends Room {
   };
 
   // appelé sur la requête HTTP de connexion, avant de réserver une place
+  /**
+   * Avant de donner une place : quel compte rejoint la partie. La clé gardée par le navigateur, un code de
+   * récupération, ou une passkey (vérifiée une fois dans la salle, voir pka). Sans rien (ou avec une clé que
+   * le serveur ne connaît plus), un nouveau compte, créé seulement à l'arrivée dans la salle (enter).
+   */
   static onAuth(token, options, context) {
-    if (!originAllowed(context.headers.get('origin'), ALLOWED)) throw new ServerError(403, 'origine refusée');
-    return true;
+    const origin = context.headers.get('origin');
+    if (!originAllowed(origin, ALLOWED)) throw new ServerError(403, 'origine refusée');
+    const o = options && typeof options === 'object' ? options : {};
+    if (o.passkey === true) {
+      if (typeof origin !== 'string') throw new ServerError(400, 'origine inconnue');
+      return { passkey: true, origin };
+    }
+    if (o.code !== undefined) {
+      if (!codeTries.allow(context.ip || ''))
+        throw new ServerError(429, "Trop d'essais : réessaie dans 10 minutes.");
+      const account = accounts.byCode(o.code);
+      if (!account) throw new ServerError(401, 'Code de récupération inconnu.');
+      return { account, key: accounts.addKey(account.id), origin };
+    }
+    const account = accounts.byKey(o.key);
+    if (account) return { account, origin };
+    if (!newTries.allow(context.ip || ''))
+      throw new ServerError(429, 'Trop de comptes créés depuis ta connexion : réessaie dans une heure.');
+    return { name: playerName(o.name), origin };
   }
 
   // Sans ce gestionnaire, une erreur dans la simulation ou un minuteur arrête le processus : tout le monde
@@ -229,6 +321,27 @@ class ParisRoom extends Room {
         );
     }, 60_000);
     this.clock.setInterval(() => this.relayCalls(this.calls.tick(performance.now())), 1000);
+    this.clock.setInterval(() => this.saveAll(), SAVE_EVERY);
+  }
+
+  /** Enregistre la progression d'une session (pas pendant une mort ou une arrestation : elle va changer). */
+  saveOne(sid) {
+    const id = this.accountOf.get(sid),
+      pl = this.sims.get(sid);
+    if (!id || !pl || pl.over) return;
+    try {
+      accounts.save(id, progressOf(pl));
+    } catch (err) {
+      console.error('sauvegarde impossible :', err);
+    }
+  }
+  saveAll() {
+    for (const sid of this.accountOf.keys()) this.saveOne(sid);
+  }
+  // arrêt du serveur (déploiement) : tout le monde est enregistré avant de partir
+  onBeforeShutdown() {
+    this.saveAll();
+    super.onBeforeShutdown();
   }
 
   relayCalls(list) {
@@ -245,36 +358,85 @@ class ParisRoom extends Room {
     for (const k of takeKills()) this.broadcast('k', k);
   }
 
-  onJoin(client, options) {
+  async onJoin(client, options, auth) {
+    this.origins.set(client.sessionId, auth.origin);
+    if (!auth.passkey) return this.enter(client, auth);
+    // connexion par passkey : pas encore de joueur, seulement un défi à signer (réponse dans pka)
+    const o = await loginOptions(auth.origin);
+    this.challenges.set(client.sessionId, { kind: 'login', challenge: o.challenge });
+    client.send('pk', { step: 'login', options: o });
+    this.clock.setTimeout(() => {
+      if (this.sims.has(client.sessionId)) return;
+      this.challenges.delete(client.sessionId);
+      if (this.clients.includes(client)) client.leave(CLOSE.passkey);
+    }, 120_000);
+  }
+
+  /** Le joueur du compte `account` (ou d'un nouveau compte au pseudo `name`) entre dans la ville. */
+  enter(client, auth) {
+    const sid = client.sessionId,
+      { account, key } = auth.account ? auth : accounts.create(auth.name);
+    // le même compte déjà en jeu (autre onglet, autre PC, session coupée) : l'ancienne session s'efface
+    for (const [other, id] of this.accountOf) if (id === account.id && other !== sid) this.replace(other);
     const p = new Player();
-    p.name = uniqueName(
-      playerName(options?.name),
-      [...this.state.players.values()].map((o) => o.name),
-    );
+    p.name = account.name;
     p.car = '';
     p.color = '';
     p.weapon = 'fists';
-    this.state.players.set(client.sessionId, p);
-    this.sims.set(client.sessionId, addPlayer(p.name));
-    console.log(`+ ${p.name} (${this.clients.length}/${MAX_PLAYERS})`);
+    const pl = addPlayer(account.name),
+      saved = readProgress(accounts.progress(account.id));
+    if (saved) applyProgress(pl, saved);
+    p.x = pl.x;
+    p.y = pl.y;
+    this.state.players.set(sid, p);
+    this.sims.set(sid, pl);
+    this.accountOf.set(sid, account.id);
+    // la clé n'est envoyée qu'une fois, quand elle est nouvelle : le navigateur la garde
+    client.send('acct', {
+      name: account.name,
+      key,
+      back: !!saved,
+      x: pl.x,
+      y: pl.y,
+      passkeys: accounts.passkeysOf(account.id).length,
+    });
+    console.log(`+ ${p.name}${saved ? ' (retour)' : ''} (${this.clients.length}/${MAX_PLAYERS})`);
+  }
+
+  /** Ferme la session `sid` au profit d'une nouvelle du même compte, après avoir enregistré sa progression. */
+  replace(sid) {
+    this.saveOne(sid);
+    this.accountOf.delete(sid);
+    const waiting = this.waiting.get(sid);
+    if (waiting) waiting.reject(new Error('remplacé'));
+    else this.clients.find((c) => c.sessionId === sid)?.leave(CLOSE.replaced);
   }
 
   async onDrop(client, code) {
-    const name = this.state.players.get(client.sessionId)?.name,
+    const name = this.state.players.get(client.sessionId)?.name ?? '(connexion par passkey)',
       pl = this.sims.get(client.sessionId);
     if (pl) idle(pl);
     // l'autre ne parlerait plus qu'au vide : l'appel s'arrête dès la coupure
     this.relayCalls(this.calls.end(client.sessionId, 'gone'));
     // un client éjecté (trop de messages, message inconnu) ne garde pas sa place
-    if (code === CloseCode.CONSENTED || code === CloseCode.WITH_ERROR) {
+    // ni un client éjecté par le serveur (compte ouvert ailleurs, supprimé, passkey refusée)
+    if (
+      code === CloseCode.CONSENTED ||
+      code === CloseCode.WITH_ERROR ||
+      Object.values(CLOSE).includes(code)
+    ) {
       console.log(`x ${name} coupé (code ${code})`);
       return;
     }
     console.log(`~ ${name} coupé (code ${code}), place gardée ${RECONNECT_S} s`);
+    const back = this.allowReconnection(client, RECONNECT_S);
+    this.waiting.set(client.sessionId, back);
     try {
-      await this.allowReconnection(client, RECONNECT_S);
+      await back;
     } catch {
-      /* pas revenu à temps : onLeave libère la place */
+      /* pas revenu à temps (ou revenu par une nouvelle session) : onLeave libère la place */
+    } finally {
+      this.waiting.delete(client.sessionId);
     }
   }
 
@@ -285,13 +447,16 @@ class ParisRoom extends Room {
   }
 
   onLeave(client, code) {
-    const p = this.state.players.get(client.sessionId),
-      pl = this.sims.get(client.sessionId);
+    const sid = client.sessionId,
+      p = this.state.players.get(sid),
+      pl = this.sims.get(sid);
+    this.saveOne(sid);
+    for (const m of [this.accountOf, this.origins, this.challenges]) m.delete(sid);
     this.state.players.delete(client.sessionId);
     this.relayCalls(this.calls.end(client.sessionId, 'gone'));
     if (pl) removePlayer(pl);
     this.sims.delete(client.sessionId);
-    console.log(`- ${p?.name} (${this.clients.length}/${MAX_PLAYERS}, code ${code})`);
+    if (p) console.log(`- ${p.name} (${this.clients.length}/${MAX_PLAYERS}, code ${code})`);
   }
 }
 

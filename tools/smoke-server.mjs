@@ -76,7 +76,14 @@ check(
 a.send('s', { t: 3, x: x + 5000, y, a: 0 });
 await new Promise((r) => setTimeout(r, 400));
 check(fix?.x === x && seen?.x === x, 'téléportation refusée');
-check(b.state.players.get(b.sessionId)?.name === 'Smoke A 2', 'pseudo en double renommé');
+// chaque connexion sans clé crée un compte, et les comptes restent dans le volume d'une fois sur l'autre :
+// on vérifie seulement que les deux pseudos diffèrent (« Smoke A », « Smoke A 2 », puis « Smoke A 3 »...)
+const nameA = b.state.players.get(a.sessionId)?.name,
+  nameB = b.state.players.get(b.sessionId)?.name;
+check(
+  nameA?.startsWith('Smoke A') && nameB?.startsWith('Smoke A') && nameA !== nameB,
+  `pseudo en double renommé (${nameA}, ${nameB})`,
+);
 
 // personne ne crée de salle par HTTP
 for (const m of ['create', 'joinOrCreate', 'join'])

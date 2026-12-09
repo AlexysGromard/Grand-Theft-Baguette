@@ -14,7 +14,8 @@
   "dependencies": {
     "@colyseus/core": "^0.18.30",
     "@colyseus/schema": "^5.0.52",
-    "@colyseus/ws-transport": "^0.18.5"
+    "@colyseus/ws-transport": "^0.18.5",
+    "@simplewebauthn/server": "14.2.0"
   },
   "devDependencies": {
     "@colyseus/sdk": "^0.18.10"
