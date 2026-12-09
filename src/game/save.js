@@ -7,7 +7,7 @@ import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
-import { KNOWN } from './progress.js';
+import { KNOWN, readWanted, restoreWanted } from './progress.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { freshFisc } from '../systems/fisc.js';
 import { RATE0 } from '../systems/finance.js';
@@ -98,6 +98,7 @@ function snapshot() {
     jobs: S.jobs || 0,
     louvreT: Math.round(player.louvreT || 0),
     vanT: Math.round(player.vanT || 0),
+    wanted: Math.round(player.wanted || 0),
   };
 }
 
@@ -112,8 +113,10 @@ function saveGame() {
 
 function readSave() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
-    return sanitizeSave(raw, KNOWN);
+    const raw = JSON.parse(localStorage.getItem(KEY)),
+      d = sanitizeSave(raw, KNOWN);
+    if (d) d.wanted = readWanted(raw.wanted);
+    return d;
   } catch {
     return null;
   }
@@ -165,6 +168,7 @@ function applyState(d) {
   player.y = ok ? y : FRESH.y;
   cam.x = player.x;
   cam.y = player.y;
+  restoreWanted(player, d.wanted || 0);
   const done = new Set(d.objectives || []);
   for (const o of OBJ) o.done = done.has(o.id);
   S.allDone = OBJ.every((o) => o.done);

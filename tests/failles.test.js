@@ -186,6 +186,22 @@ describe("failles d'argent", { timeout: 30_000 }, () => {
     expect([back.louvreT, back.vanT]).toEqual([5000, 1234]);
   });
 
+  it('recharger après la Joconde ne fait pas oublier les étoiles', async () => {
+    const { readProgress, progressOf, applyProgress } = await import('../src/game/progress.js');
+    const { HEAT_STARS } = await import('../src/systems/wanted.js');
+    const pl = world.addPlayer(),
+      sh = at(pl, 'musee');
+    S.running = true;
+    expect(shops.purchase(pl, sh, item(pl, 'musee', 'Joconde')).ok).toBe(true);
+    expect(pl.wanted).toBe(4);
+    const back = world.addPlayer();
+    applyProgress(back, readProgress(JSON.parse(JSON.stringify(progressOf(pl)))));
+    expect(back.wanted).toBe(4);
+    expect(back.heat).toBe(HEAT_STARS[4]);
+    // la fouille part de là où il réapparaît, pas d'un coin de la carte
+    expect([back.lkx, back.lky]).toEqual([back.x, back.y]);
+  });
+
   it('se déconnecter mort ne rend pas ce qui a été perdu', async () => {
     const { wasted } = await import('../src/game/update.js');
     const victim = world.addPlayer('Victime'),
