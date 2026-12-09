@@ -7,7 +7,7 @@ import { fmt } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
 import { disableSave, freshOnline, resetGame } from '../game/save.js';
 import { sanitizeName } from '../game/saveFormat.js';
-import { joinOnline, retryPasskey } from '../net/client.js';
+import { cancelJoin, joinOnline, retryPasskey } from '../net/client.js';
 import { MAX_PLAYERS } from '../net/protocol.js';
 import { forgetAccount, savedAccount } from '../net/account.js';
 import { on } from '../core/events.js';
@@ -106,6 +106,7 @@ function initOnline() {
   };
   async function join(name, how) {
     busy(true);
+    show('mpcancel', !!how?.passkey);
     $('mpmsg').textContent = how?.passkey ? 'Pose ton doigt ou valide sur ton appareil...' : 'Connexion...';
     let info;
     try {
@@ -113,7 +114,7 @@ function initOnline() {
     } catch (err) {
       $('mpmsg').textContent = err.message;
       show('mpretry', false);
-      show('mppasskey', true);
+      show('mpcancel', false);
       busy(false);
       sync();
       return;
@@ -133,8 +134,9 @@ function initOnline() {
   on('passkeyRetry', () => {
     show('mpretry', true);
     show('mppasskey', false);
-    $('mpmsg').textContent = 'Passkey annulée. Réessaie, ou attends deux minutes pour abandonner.';
+    $('mpmsg').textContent = 'Passkey non validée.';
   });
+  $('mpcancel').onclick = cancelJoin;
   $('mpretry').onclick = () => {
     show('mpretry', false);
     $('mpmsg').textContent = 'Pose ton doigt ou valide sur ton appareil...';

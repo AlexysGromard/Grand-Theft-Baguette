@@ -10,6 +10,7 @@ import {
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { Accounts } from './accounts.js';
+import { Tries } from './tries.js';
 
 const DATA_DIR = process.env.DATA_DIR || fileURLToPath(new URL('./data', import.meta.url));
 mkdirSync(DATA_DIR, { recursive: true });
@@ -22,23 +23,9 @@ const RP_NAME = 'Grand Theft Baguette';
 // une passkey appartient au domaine du site : celui de la page qui se connecte (déjà vérifiée par onAuth)
 const rpOf = (origin) => new URL(origin).hostname;
 
-/** Au plus `max` essais par IP sur `ms`, et `global` en tout : un code de 80 bits ne se devine pas ainsi. */
-class Tries {
-  constructor(max, global, ms) {
-    Object.assign(this, { max, global, ms, ips: new Map(), all: [] });
-  }
-  allow(ip, now = Date.now()) {
-    this.all = this.all.filter((t) => now - t < this.ms);
-    const mine = (this.ips.get(ip) || []).filter((t) => now - t < this.ms);
-    if (mine.length >= this.max || this.all.length >= this.global) return false;
-    mine.push(now);
-    this.ips.set(ip, mine);
-    this.all.push(now);
-    if (this.ips.size > 10_000) this.ips.clear(); // la mémoire ne grossit pas sans fin
-    return true;
-  }
-}
+// un code de 80 bits ne se devine pas ainsi ; et un robot ne remplit pas la base de comptes (et de pseudos pris)
 const codeTries = new Tries(5, 100, 10 * 60_000);
+const newTries = new Tries(20, 500, 60 * 60_000);
 
 function registrationOptions(origin, account) {
   return generateRegistrationOptions({
@@ -48,8 +35,9 @@ function registrationOptions(origin, account) {
     userID: new TextEncoder().encode(account.id),
     attestationType: 'none',
     excludeCredentials: accounts.passkeysOf(account.id),
-    // passkey « découvrable » : on se connecte sans taper de pseudo
-    authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+    // passkey « découvrable » : on se connecte sans taper de pseudo. Doigt, visage ou code exigé : la passkey
+    // est le seul secret, et SimpleWebAuthn refuse par défaut une réponse sans cette vérification.
+    authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
   });
 }
 
@@ -77,13 +65,16 @@ async function registerPasskey(origin, account, challenge, response) {
 }
 
 const loginOptions = (origin) =>
-  generateAuthenticationOptions({ rpID: rpOf(origin), userVerification: 'preferred', allowCredentials: [] });
+  generateAuthenticationOptions({ rpID: rpOf(origin), userVerification: 'required', allowCredentials: [] });
 
-/** Compte ouvert par une passkey (réponse du navigateur au défi `challenge`), ou null. */
+/**
+ * Compte ouvert par une passkey (réponse du navigateur au défi `challenge`) : { account }, { unknown: true } si
+ * le serveur ne connaît pas (ou plus) cette passkey, {} si elle est refusée.
+ */
 async function loginPasskey(origin, challenge, response) {
   try {
     const p = typeof response?.id === 'string' && accounts.passkey(response.id);
-    if (!p) return null;
+    if (!p) return { unknown: true };
     const r = await verifyAuthenticationResponse({
       response,
       expectedChallenge: challenge,
@@ -96,12 +87,12 @@ async function loginPasskey(origin, challenge, response) {
         transports: p.transports,
       },
     });
-    if (!r.verified) return null;
+    if (!r.verified) return {};
     accounts.setCounter(p.id, r.authenticationInfo.newCounter);
-    return accounts.get(p.account);
+    return { account: accounts.get(p.account) };
   } catch {
-    return null;
+    return {};
   }
 }
 
-export { Tries, accounts, codeTries, loginOptions, loginPasskey, registerPasskey, registrationOptions };
+export { accounts, codeTries, newTries, loginOptions, loginPasskey, registerPasskey, registrationOptions };

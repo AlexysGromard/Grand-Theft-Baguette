@@ -576,30 +576,34 @@ function accountMsg(ok, text) {
   if (P.app?.id === 'compte') render();
 }
 async function createPasskey() {
+  if (P.busy) return; // fenêtre déjà ouverte : un second appui l'annulerait
   const o = ACC.options;
   if (!o) {
     ACC.want = true;
     requestPasskeyOptions();
     return accountMsg(true, 'Préparation de la passkey...');
   }
-  ACC.options = null;
   ACC.want = false;
   P.busy = true;
+  let response;
   try {
     const { startRegistration } = await loadWebauthn();
-    sendPasskeyRegistration(await startRegistration({ optionsJSON: o }));
+    response = await startRegistration({ optionsJSON: o });
   } catch {
-    P.busy = false;
-    requestPasskeyOptions(); // nouveau défi, pour réessayer
+    // annulée : le même défi reste valable pour réessayer (le serveur ne l'efface qu'à la réponse)
     accountMsg(false, 'Passkey non créée.');
+    return;
+  } finally {
+    P.busy = false;
   }
+  ACC.options = null;
+  sendPasskeyRegistration(response);
 }
 on('passkeyOptions', (o) => {
   ACC.options = o;
   if (ACC.want) createPasskey();
 });
 on('passkeyRegistered', (ok) => {
-  P.busy = false;
   accountMsg(ok, ok ? '🔑 Passkey créée.' : 'Passkey refusée (déjà enregistrée ?).');
 });
 on('recoveryCode', (code) => {
@@ -637,7 +641,11 @@ function renderAccount(box) {
   if (ACC.code) {
     box.append(
       el('div', 'ph-code', ACC.code),
-      el('p', 'ph-fine', 'Note-le : il ouvre ton compte sur un autre ordinateur.'),
+      el(
+        'p',
+        'ph-fine',
+        "Note-le : il ouvre ton compte sur un autre ordinateur. L'ancien code ne marche plus.",
+      ),
     );
   }
   note(box);

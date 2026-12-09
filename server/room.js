@@ -18,6 +18,7 @@ import {
   accounts,
   codeTries,
   loginOptions,
+  newTries,
   loginPasskey,
   registerPasskey,
   registrationOptions,
@@ -193,9 +194,10 @@ class ParisRoom extends Room {
         c = this.challenges.get(sid);
       if (c?.kind !== 'login' || this.sims.has(sid)) return;
       this.challenges.delete(sid);
-      const account = await loginPasskey(this.origins.get(sid), c.challenge, response);
-      if (!account || !this.clients.includes(client)) {
-        client.send('pk', { step: 'fail' });
+      const { account, unknown } = await loginPasskey(this.origins.get(sid), c.challenge, response);
+      if (!this.clients.includes(client)) return; // parti pendant la vérification
+      if (!account) {
+        client.send('pk', { step: 'fail', unknown: !!unknown });
         return client.leave(CLOSE.passkey);
       }
       this.enter(client, { account, key: accounts.addKey(account.id), origin: this.origins.get(sid) });
@@ -206,7 +208,7 @@ class ParisRoom extends Room {
         a = accounts.get(this.accountOf.get(sid)),
         pl = this.sims.get(sid),
         now = performance.now();
-      if (!a || !pl || now - (pl.pkAt || 0) < 3000) return;
+      if (!a || !pl || now - (pl.pkAt || 0) < 1000) return;
       pl.pkAt = now;
       const options = await registrationOptions(this.origins.get(sid), a);
       this.challenges.set(sid, { kind: 'register', challenge: options.challenge });
@@ -252,7 +254,8 @@ class ParisRoom extends Room {
   // appelé sur la requête HTTP de connexion, avant de réserver une place
   /**
    * Avant de donner une place : quel compte rejoint la partie. La clé gardée par le navigateur, un code de
-   * récupération, ou une passkey (vérifiée une fois dans la salle, voir pka). Sans rien, un nouveau compte.
+   * récupération, ou une passkey (vérifiée une fois dans la salle, voir pka). Sans rien (ou avec une clé que
+   * le serveur ne connaît plus), un nouveau compte, créé seulement à l'arrivée dans la salle (enter).
    */
   static onAuth(token, options, context) {
     const origin = context.headers.get('origin');
@@ -271,7 +274,9 @@ class ParisRoom extends Room {
     }
     const account = accounts.byKey(o.key);
     if (account) return { account, origin };
-    return { ...accounts.create(playerName(o.name)), origin };
+    if (!newTries.allow(context.ip || ''))
+      throw new ServerError(429, 'Trop de comptes créés depuis ta connexion : réessaie dans une heure.');
+    return { name: playerName(o.name), origin };
   }
 
   // Sans ce gestionnaire, une erreur dans la simulation ou un minuteur arrête le processus : tout le monde
@@ -361,13 +366,16 @@ class ParisRoom extends Room {
     this.challenges.set(client.sessionId, { kind: 'login', challenge: o.challenge });
     client.send('pk', { step: 'login', options: o });
     this.clock.setTimeout(() => {
-      if (!this.sims.has(client.sessionId) && this.clients.includes(client)) client.leave(CLOSE.passkey);
+      if (this.sims.has(client.sessionId)) return;
+      this.challenges.delete(client.sessionId);
+      if (this.clients.includes(client)) client.leave(CLOSE.passkey);
     }, 120_000);
   }
 
-  /** Le joueur du compte `account` entre dans la ville, avec sa progression enregistrée. */
-  enter(client, { account, key }) {
-    const sid = client.sessionId;
+  /** Le joueur du compte `account` (ou d'un nouveau compte au pseudo `name`) entre dans la ville. */
+  enter(client, auth) {
+    const sid = client.sessionId,
+      { account, key } = auth.account ? auth : accounts.create(auth.name);
     // le même compte déjà en jeu (autre onglet, autre PC, session coupée) : l'ancienne session s'efface
     for (const [other, id] of this.accountOf) if (id === account.id && other !== sid) this.replace(other);
     const p = new Player();
@@ -405,7 +413,7 @@ class ParisRoom extends Room {
   }
 
   async onDrop(client, code) {
-    const name = this.state.players.get(client.sessionId)?.name,
+    const name = this.state.players.get(client.sessionId)?.name ?? '(connexion par passkey)',
       pl = this.sims.get(client.sessionId);
     if (pl) idle(pl);
     // l'autre ne parlerait plus qu'au vide : l'appel s'arrête dès la coupure

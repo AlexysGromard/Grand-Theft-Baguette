@@ -415,16 +415,18 @@ body:has(#start:not(.hidden)) #game {
 .titlecard {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 18px;
   width: min(100%, 470px);
   margin-left: clamp(20px, 7vw, 110px);
   padding: 32px 0;
   overflow: auto;
 }
+.titlecard > * {
+  flex-shrink: 0; /* sur un écran bas, la colonne défile au lieu d'écraser le drapeau */
+}
 .titlecard .flag {
   width: 120px;
-  margin: 0;
+  margin: auto 0 0; /* centré verticalement, mais on peut défiler jusqu'en haut sur un petit écran */
 }
 .titlecard h1 {
   margin: 0;
@@ -568,7 +570,7 @@ body:has(#start:not(.hidden)) #game {
   display: none;
 }
 .titlecard .fine {
-  margin: 0;
+  margin: 0 0 auto;
   text-align: left;
 }
 @media (max-width: 760px) {

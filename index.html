@@ -23,14 +23,16 @@
             <span id="savetext"></span>
             <button id="newgame" class="link">Nouvelle partie</button>
           </div>
-          <p id="solonote" class="solonote">En solo, sauvegardé dans ce navigateur.</p>
+          <p id="solonote" class="solonote">Partie solo, sauvegardée dans ce navigateur.</p>
         </section>
         <section class="online">
           <div class="plaque">
             <span id="mpcap" class="plaque-top"></span>
             <span class="plaque-name">En ligne</span>
           </div>
-          <p class="onlinedesc">La même ville que les autres joueurs. Ta progression reste sur le serveur.</p>
+          <p class="onlinedesc">
+            Toute la ville, avec les autres joueurs. Ta progression reste sur le serveur.
+          </p>
           <form id="mpform" class="mpform">
             <p id="mpwho" class="mpwho hidden"></p>
             <input id="mpname" type="text" maxlength="16" placeholder="Ton pseudo" autocomplete="nickname" />
@@ -53,6 +55,7 @@
             <div class="mplinks">
               <button id="mpcodebtn" type="button" class="link">J'ai un code de récupération</button>
               <button id="mpnew" type="button" class="link hidden">Nouveau compte</button>
+              <button id="mpcancel" type="button" class="link hidden">Annuler</button>
             </div>
             <p id="mpmsg" class="mpmsg" role="status"></p>
           </form>

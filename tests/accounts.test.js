@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Accounts, MAX_KEYS, normalizeCode } from '../server/accounts.js';
+import { Tries } from '../server/tries.js';
 import { applyProgress, progressOf, readProgress } from '../src/game/progress.js';
 import { makePlayer } from '../src/core/state.js';
 import { ORIGIN } from '../src/world/layout.js';
@@ -86,5 +87,14 @@ describe('progression gardée par le serveur (#137)', () => {
     expect(d.permis).toBe(0);
     expect(d.objectives).toEqual([]);
     expect(readProgress('pas un objet')).toBe(null);
+  });
+});
+
+describe('frein contre les essais à la chaîne', () => {
+  it('limite chaque IP, puis tout le monde, et oublie après le délai', () => {
+    const t = new Tries(2, 3, 1000);
+    expect([t.allow('a', 0), t.allow('a', 1), t.allow('a', 2)]).toEqual([true, true, false]);
+    expect([t.allow('b', 3), t.allow('c', 4)]).toEqual([true, false]);
+    expect(t.allow('a', 1001)).toBe(true);
   });
 });

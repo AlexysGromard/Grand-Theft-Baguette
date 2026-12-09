@@ -117,10 +117,12 @@ let ready = null;
 let pendingLogin = null; // défi de passkey à signer, si le navigateur a demandé un clic
 // fins de session décidées par le serveur (server/room.js) : on ne revient pas tout seul
 const CLOSE = { replaced: 4100, passkey: 4101, deleted: 4103 };
+// le pseudo part avec la clé : si le serveur ne connaît plus le compte (supprimé, base remise à zéro), il en
+// crée un nouveau à ce nom plutôt qu'un « Anonyme »
 const joinOptions = () => {
   if (joinHow) return joinHow;
   const key = accountKey || savedAccount()?.key;
-  return key ? { key } : { name: myName };
+  return key ? { key, name: myName } : { name: myName };
 };
 let leaving = false;
 let rejoining = false; // une seule boucle de retour à la fois : jamais deux sessions pour un onglet
@@ -194,7 +196,8 @@ async function connect(token) {
   r.onMessage('acct', (m) => {
     const name = sanitizeName(m?.name);
     if (!name || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
-    const key = typeof m.key === 'string' ? m.key : accountKey || savedAccount()?.key;
+    const key =
+      typeof m.key === 'string' && /^[\w-]{43}$/.test(m.key) ? m.key : accountKey || savedAccount()?.key;
     if (key) {
       accountKey = key;
       storeAccount(key, name);
@@ -215,8 +218,10 @@ async function connect(token) {
   r.onMessage('pk', (m) => {
     if (!m || typeof m !== 'object') return;
     if (m.step === 'login' && m.options) passkeyLogin(r, m.options);
-    else if (m.step === 'fail') ready?.reject(new Error('Passkey inconnue ou refusée.'));
-    else if (m.step === 'register' && m.options) emit('passkeyOptions', m.options);
+    else if (m.step === 'fail') {
+      if (m.unknown === true) forgetPasskey();
+      ready?.reject(new Error('Passkey inconnue ou refusée.'));
+    } else if (m.step === 'register' && m.options) emit('passkeyOptions', m.options);
     else if (m.step === 'registered') {
       if (account && Number.isInteger(m.count)) account.passkeys = m.count;
       emit('passkeyRegistered', m.ok === true);
@@ -305,10 +310,18 @@ async function connect(token) {
  */
 function closedByServer(code) {
   if (ready) {
-    ready.reject(new Error('Passkey refusée ou trop lente : réessaie.'));
+    ready.reject(
+      new Error(
+        code === CLOSE.passkey
+          ? 'Passkey refusée ou trop lente : réessaie.'
+          : 'Ton compte vient de se connecter ailleurs.',
+      ),
+    );
     ready = null;
     return;
   }
+  // connexion déjà abandonnée (passkey refusée, annulée) : le menu a déjà dit pourquoi
+  if (!onlineMode || code === CLOSE.passkey) return;
   if (code === CLOSE.deleted) forgetAccount();
   try {
     sessionStorage.setItem('gtb.bye', code === CLOSE.deleted ? 'deleted' : 'replaced');
@@ -324,13 +337,28 @@ async function passkeyLogin(r, options) {
   try {
     const { startAuthentication } = await import('@simplewebauthn/browser');
     const response = await startAuthentication({ optionsJSON: options });
+    if (pendingLogin?.r !== r) return; // connexion abandonnée entre-temps
     pendingLogin = null;
+    lastPasskey = response.id;
     r.send('pka', response);
   } catch {
-    emit('passkeyRetry');
+    if (pendingLogin?.r === r) emit('passkeyRetry');
   }
 }
+/**
+ * Passkey que le serveur ne connaît pas (compte supprimé) : les navigateurs récents l'effacent alors de
+ * l'appareil, pour qu'elle ne soit plus proposée (API Signal de WebAuthn).
+ */
+let lastPasskey = null;
+function forgetPasskey() {
+  const signal = globalThis.PublicKeyCredential?.signalUnknownCredential;
+  if (!lastPasskey || typeof signal !== 'function') return;
+  signal.call(PublicKeyCredential, { rpId: location.hostname, credentialId: lastPasskey }).catch(() => {});
+  lastPasskey = null;
+}
 const retryPasskey = () => pendingLogin && passkeyLogin(pendingLogin.r, pendingLogin.options);
+/** Abandonne la connexion en cours (passkey qu'on ne veut plus signer, par exemple). */
+const cancelJoin = () => ready?.reject(new Error('Connexion annulée.'));
 
 /** Compte en jeu ({ name, passkeys }), ou null hors ligne. */
 const onlineAccount = () => account;
@@ -622,6 +650,7 @@ function nearRemoteDriver() {
 
 export {
   FEED_MS,
+  cancelJoin,
   deleteAccount,
   onlineAccount,
   requestPasskeyOptions,
