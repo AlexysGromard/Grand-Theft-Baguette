@@ -63,11 +63,17 @@ check(
 );
 const x = (world?.me?.x || 0) + 10,
   y = world?.me?.y || 0;
-a.send('s', { t: 1, x, y, a: 0, car: 'clio', color: '#ff0000', weapon: 'shotgun' });
+a.send('s', { t: 1, x, y, a: 0, weapon: 'shotgun' });
 await new Promise((r) => setTimeout(r, 400));
 check(seen?.x === x, 'un joueur voit la position de l autre');
-check(seen?.car === '' && seen?.weapon === 'fists', 'voiture et arme annoncées sans les avoir : ignorées');
-a.send('s', { t: 2, x: x + 5000, y, a: 0 });
+// à pied pour le serveur : un message « en voiture » est tout entier ignoré (position comprise)
+a.send('s', { t: 2, x: x + 5, y, a: 0, car: 'clio', color: '#ff0000' });
+await new Promise((r) => setTimeout(r, 400));
+check(
+  seen?.car === '' && seen?.weapon === 'fists' && seen?.x === x,
+  'voiture et arme annoncées sans les avoir : ignorées',
+);
+a.send('s', { t: 3, x: x + 5000, y, a: 0 });
 await new Promise((r) => setTimeout(r, 400));
 check(fix?.x === x && seen?.x === x, 'téléportation refusée');
 check(b.state.players.get(b.sessionId)?.name === 'Smoke A 2', 'pseudo en double renommé');

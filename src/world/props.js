@@ -190,4 +190,19 @@ const STATIONS = PROPS.filter((p) => p.type === 'metro').map((p) => {
   return { kind: 'metro', name: 'Métro ' + p.name, station: p.name, dx: q.x, dy: q.y };
 });
 
-export { METROS, PROPS, STATIONS, STREET_PROPS, TOUGH, canBreak, propRadius };
+/** Mobilier renversé : il ne fait plus obstacle. */
+function breakProp(p) {
+  p.broken = true;
+  if (p.solid) {
+    const i = p.block.solids.indexOf(p.solid);
+    if (i >= 0) p.block.solids.splice(i, 1);
+  }
+}
+
+/** Mobilier remis debout : il redevient un obstacle s'il en était un. */
+function repairProp(p) {
+  p.broken = false;
+  if (p.solid && !p.block.solids.includes(p.solid)) p.block.solids.push(p.solid);
+}
+
+export { METROS, PROPS, STATIONS, STREET_PROPS, TOUGH, breakProp, canBreak, propRadius, repairProp };

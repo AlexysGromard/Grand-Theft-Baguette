@@ -10,6 +10,7 @@ import { navTarget } from '../world/navigation.js';
 import { collideCircle, insideSolid } from '../world/city.js';
 import { HALF_ROAD, LANE, NB, ORIGIN, RC, RING, SEG, WORLD } from '../world/layout.js';
 import { searchPoint, searchSpread } from '../systems/wanted.js';
+import { BLAST, alarm } from '../systems/danger.js';
 
 /* police */
 function roadPointNear(P, dmin, dmax) {
@@ -145,6 +146,7 @@ function tankFire(c, pl, P, dt) {
   S.bullets[S.bullets.length - 1].boom = 150;
   lightFlash(mx, my, 160, 12, FLASH_COL.fire);
   sfxNear(mx, my, 1200, 'boom', Math.max(0.3, 1 - d / 1200));
+  alarm(mx, my, BLAST);
   pl.shake = Math.max(pl.shake || 0, 6);
 }
 

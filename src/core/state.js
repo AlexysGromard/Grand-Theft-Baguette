@@ -21,7 +21,9 @@ const S = {
   boules: [], // pétanque : boules et cochonnet posés au sol
   debris: [], // morceaux de mobilier renversé
   bonnClosed: 0, // le bonneteur a fui : temps avant son retour
-  broken: [], // mobilier cassé à effacer du décor fusionné (rendu)
+  broken: [], // mobilier cassé en ce moment (effacé du décor fusionné)
+  parking: [], // places des voitures garées au lancement, où la ville les remet (systems/repair.js)
+  propsV: 0, // change à chaque mobilier cassé ou réparé : le rendu et le réseau se remettent à jour
   skids: [],
   players: [],
   time: 0,
@@ -32,7 +34,7 @@ const S = {
   running: false,
   paused: false,
   shop: null,
-  noise: null,
+  dangers: [], // coups de feu, explosions entendus (systems/danger.js)
   muted: false,
   allDone: false,
 };
@@ -139,7 +141,6 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     kx: 0,
     ky: 0,
     hitCd: 0,
-    swing: 0,
     bagDur: 0,
     bank: 0, // compte courant
     livret: 0, // Livret A

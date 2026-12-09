@@ -21,6 +21,8 @@ const sfxAlert = sound('alert'),
 
 /** Son entendu seulement si l'auditeur (la caméra) est à moins de `range` du point (x, y). */
 const sfxNear = (x, y, range, name, ...args) => emit('sfx', name, args, { x, y, range });
+/** Comme sfxNear, pour ce que chaque navigateur simule lui-même en ligne : le serveur ne l'envoie pas en double. */
+const sfxLocal = (x, y, range, name, ...args) => emit('sfx', name, args, { x, y, range, own: true });
 /** Son qui ne concerne que le joueur `pl` (alerte, pièce ramassée...), où qu'il soit. */
 const sfxFor = (pl, name, ...args) => emit('sfx', name, args, { pl });
 /**
@@ -40,6 +42,7 @@ export {
   sfxGun,
   sfxHit,
   sfxHonk,
+  sfxLocal,
   sfxNear,
   sfxNoise,
   sfxScrape,

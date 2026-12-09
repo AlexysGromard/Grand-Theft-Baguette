@@ -38,6 +38,8 @@ import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
 import { ARMY_AFTER, DISPATCH, HEAT_STARS, SEARCH_AFTER, UNITS, searchTime } from '../systems/wanted.js';
 import { HOURS_PER_FRAME } from '../systems/daynight.js';
+import { updDangers } from '../systems/danger.js';
+import { bells, updCathedral } from '../systems/cathedral.js';
 import { declare, updTaxes } from './taxes.js';
 import { updAccounts, updMarket } from './finance.js';
 import { updEvents } from './events.js';
@@ -51,6 +53,7 @@ import { CELL, HALF_ROAD, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../wo
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../world/places.js';
 import { updPigeons } from '../systems/pigeons.js';
 import { updBoats } from '../systems/boats.js';
+import { rememberParking, updRepair } from '../systems/repair.js';
 
 /* ================= BOUCLE ================= */
 // La simulation avance toujours du même pas, quel que soit l'écran : 0,5 image à 60 i/s, soit 1/120 s.
@@ -156,6 +159,7 @@ function respawnWorld() {
     spawnManif(i, M.x - r * 24, RC(RING + 2) + (c - 2) * 18);
   }
   for (let i = 0; i < 8; i++) spawnCrs(i, 2288 + ORIGIN, 1548 + ORIGIN + i * 15);
+  rememberParking();
   for (let i = 0; i < 50; i++) spawnWorldCash();
   for (let i = 0; i < 22; i++) spawnTraffic(player, true);
   for (let i = 0; i < 12; i++) spawnRingCar(player, true);
@@ -242,13 +246,18 @@ function dispatch(pl, dt) {
     }
   }
 }
+/**
+ * Voiture que plus rien ne retient : ni conducteur, ni place d'origine (une voiture garée volée la perd), ni
+ * propriétaire en jeu. Sans ce nettoyage, les voitures abandonnées s'accumulent et ralentissent le serveur.
+ */
+const abandoned = (c) => !c.ai && !c.driver && !c.parked && !(c.owner && S.players.includes(c.owner));
 function cleanup() {
   S.cars = S.cars.filter((c) => {
     if (c.player || S.players.some((pl) => pl.job?.van === c)) return true;
     if (c.remove) return false;
     const d = nearestDist(c.x, c.y);
     if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;
-    if (c.wreck && d > 1600) return false;
+    if ((c.wreck || abandoned(c)) && d > 1600) return false;
     return true;
   });
   S.peds = S.peds.filter((p) => {
@@ -559,6 +568,7 @@ function update(dt) {
   for (const p of S.peds) updPed(p, dt);
   updManifLeader(dt);
   updBullets(dt);
+  updDangers();
   updNades(dt);
   updBoules(dt);
   updBonneteur(dt);
@@ -587,6 +597,9 @@ function update(dt) {
     }
   }
   population(dt);
+  updCathedral(dt);
+  bells();
+  updRepair(dt);
   cleanup();
   for (const pl of S.players) updPersonal(pl, dt);
 }

@@ -7,16 +7,12 @@ import { copsNear, hitPed, makePed, say } from './peds.js';
 import { addActions } from '../game/actions.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
-import {
-  FLASH_COL,
-  launchFirework,
-  lightFlash,
-  popText,
-  spawnBullet,
-  throwNade,
-} from '../systems/effects.js';
+import { FLASH_COL, backblast, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
+import { launchFirework } from '../systems/fireworks.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { posAt } from '../systems/rewind.js';
+import { FIGHT, alarm } from '../systems/danger.js';
+import { hushed, portalOf } from '../systems/cathedral.js';
 import { SHOPS } from '../world/places.js';
 import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
@@ -73,8 +69,6 @@ const WDEF = {
   artifice: { cat: 5, cd: 35, sky: true, unit: 'fusées' },
 };
 const AMMO = WEAP.filter((w) => !WDEF[w].melee);
-// armes de mêlée : délai entre deux coups (images à 60 i/s)
-const MELEE_CD = Object.fromEntries(WEAP.filter((w) => WDEF[w].melee).map((w) => [w, WDEF[w].cd]));
 const BOUL_LABEL = { pointer: '🎯 Tu pointes', tirer: '💥 Tu tires', cochonnet: '🟠 Lancer du cochonnet' };
 /** Touche T avec la pétanque : pointer, tirer ou lancer le cochonnet. */
 function cycleBoulMode(pl) {
@@ -111,7 +105,10 @@ function hurtPlayer(pl, d, quiet, by = null) {
     d -= a;
   }
   pl.hp -= d;
-  if (!quiet) pl.hurtT = 20;
+  if (!quiet) {
+    pl.hurtT = 20;
+    pl.hitN = (pl.hitN || 0) + 1; // compteur envoyé aux autres joueurs : ils le voient encaisser
+  }
   // le tireur entend qu'il a touché (une seule fois pour les plombs d'une même cartouche)
   if (foe && S.time - (foe.markT ?? -Infinity) > 6) {
     foe.markT = S.time;
@@ -176,16 +173,28 @@ function aimPoint(pl) {
     ? { x: c.lookX, y: c.lookY }
     : { x: pl.x + Math.cos(pl.a) * 200, y: pl.y + Math.sin(pl.a) * 200 };
 }
+// le cochonnet est gratuit et réutilisable : il ne consomme pas de boule
+const freeShot = (pl) => pl.weapon === 'petanque' && pl.boulMode === 'cochonnet';
+/**
+ * En ligne, dans le navigateur : joue tout de suite le geste (coup, recul, lancer) au rythme du serveur, qui
+ * décide seul de ce qui est tiré et touché.
+ */
+function predictFire(pl) {
+  const def = WDEF[pl.weapon];
+  if (pl.cd > 0 || hushed(pl) || (!def.melee && !freeShot(pl) && !(pl.ammo[pl.weapon] > 0))) return;
+  pl.cd = def.cd;
+  pl.actN = (pl.actN || 0) + 1;
+}
 function tryFire(pl) {
   const w = pl.weapon;
-  if (pl.cd > 0) return;
+  if (pl.cd > 0 || hushed(pl)) return;
   const a = pl.a,
     fx = Math.cos(a),
     fy = Math.sin(a);
   const def = WDEF[w];
   if (def.melee) {
     pl.cd = def.cd;
-    pl.swing = 10;
+    pl.actN = (pl.actN || 0) + 1; // compteur envoyé aux autres joueurs : ils voient le geste
     let hit = false;
     const reach = def.reach;
     for (const p of S.peds) {
@@ -212,8 +221,10 @@ function tryFire(pl) {
         popText(q.x, q.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
     }
-    if (hit) sfxNear(pl.x, pl.y, 400, 'noise', 0.08, 0.3, 700);
-    else sfxNear(pl.x, pl.y, 400, 'weapon', w);
+    if (hit) {
+      sfxNear(pl.x, pl.y, 400, 'noise', 0.08, 0.3, 700);
+      alarm(pl.x, pl.y, FIGHT);
+    } else sfxNear(pl.x, pl.y, 400, 'weapon', w);
     if (w === 'baguette' && hit) {
       pl.bagDur--;
       if (pl.bagDur <= 0) {
@@ -224,8 +235,7 @@ function tryFire(pl) {
     }
     return;
   }
-  // le cochonnet est gratuit et réutilisable : il ne consomme pas de boule
-  const free = w === 'petanque' && pl.boulMode === 'cochonnet';
+  const free = freeShot(pl);
   if (!free && pl.ammo[w] <= 0) {
     pl.cd = 20;
     sfxFor(pl, 'beep', 200, 0.05, 'square', 0.1);
@@ -234,6 +244,7 @@ function tryFire(pl) {
   }
   if (!free) pl.ammo[w]--;
   pl.cd = def.cd;
+  pl.actN = (pl.actN || 0) + 1;
   sfxNear(pl.x, pl.y, 900, 'weapon', w);
   if (def.sky) {
     launchFirework(pl.x + fx * 8, pl.y + fy * 8, fx, fy);
@@ -260,7 +271,10 @@ function tryFire(pl) {
       pl,
     );
   if (pl.rewind) for (let i = 1; i <= (def.n || 1); i++) S.bullets[S.bullets.length - i].rw = pl.rewind;
-  if (def.boom) S.bullets[S.bullets.length - 1].boom = def.boom;
+  if (def.boom) {
+    S.bullets[S.bullets.length - 1].boom = def.boom;
+    backblast(pl.x, pl.y, fx, fy);
+  }
   if (def.shake) pl.shake = Math.max(pl.shake, def.shake);
   S.parts.push({
     x: pl.x + fx * 16,
@@ -272,7 +286,7 @@ function tryFire(pl) {
     size: 9,
     type: 'muzzle',
   });
-  S.noise = { x: pl.x, y: pl.y, t: S.time };
+  alarm(pl.x, pl.y);
   if (copsNear(pl, 550)) {
     if (pl.wanted < 1) addWanted(pl, 1, 'Coups de feu signalés !');
     else pl.calm = 0;
@@ -320,7 +334,6 @@ const LAW = new Set(['cop', 'raid', 'mil']);
 function updatePlayer(pl, dt) {
   pl.cd = Math.max(0, pl.cd - dt);
   pl.hitCd = Math.max(0, pl.hitCd - dt);
-  if (pl.swing > 0) pl.swing -= dt;
   const cmd = pl.cmd;
   if (pl.car) {
     if (cmd.fire && pl.cd <= 0) {
@@ -448,6 +461,7 @@ function interact(pl) {
   // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
   const sh = nearDoor(pl);
   if (sh) emit('shop', sh, pl);
+  else if (portalOf(pl)) emit('cathedral', pl);
 }
 
 /** Touche F : monter dans la voiture la plus proche, ou en descendre. */
@@ -506,7 +520,6 @@ addActions({
 export {
   AMMO,
   BOUL_LABEL,
-  MELEE_CD,
   WDEF,
   WEAP,
   WLABEL,
@@ -522,6 +535,7 @@ export {
   interact,
   nearCar,
   nearDoor,
+  predictFire,
   selectCategory,
   selectWeapon,
   toggleBeam,

@@ -1,5 +1,5 @@
 // Projectiles, lacrymos, particules et textes flottants.
-import { sfxNear } from '../core/sfx.js';
+import { sfxLocal, sfxNear } from '../core/sfx.js';
 import { S } from '../core/state.js';
 import { hyp, pick, rand, rnd, TAU } from '../core/utils.js';
 import { isLaw, hitPed } from '../entities/peds.js';
@@ -7,6 +7,7 @@ import { addWanted, hurtPlayer } from '../entities/player.js';
 import { blast, carCircles, carDamage, wake } from '../entities/vehicles.js';
 import { collideCircle, insideSolid } from '../world/city.js';
 import { UNITS_PER_METER } from '../world/layout.js';
+import { FIREWORKS, groundBurst, updFireworks } from './fireworks.js';
 import { THROW, landBoule, pickBoules, stepBoules } from './petanque.js';
 import { posAt } from './rewind.js';
 
@@ -28,7 +29,7 @@ function updBullets(dt) {
       b.x += (b.vx * dt) / 2;
       b.y += (b.vy * dt) / 2;
       if (b.boom && rnd() < 0.5 * dt)
-        S.parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 25, max: 25, size: 5, type: 'smoke' });
+        S.parts.push({ x: b.x, y: b.y, z: 14, vx: 0, vy: 0, life: 25, max: 25, size: 5, type: 'smoke' });
       if (insideSolid(b.x, b.y, true)) {
         b.life = 0;
         sparks(b.x, b.y, 2);
@@ -61,7 +62,8 @@ function updBullets(dt) {
         if (c.wreck) continue;
         if (b.by && c === b.by.car) continue;
         if (b.owner === 'cop' && c.cop) continue;
-        if (Math.abs(c.x - b.x) < 30 && Math.abs(c.y - b.y) < 30) {
+        const reach = c.m.l / 2 + 2; // jusqu'au bout du véhicule : un bus fait 170 de long
+        if (Math.abs(c.x - b.x) < reach && Math.abs(c.y - b.y) < reach) {
           const q = carCircles(c);
           const r = c.m.w / 2 + 1;
           if (q.some((p) => hyp(p[0] - b.x, p[1] - b.y) < r)) {
@@ -74,7 +76,8 @@ function updBullets(dt) {
                 b.by.lawHitCd = 60;
               }
             }
-            carDamage(c, b.dmg * 0.35);
+            // la tôle arrête une bonne part d'une balle, pas une charge antichar
+            carDamage(c, b.boom ? b.dmg : b.dmg * 0.35);
             sparks(b.x, b.y, 2);
             b.life = 0;
             break;
@@ -99,66 +102,44 @@ function updBullets(dt) {
     }
   }
 }
-const FIREWORKS = ['#ff4d6d', '#ffd23f', '#3fa7d6', '#7fe08a', '#c77dff', '#ffffff'];
-const rgb = (h) => ({
-  r: parseInt(h.slice(1, 3), 16) / 255,
-  g: parseInt(h.slice(3, 5), 16) / 255,
-  b: parseInt(h.slice(5, 7), 16) / 255,
-});
-/** Fusée de feu d'artifice : monte en biais vers où l'on vise, éclate en gerbe à 300-450 de haut. */
-function launchFirework(x, y, fx, fy) {
-  addRocket(x, y, fx * 2.2, fy * 2.2, rand(36, 46), Math.floor(rnd() * FIREWORKS.length));
+/** Une fusée éclate : reflet coloré au sol, discret, et détonation (chaque navigateur joue la sienne). */
+function onBurst(s) {
+  lightFlash(s.x, s.y, 320, 40, s.col, 0.35);
+  sfxLocal(s.x, s.y, 900, 'boom', 0.25);
+  sfxLocal(s.x, s.y, 900, 'firework');
 }
-/** Fusée en vol, de couleur FIREWORKS[ci] (aussi reçue du serveur en ligne : net/fx.js). */
-function addRocket(x, y, vx, vy, fuse, ci) {
-  S.fw.push({ x, y, z: 20, vx, vy, vz: 8.5, fuse, ci, col: rgb(FIREWORKS[ci]) });
+/** Flammes et fumée d'une explosion (en ligne, chaque navigateur crée les siennes). */
+function fireball(x, y, R0) {
+  for (let i = 0; i < 34; i++)
+    S.parts.push({
+      x,
+      y,
+      vx: rand(-4, 4),
+      vy: rand(-4, 4),
+      life: rand(30, 60),
+      max: 60,
+      size: rand(8, 20),
+      type: i % 3 ? 'fire' : 'smoke',
+    });
+  sparks(x, y, 6);
+  lightFlash(x, y, R0 * 3, 45);
 }
-function updFireworks(dt) {
-  const born = [];
-  for (const s of S.fw) {
-    s.x += s.vx * dt;
-    s.y += s.vy * dt;
-    s.z += s.vz * dt;
-    if (s.fuse !== undefined) {
-      s.vz -= 0.1 * dt;
-      s.fuse -= dt;
-      // traînée d'étincelles derrière la fusée
-      if (rnd() < 0.8 * dt)
-        born.push({ x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: -0.5, life: 14, max: 14, col: rgb('#ffcc66') });
-      if (s.fuse <= 0) {
-        s.life = 0;
-        const two = rnd() < 0.4 ? rgb(pick(FIREWORKS)) : s.col;
-        for (let i = 0; i < 90; i++) {
-          const u = rand(-1, 1),
-            t = rand(0, TAU),
-            r = Math.sqrt(1 - u * u),
-            v = rand(3.2, 4.2);
-          born.push({
-            x: s.x,
-            y: s.y,
-            z: s.z,
-            vx: r * Math.cos(t) * v,
-            vy: r * Math.sin(t) * v,
-            vz: u * v,
-            life: rand(80, 120),
-            max: 120,
-            col: i % 2 ? s.col : two,
-          });
-        }
-        lightFlash(s.x, s.y, 260, 35, s.col, 0.3); // reflet coloré au sol, discret
-        sfxNear(s.x, s.y, 600, 'boom', 0.25);
-        sfxNear(s.x, s.y, 600, 'firework');
-      }
-      continue;
-    }
-    const f = Math.pow(0.95, dt);
-    s.vx *= f;
-    s.vy *= f;
-    s.vz = s.vz * f - 0.035 * dt;
-    s.life -= dt;
+/** Gaz chassés derrière le tube du lance-roquettes, tiré vers (fx, fy). */
+function backblast(x, y, fx, fy) {
+  for (let i = 0; i < 12; i++) {
+    const v = rand(1, 5);
+    S.parts.push({
+      x: x - fx * 14,
+      y: y - fy * 14,
+      z: 17,
+      vx: -fx * v + rand(-0.7, 0.7),
+      vy: -fy * v + rand(-0.7, 0.7),
+      life: rand(16, 40),
+      max: 40,
+      size: 6,
+      type: i < 4 ? 'fire' : 'smoke',
+    });
   }
-  S.fw = S.fw.filter((s) => (s.fuse !== undefined ? s.life !== 0 : s.life > 0)).concat(born);
-  if (S.fw.length > 800) S.fw.splice(0, S.fw.length - 800);
 }
 /** kind : absent = lacrymo des CRS ; sinon boule, grenade ou mortier, lancés par le joueur `by`. */
 function throwNade(x, y, tx, ty, kind, mode, by = null) {
@@ -169,6 +150,7 @@ function landNade(n) {
   if (n.kind === 'grenade') blast(n.x1, n.y1, 110, n.by);
   else if (n.kind === 'mortier') {
     blast(n.x1, n.y1, 90, n.by);
+    groundBurst(n.x1, n.y1);
     sfxNear(n.x1, n.y1, 900, 'firework');
     for (let i = 0; i < 5; i++)
       popText(
@@ -190,8 +172,18 @@ function landNade(n) {
         best = p;
       }
     }
-    if (best && n.mode !== 'cochonnet') {
-      hitPed(best, tir ? 45 : 15, (n.x1 - n.x0) * 0.01, (n.y1 - n.y0) * 0.01, 'player', 0, n.by);
+    let foe = null; // en ligne : un autre joueur à pied, s'il est plus près que le passant
+    for (const o of S.players) {
+      const d = hyp(o.x - n.x1, o.y - n.y1);
+      if (o !== n.by && !o.car && !o.over && d < bd) {
+        bd = d;
+        foe = o;
+      }
+    }
+    if ((best || foe) && n.mode !== 'cochonnet') {
+      const dmg = tir ? 45 : 15;
+      if (foe) hurtPlayer(foe, dmg, false, n.by);
+      else hitPed(best, dmg, (n.x1 - n.x0) * 0.01, (n.y1 - n.y0) * 0.01, 'player', 0, n.by);
       popText(n.x1, n.y1 - 12, 'BOING !', '#ffd93b', 18);
     }
     const r = landBoule(S.boules, n.mode, n.x1, n.y1, n.x1 - n.x0, n.y1 - n.y0);
@@ -263,7 +255,7 @@ function popText(x, y, s, c, size) {
   S.texts.push({ x, y, s, c: c || '#fff', life: 60, size: size || 16 });
 }
 function updParts(dt) {
-  if (S.fw.length) updFireworks(dt);
+  if (S.fw.length) updFireworks(dt, onBurst);
   for (const p of S.parts) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
@@ -368,11 +360,10 @@ function updDebris(dt) {
 }
 
 export {
-  FIREWORKS,
   FLASHES,
-  addRocket,
   FLASH_COL,
-  launchFirework,
+  backblast,
+  fireball,
   lightFlash,
   popText,
   sparks,

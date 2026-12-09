@@ -4,6 +4,11 @@
 // au-delà, on considère que le joueur a été téléporté (réapparition) : pas de glissade à travers la ville
 const TELEPORT = 600;
 const KEEP = 20;
+// Le décalage d'horloge est le plus petit écart vu, qu'on laisse remonter de DRIFT ms par seconde : sur une
+// longue partie les horloges dérivent, et un écart figé finirait par afficher les objets par à-coups.
+const DRIFT = 0.002;
+/** Nouveau décalage d'horloge, `prev` mesuré à l'instant `at`, après un état daté `t` reçu à `now`. */
+const clockOffset = (prev, at, now, t) => Math.min(prev + (now - at) * DRIFT, now - t);
 
 const lerp = (a, b, k) => a + (b - a) * k;
 function lerpAngle(a, b, k) {
@@ -19,6 +24,7 @@ class Track {
   constructor() {
     this.buf = [];
     this.offset = Infinity;
+    this.at = 0;
   }
 
   push(state, now) {
@@ -27,7 +33,8 @@ class Track {
     if (![state.t, state.x, state.y].every(Number.isFinite)) return;
     const last = this.buf[this.buf.length - 1];
     if (last && state.t <= last.t) return; // doublon ou paquet en retard
-    this.offset = Math.min(this.offset, now - state.t);
+    this.offset = clockOffset(this.offset, this.at, now, state.t);
+    this.at = now;
     this.buf.push({ ...state });
     if (this.buf.length > KEEP) this.buf.shift();
   }
@@ -51,4 +58,4 @@ class Track {
   }
 }
 
-export { Track, lerpAngle };
+export { Track, clockOffset, lerpAngle };

@@ -61,7 +61,22 @@ describe('interpolation des autres joueurs', () => {
     tr.push(st(1066, 66, 0), 1156);
     tr.push(st(1132, 132, 0), 1185);
     // décalage retenu : le plus petit écart vu (50 ms), donc à 1250 avec 100 ms de retard on montre t = 1100
-    expect(tr.sample(1250, 100).x).toBeCloseTo(100);
+    expect(tr.sample(1250, 100).x).toBeCloseTo(100, 0);
+  });
+  it('reste fluide quand l horloge de l autre joueur dérive pendant une longue partie', () => {
+    const tr = new Track();
+    // son horloge retarde de 100 ppm sur la nôtre : après 2 h, ses états paraissent arriver 720 ms plus tard
+    let x = 0;
+    for (let now = 0; now < 7_200_000; now += 66) {
+      const t = now * (1 - 1e-4);
+      tr.push(st(t, x, 0), now + 50);
+      x += 2;
+    }
+    const a = tr.sample(7_200_000, 100).x,
+      b = tr.sample(7_200_033, 100).x;
+    // entre deux états : la position avance d'une image à l'autre au lieu de rester sur le dernier état reçu
+    expect(b).toBeGreaterThan(a);
+    expect(b).toBeLessThan(x);
   });
   it('un joueur annoncé avant son premier état (sans heure ni position) reste visible ensuite', () => {
     const tr = new Track();

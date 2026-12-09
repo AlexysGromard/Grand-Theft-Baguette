@@ -7,7 +7,9 @@ import { lightsOn } from '../../entities/vehicles.js';
 import { daylight } from '../../systems/daynight.js';
 import { PROPS, STREET_PROPS } from '../../world/props.js';
 import { LEGACY_LIGHT, SUN_DIR, camera, ctex, hemi, scene, sun } from './engine.js';
-import { WINDOW_MATS } from './city3d.js';
+import { WINDOW_MATS, ndVaults } from './city3d.js';
+import { mClear, mLancet, mRose, mSpots } from './notredame3d.js';
+import { H, inCathedral } from '../../world/notredame.js';
 import { setSky } from './sky.js';
 
 // [jour, crépuscule, nuit]
@@ -101,6 +103,7 @@ function updateDayNight() {
   hemi.groundColor.copy(tint('hemiGround', day, dusk));
   hemi.intensity = (0.42 + 0.18 * day) * LEGACY_LIGHT; // la nuit reste jouable : on distingue les passants
   for (const m of WINDOW_MATS) m.emissive.setScalar(night * 0.95);
+  interior(day);
   // la nuit, l'ombre de la lune ne se voit presque pas : on économise tout le rendu des ombres
   sun.shadow.intensity = Math.min(1, day * 1.5);
   const lit = night > 0.02,
@@ -149,6 +152,29 @@ function updateDayNight() {
     glow.instanceColor.addUpdateRange(0, n * 3);
     glow.instanceColor.needsUpdate = true;
   }
+}
+
+const FOG = { near: scene.fog.near, far: scene.fog.far },
+  WARM = new T.Color('#ffcf94'),
+  WARM_GROUND = new T.Color('#8a6a48');
+/** Dans Notre-Dame : le soleil n'entre que par les vitraux, et la nef (130 m) ne doit pas se perdre dans la brume. */
+function interior(day) {
+  const { x, y, z } = camera.position,
+    inside = inCathedral(x, z);
+  ndVaults.visible = inside && y < H.vault;
+  if (inside) {
+    // le soleil n'entre que par les vitraux ; la nuit, les lustres et les cierges éclairent la nef d'un jaune chaud
+    sun.intensity *= 0.18;
+    hemi.intensity = Math.max(hemi.intensity * 0.75, 0.62 * LEGACY_LIGHT);
+    hemi.color.lerp(WARM, (1 - day) * 0.7);
+    hemi.groundColor.lerp(WARM_GROUND, (1 - day) * 0.7);
+  }
+  scene.fog.near = inside ? 6000 : FOG.near;
+  scene.fog.far = inside ? 12000 : FOG.far;
+  if (!inside) return;
+  const k = 0.35 + 0.65 * day;
+  for (const m of [mClear, mLancet, mRose]) m.color.setScalar(k);
+  mSpots.opacity = 0.45 * day;
 }
 
 export { updateDayNight };

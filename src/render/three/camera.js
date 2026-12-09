@@ -1,5 +1,6 @@
 // Caméra 3D, transparence des bâtiments qui masquent le joueur, projections écran.
 import * as T from 'three';
+import { inCathedral } from '../../world/notredame.js';
 import { H, W } from '../../core/canvas.js';
 import { S, cam, mouse, player, pp } from '../../core/state.js';
 import { clamp, rand } from '../../core/utils.js';
@@ -101,9 +102,12 @@ function topDown() {
     camPos.lerp(TV, 0.05);
     camLook.lerp(TV2, 0.05);
   } else {
+    // au-dessus des immeubles (plus hauts depuis la mise à l'échelle) ; dans Notre-Dame, au-dessus des voûtes
     const sp = player.car ? Math.abs(player.car.fwd) : 0,
-      h = 400 + sp * 32; // au-dessus des immeubles (plus hauts depuis la mise à l'échelle)
-    TV.set(cam.x, h, cam.y + h * 0.5);
+      nd = inCathedral(cam.x, cam.y),
+      h = nd ? 820 : 400 + sp * 32;
+    // dans la nef, presque à la verticale : en biais, les murs de 30 m cacheraient le joueur
+    TV.set(cam.x, h, cam.y + h * (nd ? 0.1 : 0.5));
     TV2.set(cam.x, 0, cam.y);
     camPos.lerp(TV, 0.15);
     camLook.lerp(TV2, 0.25);

@@ -6,7 +6,10 @@ import { MODELS } from '../entities/vehicles.js';
 const SNAP_HZ = 15;
 const VIEW = 1400; // rayon envoyé autour du joueur (l'écran en montre ~950)
 const PED_TYPES = ['civ', 'manif', 'crs', 'cop', 'raid', 'mil'];
-const PED_STATES = ['walk', 'knock', 'dead', 'flee', 'return', 'march', 'hold', 'chase'];
+const PED_STATES = ['walk', 'knock', 'dead', 'flee', 'return', 'march', 'hold', 'chase', 'cower', 'sit'];
+// gestes d'un passant : arme levée, sursaut d'un coup léger
+const AIMING = 1,
+  FLINCHING = 2;
 const PICKUPS = ['cash', 'merguez', 'ammo'];
 const PED_LOOK = [
   'skin',
@@ -84,6 +87,7 @@ function pedRow(p) {
     PED_STATES.indexOf(p.state),
     p.moving ? 1 : 0,
     p.sayT > 0 ? p.say : '',
+    (p.aim ? AIMING : 0) | (p.flinch > 0 ? FLINCHING : 0),
   ];
 }
 function carLook(c) {
@@ -188,7 +192,13 @@ function readRow(r, isCar) {
     });
   } else {
     if (!int(r[4]) || !PED_STATES[r[4]]) return null;
-    Object.assign(o, { state: PED_STATES[r[4]], moving: r[5] === 1 });
+    const g = int(r[7]) ? r[7] : 0;
+    Object.assign(o, {
+      state: PED_STATES[r[4]],
+      moving: r[5] === 1,
+      aim: !!(g & AIMING),
+      hurt: !!(g & FLINCHING),
+    });
   }
   return o;
 }

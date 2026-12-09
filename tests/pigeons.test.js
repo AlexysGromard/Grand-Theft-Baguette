@@ -12,7 +12,7 @@ beforeEach(() => {
   far();
   player.car = null;
   S.cars = [];
-  S.noise = null;
+  S.dangers = [];
   S.time = 1000;
   initPigeons();
 });
@@ -57,7 +57,7 @@ describe('pigeons', () => {
 
   it("s'envolent au moindre coup de feu", () => {
     const f = flocks[0];
-    S.noise = { x: f.x + 200, y: f.y, t: S.time };
+    S.dangers = [{ x: f.x + 200, y: f.y, r: 380, t: S.time }];
     updPigeons(1);
     expect(f.flying).toBe(true);
   });

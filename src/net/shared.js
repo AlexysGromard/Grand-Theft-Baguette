@@ -7,11 +7,12 @@ import { PROPS } from '../world/props.js';
 import { VIEW } from './snapshot.js';
 
 const q = (v) => Math.round(v * 4);
+const INDEX = new Map(PROPS.map((p, i) => [p, i]));
 const BOULES = ['boule', 'cochon'];
 
 /** Côté serveur : ajoute à l'instantané `m` du joueur `pl`, placé en P, ce qui a changé dans S pour lui. */
 function addShared(m, pl, P, S) {
-  const sent = (pl.sharedSent ??= { mk: -1, br: 0, bo: '' });
+  const sent = (pl.sharedSent ??= { mk: -1, pv: -1, bo: '' });
   const ev = S.event;
   m.w = [
     Math.round(S.clock * 1000),
@@ -31,9 +32,10 @@ function addShared(m, pl, P, S) {
     };
     sent.mk = mk.t;
   }
-  if (S.broken.length > sent.br) {
-    m.br = S.broken.slice(sent.br).map((p) => PROPS.indexOf(p));
-    sent.br = S.broken.length;
+  // tout le mobilier cassé à chaque changement (casse ou réparation) : la liste reste courte
+  if (S.propsV !== sent.pv) {
+    m.br = S.broken.map((p) => INDEX.get(p));
+    sent.pv = S.propsV;
   }
   const bo = S.boules
     .filter((b) => Math.hypot(b.x - P.x, b.y - P.y) < VIEW)
@@ -76,7 +78,8 @@ function readShared(m) {
       o.market = { t: mk.t, price: mk.p, hist, news };
     }
   }
-  if (Array.isArray(m.br)) o.broken = m.br.filter((i) => Number.isInteger(i) && i >= 0 && i < PROPS.length);
+  if (Array.isArray(m.br) && m.br.length <= PROPS.length)
+    o.broken = m.br.filter((i) => Number.isInteger(i) && i >= 0 && i < PROPS.length);
   if (Array.isArray(m.bo))
     o.boules = m.bo
       .filter((b) => Array.isArray(b) && int(b[0]) && int(b[1]) && BOULES[b[2]])

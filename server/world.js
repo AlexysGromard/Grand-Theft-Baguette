@@ -22,12 +22,23 @@ import { recordTrail, rewindOf } from '../src/systems/rewind.js';
 // Distance permise : un crédit qui se remplit à la vitesse max (unités par image à 60 i/s) et se dépense à
 // chaque déplacement accepté. La moyenne ne dépasse donc jamais la vitesse max, quel que soit le nombre de
 // messages ; la réserve absorbe la gigue du réseau (deux messages qui arrivent ensemble).
-const FOOT_MAX = 3.3 * 1.3; // course, avec de la marge
+// course, avec de la marge, plus le bateau le plus rapide (on peut courir sur un bateau-mouche qui avance)
+const FOOT_MAX = (3.3 + Math.max(...BOATS.map((b) => b.speed))) * 1.3;
 const CAR_MARGIN = 1.6; // en voiture : vitesse max du modèle, plus un rebond ou une poussée (choc, fourgon)
 const RESERVE = 30; // images de crédit au plus : on ne « capitalise » pas en restant immobile
 const SLACK = 24; // arrondis, poussée d'une voiture, sortie de voiture
 // vitesse annoncée par le navigateur, qui sert au serveur à prolonger la voiture et à juger un choc
 const SPEED_MARGIN = 1.2;
+// Le temps de chaque déplacement est celui que le navigateur annonce entre deux messages : des paquets groupés
+// par le réseau, ou lus d'un coup par un serveur qui a pris du retard, gardent leur vrai écart. Le navigateur
+// ne peut pas prendre plus de LEAD ms d'avance sur l'horloge du serveur (un tricheur ne s'accorde pas plus de
+// temps qu'il n'en passe). Un retard se rattrape jusqu'à LAG ms (le serveur qui cale une seconde), pas plus :
+// sinon un tricheur annoncerait moins de temps qu'il n'en passe, puis le réclamerait d'un coup pour sauter loin.
+const LEAD = 250,
+  LAG = 1000;
+// message dans le mauvais mode (à pied ou en voiture) : au-delà de ce délai, ce n'est plus un message parti
+// avant la réponse du serveur, c'est le navigateur qui s'est trompé
+const MODE_LAG = 1000;
 
 S.players.length = 0; // pas de joueur local sur le serveur
 S.running = true;
@@ -113,7 +124,18 @@ function removePlayer(pl) {
     pl.car.accepted = null;
     pl.car = null;
   }
+  // ses voitures achetées partent avec lui, sauf celle qu'un autre joueur conduit (elle devient la sienne)
+  for (const c of S.cars) {
+    if (c.owner !== pl) continue;
+    if (c.player) c.owner = null;
+    else c.remove = true;
+  }
   callOffPursuit(pl); // la police ne poursuit pas un joueur parti
+}
+
+/** Taille de la ville, pour le journal : un nombre qui ne fait que monter trahit une fuite. */
+function census() {
+  return { cars: S.cars.length, peds: S.peds.length };
 }
 
 /**
@@ -122,9 +144,19 @@ function removePlayer(pl) {
  */
 function moveFromClient(pl, v) {
   const now = performance.now(),
-    frames = (now - pl.movedAt) / 16.667;
-  pl.movedAt = now;
+    frames = elapsed(pl, v.t, now);
   if (pl.over) return null; // mort ou arrêté : le serveur décide où il réapparaît
+  // monter ou descendre de voiture prend un aller-retour : les messages partis entre-temps décrivent l'autre
+  // mode (la position du piéton appliquée à la voiture la ferait sauter et pivoter chez les autres)
+  if (!v.car !== !pl.car) {
+    pl.modeAt ??= now;
+    if (now - pl.modeAt < MODE_LAG || !pl.car) return null; // à pied pour le serveur : l'instantané le dit
+    // le navigateur se croit à pied depuis trop longtemps : le serveur le fait descendre là où il est
+    carAction(pl, false);
+    pl.modeAt = null;
+    return { x: pl.x, y: pl.y };
+  }
+  pl.modeAt = null;
   const c = pl.car,
     max = c ? c.m.max * CAR_MARGIN : FOOT_MAX;
   pl.budget = Math.min(max * RESERVE + SLACK, (pl.budget ?? SLACK) + max * frames);
@@ -161,6 +193,19 @@ function moveFromClient(pl, v) {
   pl.low = v.low;
   recordTrail(pl, S.time, v.x, v.y);
   return null;
+}
+
+/** Temps écoulé depuis le message précédent du joueur, en images à 60 i/s (voir LEAD). */
+function elapsed(pl, t, now) {
+  const server = now - pl.movedAt;
+  pl.movedAt = now;
+  if (!Number.isFinite(t)) return server / 16.667;
+  const client = pl.sentAt === undefined ? server : Math.min(1000, Math.max(0, t - pl.sentAt));
+  pl.sentAt = Math.max(pl.sentAt ?? t, t);
+  pl.lead = (pl.lead ?? 0) + client - server;
+  const over = Math.max(0, pl.lead - LEAD);
+  pl.lead = Math.max(-LAG, pl.lead - over);
+  return (client - over) / 16.667;
 }
 
 /** Aller-retour réseau mesuré par le serveur (ms) : il règle de combien juger les tirs du joueur dans le passé. */
@@ -209,9 +254,13 @@ function clearFx() {
   fx = [];
 }
 
-/** Commandes du joueur reçues avec sa position : tir et arme choisie (seulement parmi celles qu'il a). */
+/** Commandes du joueur reçues avec sa position : tir, point visé et arme choisie (parmi celles qu'il a). */
 function commandFromClient(pl, v) {
-  pl.cmd.fire = v.fire;
+  const cmd = pl.cmd;
+  cmd.fire = v.fire;
+  cmd.look = v.aim > 0;
+  cmd.lookX = pl.x + Math.cos(pl.a) * v.aim;
+  cmd.lookY = pl.y + Math.sin(pl.a) * v.aim;
   if (Object.hasOwn(pl.owned, v.weapon) && pl.owned[v.weapon]) pl.weapon = v.weapon;
 }
 
@@ -247,10 +296,12 @@ function resetView(pl) {
 }
 
 export {
+  FOOT_MAX,
   action,
   addPlayer,
   buy,
   carAction,
+  census,
   clearFx,
   commandFromClient,
   idle,

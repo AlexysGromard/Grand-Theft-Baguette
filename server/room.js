@@ -11,6 +11,7 @@ import {
   addPlayer,
   buy,
   carAction,
+  census,
   clearFx,
   commandFromClient,
   idle,
@@ -37,6 +38,9 @@ const Player = schema(
     moving: t.boolean(),
     dead: t.boolean(),
     low: t.boolean(),
+    // compteurs de gestes (tir, coup) et de coups encaissés : chaque hausse se rejoue chez les autres
+    act: t.uint16(),
+    hit: t.uint16(),
   },
   'Player',
 );
@@ -80,6 +84,8 @@ class ParisRoom extends Room {
         moving: v.moving,
         dead: pl.over?.type === 'dead',
         low: v.low,
+        act: (pl.actN || 0) & 0xffff,
+        hit: (pl.hitN || 0) & 0xffff,
       });
     },
     // le navigateur a perdu le fil : il veut toute la ville autour de lui
@@ -159,9 +165,12 @@ class ParisRoom extends Room {
     }, PING_EVERY);
     // une fois par minute, le pas de simulation le plus lent : de quoi voir si le serveur tient la cadence
     this.clock.setInterval(() => {
-      const ms = takeSlowest();
+      const ms = takeSlowest(),
+        { cars, peds } = census();
       if (this.clients.length)
-        console.log(`pas le plus lent : ${ms.toFixed(1)} ms (${this.clients.length} joueurs)`);
+        console.log(
+          `pas le plus lent : ${ms.toFixed(1)} ms (${this.clients.length} joueurs, ${cars} voitures, ${peds} passants)`,
+        );
     }, 60_000);
   }
 

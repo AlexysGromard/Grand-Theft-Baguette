@@ -1,6 +1,7 @@
 // Protocole du multijoueur, partagé par le navigateur et le serveur (pur : ni DOM ni three.js).
 import { sanitizeName } from '../game/saveFormat.js';
 import { WORLD } from '../world/layout.js';
+import { inCathedral } from '../world/notredame.js';
 
 const ROOM = 'paris';
 const MAX_PLAYERS = 10;
@@ -11,8 +12,9 @@ const INTERP_DELAY = 110;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const MODEL_RE = /^[a-z0-9]{1,12}$/;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
-const WEAPON_RE = /^[a-z]{1,12}$/;
+const WEAPON_RE = /^[a-z][a-z0-9]{0,11}$/; // frf2, aa52 : des chiffres aussi
 const MAX_SPEED = 20;
+const MAX_AIM = 2500; // au-delà, aucune arme ne porte
 
 /** Pseudo propre, ou un nom par défaut. */
 function playerName(raw) {
@@ -38,7 +40,9 @@ function uniqueName(name, taken) {
 function sanitizeState(m) {
   if (m === null || typeof m !== 'object' || Array.isArray(m)) return null;
   if (!num(m.t) || !num(m.x) || !num(m.y) || !num(m.a)) return null;
-  const clamp = (v) => Math.min(WORLD, Math.max(0, v));
+  // dans Notre-Dame, on est hors de la carte (voir world/notredame.js)
+  const inside = inCathedral(m.x, m.y),
+    clamp = (v) => (inside ? v : Math.min(WORLD, Math.max(0, v)));
   const a = Math.atan2(Math.sin(m.a), Math.cos(m.a));
   const car = typeof m.car === 'string' && MODEL_RE.test(m.car) ? m.car : '';
   // vitesse de la voiture (unités par image) : bornée, la plus rapide dépasse à peine 10
@@ -53,6 +57,8 @@ function sanitizeState(m) {
     weapon: typeof m.weapon === 'string' && WEAPON_RE.test(m.weapon) ? m.weapon : 'fists',
     moving: m.moving === true,
     fire: m.fire === true,
+    // distance du point visé, pour les armes de jet (0 : le joueur ne vise pas)
+    aim: num(m.aim) ? Math.min(MAX_AIM, Math.max(0, m.aim)) : 0,
     dead: m.dead === true,
     low: m.low === true, // sur un quai bas
     vx: speed(m.vx),
