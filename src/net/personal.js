@@ -7,9 +7,11 @@ import { OBJ, doneBy } from '../game/objectives.js';
 import { TAX_EVERY } from '../game/taxes.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
+import { carsOut, ringsOf } from '../systems/homes.js';
+import { PLACES } from '../world/homes.js';
 
 const COUNTS = ['wanted', 'permis', 'bagDur', 'jobs'];
-const CENTS = ['money', 'bank', 'livret', 'ldds']; // au centime : les prix ont de la TVA
+const CENTS = ['money', 'bank', 'livret', 'ldds', 'safe']; // au centime : les prix ont de la TVA
 const LEVELS = ['hp', 'armor', 'arrest', 'calm', 'crsAngry', 'heat', 'taxT', 'louvreT'];
 // effets passagers : le navigateur garde le plus fort des deux (les siens viennent de ses propres chocs)
 const FADES = ['hurtT', 'shake', 'flash', 'gasOn'];
@@ -59,8 +61,11 @@ function assetsOf(pl) {
   const f = pl.fisc;
   return {
     look: pl.look,
+    looks: pl.looks,
     homes: pl.homes,
     cars: pl.cars,
+    garage: pl.garage,
+    out: carsOut(pl), // voitures qui roulent en ce moment (le voiturier ne peut pas les amener)
     patron: pl.patron,
     boulMode: pl.boulMode,
     taxEvery: pl.taxEvery,
@@ -106,6 +111,7 @@ function personalOf(pl) {
     pl.assetsSent = assets;
     me.assets = JSON.parse(assets);
   }
+  me.rings = ringsOf(pl);
   me.toasts = [];
   for (const t of pl.toasts)
     if (!t.sent) {
@@ -147,8 +153,13 @@ function readAssets(a) {
   fisc.last = a.fisc.last ? nums(a.fisc.last, NOTICE) : null;
   return {
     look: str(a.look, 20) && Object.hasOwn(LOOKS, a.look) ? a.look : 'mariniere',
+    looks: keysIn(a.looks, (k) => Object.hasOwn(LOOKS, k), 20),
     homes: keysIn(a.homes, (k) => Object.hasOwn(HOMES, k), 20),
     cars: keysIn(a.cars, (k) => Object.hasOwn(MODELS, k), 100),
+    garage: Object.fromEntries(
+      Object.keys(PLACES).map((h) => [h, keysIn(a.garage?.[h], (k) => Object.hasOwn(MODELS, k), PLACES[h])]),
+    ),
+    out: keysIn(a.out, (k) => Object.hasOwn(MODELS, k), 100),
     patron: a.patron === true,
     boulMode: Object.hasOwn(BOUL_LABEL, a.boulMode) ? a.boulMode : 'pointer',
     taxEvery: TAX_EVERY.includes(a.taxEvery) ? a.taxEvery : 30,
@@ -208,6 +219,7 @@ function readPersonal(m) {
       : null;
   o.objs = Array.isArray(m.objs) ? new Set(m.objs.filter((id) => OBJ.some((x) => x.id === id))) : new Set();
   o.assets = m.assets === undefined ? undefined : readAssets(m.assets);
+  o.rings = Array.isArray(m.rings) ? m.rings.filter((s) => str(s, 40)).slice(0, 5) : [];
   o.toasts = Array.isArray(m.toasts) ? m.toasts.filter((s) => str(s, 200)).slice(0, 5) : [];
   const b = m.big;
   o.big =

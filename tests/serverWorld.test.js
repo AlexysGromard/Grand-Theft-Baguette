@@ -352,3 +352,71 @@ describe('serveur : une ville qui ne grossit pas', { timeout: 30_000 }, () => {
     expect(S.cars).toContain(c);
   });
 });
+
+describe(
+  'serveur : appartements et voitures achetées, d une connexion à l autre',
+  { timeout: 30_000 },
+  () => {
+    // ce que fait room.js quand un joueur part : parking rangé, progression enregistrée, puis départ
+    async function leave(pl) {
+      const { leaveHomes } = await import('../src/systems/homes.js');
+      const { progressOf } = await import('../src/game/progress.js');
+      leaveHomes(pl);
+      const saved = JSON.parse(JSON.stringify(progressOf(pl)));
+      world.removePlayer(pl);
+      return saved;
+    }
+    async function comeBack(saved) {
+      const { applyProgress, readProgress } = await import('../src/game/progress.js');
+      const pl = world.addPlayer();
+      applyProgress(pl, readProgress(saved));
+      return pl;
+    }
+    const at = async (pl, kind) => {
+      const { SHOPS } = await import('../src/world/places.js');
+      const sh = SHOPS.find((s) => s.kind === kind);
+      Object.assign(pl, { x: sh.dx, y: sh.dy });
+    };
+    const itemOf = async (pl, kind, pred) =>
+      (await import('../src/systems/shops.js')).shopItems(pl, kind).findIndex(pred);
+
+    it('une voiture achetée en ligne se retrouve après une reconnexion, avec ce qu on y a payé', async () => {
+      const { carsOut } = await import('../src/systems/homes.js');
+      const { advance } = await import('../src/game/update.js');
+      const pl = world.addPlayer();
+      pl.money = 1e7;
+      await at(pl, 'immo');
+      expect(world.buy(pl, await itemOf(pl, 'immo', (it) => it.ownHome === 'studio')).ok).toBe(true);
+      await at(pl, 'concession');
+      expect(world.buy(pl, await itemOf(pl, 'concession', (it) => it.ownCar === 'clio')).ok).toBe(true);
+      expect(world.buy(pl, await itemOf(pl, 'concession', (it) => it.ownCar === 'p911')).ok).toBe(true);
+      // une place au studio : la Clio y est rangée, la Porsche attend devant la concession
+      expect(pl.garage.studio).toEqual(['clio']);
+      expect(carsOut(pl)).toEqual(['p911']);
+      const porsche = S.cars.find((c) => c.owner === pl && c.model === 'p911');
+      // tunée au garage (payé), puis on se déconnecte sans l'avoir rangée
+      world.carAction(pl, true);
+      expect(pl.car).toBe(porsche);
+      await at(pl, 'garage');
+      Object.assign(porsche, { x: pl.x, y: pl.y });
+      const tuneAt = await itemOf(pl, 'garage', (it) => /tuning/.test(it.l));
+      expect(world.buy(pl, tuneAt).ok).toBe(true);
+      expect(porsche.tuned).toBe(true);
+      const money = pl.money,
+        saved = await leave(pl);
+      expect(S.cars.some((c) => c.owner === pl && !c.remove)).toBe(false);
+      // retour : tout est là, la Porsche au dépôt, et le voiturier la ramène tunée
+      const back = await comeBack(saved);
+      expect(back.money).toBe(money);
+      expect(back.homes).toContain('studio');
+      expect(back.cars.sort()).toEqual(['clio', 'p911']);
+      expect(back.garage.studio).toEqual(['clio']);
+      await at(back, 'boulangerie');
+      expect(world.action(back, 'valet', 'p911')?.ok).toBe(true);
+      for (let i = 0; i < 400 && back.valet; i++) advance(1);
+      const delivered = S.cars.find((c) => c.owner === back && c.model === 'p911' && !c.remove);
+      expect(delivered).toBeTruthy();
+      expect(delivered.tuned).toBe(true);
+    });
+  },
+);

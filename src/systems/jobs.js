@@ -22,6 +22,7 @@ import { landBlocks, perimPos } from '../world/city.js';
 import { findRoute } from '../world/gps.js';
 import { HALF_ROAD, KMH, NB, RC, RING, SEG } from '../world/layout.js';
 import { curbSpot } from '../world/places.js';
+import { forgetCar, takeOut } from './homes.js';
 import { obj, toast } from '../game/objectives.js';
 import { salary } from '../game/taxes.js';
 
@@ -96,6 +97,7 @@ function vehicleFor(pl, sh, fit, loan) {
     const own = pl.cars.filter((k) => fit(MODELS[k])).sort((a, b) => MODELS[b].price - MODELS[a].price)[0],
       q = sh ? curbSpot(sh) : { x: P.x, y: P.y, a: pl.a };
     for (const o of S.cars) if (own && o.owner === pl && o.model === own) o.remove = true; // une seule à la fois
+    if (own) takeOut(pl, own); // sortie du garage pour le boulot
     c = makeCar(own || loan, q.x, q.y, q.a);
     c.owner = pl; // celui de l'agence aussi : on ne le « vole » pas
     c.parked = true;
@@ -453,7 +455,7 @@ const STEP = {
       const n = convoyPay(c.m.price, c.hp);
       exitCar(pl);
       c.remove = true;
-      if (c.owner === pl) pl.cars = pl.cars.filter((k) => k !== c.model);
+      if (c.owner === pl) forgetCar(pl, c.model);
       pay(pl, n, j.x, j.y, `🏎️ Livrée ! Le receleur paie ${fmt(n)} € (selon l'état).`);
       obj('convoi', pl);
     } else if (!near) j.warned = false;

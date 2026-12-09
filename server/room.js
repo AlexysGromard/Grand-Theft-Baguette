@@ -25,6 +25,8 @@ import {
   registrationOptions,
 } from './auth.js';
 import { applyProgress, progressOf, readProgress } from '../src/game/progress.js';
+import { on } from '../src/core/events.js';
+import { leaveHomes } from '../src/systems/homes.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   action,
@@ -323,6 +325,10 @@ class ParisRoom extends Room {
     }, 60_000);
     this.clock.setInterval(() => this.relayCalls(this.calls.tick(performance.now())), 1000);
     this.clock.setInterval(() => this.saveAll(), SAVE_EVERY);
+    // dormir chez soi enregistre la partie
+    on('slept', (pl) => {
+      for (const [sid, p] of this.sims) if (p === pl) this.saveOne(sid);
+    });
   }
 
   /** Enregistre la progression d'une session (pas pendant une mort ou une arrestation : elle va changer). */
@@ -407,6 +413,8 @@ class ParisRoom extends Room {
 
   /** Ferme la session `sid` au profit d'une nouvelle du même compte, après avoir enregistré sa progression. */
   replace(sid) {
+    const pl = this.sims.get(sid);
+    if (pl) leaveHomes(pl);
     this.saveOne(sid);
     this.accountOf.delete(sid);
     const waiting = this.waiting.get(sid);
@@ -452,6 +460,8 @@ class ParisRoom extends Room {
     const sid = client.sessionId,
       p = this.state.players.get(sid),
       pl = this.sims.get(sid);
+    // voitures du parking rangées avec leur état, voiturier remboursé : avant l'enregistrement
+    if (pl) leaveHomes(pl);
     this.saveOne(sid);
     for (const m of [this.accountOf, this.origins, this.challenges]) m.delete(sid);
     this.state.players.delete(client.sessionId);

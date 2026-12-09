@@ -3,6 +3,7 @@ import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
 import { inCathedral } from '../world/notredame.js';
 import { EXIT } from '../systems/cathedral.js';
+import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
@@ -28,6 +29,10 @@ const FRESH = structuredClone({
   cars: player.cars,
   homes: player.homes,
   look: player.look,
+  looks: player.looks,
+  garage: player.garage,
+  carSt: player.carSt,
+  safe: player.safe,
   patron: player.patron,
   ammo: player.ammo,
   permis: player.permis,
@@ -47,24 +52,31 @@ let disabled = false;
 let lastSave = performance.now();
 
 function snapshot() {
+  rememberCars(player);
   const onFoot = !player.car,
-    inND = onFoot && inCathedral(player.x, player.y);
+    at = onFoot ? player : player.car,
+    // dans Notre-Dame, le parvis ; dans un appartement ou son parking, la porte cochère
+    out = onFoot && inCathedral(player.x, player.y) ? EXIT : homeExit(at.x, at.y);
   return {
     v: 1,
     map: MAP_VERSION,
     savedAt: Date.now(),
-    // en voiture, on sauvegarde la position de la voiture (le joueur réapparaîtra à pied à côté) ; dans
-    // Notre-Dame, le parvis
-    x: inND ? EXIT.x : onFoot ? player.x : player.car.x,
-    y: inND ? EXIT.y : onFoot ? player.y : player.car.y,
+    // en voiture, on sauvegarde la position de la voiture (le joueur réapparaîtra à pied à côté)
+    x: out ? out.x : at.x,
+    y: out ? out.y : at.y,
     hp: Math.max(1, Math.round(player.hp)),
     armor: Math.round(player.armor),
-    money: player.money,
+    // un voiturier encore en route : son pourboire n'est pas perdu si la partie s'arrête là
+    money: player.money + (player.valet ? VALET_TIP : 0),
     weapon: player.weapon,
     owned: player.owned,
     cars: player.cars,
     homes: player.homes,
     look: player.look,
+    looks: player.looks,
+    garage: player.garage,
+    carSt: player.carSt,
+    safe: player.safe,
     patron: player.patron,
     ammo: player.ammo,
     permis: player.permis,
@@ -115,6 +127,10 @@ function applyState(d) {
     cars: [...d.cars],
     homes: [...d.homes],
     look: d.look,
+    looks: [...d.looks],
+    garage: structuredClone(d.garage),
+    carSt: structuredClone(d.carSt),
+    safe: d.safe,
     patron: d.patron,
     drunk: freshDrunk(),
     ammo: structuredClone(d.ammo),
@@ -193,4 +209,4 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveGame();
 });
 
-export { disableSave, freshOnline, loadGame, resetGame, updSave };
+export { disableSave, freshOnline, loadGame, resetGame, saveGame, updSave };

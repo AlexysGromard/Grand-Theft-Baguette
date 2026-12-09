@@ -23,11 +23,15 @@ const LOOKS = {
   bleu: { l: 'Bleu de travail', shirt: '#2c4a8a', stripes: false, hat: 'beret', pants: '#2c4a8a', p: 50 },
 };
 
-/** Biens à acheter : prix et loyer encaissé chaque minute de jeu. */
+/**
+ * Biens à acheter : prix et loyer encaissé chaque minute de jeu. Le studio, l'haussmannien et l'hôtel
+ * particulier sont habitables, avec un parking (world/homes.js).
+ */
 const HOMES = {
   bonne: { l: 'Chambre de bonne, 9 m² (Montmartre)', p: 12000, rent: 70 },
   studio: { l: 'Studio dans le Marais', p: 60000, rent: 380 },
   peniche: { l: 'Péniche sur le canal Saint-Martin', p: 150000, rent: 1000 },
+  batignolles: { l: 'Haussmannien aux Batignolles', p: 220000, rent: 1450 },
   foch: { l: 'Hôtel particulier, avenue Foch', p: 600000, rent: 4200 },
   tour: { l: 'La tour Montparnasse (entière)', p: 5000000, rent: 37000 },
 };

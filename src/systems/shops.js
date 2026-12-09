@@ -4,23 +4,21 @@ import { S, posOf } from '../core/state.js';
 import { fmt, pick, ri, rnd, shade } from '../core/utils.js';
 import { WDEF, addWanted, exitCar, heal, nearDoor } from '../entities/player.js';
 import { copsNear } from '../entities/peds.js';
-import { MODELS, makeCar } from '../entities/vehicles.js';
+import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { passTime } from '../game/metro.js';
 import { obj } from '../game/objectives.js';
 import { SHOPS, curbSpot } from '../world/places.js';
+import { PLACES, locate } from '../world/homes.js';
+import { HOME_SITES } from '../world/homeSites.js';
 import { cure, drink, stageOf } from './drunk.js';
 import { priceMult } from './events.js';
 import { malus, priceTTC, r2, tvaRate } from './fisc.js';
 import { RACE_STAKE, RACE_WIN, startJob } from './jobs.js';
+import { AREA, deposit, forgetCar, moveIn, owns, sleep, storeNew, withdraw } from './homes.js';
 import { HOMES, LOOKS } from './poi.js';
 import { SCRATCH_PRICE, drawScratch } from './scratch.js';
 
-/** Kit tuning : plus rapide et plus nerveuse, aileron et néons. */
-function tune(c) {
-  c.tuned = true;
-  c.m = Object.assign({}, c.m, { max: c.m.max * 1.15, acc: c.m.acc * 1.15, spoiler: true });
-}
 const DRUNK_SAY = [
   '',
   'Tu te sens pompette.',
@@ -37,6 +35,7 @@ function booze(pl, n, msg) {
 function wear(pl, k) {
   if (pl.look === k) return '!Tu la portes déjà.';
   pl.look = k;
+  if (!pl.looks.includes(k)) pl.looks.push(k); // rangée dans l'armoire de l'appartement
   if (pl.wanted > 0 && !copsNear(posOf(pl), 650)) {
     pl.wanted = Math.max(0, pl.wanted - 2);
     pl.calm = 0;
@@ -84,6 +83,31 @@ function gun(w, l, d, p, n, ammoL, ammoP) {
     });
   return it;
 }
+// la télé de l'appartement
+const TV_NEWS = [
+  'Grève surprise à la RATP : les usagers ne voient pas la différence.',
+  'Paris : le prix de la baguette dépasse celui du ticket de métro. Les deux sont en grève.',
+  "Un pigeon élu conseiller municipal du 11e. « Il a au moins le mérite d'être sur le terrain. »",
+  'La tour Eiffel repeinte en beige pour « ne choquer personne ».',
+  'Le périph enfin fluide : il était 4 h 12 du matin.',
+  'Course-poursuite dans Paris : la police cherche un individu en marinière et béret. Ça laisse du monde.',
+];
+const TV_INFO = [
+  'BREAKING : il pleut. Notre envoyé spécial est sous un parapluie, on y retourne dans 5 minutes.',
+  "Un expert en tout explique pourquoi c'est la faute de l'autre. Plateau de 14 personnes.",
+  "Bandeau rouge : « ALERTE INFO ». Il s'agit d'un chat coincé dans un arbre. On reste en direct 3 heures.",
+  'Débat : faut-il interdire les débats ? Deux heures de cris, aucune conclusion.',
+];
+const TV_SHOP = [
+  'Le couteau qui coupe aussi les chaussures. Pour 19,99 €, ou trois paiements de 19,99 €.',
+  "La poêle qui n'attache pas, garantie à vie (la vie de la poêle).",
+  "Un appareil pour faire des abdos en dormant. « J'ai perdu 12 kg ! » (photo non contractuelle)",
+];
+/** Le joueur est chez lui (et pas en visite) : son coffre, sa caisse. */
+const ownsHere = (pl) => {
+  const L = locate(posOf(pl).x, posOf(pl).y);
+  return !!L && L.slot === pl.slot && owns(pl, L.kind);
+};
 const ITEMS = {
   cafe: [
     {
@@ -192,17 +216,27 @@ const ITEMS = {
     look: k,
     f: (pl) => wear(pl, k),
   })),
-  immo: Object.entries(HOMES).map(([k, h]) => ({
-    l: '🏠 ' + h.l,
-    d: `Loyer : +${fmt(h.rent)} € par minute.`,
-    p: h.p,
-    ownHome: k,
-    f: (pl, sh) => {
-      pl.homes.push(k);
-      obj('proprio', pl);
-      return `Félicitations, propriétaire ! +${fmt(h.rent)} € par minute.`;
-    },
-  })),
+  immo: Object.entries(HOMES).map(([k, h]) => {
+    const n = PLACES[k];
+    return {
+      l: '🏠 ' + h.l,
+      d: n
+        ? `Habitable : tu peux y vivre, avec ${n} place${n > 1 ? 's' : ''} de parking au sous-sol. Et tu sous-loues une chambre : +${fmt(h.rent)} € par minute.`
+        : `Loyer : +${fmt(h.rent)} € par minute.`,
+      p: h.p,
+      ownHome: k,
+      tab: n ? '🔑 Habitables' : '📈 Investissement',
+      f: (pl, sh) => {
+        pl.homes.push(k);
+        obj('proprio', pl);
+        const moved = n ? moveIn(pl, k).length : 0,
+          cars = moved ? ` Tes voitures du dépôt t'attendent au parking (${moved}).` : '';
+        return n
+          ? `Félicitations, propriétaire ! Les clés t'attendent ${HOME_SITES[k].addr} (🏠 sur la carte).${cars} +${fmt(h.rent)} € par minute.`
+          : `Félicitations, propriétaire ! +${fmt(h.rent)} € par minute.`;
+      },
+    };
+  }),
   impots: (pl) => {
     const f = pl.fisc,
       a = f.last;
@@ -786,7 +820,7 @@ const ITEMS = {
       f: (pl, sh) => {
         const c = pl.car;
         const v = resale(c);
-        if (c.owner === pl) pl.cars = pl.cars.filter((k) => k !== c.model);
+        if (c.owner === pl) forgetCar(pl, c.model);
         exitCar(pl);
         c.remove = true;
         pl.money += v;
@@ -850,6 +884,67 @@ const ITEMS = {
       f: (pl, sh) => startJob(pl, 'grec', sh),
     },
   ],
+  // meubles de l'appartement (systems/homes.js) : on ne paie rien, on est chez soi
+  lit: [
+    {
+      l: '😴 Dormir',
+      d: 'Santé au max, la police perd ta trace et la partie est enregistrée.',
+      p: 0,
+      leave: true,
+      f: (pl) => sleep(pl),
+    },
+  ],
+  frigo: [
+    {
+      l: '🥛 Yaourt (date dépassée de peu)',
+      d: 'Ça passe. Un peu de vie en plus.',
+      p: 0,
+      f: (pl) => {
+        heal(pl, 15);
+        return 'Il avait un petit goût de fromage. +15 PV.';
+      },
+    },
+    {
+      l: '🍕 Reste de pizza froide',
+      d: 'Le meilleur repas qui soit, à 3 h du matin comme à midi.',
+      p: 0,
+      f: (pl) => {
+        heal(pl, 40);
+        return 'Froide, molle, parfaite. +40 PV.';
+      },
+    },
+    {
+      l: '🍾 Champagne du frigo',
+      d: 'Gardé pour une grande occasion. Toute occasion est grande.',
+      p: 0,
+      f: (pl) => booze(pl, 2, 'Pop ! Tu fêtes... quelque chose.'),
+    },
+  ],
+  tele: [
+    { l: '📺 Le journal de 20 h', d: 'Les nouvelles de Paname.', p: 0, f: () => pick(TV_NEWS) },
+    { l: "📺 Chaîne d'info en continu", d: 'Des experts de tout, en direct.', p: 0, f: () => pick(TV_INFO) },
+    { l: '📺 Téléachat', d: "Mais attendez, ce n'est pas tout !", p: 0, f: () => pick(TV_SHOP) },
+  ],
+  armoire: (pl) =>
+    Object.entries(LOOKS)
+      .filter(([k]) => pl.looks.includes(k))
+      .map(([k, o]) => ({
+        l: '👕 ' + o.l,
+        d: 'Dans ton armoire. Sans flic en vue, changer de tenue fait perdre 2 étoiles.',
+        p: 0,
+        look: k,
+        f: (pl) => wear(pl, k),
+      })),
+  coffre: (pl) => {
+    const d = `Dans le coffre : ${fmt(pl.safe)} €. Ce qui est dedans, tu ne le perds pas en mourant.`,
+      mine = (f) => (pl) => (ownsHere(pl) ? f(pl) : "!Pas touche : ce n'est pas ton coffre.");
+    return [
+      { l: '🔐 Déposer 100 €', d, p: 0, f: mine((pl) => deposit(pl, 100)) },
+      { l: '🔐 Déposer 1 000 €', d, p: 0, f: mine((pl) => deposit(pl, 1000)) },
+      { l: '🔐 Déposer tout le liquide', d, p: 0, f: mine((pl) => deposit(pl, pl.money)) },
+      { l: '💰 Tout reprendre', d, p: 0, f: mine((pl) => withdraw(pl)) },
+    ];
+  },
   hopital: [
     {
       l: '🩺 Consultation complète',
@@ -889,22 +984,14 @@ const carItems = () =>
         ownCar: k,
         f: (pl, sh) => {
           pl.cars.push(k);
+          const home = storeNew(pl, k);
+          if (home)
+            return `Livrée dans ton garage (${AREA[home]}). Appelle le voiturier depuis ton téléphone.`;
           spawnOwned(pl, k, sh);
-          return "Elle t'attend devant. Perdue ou cramée ? Ressors-la ici (🔑 Mes voitures) ou au garage.";
+          return "Elle t'attend devant. Perdue ou cramée ? L'appli Voiturier du téléphone te la ramène.";
         },
       };
     });
-const outItems = (pl) =>
-  pl.cars.map((k) => ({
-    l: '🔑 Sortir : ' + MODELS[k].name,
-    d: "Ta voiture, réparée et garée devant. Même si tu l'as cramée.",
-    p: 0,
-    f: (pl, sh) => {
-      if (pl.car && pl.car.owner === pl && pl.car.model === k) return "!T'es assis dedans, champion.";
-      spawnOwned(pl, k, sh);
-      return 'Elle est devant, comme neuve.';
-    },
-  }));
 const RUDE = [
   "!Le serveur passe trois fois sans te voir. Un petit « s'il vous plaît », peut-être ?",
   "!« Je ne suis pas un chien, monsieur. » Essaie avec « s'il vous plaît ».",
@@ -929,14 +1016,12 @@ function decorate(kind, list) {
 function shopItems(pl, kind) {
   const list =
     kind === 'concession'
-      ? [...carItems(), ...outItems(pl).map((it) => ({ ...it, tab: '🔑 Mes voitures' }))]
-      : kind === 'garage'
-        ? [...ITEMS.garage, ...outItems(pl)]
-        : kind === 'cafe'
-          ? politeOnly(ITEMS.cafe)
-          : typeof ITEMS[kind] === 'function'
-            ? ITEMS[kind](pl)
-            : ITEMS[kind] || [];
+      ? carItems()
+      : kind === 'cafe'
+        ? politeOnly(ITEMS.cafe)
+        : typeof ITEMS[kind] === 'function'
+          ? ITEMS[kind](pl)
+          : ITEMS[kind] || [];
   return decorate(kind, list);
 }
 /** Arme, voiture, logement ou tenue déjà possédés : on ne les revend pas (les munitions s'achètent à part). */
@@ -988,7 +1073,8 @@ const CONCESSION = SHOPS.find((s) => s.kind === 'concession');
 function phoneCar(pl, { i, l }) {
   if (pl.over || !shopItems(pl, 'concession')[i]?.ownCar) return { ok: false };
   const r = purchase(pl, CONCESSION, i, l);
-  if (r.ok) r.msg = "Elle t'attend garée devant la concession, à Neuilly. Les clés sont sous le tapis.";
+  if (r.ok && !/garage/.test(r.msg || ''))
+    r.msg = "Elle t'attend garée devant la concession, à Neuilly. Les clés sont sous le tapis.";
   return r;
 }
 
@@ -1009,4 +1095,4 @@ addActions({
   },
 });
 
-export { CONCESSION, ITEMS, costOf, isOwned, purchase, resale, shopItems, tune };
+export { CONCESSION, ITEMS, costOf, isOwned, purchase, resale, shopItems };

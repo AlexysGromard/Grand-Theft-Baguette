@@ -11,7 +11,7 @@ import { addRocket, groundBurst } from '../systems/fireworks.js';
 import { COMPANIES } from '../systems/market.js';
 import { PROPS, breakProp, repairProp } from '../world/props.js';
 import { readShared } from './shared.js';
-import { tune } from '../systems/shops.js';
+import { tune } from '../entities/vehicles.js';
 import { insideSolid } from '../world/city.js';
 import { readFx } from './fx.js';
 import { CENTS, COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
@@ -172,6 +172,7 @@ function applyPersonal(me) {
   pl.search = me.search;
   pl.drunk = me.drunk;
   if (me.assets) Object.assign(pl, me.assets);
+  pl.ringNames = me.rings; // visiteurs à l'interphone (le serveur garde les sonneries)
   for (const k of FADES) pl[k] = Math.max(pl[k], me[k]);
   // arme achetée à l'instant : on la prend en main, comme en solo
   const bought = Object.keys(me.owned).find((w) => !pl.owned[w]);

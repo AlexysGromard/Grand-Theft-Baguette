@@ -785,6 +785,11 @@ const TRAFFIC = [
   'bus',
 ];
 
+/** Kit tuning : plus rapide et plus nerveuse, aileron et néons. */
+function tune(c) {
+  c.tuned = true;
+  c.m = Object.assign({}, c.m, { max: c.m.max * 1.15, acc: c.m.acc * 1.15, spoiler: true });
+}
 function makeCar(model, x, y, a, color) {
   const m = MODELS[model];
   const col = color || pick(m.colors);
@@ -1475,6 +1480,7 @@ const lightsOn = (c) => !c.wreck && (!!c.beam || (c.lights ?? (!!(c.driver || c.
 const signalLit = (c) => !!c.sig && Math.floor(S.time / 20) % 2 === 0;
 
 export {
+  tune,
   MODELS,
   TRAFFIC,
   isNight,
