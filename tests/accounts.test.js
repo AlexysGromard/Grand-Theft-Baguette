@@ -1,3 +1,7 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { Accounts, MAX_KEYS, normalizeCode } from '../server/accounts.js';
 import { Tries } from '../server/tries.js';
@@ -39,7 +43,9 @@ describe('comptes en ligne (#137)', () => {
   it('ouvre un compte avec son code de récupération, écrit comme on veut', () => {
     const db = new Accounts(':memory:');
     const { account } = db.create('Zoé');
+    expect(db.hasCode(account.id)).toBe(false);
     const code = db.newCode(account.id);
+    expect(db.hasCode(account.id)).toBe(true);
     expect(code).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/);
     expect(db.byCode(code).id).toBe(account.id);
     expect(db.byCode(code.toLowerCase().replace(/-/g, ' ')).id).toBe(account.id);
@@ -96,5 +102,34 @@ describe('frein contre les essais à la chaîne', () => {
     expect([t.allow('a', 0), t.allow('a', 1), t.allow('a', 2)]).toEqual([true, true, false]);
     expect([t.allow('b', 3), t.allow('c', 4)]).toEqual([true, false]);
     expect(t.allow('a', 1001)).toBe(true);
+  });
+});
+
+describe('base créée par la v0.12.0', () => {
+  it('ajoute les détails des passkeys sans rien perdre', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'gtb-')), 'old.db');
+    const old = new DatabaseSync(file);
+    old.exec(`
+      CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, progress TEXT,
+        recovery TEXT UNIQUE, created INTEGER NOT NULL, seen INTEGER NOT NULL);
+      CREATE TABLE passkeys (id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        pubkey BLOB NOT NULL, counter INTEGER NOT NULL, transports TEXT NOT NULL, created INTEGER NOT NULL);
+      INSERT INTO accounts VALUES ('a', 'Zoé', NULL, NULL, 1, 1);
+      INSERT INTO passkeys VALUES ('pk1', 'a', x'01', 0, '["internal"]', 5);
+    `);
+    old.close();
+    const db = new Accounts(file);
+    expect(db.passkeysOf('a')).toEqual([
+      { id: 'pk1', transports: ['internal'], aaguid: null, synced: null, created: 5, used: null },
+    ]);
+    db.addPasskey(
+      'a',
+      { id: 'pk2', publicKey: new Uint8Array([2]), counter: 0, aaguid: 'x', synced: true },
+      9,
+    );
+    db.usePasskey('pk2', 3, 12);
+    expect(db.passkeysOf('a')[1]).toMatchObject({ aaguid: 'x', synced: true, created: 9, used: 12 });
+    expect(db.passkey('pk2').counter).toBe(3);
+    db.close();
   });
 });

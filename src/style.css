@@ -1476,6 +1476,19 @@ button.danger:hover {
     sans-serif;
   text-align: center;
 }
+/* Compte : une carte par passkey */
+.ph-pk {
+  margin: 6px 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.ph-pk .ph-fine {
+  margin: 2px 0 0;
+}
+.ph-pkname {
+  font-size: 13px;
+}
 .ph-icon .ph-badge {
   position: absolute;
   top: -5px;
