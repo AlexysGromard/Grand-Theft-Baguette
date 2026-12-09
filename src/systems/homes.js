@@ -69,13 +69,22 @@ function storeNew(pl, model) {
 function takeOut(pl, model) {
   for (const h of Object.keys(pl.garage)) pl.garage[h] = pl.garage[h].filter((k) => k !== model);
 }
-/** Nouvel appartement : les voitures qui attendaient au dépôt y emménagent, tant qu'il y a de la place. */
+/**
+ * Nouvel appartement : les voitures du dépôt et celles garées dans la rue (devant la concession, par exemple)
+ * y emménagent avec leur état, tant qu'il y a de la place. Celle qu'on conduit reste avec nous.
+ */
 function moveIn(pl, kind) {
   const list = garageOf(pl, kind),
     moved = [];
   for (const k of pl.cars) {
     if (list.length >= PLANS[kind].places) break;
-    if (inGarage(pl, k) || live(pl, k)) continue;
+    if (inGarage(pl, k)) continue;
+    const c = live(pl, k);
+    if (c && (c.player || c === pl.car)) continue;
+    if (c) {
+      remember(pl, c);
+      c.remove = true;
+    }
     list.push(k);
     moved.push(k);
   }

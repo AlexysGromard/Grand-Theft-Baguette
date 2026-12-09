@@ -230,7 +230,7 @@ const ITEMS = {
         pl.homes.push(k);
         obj('proprio', pl);
         const moved = n ? moveIn(pl, k).length : 0,
-          cars = moved ? ` Tes voitures du dépôt t'attendent au parking (${moved}).` : '';
+          cars = moved ? ` Tes voitures t'attendent au parking (${moved}).` : '';
         return n
           ? `Félicitations, propriétaire ! Les clés t'attendent ${HOME_SITES[k].addr} (🏠 sur la carte).${cars} +${fmt(h.rent)} € par minute.`
           : `Félicitations, propriétaire ! +${fmt(h.rent)} € par minute.`;

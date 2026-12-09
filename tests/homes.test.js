@@ -229,10 +229,18 @@ describe('appartements : la simulation', () => {
     buy('concession', (it) => it.ownCar === 'clio');
     buy('concession', (it) => it.ownCar === 'twingo');
     buy('concession', (it) => it.ownCar === 'p911');
-    // la Porsche roule encore dans la ville : elle n'est pas au dépôt
-    S.cars = S.cars.filter((c) => c.owner !== pl || c.model === 'p911');
+    // la Clio est au dépôt (partie rechargée) ; la Twingo, cabossée, attend devant la concession ;
+    // on roule en Porsche : elle reste avec nous
+    S.cars = S.cars.filter((c) => c.owner !== pl || c.model !== 'clio');
+    const tw = S.cars.find((c) => c.owner === pl && c.model === 'twingo'),
+      p911 = S.cars.find((c) => c.owner === pl && c.model === 'p911');
+    tw.hp = 55;
+    Object.assign(p911, { player: pl });
+    pl.car = p911;
     expect(buy('immo', (it) => it.ownHome === 'batignolles').msg).toMatch(/parking \(2\)/);
     expect(pl.garage.batignolles.sort()).toEqual(['clio', 'twingo']);
+    expect(tw.remove).toBe(true);
+    expect(pl.carSt.twingo.hp).toBe(55);
     expect(homes.carsOut(pl)).toEqual(['p911']);
   });
 
