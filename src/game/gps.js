@@ -46,13 +46,19 @@ function goToPlace(p, how = '') {
   setWaypoint(p.x, p.y, p.label);
   toast(`📍 GPS vers ${p.label}${how}`);
 }
-/** Guide vers un joueur en ligne : l'itinéraire suit ses déplacements. */
-function followPlayer(id) {
-  if (!remotes.has(id)) return;
+/** Guide vers un joueur en ligne (l'itinéraire suit ses déplacements), ou coupe le GPS si on le suivait déjà. */
+function toggleFollow(id) {
+  if (gps.follow === id) {
+    clearWaypoint();
+    return toast('📍 GPS coupé');
+  }
+  const r = remotes.get(id);
+  if (!r) return;
   gps.follow = id;
   gps.waypoint = null;
   announced = null;
   refreshRoute();
+  toast(`📍 GPS vers ${r.name}`);
 }
 function clearWaypoint() {
   gps.waypoint = gps.follow = null;
@@ -130,4 +136,4 @@ function gpsHint() {
   return `${icon} ${Math.round(meters(t.dist))} m`;
 }
 
-export { ROUTE_COLOR, clearWaypoint, distText, followPlayer, goToPlace, gps, gpsHint, setWaypoint, updGps };
+export { ROUTE_COLOR, clearWaypoint, distText, goToPlace, gps, gpsHint, setWaypoint, toggleFollow, updGps };

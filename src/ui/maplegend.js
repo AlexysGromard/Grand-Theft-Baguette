@@ -6,8 +6,50 @@ import { mouse, pp } from '../core/state.js';
 import { TAU } from '../core/utils.js';
 import { distText, goToPlace } from '../game/gps.js';
 import { AF, otext, rrPath } from '../render/draw2d.js';
-import { FAMILIES, allPois, icon, mapFilter } from './minimap.js';
+import { CATEGORIES, allPois, icon, mapFilter } from './minimap.js';
 import { nearestPlace } from './placeSearch.js';
+
+/** Famille de chaque catégorie ; une catégorie absente (boutique ajoutée plus tard) va dans shop. */
+const FAMILY_OF = {
+  boulangerie: 'food',
+  grec: 'food',
+  cafe: 'food',
+  fromagerie: 'food',
+  caviste: 'food',
+  armurerie: 'arms',
+  police: 'arms',
+  radar: 'arms',
+  manif: 'arms',
+  garage: 'cars',
+  concession: 'cars',
+  autoecole: 'cars',
+  banque: 'money',
+  impots: 'money',
+  offshore: 'money',
+  casino: 'money',
+  bonneteau: 'money',
+  prefecture: 'money',
+  services: 'money',
+  interim: 'money',
+  immo: 'money',
+  metro: 'transport',
+  velib: 'transport',
+};
+/** Familles de la légende ; `cats` : leurs catégories, dans l'ordre de CATEGORIES. */
+const FAMILIES = [
+  ['food', '🍽️', '#b5651d', 'Manger et boire'],
+  ['arms', '🔫', '#22305a', 'Armes et police'],
+  ['cars', '🚗', '#c9a227', 'Voitures'],
+  ['money', '💶', '#0b5d3b', 'Argent et papiers'],
+  ['shop', '🛍️', '#8e44ad', 'Shopping et santé'],
+  ['transport', '🚇', '#1f4a33', 'Transports'],
+].map(([id, ic, c, label]) => ({
+  id,
+  ic,
+  c,
+  label,
+  cats: CATEGORIES.filter(([cat]) => (FAMILY_OF[cat] || 'shop') === id),
+}));
 
 const W_LEGEND = 250;
 // repères qu'on ne filtre pas, sous les familles
@@ -29,13 +71,17 @@ const legendHit = () => hits.find(inside);
 const same = (a, b) => a && !a.go && a.fam === b.fam && a.cat === b.cat && !!a.all === !!b.all;
 const onLegend = () => inside(box);
 
-/** Lignes affichées : de quoi tout réafficher, les familles (celle ouverte avec ses catégories), les repères. */
+/**
+ * Lignes cliquables : les familles (celle ouverte avec ses catégories), puis de quoi tout réafficher. Cette
+ * dernière vient en bas : en apparaissant, elle ne décale pas la ligne qu'on vient de cliquer.
+ */
 function rows() {
-  const out = mapFilter.size ? [{ all: true }] : [];
+  const out = [];
   for (const fam of FAMILIES) {
     out.push({ fam });
     if (open === fam.id) for (const [cat, ic, bg, label] of fam.cats) out.push({ fam, cat, ic, bg, label });
   }
+  if (mapFilter.size) out.push({ all: true });
   return out;
 }
 
@@ -57,10 +103,10 @@ function legendClick() {
     open = null;
     mapFilter.clear();
   } else if (!hit.cat) {
-    const same = open === hit.fam.id;
-    open = same ? null : hit.fam.id;
+    const wasOpen = open === hit.fam.id;
+    open = wasOpen ? null : hit.fam.id;
     mapFilter.clear();
-    if (!same) for (const c of ids(hit.fam)) mapFilter.add(c);
+    if (!wasOpen) for (const c of ids(hit.fam)) mapFilter.add(c);
   } else {
     // une catégorie seule ; recliquer dessus revient à toute la famille
     const solo = mapFilter.size === 1 && mapFilter.has(hit.cat);

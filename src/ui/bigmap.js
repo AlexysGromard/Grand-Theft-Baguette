@@ -7,10 +7,10 @@ import {
   ROUTE_COLOR,
   clearWaypoint,
   distText,
-  followPlayer,
   goToPlace,
   gps,
   setWaypoint,
+  toggleFollow,
 } from '../game/gps.js';
 import { legsText, ticket } from '../game/metro.js';
 import { toast } from '../game/objectives.js';
@@ -162,14 +162,7 @@ function mapClick(button) {
   if (button === 2) return stopGps();
   if (button !== 0 || !onFrame()) return;
   const friend = hoveredPlayer();
-  if (friend) {
-    if (gps.follow === friend.id) stopGps();
-    else {
-      followPlayer(friend.id);
-      toast(`📍 GPS vers ${friend.r.name}`);
-    }
-    return;
-  }
+  if (friend) return toggleFollow(friend.id);
   const spot = hoveredPoi();
   if (spot) return spot.waypoint ? stopGps() : goToPlace(spot);
   const { ox, oy, k } = layout();

@@ -30,7 +30,7 @@ import { openMap } from './bigmap.js';
 import { CALL, callKey, callPlayer, inCall, renderCall, updCall } from './call.js';
 import { ringTone } from '../net/voice.js';
 import { navMap } from './navmap.js';
-import { clearWaypoint, distText, followPlayer, gps } from '../game/gps.js';
+import { distText, gps, toggleFollow } from '../game/gps.js';
 
 const $ = (id) => document.getElementById(id);
 const root = $('phone'),
@@ -484,23 +484,12 @@ function renderPlayers(box) {
       render();
     };
     pick(box, row, {
-      enter: () => [() => callPlayer(id), () => openThread(r.name), () => goTo(id)][P.col](),
+      enter: () => [() => callPlayer(id), () => openThread(r.name), () => toggleFollow(id)][P.col](),
       left: side(-1),
       right: side(1),
     });
   }
   box.append(el('p', 'ph-fine', '◀ ▶ puis Entrée : 📞 appeler, 💬 écrire, 📍 y aller'));
-}
-/** GPS vers un joueur (ou arrêt si on le suivait déjà). */
-function goTo(id) {
-  if (gps.follow === id) {
-    clearWaypoint();
-    toast('📍 GPS coupé');
-  } else {
-    followPlayer(id);
-    toast(`📍 GPS vers ${remotes.get(id)?.name}`);
-  }
-  render();
 }
 
 const ACCOUNTS = [
