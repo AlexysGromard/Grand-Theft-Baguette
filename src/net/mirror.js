@@ -16,7 +16,7 @@ import { insideSolid } from '../world/city.js';
 import { readFx } from './fx.js';
 import { CENTS, COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
 import { BOATS } from '../systems/boats.js';
-import { lerpAngle } from './interp.js';
+import { clockOffset, lerpAngle } from './interp.js';
 import { SNAP_HZ, readCarLook, readPedLook, readPickup, readRow } from './snapshot.js';
 
 const DELAY = 130; // retard d'affichage : deux instantanés d'avance pour interpoler malgré la gigue
@@ -26,7 +26,8 @@ const KEEP = 4;
 const cars = new Map(),
   peds = new Map(),
   picks = new Map();
-let offset = Infinity; // horloge locale - horloge du serveur (le plus petit écart vu)
+let offset = Infinity; // horloge locale - horloge du serveur (voir clockOffset)
+let offsetAt = 0;
 let active = false;
 
 /** Repart de zéro (nouvelle session) : le serveur renverra toute la ville autour du joueur. */
@@ -106,7 +107,8 @@ function applySnapshot(m, now) {
     S.market = null; // la Bourse du serveur arrive avec l'instantané
     active = true;
   }
-  offset = Math.min(offset, now - m.t);
+  offset = clockOffset(offset, offsetAt, now, m.t);
+  offsetAt = now;
   if (m.full === true) forgetAbsent(m);
   for (const l of m.nc || []) {
     const v = readCarLook(l);

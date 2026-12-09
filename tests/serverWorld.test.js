@@ -43,7 +43,7 @@ describe('serveur : déplacements envoyés par les navigateurs', { timeout: 30_0
       pl.movedAt -= 25;
       world.moveFromClient(pl, state({ x: pl.x + 25, y: pl.y }));
     }
-    const run = 3.3 * 1.3 * 120; // 2 s de course, marge comprise
+    const run = world.FOOT_MAX * 120; // 2 s de course (sur un bateau qui avance), marge comprise
     expect(pl.x - x0).toBeLessThanOrEqual(run + 1);
     expect(pl.x - x0).toBeGreaterThan(run * 0.5);
   });
@@ -84,12 +84,94 @@ describe('serveur : déplacements envoyés par les navigateurs', { timeout: 30_0
       y0 = car.y;
     // 100 ms à fond : ~6 images, moins de 60 unités
     pl.movedAt = performance.now() - 100;
-    expect(world.moveFromClient(pl, state({ x: x0, y: y0, a: car.a, vx: 1, vy: 0 }))).toBe(null);
+    expect(world.moveFromClient(pl, state({ car: car.model, x: x0, y: y0, a: car.a, vx: 1, vy: 0 }))).toBe(
+      null,
+    );
     expect([car.vx, pl.x]).toEqual([1, x0]);
     pl.movedAt = performance.now() - 100;
-    const fix = world.moveFromClient(pl, state({ x: x0 + 1500, y: y0, a: car.a }));
+    const fix = world.moveFromClient(pl, state({ car: car.model, x: x0 + 1500, y: y0, a: car.a }));
     expect(fix).toMatchObject({ x: x0, y: y0, car: car.id });
     expect(car.x).toBe(x0);
+  });
+
+  it('ignore les messages partis avant de monter ou de descendre de voiture', () => {
+    const { pl, car } = besideParkedCar();
+    const x0 = car.x,
+      a0 = car.a;
+    world.carAction(pl, true);
+    // le navigateur n'a pas encore la réponse : il envoie encore le piéton, à côté et tourné ailleurs
+    pl.movedAt = performance.now() - 66;
+    expect(world.moveFromClient(pl, state({ x: x0 + 15, y: car.y, a: a0 + 1.5 }))).toBe(null);
+    expect([car.x, car.a]).toEqual([x0, a0]);
+    world.carAction(pl, false);
+    const px = pl.x;
+    pl.movedAt = performance.now() - 66;
+    expect(world.moveFromClient(pl, state({ car: car.model, x: x0 + 5, y: car.y }))).toBe(null);
+    expect(pl.x).toBe(px);
+  });
+
+  it('fait descendre un joueur dont le navigateur se croit à pied depuis plus d une seconde', () => {
+    const { pl, car } = besideParkedCar();
+    world.carAction(pl, true);
+    pl.modeAt = performance.now() - 1500;
+    const fix = world.moveFromClient(pl, state({ x: car.x, y: car.y }));
+    expect(pl.car).toBe(null);
+    expect(fix).toEqual({ x: pl.x, y: pl.y });
+  });
+
+  it('ne ramène pas en arrière un joueur dont les messages arrivent groupés (serveur en retard)', () => {
+    const { pl } = besideParkedCar(66);
+    pl.budget = 0;
+    let t = 1000;
+    world.moveFromClient(pl, state({ t, x: pl.x, y: pl.y }));
+    // le serveur a calé 2 s : 30 messages d'une course normale arrivent au même instant
+    pl.movedAt = performance.now() - 2000;
+    for (let i = 0; i < 30; i++) {
+      t += 66.7;
+      expect(world.moveFromClient(pl, state({ t, x: pl.x + 3.3 * 4, y: pl.y }))).toBe(null);
+      pl.movedAt = performance.now();
+    }
+  });
+
+  it('un tricheur qui met du temps de côté ne peut pas le dépenser d un coup pour sauter loin', async () => {
+    const { RIVER } = await import('../src/world/seine.js');
+    // au milieu de la Seine (permise à pied, à cause des bateaux) : rien ne barre la route sur des milliers d'unités
+    const pl = world.addPlayer();
+    pl.x = 3000;
+    pl.y = (RIVER.y0 + RIVER.y1) / 2;
+    pl.movedAt = performance.now();
+    let t = 0;
+    world.moveFromClient(pl, state({ t, x: pl.x, y: pl.y }));
+    // 10 s sans bouger en n'annonçant presque rien, puis des messages qui réclament une seconde chacun
+    for (let i = 0; i < 150; i++) {
+      pl.movedAt -= 66;
+      t += 1;
+      world.moveFromClient(pl, state({ t, x: pl.x, y: pl.y }));
+    }
+    const x0 = pl.x;
+    for (let i = 0; i < 20; i++) {
+      pl.movedAt -= 10;
+      t += 500;
+      world.moveFromClient(pl, state({ t, x: pl.x + 150, y: pl.y }));
+    }
+    // au plus la réserve, plus une seconde rattrapée, l'avance permise et le temps réellement passé
+    const most = world.FOOT_MAX * (30 + (1000 + 250 + 200) / 16.667) + 24;
+    expect(pl.x - x0).toBeLessThanOrEqual(most);
+  });
+
+  it('un tricheur qui avance son horloge ne gagne pas de temps', () => {
+    const { pl } = besideParkedCar(0);
+    pl.budget = 0;
+    const x0 = pl.x;
+    let t = 0;
+    // un message toutes les 25 ms qui en annonce 1000, et avance de 25 unités à chaque fois
+    for (let i = 0; i < 80; i++) {
+      pl.movedAt -= 25;
+      t += 1000;
+      world.moveFromClient(pl, state({ t, x: pl.x + 25, y: pl.y }));
+    }
+    const run = world.FOOT_MAX * 120 + 30 * world.FOOT_MAX + 24; // 2 s de course, plus la réserve
+    expect(pl.x - x0).toBeLessThanOrEqual(run);
   });
 
   it('la voiture d un joueur avance sur sa lancée entre deux messages, sans physique du serveur', async () => {
