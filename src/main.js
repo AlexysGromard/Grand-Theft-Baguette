@@ -18,6 +18,9 @@ import { isOnline, sendState, updRemotes } from './net/client.js';
 import { updMirror } from './net/mirror.js';
 import { predict, readInput, updLocal } from './game/local.js';
 
+// raccourcis de test dans la console (gtb.give()), seulement avec le serveur de dev
+if (import.meta.env.DEV) import('./dev.js');
+
 applyQualitySetting();
 initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
 respawnWorld();
