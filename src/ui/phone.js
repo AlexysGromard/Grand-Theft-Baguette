@@ -1,0 +1,709 @@
+// Téléphone du joueur (flèche du haut) : écran d'accueil et applis, au clavier seulement (la souris reste au
+// jeu). Surcouche DOM qui ne met rien en pause, même en solo : on peut conduire en regardant Wazo. Les achats
+// et virements passent par les actions (act), que le serveur vérifie en ligne.
+import { on } from '../core/events.js';
+import { S, player, posOf, pp } from '../core/state.js';
+import { PI, TAU, angDiff, clamp, fmt, hyp } from '../core/utils.js';
+import { isLaw } from '../entities/peds.js';
+import { act } from '../game/act.js';
+import { isOnline, onlineName, remotes, sendPm } from '../net/client.js';
+import { CHAT_MAX } from '../net/protocol.js';
+import { toast } from '../game/objectives.js';
+import { CONCESSION, costOf, isOwned, shopItems } from '../systems/shops.js';
+import { HOURS_PER_FRAME, clockText } from '../systems/daynight.js';
+import { LDDS_CAP, LIVRET_CAP } from '../systems/market.js';
+import { KMH, UNITS_PER_METER, WORLD } from '../world/layout.js';
+import { RADARS, RADAR_WARN, radarAhead } from '../world/places.js';
+import { PERIPH_LIMIT, ROAD, ringNearest } from '../world/periph.js';
+import { openMap } from './bigmap.js';
+import { CALL, callKey, callPlayer, inCall, renderCall, updCall } from './call.js';
+import { navMap } from './navmap.js';
+import { gps } from '../game/gps.js';
+
+const $ = (id) => document.getElementById(id);
+const root = $('phone'),
+  screen = $('phscreen'),
+  clock = $('phclock');
+
+// sel : appli choisie sur l'accueil ; row : ligne choisie dans l'appli ; rows : ses lignes (rangées au rendu)
+const P = {
+  auto: false,
+  open: false,
+  app: null,
+  sel: 0,
+  row: 0,
+  rows: [],
+  amount: 2, // montant choisi dans la Banque (place dans AMOUNTS)
+  tick: 0,
+  msg: null,
+  confirm: -1,
+  shown: '',
+  thread: null, // pseudo du joueur dont la conversation est ouverte dans Messages
+  col: 0, // dans Joueurs : appeler (0) ou écrire (1)
+  byCall: false, // sorti tout seul pour un appel entrant : il se range à la fin de l'appel
+};
+const COLS = 3; // icônes par rangée sur l'écran d'accueil
+// notifications reçues pendant la partie, pour l'appli Messages (la plus récente en premier)
+const inbox = [],
+  seen = new WeakSet();
+const POLICE_NEAR = 100 * UNITS_PER_METER;
+
+const euros = (v) => fmt(v) + ' €';
+const meters = (d) => {
+  const m = d / UNITS_PER_METER;
+  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+};
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+/**
+ * Ligne qu'on choisit au clavier : `on` donne ce que font Entrée (enter), gauche et droite (left, right).
+ * La ligne choisie porte la classe sel.
+ */
+function pick(box, e, on) {
+  if (P.rows.length === P.row) e.classList.add('sel');
+  P.rows.push(on);
+  box.append(e);
+  return e;
+}
+/** Bandeau de réponse d'une action ({ msg, kind } ou { ok, msg }). */
+function note(box) {
+  if (!P.msg) return;
+  box.append(el('p', 'ph-note ' + (P.msg.kind || ''), P.msg.text));
+}
+
+/* ---------- applis ---------- */
+
+/* Wazo : plan de GPS qui suit le joueur, cap en haut et incliné, redessiné à chaque image (updPhone). Par-dessus,
+   comme sur une appli de navigation : la consigne en haut, le compteur et la limite en bas à gauche, une alerte
+   radar ou police, et sous le plan l'heure d'arrivée. */
+const WZ = {
+  cv: null,
+  turn: null,
+  speed: null,
+  lim: null,
+  zone: null,
+  zoneFill: null,
+  alert: null,
+  eta: null,
+  rot: 0,
+  r: 500,
+};
+const heading = () => (player.car ? player.car.a : player.a);
+const night = () => S.clock < 7 || S.clock >= 20;
+const ROUTE = ['#0062a3', '#0099ff']; // bord et coeur de l'itinéraire, bleu de Waze
+const CITY_LIMIT = 50;
+const AVG_SPEED = 45 / KMH; // vitesse moyenne supposée en ville, pour l'heure d'arrivée (unités par image)
+
+function renderWazo(box) {
+  const map = el('div', 'ph-map');
+  WZ.cv = el('canvas');
+  WZ.turn = el('div', 'wz-turn hidden');
+  WZ.alert = el('div', 'wz-alert hidden');
+  // limitation au-dessus de la vitesse, en bas à gauche ; la barre de la zone de contrôle longe le bord gauche
+  const corner = el('div', 'wz-corner');
+  WZ.speed = el('div', 'wz-speed');
+  WZ.lim = el('div', 'wz-lim');
+  corner.append(WZ.lim, WZ.speed);
+  WZ.zone = el('div', 'wz-zone hidden');
+  WZ.zoneFill = el('div', 'wz-zone-fill');
+  WZ.zone.append(WZ.zoneFill);
+  map.append(WZ.cv, WZ.turn, WZ.alert, WZ.zone, corner);
+  WZ.eta = el('div', 'wz-eta');
+  WZ.rot = -(heading() + PI / 2);
+  box.append(map, WZ.eta);
+  wazoInfo();
+  drawWazo();
+}
+
+/**
+ * Limitation affichée : celle du radar dans une zone de contrôle, celle du périph dessus, 50 ailleurs (le jeu
+ * n'a pas de limitation par rue). Un pic de pollution les abaisse toutes.
+ */
+function speedLimit(me, ahead) {
+  const base = ahead ? ahead.r.lim : ringNearest(me.x, me.y).d < ROAD ? PERIPH_LIMIT : CITY_LIMIT;
+  return base + (S.event?.radar || 0);
+}
+
+/** Police la plus proche (voiture ou agent), en unités, ou Infinity. */
+function nearestCop(me) {
+  let d = Infinity;
+  for (const c of S.cars) if (c.cop && !c.wreck) d = Math.min(d, hyp(c.x - me.x, c.y - me.y));
+  for (const p of S.peds) if (isLaw(p) && p.state !== 'dead') d = Math.min(d, hyp(p.x - me.x, p.y - me.y));
+  return d;
+}
+
+/** Textes de Wazo : compteur, limite, alerte, consigne et arrivée (quelques fois par seconde). */
+function wazoInfo() {
+  const c = player.car,
+    me = posOf(player),
+    ahead = c && radarAhead(c.x, c.y, c.a),
+    lim = speedLimit(me, ahead),
+    kmh = c ? Math.round(Math.abs(c.fwd) * KMH) : 0,
+    fast = !!c && kmh > lim;
+  WZ.speed.replaceChildren(el('b', '', c ? String(kmh) : '🚶'), el('small', '', c ? 'km/h' : 'à pied'));
+  WZ.speed.classList.toggle('bad', fast);
+  WZ.lim.classList.toggle('hidden', !c);
+  WZ.lim.textContent = lim;
+  // zone de contrôle : la barre se remplit jusqu'au radar, rouge si on roule trop vite
+  WZ.zone.classList.toggle('hidden', !ahead);
+  if (ahead) {
+    WZ.zoneFill.style.height = `${Math.round((1 - ahead.d / RADAR_WARN) * 100)}%`;
+    WZ.zone.classList.toggle('bad', fast);
+  }
+  // une alerte à la fois : la zone de contrôle d'abord, sinon la police proche
+  const cop = nearestCop(me);
+  let alert = null;
+  if (ahead) alert = ['📷', 'Zone de contrôle', meters(ahead.d), 'radar'];
+  else if (cop < POLICE_NEAR * 3) alert = ['👮', 'Police signalée', meters(cop), 'police'];
+  WZ.alert.classList.toggle('hidden', !alert);
+  if (alert) {
+    WZ.alert.className = 'wz-alert ' + alert[3];
+    WZ.alert.replaceChildren(el('span', 'wz-pin', alert[0]), el('b', '', alert[1]), el('span', '', alert[2]));
+  }
+  // consigne et heure d'arrivée
+  const t = gps.route && gps.turn;
+  WZ.turn.classList.toggle('hidden', !t);
+  if (t) {
+    const arrow = t.dir === 'droite' ? '↱' : t.dir === 'gauche' ? '↰' : '🏁',
+      say = t.dir === 'droite' ? 'Tourne à droite' : t.dir === 'gauche' ? 'Tourne à gauche' : 'Arrivée';
+    WZ.turn.replaceChildren(el('span', 'wz-arrow', arrow), el('b', '', meters(t.dist)), el('span', '', say));
+  }
+  if (gps.route) {
+    const pts = [pp(), ...gps.route.road, gps.route.to];
+    let d = 0;
+    for (let i = 1; i < pts.length; i++) d += hyp(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    const hours = (d / AVG_SPEED) * HOURS_PER_FRAME;
+    WZ.eta.replaceChildren(
+      el('b', '', clockText(S.clock + hours)),
+      el('span', '', `${Math.max(1, Math.round(hours * 60))} min`),
+      el('span', '', meters(d)),
+    );
+  } else WZ.eta.replaceChildren(el('b', '', clockText(S.clock)));
+  if (player.wanted > 0) WZ.eta.append(el('span', 'wz-stars', '★'.repeat(player.wanted)));
+}
+
+/** Épingle d'appli de navigation : une bulle ronde à pointe, l'emoji dedans, la pointe sur le lieu. */
+function pin(g, x, y, emoji, bg, dpr) {
+  const r = 12 * dpr,
+    cy = y - r - 6 * dpr;
+  g.fillStyle = bg;
+  g.strokeStyle = '#fff';
+  g.lineWidth = 2.5 * dpr;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.lineTo(x - r * 0.55, cy + r * 0.7);
+  g.arc(x, cy, r, PI * 0.75, PI * 0.25);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#000';
+  g.fillText(emoji, x, cy + dpr);
+}
+
+function drawWazo() {
+  const cv = WZ.cv;
+  if (!cv?.isConnected) return;
+  // densité plafonnée : le plan est grand et le lointain, écrasé par l'inclinaison, n'a pas besoin de détail
+  const dpr = Math.min(devicePixelRatio || 1, 1.5),
+    w = Math.round(cv.clientWidth * dpr),
+    h = Math.round(cv.clientHeight * dpr);
+  if (!w || !h) return;
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w;
+    cv.height = h;
+  }
+  const g = cv.getContext('2d'),
+    P = pp(),
+    car = player.car,
+    a = heading(),
+    dark = night();
+  WZ.rot += angDiff(WZ.rot, -(a + PI / 2)) * 0.1;
+  const range = car ? 650 + clamp(Math.abs(car.fwd) / 7, 0, 1) * 600 : 500; // dézoom avec la vitesse
+  WZ.r += (range - WZ.r) * 0.05;
+  const k = w / 2 / WZ.r,
+    cx = w / 2,
+    cy = h * 0.86, // le joueur en bas de l'écran (le plan dépasse en haut) : on voit surtout ce qui arrive
+    cos = Math.cos(WZ.rot),
+    sin = Math.sin(WZ.rot);
+  const at = (x, y) => {
+    const dx = (x - P.x) * k,
+      dy = (y - P.y) * k;
+    return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
+  };
+  const seen = (x, y) => x > -30 && x < w + 30 && y > -30 && y < h + 30;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = dark ? '#1b202a' : '#e8e9eb';
+  g.fillRect(0, 0, w, h);
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(WZ.rot);
+  g.scale(k, k);
+  g.translate(-P.x, -P.y);
+  g.drawImage(navMap(dark), 0, 0, WORLD, WORLD);
+  if (gps.route) {
+    const pts = [P, ...gps.route.road, gps.route.to];
+    g.lineJoin = g.lineCap = 'round';
+    ROUTE.forEach((col, i) => {
+      g.strokeStyle = col;
+      g.lineWidth = ((i ? 7 : 11) * dpr) / k;
+      g.beginPath();
+      pts.forEach((p, n) => (n ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+      g.stroke();
+    });
+  }
+  g.restore();
+  // autres joueurs, puis épingles radar et police, toujours droites
+  for (const r of remotes.values())
+    if (r.view) {
+      const [x, y] = at(r.view.x, r.view.y);
+      g.fillStyle = r.color;
+      g.strokeStyle = '#fff';
+      g.lineWidth = 2 * dpr;
+      g.beginPath();
+      g.arc(x, y, 6 * dpr, 0, TAU);
+      g.fill();
+      g.stroke();
+    }
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `${13 * dpr}px system-ui`;
+  for (const r of RADARS) {
+    const [x, y] = at(r.x, r.y);
+    if (seen(x, y)) pin(g, x, y, '📷', '#ff9f1c', dpr);
+  }
+  for (const c of S.cars)
+    if (c.cop && !c.wreck) {
+      const [x, y] = at(c.x, c.y);
+      if (seen(x, y)) pin(g, x, y, '👮', '#3d8bff', dpr);
+    }
+  // le joueur : une flèche bleue cerclée de blanc
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(a + WZ.rot + PI / 2);
+  g.fillStyle = '#0099ff';
+  g.strokeStyle = '#fff';
+  g.lineWidth = 3 * dpr;
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(0, -12 * dpr);
+  g.lineTo(9 * dpr, 9 * dpr);
+  g.lineTo(0, 4 * dpr);
+  g.lineTo(-9 * dpr, 9 * dpr);
+  g.closePath();
+  g.stroke();
+  g.fill();
+  g.restore();
+}
+
+/* Messages : les conversations avec les autres joueurs (rangées par pseudo, qui reste unique dans la partie et
+   survit à une reconnexion), puis les notifications du jeu. */
+const chats = new Map(); // pseudo -> { msgs: [{ me, text, at, wait, fail }], unread }
+const chatOf = (name) => {
+  if (!chats.has(name)) chats.set(name, { msgs: [], unread: 0 });
+  return chats.get(name);
+};
+const remoteNamed = (name) => [...remotes].find(([, r]) => r.name === name)?.[0];
+const unread = () => [...chats.values()].reduce((n, c) => n + c.unread, 0);
+const chatInput = el('input', 'ph-input');
+chatInput.type = 'text';
+chatInput.maxLength = CHAT_MAX;
+chatInput.placeholder = 'Message';
+chatInput.autocomplete = 'off';
+chatInput.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.code === 'Escape') {
+    e.preventDefault();
+    phoneBack();
+  } else if (e.code === 'Enter') {
+    e.preventDefault();
+    const id = remoteNamed(P.thread),
+      text = id && sendPm(id, chatInput.value);
+    if (!text) return;
+    chatOf(P.thread).msgs.push({ me: true, text, at: clockText(S.clock), wait: id });
+    chatInput.value = '';
+    render();
+  }
+});
+
+function openThread(name) {
+  P.app = APPS.find((a) => a.id === 'messages');
+  P.thread = name;
+  chatOf(name).unread = 0;
+  render();
+}
+function renderThread(box) {
+  const c = chatOf(P.thread);
+  c.unread = 0;
+  const list = el('div', 'ph-chat');
+  if (!c.msgs.length) list.append(el('p', 'ph-fine', `Dis bonjour à ${P.thread}.`));
+  for (const m of c.msgs) {
+    const b = el('div', 'ph-msg' + (m.me ? ' me' : '') + (m.fail ? ' fail' : ''));
+    b.append(el('span', '', m.text), el('span', 'ph-time', m.fail ? 'Non distribué' : m.at));
+    list.append(b);
+  }
+  box.append(list);
+  if (remoteNamed(P.thread)) {
+    box.append(chatInput);
+    chatInput.focus({ preventScroll: true });
+  } else box.append(el('p', 'ph-fine', `${P.thread} n'est plus en ligne.`));
+  list.lastElementChild?.scrollIntoView({ block: 'nearest' });
+}
+function renderMessages(box) {
+  if (P.thread) return renderThread(box);
+  if (isOnline()) {
+    const names = new Set([...remotes.values()].map((r) => r.name));
+    for (const n of chats.keys()) names.add(n);
+    const last = (n) => chats.get(n)?.msgs.length || 0;
+    const sorted = [...names].sort(
+      (a, b) => (chats.get(b)?.unread || 0) - (chats.get(a)?.unread || 0) || last(b) - last(a),
+    );
+    if (!sorted.length) box.append(el('p', 'ph-fine', "Personne d'autre en ligne pour l'instant."));
+    for (const n of sorted) {
+      const c = chats.get(n),
+        m = c?.msgs.at(-1),
+        row = el('div', 'ph-item ph-conv' + (remoteNamed(n) ? '' : ' off')),
+        info = el('div', 'ph-carinfo');
+      info.append(
+        el('span', 'ph-name', n),
+        el('span', 'ph-fine', m ? (m.me ? 'Toi : ' : '') + m.text : 'Nouveau message'),
+      );
+      row.append(info);
+      if (c?.unread) row.append(el('span', 'ph-badge', String(c.unread)));
+      pick(box, row, { enter: () => openThread(n) });
+    }
+  }
+  if (!inbox.length) {
+    if (!isOnline()) box.append(el('p', 'ph-fine', "Aucun message. Même ta mère ne t'écrit plus."));
+    return;
+  }
+  box.append(el('div', 'ph-sub', 'Notifications'));
+  for (const m of inbox) {
+    const b = el('div', 'ph-bubble');
+    b.append(el('span', 'ph-time', m.at), el('span', '', m.s));
+    box.append(b);
+  }
+}
+on('pm', ({ from, text }) => {
+  const c = chatOf(from),
+    reading = P.open && P.thread === from;
+  c.msgs.push({ me: false, text, at: clockText(S.clock) });
+  if (c.msgs.length > 60) c.msgs.shift();
+  if (!reading) {
+    c.unread++;
+    toast(`💬 ${from} : ${text}`);
+    seen.add(player.toasts.at(-1)); // déjà dans la conversation : pas en double dans les notifications
+  }
+  if (P.open && (P.app?.id === 'messages' || !P.app)) render();
+});
+on('pmSent', ({ to, ok }) => {
+  // le premier message encore en route vers ce joueur (les accusés reviennent dans l'ordre d'envoi)
+  for (const [name, c] of chats) {
+    const m = c.msgs.find((x) => x.wait === to);
+    if (!m) continue;
+    m.wait = false;
+    m.fail = !ok;
+    if (P.open && P.thread === name && !ok) render();
+    return;
+  }
+});
+
+function renderPlayers(box) {
+  if (!isOnline()) {
+    box.append(el('p', 'ph-fine', 'Tu joues en solo. Passe en ligne pour voir les autres joueurs.'));
+    return;
+  }
+  const me = posOf(player),
+    list = [...remotes.values()];
+  box.append(el('div', 'ph-sub', `${list.length + 1} joueur${list.length ? 's' : ''} en ligne`));
+  const mine = el('div', 'ph-item');
+  mine.append(el('span', 'ph-name', `${onlineName()} (toi)`));
+  box.append(mine);
+  for (const r of list) {
+    const row = el('div', 'ph-item'),
+      dot = el('span', 'ph-dot'),
+      sel = P.rows.length === P.row;
+    dot.style.background = r.color;
+    const act = (icon, i) => el('span', 'ph-act2' + (sel && P.col === i ? ' on' : ''), icon);
+    row.append(
+      dot,
+      el('span', 'ph-name', r.name),
+      el('span', 'ph-val', r.view ? meters(hyp(r.view.x - me.x, r.view.y - me.y)) : '...'),
+      act('📞', 0),
+      act('💬', 1),
+    );
+    const side = (c) => () => {
+      P.col = c;
+      render();
+    };
+    pick(box, row, {
+      enter: () => (P.col ? openThread(r.name) : callPlayer(r.id)),
+      left: side(0),
+      right: side(1),
+    });
+  }
+}
+
+const ACCOUNTS = [
+  ['livret', 'Livret A', LIVRET_CAP],
+  ['ldds', 'LDDS', LDDS_CAP],
+];
+const AMOUNTS = [100, 500, 1000, 5000, 10000, 50000, 0]; // 0 : tout ce qu'il y a sur le compte de départ
+const bankState = () => JSON.stringify([player.money, player.bank, player.livret, player.ldds]);
+function renderBank(box) {
+  P.shown = bankState();
+  const line = (name, v, cap) => {
+    const row = el('div', 'ph-item');
+    row.append(el('span', 'ph-name', name), el('span', 'ph-val', euros(v) + (cap ? ` / ${fmt(cap)}` : '')));
+    box.append(row);
+  };
+  line('💳 Compte courant', player.bank);
+  for (const [k, name, cap] of ACCOUNTS) line('🇫🇷 ' + name, player[k], cap);
+  line('💶 Liquide', player.money);
+  const amount = AMOUNTS[P.amount];
+  const step = (d) => () => {
+    P.amount = Math.max(0, Math.min(AMOUNTS.length - 1, P.amount + d));
+    render();
+  };
+  const sum = el('div', 'ph-item ph-amount');
+  sum.append(el('span', '', '◀'), el('b', '', amount ? euros(amount) : 'Tout'), el('span', '', '▶'));
+  pick(box, sum, { left: step(-1), right: step(1) });
+  const move = (from, to) => async () => {
+    const v = amount || Math.floor(player[from]);
+    if (!(v > 0)) {
+      P.msg = { text: 'Rien à virer.', kind: 'lose' };
+      return render();
+    }
+    const r = await act('bank', { op: 'move', from, to, v });
+    P.msg = { text: r?.msg || 'La banque ne répond pas.', kind: r?.kind || 'lose' };
+    render();
+  };
+  for (const [k, name] of ACCOUNTS) {
+    pick(box, el('div', 'ph-item ph-act', `Compte → ${name}`), { enter: move('bank', k) });
+    pick(box, el('div', 'ph-item ph-act', `${name} → Compte`), { enter: move(k, 'bank') });
+  }
+  note(box);
+  box.append(el('p', 'ph-fine', 'Espèces, Bourse et crédits : au guichet.'));
+}
+
+function renderCars(box) {
+  box.append(el('div', 'ph-sub', 'Livraison devant la concession, à Neuilly'));
+  note(box);
+  shopItems(player, 'concession').forEach((it, i) => {
+    if (!it.ownCar) return;
+    const row = el('div', 'ph-car'),
+      price = costOf(it, CONCESSION.kind).ttc,
+      owned = isOwned(it, player),
+      sure = P.confirm === i,
+      info = el('div', 'ph-carinfo');
+    info.append(el('span', 'ph-name', it.l), el('span', 'ph-fine', `${it.tab} · ${it.d}`));
+    row.append(
+      info,
+      el(
+        'span',
+        'ph-val' + (sure ? ' ph-sure' : ''),
+        owned ? '✔ À toi' : sure ? `Acheter ${euros(price)} ?` : euros(price),
+      ),
+    );
+    pick(box, row, {
+      enter: async () => {
+        if (owned) return;
+        if (!sure) {
+          P.confirm = i;
+          return render();
+        }
+        P.confirm = -1;
+        const r = await act('phoneCar', { i, l: it.l });
+        P.msg = r?.ok ? { text: r.msg, kind: 'win' } : { text: r?.msg || 'Achat refusé.', kind: 'lose' };
+        P.row = 0;
+        render();
+      },
+    });
+  });
+}
+
+const APPS = [
+  { id: 'wazo', name: 'Wazo', icon: '🐦', bg: '#33ccff', render: renderWazo },
+  { id: 'messages', name: 'Messages', icon: '💬', bg: '#2fb350', render: renderMessages, live: true },
+  { id: 'plans', name: 'Plans', icon: '🗺️', bg: '#e9e4d8', run: () => (closePhone(), openMap()) },
+  { id: 'joueurs', name: 'Joueurs', icon: '👥', bg: '#5a55d6', render: renderPlayers, live: true },
+  { id: 'banque', name: 'Banque', icon: '🏦', bg: '#000091', render: renderBank },
+  { id: 'auto', name: 'Concession', icon: '🏎️', bg: '#1b1b1b', render: renderCars },
+];
+
+/* ---------- écran ---------- */
+
+function renderHome() {
+  const grid = el('div', 'ph-apps');
+  APPS.forEach((a, i) => {
+    const b = el('div', 'ph-app' + (i === P.sel ? ' sel' : ''));
+    const ic = el('span', 'ph-icon', a.icon);
+    ic.style.background = a.bg;
+    const n = a.id === 'messages' ? unread() : 0;
+    if (n) ic.append(el('span', 'ph-badge', String(n)));
+    b.append(ic, el('span', 'ph-label', a.name));
+    grid.append(b);
+  });
+  screen.append(grid);
+}
+function render() {
+  screen.replaceChildren();
+  P.rows = [];
+  // un appel passe par-dessus toutes les applis
+  if (inCall()) {
+    screen.className = '';
+    const box = el('div', 'ph-body');
+    screen.append(box);
+    return renderCall(box, el);
+  }
+  const a = P.app;
+  // Wazo prend tout l'écran, comme une appli de navigation
+  screen.className = a?.id === 'wazo' ? 'full' : '';
+  if (!a) return renderHome();
+  const box = el('div', 'ph-body');
+  if (a.id !== 'wazo')
+    screen.append(el('div', 'ph-title', P.thread ? `💬 ${P.thread}` : `${a.icon} ${a.name}`));
+  screen.append(box);
+  a.render(box);
+  screen.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+}
+function openApp(a) {
+  if (a.run) return a.run();
+  P.app = a;
+  P.thread = null;
+  P.msg = null;
+  P.confirm = -1;
+  P.row = 0;
+  render();
+}
+function goHome() {
+  P.app = null;
+  P.thread = null;
+  render();
+}
+
+function openPhone() {
+  if (!S.running || S.over || S.shop || S.mapOpen) return;
+  // il se rallume sur la dernière appli : Wazo reste à portée d'une touche en voiture
+  P.open = true;
+  P.msg = null;
+  P.confirm = -1;
+  root.classList.remove('hidden');
+  render();
+}
+function closePhone() {
+  chatInput.blur();
+  P.open = false;
+  P.byCall = false;
+  P.auto = false;
+  root.classList.add('hidden');
+}
+const phoneOpen = () => P.open;
+/**
+ * Échap ou Retour arrière : de l'appli à l'accueil, puis on range le téléphone. Quand la souris est capturée,
+ * Échap arrive à la fois en touche et en perte de capture : un seul retour par appui.
+ */
+let backAt = -Infinity;
+function phoneBack(unlocked = false) {
+  const now = performance.now();
+  if (now - backAt < 250) return;
+  backAt = now;
+  // pendant un appel, Échap range le téléphone sans raccrocher ; la souris libérée (fenêtre du micro) ne
+  // range rien
+  if (inCall()) {
+    if (!unlocked) closePhone();
+  } else if (P.thread) {
+    chatInput.blur();
+    P.thread = null;
+    render();
+  } else if (P.app) goHome();
+  else closePhone();
+}
+// mode voiture : en montant en voiture, le téléphone se pose sur Wazo ; il se range en descendant s'il
+// s'était ouvert tout seul (le joueur qui l'a fermé en route ne le revoit qu'à la voiture suivante)
+on('vehicleChange', (pl) => {
+  if (pl !== player) return;
+  if (player.car) {
+    if (P.open) return;
+    P.app = APPS[0];
+    P.thread = null;
+    openPhone();
+    P.auto = P.open;
+  } else if (P.auto) closePhone();
+});
+/**
+ * Touche du clavier, téléphone sorti. Accueil : les flèches choisissent l'appli, Entrée l'ouvre, Retour
+ * arrière (ou Échap) range le téléphone. Dans une appli : haut et bas choisissent la ligne (ou font défiler), gauche et
+ * droite changent sa valeur, Entrée la valide, Retour arrière revient à l'accueil. Renvoie true si la touche
+ * a servi.
+ */
+function phoneKey(code) {
+  if (inCall()) return callKey(code);
+  if (!P.app) {
+    const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS }[code];
+    if (move) {
+      const n = P.sel + move;
+      if (n >= 0 && n < APPS.length) P.sel = n;
+      render();
+    } else if (code === 'Enter') openApp(APPS[P.sel]);
+    else if (code === 'Backspace') phoneBack();
+    else return false;
+    return true;
+  }
+  const row = P.rows[P.row];
+  if (code === 'Backspace') phoneBack();
+  else if (code === 'ArrowUp' || code === 'ArrowDown') {
+    const d = code === 'ArrowUp' ? -1 : 1;
+    if (P.rows.length) {
+      P.row = Math.max(0, Math.min(P.rows.length - 1, P.row + d));
+      P.confirm = -1;
+      render();
+    } else screen.scrollTop += d * 60;
+  } else if (code === 'ArrowLeft') row?.left?.();
+  else if (code === 'ArrowRight') row?.right?.();
+  else if (code === 'Enter') {
+    if (P.thread)
+      render(); // la saisie a perdu la main (clic) : on la lui rend
+    else row?.enter?.();
+  } else return false;
+  return true;
+}
+
+/** À chaque image : relève les notifications, range le téléphone si la partie s'arrête, rafraîchit l'appli. */
+function updPhone() {
+  updCall();
+  for (const t of player.toasts)
+    if (!seen.has(t)) {
+      seen.add(t);
+      inbox.unshift({ s: t.s, at: clockText(S.clock) });
+      if (inbox.length > 40) inbox.pop();
+    }
+  if (!P.open) return;
+  if (!S.running || S.over || S.shop || S.paused) return closePhone();
+  const wazo = P.app?.id === 'wazo' && !inCall();
+  if (wazo) drawWazo();
+  if (++P.tick % 12) return;
+  clock.textContent = clockText(S.clock);
+  if (inCall()) render();
+  else if (wazo) wazoInfo();
+  else if (P.app?.live && !P.thread) render();
+}
+// argent changé (achat, virement, ou instantané du serveur) : la banque ouverte suit
+on('personal', () => {
+  if (P.open && P.app?.id === 'banque' && bankState() !== P.shown) render();
+});
+// appel qui commence ou qui finit : le téléphone sort tout seul pour un appel entrant, et se range après
+on('phoneCall', (kind) => {
+  if (kind === 'ring' && !P.open) {
+    openPhone();
+    P.byCall = P.open;
+    if (!P.open) toast(`📞 ${CALL.name} t'appelle`);
+  } else if (!inCall() && P.byCall) {
+    P.byCall = false;
+    closePhone();
+  } else if (P.open) render();
+});
+export { closePhone, openPhone, phoneBack, phoneKey, phoneOpen, updPhone };

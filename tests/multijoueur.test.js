@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Track } from '../src/net/interp.js';
-import { playerName, sanitizeState, uniqueName } from '../src/net/protocol.js';
+import { CHAT_MAX, playerName, readChat, sanitizeState, uniqueName } from '../src/net/protocol.js';
 import { sanitizeName } from '../src/game/saveFormat.js';
 import { WORLD } from '../src/world/layout.js';
 import { originAllowed, parseOrigins } from '../server/origin.js';
@@ -130,5 +130,18 @@ describe('origines autorisées sur le serveur', () => {
     expect(originAllowed('https://gtb.fr.pirate.example', ok)).toBe(false);
     expect(originAllowed(undefined, ok)).toBe(true);
     expect(originAllowed('https://pirate.example', null)).toBe(true); // développement
+  });
+});
+
+describe('messages entre joueurs (#125)', () => {
+  it('nettoie le texte et refuse le vide ou le trop long', () => {
+    expect(readChat('  salut   toi ')).toBe('salut toi');
+    expect(readChat('a\nb‮c\u0007')).toBe('a b c');
+    expect(readChat('   ')).toBe(null);
+    expect(readChat(42)).toBe(null);
+    expect(readChat({ text: 'x' })).toBe(null);
+    expect(readChat('é'.repeat(CHAT_MAX))).toBe('é'.repeat(CHAT_MAX));
+    expect(readChat('x'.repeat(CHAT_MAX + 1))).toBe(null);
+    expect(readChat('🥖'.repeat(CHAT_MAX))).toBe('🥖'.repeat(CHAT_MAX)); // un emoji compte pour un
   });
 });

@@ -90,7 +90,30 @@ const readArg = (v) => readPlain(v, 2, 80, 16);
 /** Réponse du serveur à une action. */
 const readAnswer = (v) => readPlain(v, 4, 600, 64);
 
+const CHAT_MAX = 140;
+// caractères de contrôle et d'inversion de sens d'écriture : ils servent à maquiller un message
+// eslint-disable-next-line no-control-regex
+const CHAT_BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g;
+/** Texte d'un message entre joueurs, ou null s'il est vide ou trop long. */
+function readChat(v) {
+  if (typeof v !== 'string' || v.length > CHAT_MAX * 4) return null;
+  const s = v.replace(CHAT_BAD, ' ').replace(/\s+/g, ' ').trim();
+  return s && Array.from(s).length <= CHAT_MAX ? s : null;
+}
+
+// voix d'un appel : des paquets Opus de 20 ms, envoyés par trois (moins de messages par seconde)
+const VOICE_BATCH = 3;
+const VOICE_PACKET_MAX = 400; // octets : bien plus qu'un paquet Opus de 20 ms à 24 kbit/s (~60)
+/** Paquets de voix reçus du réseau, ou null s'ils n'en ont pas la forme. */
+function readVoice(v) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > VOICE_BATCH * 2) return null;
+  return v.every((p) => p instanceof Uint8Array && p.length > 0 && p.length <= VOICE_PACKET_MAX) ? v : null;
+}
+const CALL_OPS = ['ring', 'accept', 'end', 'busy', 'gone', 'missed'];
+
 export {
+  CALL_OPS,
+  CHAT_MAX,
   INTERP_DELAY,
   MAX_PLAYERS,
   ROOM,
@@ -98,6 +121,9 @@ export {
   playerName,
   readAnswer,
   readArg,
+  readChat,
+  readVoice,
   sanitizeState,
   uniqueName,
+  VOICE_BATCH,
 };

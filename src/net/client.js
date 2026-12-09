@@ -7,7 +7,7 @@ import { toast } from '../game/objectives.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
 import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
-import { readAnswer } from './protocol.js';
+import { CALL_OPS, readAnswer, readChat, readVoice } from './protocol.js';
 
 // couleurs de maillot des autres joueurs (le joueur local garde sa marinière)
 const PALETTE = [
@@ -104,6 +104,7 @@ function addRemote(p, id, cb) {
 
 let sdk = null; // client Colyseus, chargé à la demande : le solo n'a pas à le télécharger
 let myName = '';
+const onlineName = () => myName;
 let onlineMode = false; // partie en ligne choisie, même pendant une reconnexion
 let leaving = false;
 let rejoining = false; // une seule boucle de retour à la fois : jamais deux sessions pour un onglet
@@ -166,6 +167,25 @@ async function connect(token) {
     const resolve = pending.get(m.id);
     pending.delete(m.id);
     resolve(readAnswer(m.r));
+  });
+  // message privé d'un autre joueur, et accusé de réception des nôtres (ok : false si refusé ou parti)
+  r.onMessage('pm', (m) => {
+    const text = readChat(m?.text);
+    if (!text || typeof m.id !== 'string' || typeof m.from !== 'string' || m.from.length > 40) return;
+    emit('pm', { id: m.id, from: m.from, text });
+  });
+  // appel audio (signalisation) et voix de l'autre pendant l'appel
+  r.onMessage('call', (m) => {
+    if (!m || typeof m.id !== 'string' || !CALL_OPS.includes(m.op)) return;
+    const from = typeof m.from === 'string' && m.from.length <= 40 ? m.from : '';
+    emit('call', { id: m.id, op: m.op, from });
+  });
+  r.onMessage('v', (m) => {
+    const frames = readVoice(m);
+    if (frames) voiceSink?.(frames);
+  });
+  r.onMessage('pmr', (m) => {
+    if (m && typeof m.to === 'string') emit('pmSent', { to: m.to, ok: m.ok === true });
   });
   // le serveur a refusé notre position (trop loin, dans un mur) : on reprend la sienne
   r.onMessage('pos', (m) => {
@@ -313,6 +333,25 @@ function requestCar() {
   room.send('f', player.car ? 0 : 1);
 }
 
+/** Envoie un message privé au joueur `to` (son identifiant de session). Renvoie le texte envoyé, ou null. */
+function sendPm(to, text) {
+  const t = readChat(text);
+  if (!t || !room?.connection.isOpen || !remotes.has(to)) return null;
+  room.send('pm', { to, text: t });
+  return t;
+}
+
+let voiceSink = null;
+/** Qui joue la voix reçue (net/voice.js), sans que ce module dépende de l'audio. */
+const onVoice = (fn) => (voiceSink = fn);
+/** Signalisation d'appel : ring (vers `to`), accept ou end. */
+function sendCall(op, to) {
+  if (room?.connection.isOpen) room.send('call', { op, to });
+}
+function sendVoice(frames) {
+  if (room?.connection.isOpen) room.send('v', frames);
+}
+
 /**
  * Achat de l'article `i` (avec son libellé `l`) de la boutique ouverte : le serveur vérifie qu'on est à sa
  * porte, que l'article est bien celui-là et qu'on peut payer.
@@ -447,12 +486,17 @@ export {
   joinOnline,
   killFeed,
   nearRemoteDriver,
+  onVoice,
+  onlineName,
   remoteBodies,
   remoteCars,
   remotes,
   requestAction,
   requestBuy,
   requestCar,
+  sendCall,
+  sendPm,
   sendState,
+  sendVoice,
   updRemotes,
 };

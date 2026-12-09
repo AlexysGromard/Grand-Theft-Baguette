@@ -908,3 +908,553 @@ button.danger:hover {
 .bank .bo.down {
   color: #ff6b6b;
 }
+
+/* ---------- téléphone (touche N) ---------- */
+/* en bas à droite, par-dessus le compteur (Wazo donne la vitesse) ; le reste de l'écran laisse passer les clics */
+#phone {
+  position: fixed;
+  right: 24px;
+  bottom: 18px;
+  z-index: 4;
+  pointer-events: none;
+}
+.ph-frame {
+  width: 290px;
+  height: min(560px, 72vh);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(170deg, #1d2a5c 0%, #0f1530 55%, #3a1420 100%);
+  border: 10px solid #0b0c10;
+  border-radius: 44px;
+  box-shadow:
+    0 0 0 2px #3a3d48,
+    0 30px 70px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  animation: ph-up 0.18s ease-out;
+}
+@keyframes ph-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+.ph-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ph-island {
+  width: 78px;
+  height: 22px;
+  border-radius: 12px;
+  background: #000;
+}
+/* on défile au clavier : pas de barre de défilement */
+#phscreen {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 8px 14px 12px;
+}
+#phscreen::-webkit-scrollbar {
+  display: none;
+}
+#phscreen.full {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+#phscreen.full .ph-body {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+}
+.ph-apps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px 8px;
+  padding-top: 18px;
+}
+.ph-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  color: #fff;
+  padding: 0;
+}
+.ph-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  font-size: 30px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: transform 0.1s;
+}
+.ph-app:hover .ph-icon,
+.ph-app.sel .ph-icon {
+  transform: scale(1.08);
+}
+.ph-app.sel .ph-icon {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.ph-label {
+  font-size: 12px;
+}
+.ph-title {
+  font-weight: 700;
+  font-size: 16px;
+  margin: 2px 0 10px;
+}
+/* ligne choisie au clavier */
+.ph-item.sel,
+.ph-car.sel {
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: inset 3px 0 0 #33ccff;
+}
+.ph-amount {
+  justify-content: space-between;
+}
+.ph-amount b {
+  font-size: 16px;
+}
+.ph-act {
+  font-weight: 600;
+}
+.ph-sure {
+  color: #2fdc63;
+  font-weight: 800;
+}
+.ph-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ph-speed {
+  font:
+    64px/1 Anton,
+    system-ui,
+    sans-serif;
+  text-align: center;
+  margin-top: 6px;
+}
+.ph-sub {
+  text-align: center;
+  color: #b7bccb;
+  font-size: 12px;
+}
+.ph-row,
+.ph-item,
+.ph-car,
+.ph-bubble {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 9px 11px;
+  font-size: 13px;
+}
+.ph-alert {
+  background: #e0a800;
+  color: #111;
+  border-radius: 12px;
+  padding: 10px 11px;
+  font-weight: 800;
+  text-align: center;
+}
+.ph-alert.bad {
+  background: #ef4135;
+  color: #fff;
+}
+.ph-item,
+.ph-car {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ph-name {
+  flex: 1;
+  font-weight: 600;
+}
+.ph-val {
+  color: #cfd4e2;
+  font-variant-numeric: tabular-nums;
+}
+.ph-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.ph-carinfo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ph-fine {
+  color: #9aa0b3;
+  font-size: 11px;
+  margin: 0;
+}
+.ph-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ph-time {
+  color: #9aa0b3;
+  font-size: 10px;
+}
+.ph-input {
+  font: inherit;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #444a5c;
+  background: #0d0f16;
+  color: #fff;
+}
+.ph-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ph-btn {
+  background: #2d3350;
+  border: 0;
+  color: #fff;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ph-btn:hover {
+  background: #3d4570;
+}
+.ph-btn.ok {
+  background: #2fb350;
+}
+.ph-note {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.ph-note.win {
+  background: rgba(47, 179, 80, 0.3);
+}
+.ph-note.lose {
+  background: rgba(239, 65, 53, 0.3);
+}
+
+/* Wazo : plan incliné, plus large que son cadre pour que l'inclinaison ne découvre pas les coins ; par-dessus,
+   consigne, alerte, compteur et limite comme sur une appli de navigation */
+.ph-map {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #e8e8e8;
+}
+/* hors du flux : sinon le cadre grandit avec le plan, qui grandit avec le cadre... Le plan dépasse
+   largement en haut et sur les côtés : incliné, son haut recule et ne doit pas découvrir le fond */
+.ph-map canvas {
+  position: absolute;
+  left: -45%;
+  top: -100%;
+  width: 190%;
+  height: 200%;
+  transform: perspective(500px) rotateX(28deg);
+  transform-origin: 50% 86%;
+}
+.wz-turn {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #1f2a44;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+.wz-turn b {
+  font-size: 20px;
+}
+.wz-turn span:last-child {
+  font-size: 12px;
+  color: #c9d3ea;
+}
+.wz-arrow {
+  font-size: 28px;
+  line-height: 1;
+}
+.wz-alert {
+  position: absolute;
+  right: 8px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 20px;
+  background: #fff;
+  color: #111;
+  font-size: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.wz-pin {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  font-size: 14px;
+}
+.wz-alert.radar .wz-pin {
+  background: #ff9f1c;
+}
+.wz-alert.police .wz-pin {
+  background: #3d8bff;
+}
+.wz-corner {
+  position: absolute;
+  left: 20px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+/* zone de contrôle : barre le long du bord gauche, remplie jusqu'au radar */
+.wz-zone {
+  position: absolute;
+  left: 6px;
+  top: 70px;
+  bottom: 12px;
+  width: 8px;
+  display: flex;
+  flex-direction: column-reverse;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.wz-zone-fill {
+  background: #ff9f1c;
+  transition: height 0.2s linear;
+}
+.wz-zone.bad .wz-zone-fill {
+  background: #ef4135;
+}
+.wz-speed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  border: 3px solid #1f2a44;
+  line-height: 1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.wz-speed b {
+  font:
+    22px/1 Anton,
+    system-ui,
+    sans-serif;
+}
+.wz-speed small {
+  font-size: 9px;
+}
+.wz-speed.bad {
+  background: #ef4135;
+  border-color: #ef4135;
+  color: #fff;
+}
+.wz-lim {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid #d62828;
+  color: #111;
+  font-weight: 800;
+  font-size: 13px;
+}
+.wz-eta {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #fff;
+  color: #555;
+  font-size: 13px;
+}
+.wz-eta b {
+  color: #111;
+  font-size: 18px;
+}
+.wz-stars {
+  margin-left: auto;
+  color: #e0a800;
+  font-weight: 800;
+}
+
+/* Messages entre joueurs */
+.ph-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #ef4135;
+  color: #fff;
+  font:
+    700 11px/18px system-ui,
+    sans-serif;
+  text-align: center;
+}
+.ph-icon .ph-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+}
+.ph-conv .ph-fine {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 190px;
+}
+.ph-conv.off {
+  opacity: 0.55;
+}
+.ph-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ph-msg {
+  align-self: flex-start;
+  max-width: 78%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 11px;
+  border-radius: 16px 16px 16px 4px;
+  background: #3a3a3c;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ph-msg.me {
+  align-self: flex-end;
+  border-radius: 16px 16px 4px 16px;
+  background: #0a84ff;
+}
+.ph-msg.fail {
+  background: #5c2a2a;
+}
+.ph-msg .ph-time {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.ph-input {
+  position: sticky;
+  bottom: 0;
+  margin-top: 8px;
+  padding: 9px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 18px;
+  background: #1c1c1e;
+  color: #fff;
+  font:
+    13px system-ui,
+    sans-serif;
+  outline: none;
+}
+
+/* Appels */
+.ph-act2 {
+  padding: 3px 6px;
+  border-radius: 8px;
+  opacity: 0.45;
+}
+.ph-act2.on {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.18);
+}
+.ph-call {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 48px;
+}
+.ph-face {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  font:
+    700 42px/1 system-ui,
+    sans-serif;
+  color: #fff;
+  text-transform: uppercase;
+  transition: box-shadow 0.12s;
+}
+.ph-face.talk {
+  box-shadow: 0 0 0 6px rgba(52, 199, 89, 0.55);
+}
+.ph-callname {
+  margin-top: 10px;
+  font-size: 24px;
+  font-weight: 700;
+}
+.ph-callstate {
+  color: #b7bccb;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.ph-callbtns {
+  display: flex;
+  gap: 48px;
+  margin-top: 150px;
+}
+.ph-callbtn {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  font-size: 26px;
+  color: #fff;
+  opacity: 0.6;
+  transition: transform 0.1s;
+}
+.ph-callbtn.ok {
+  background: #34c759;
+}
+.ph-callbtn.no {
+  background: #ff3b30;
+}
+.ph-callbtn.sel {
+  opacity: 1;
+  transform: scale(1.1);
+  box-shadow: 0 0 0 3px #fff;
+}
