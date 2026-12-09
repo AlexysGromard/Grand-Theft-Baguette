@@ -8,6 +8,7 @@ import { toast } from '../game/objectives.js';
 import { disableSave, freshOnline, resetGame } from '../game/save.js';
 import { sanitizeName } from '../game/saveFormat.js';
 import { joinOnline, retryPasskey } from '../net/client.js';
+import { MAX_PLAYERS } from '../net/protocol.js';
 import { forgetAccount, savedAccount } from '../net/account.js';
 import { on } from '../core/events.js';
 import { closeWheel } from './wheel.js';
@@ -39,7 +40,6 @@ function controlsHTML() {
   return rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');
 }
 function renderControls() {
-  $('ctrl-title').innerHTML = controlsHTML();
   $('ctrl-pause').innerHTML = controlsHTML();
 }
 onSettingsChange((key) => {
@@ -86,25 +86,20 @@ function initOnline() {
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
   const sync = () => {
     const acc = savedAccount();
-    $('mpwho').textContent = acc ? `Compte : ${acc.name}` : '';
+    const who = document.createElement('b');
+    who.textContent = acc?.name ?? '';
+    $('mpwho').replaceChildren('Tu reviens en tant que ', who);
     show('mpwho', mode === 'key' && !!acc);
+    show('mppasskey', mode === 'key' && $('mpretry').classList.contains('hidden'));
     show('mpname', mode === 'key' && !acc);
     show('mpcode', mode === 'code');
     show('mpnew', mode === 'key' && !!acc);
     $('mpcodebtn').textContent = mode === 'code' ? 'Retour' : "J'ai un code de récupération";
     $('mpjoin').textContent = mode === 'code' ? 'Récupérer mon compte ▶' : 'Rejoindre la partie ▶';
   };
-  const open = () => {
-    $('multi').classList.add('hidden');
-    $('mpform').classList.remove('hidden');
-    sync();
-    if (!$('mpname').classList.contains('hidden')) $('mpname').focus();
-  };
-  $('multi').onclick = open;
-  if (bye && BYE[bye]) {
-    open();
-    $('mpmsg').textContent = BYE[bye];
-  }
+  $('mpcap').textContent = `Paname · ${MAX_PLAYERS} joueurs max`;
+  sync();
+  if (bye && BYE[bye]) $('mpmsg').textContent = BYE[bye];
 
   const busy = (on) => {
     for (const id of ['mpjoin', 'mppasskey', 'mpcodebtn', 'mpnew']) $(id).disabled = on;
@@ -118,6 +113,7 @@ function initOnline() {
     } catch (err) {
       $('mpmsg').textContent = err.message;
       show('mpretry', false);
+      show('mppasskey', true);
       busy(false);
       sync();
       return;
@@ -136,6 +132,7 @@ function initOnline() {
   }
   on('passkeyRetry', () => {
     show('mpretry', true);
+    show('mppasskey', false);
     $('mpmsg').textContent = 'Passkey annulée. Réessaie, ou attends deux minutes pour abandonner.';
   });
   $('mpretry').onclick = () => {

@@ -395,68 +395,190 @@ button.link:hover {
   color: #fff;
 }
 
-/* écran titre : multijoueur */
-#multi {
-  width: 100%;
-  margin-top: 12px;
+/* écran titre : le menu dans une colonne à gauche, la ville tourne à droite */
+.ov.title {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(12, 13, 18, 0.94) 0,
+    rgba(12, 13, 18, 0.86) 34%,
+    rgba(12, 13, 18, 0) 64%
+  );
+  backdrop-filter: none;
+}
+/* seule la ville 3D se voit : ni HUD ni bulles des passants */
+body:has(#start:not(.hidden)) #game {
+  visibility: hidden;
+}
+.titlecard {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  width: min(100%, 470px);
+  margin-left: clamp(20px, 7vw, 110px);
+  padding: 32px 0;
+  overflow: auto;
+}
+.titlecard .flag {
+  width: 120px;
+  margin: 0;
+}
+.titlecard h1 {
+  margin: 0;
+}
+.titlecard .sub {
+  margin: 0;
+  color: #c9ccd6;
+}
+.solo .saveinfo {
+  margin-top: 10px;
+}
+.solonote {
+  margin: 8px 0 0;
+  color: #8f94a3;
+  font-size: 13px;
+}
+.saveinfo:not(.hidden) + .solonote {
+  display: none;
+}
+.online {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* plaque de rue parisienne : émail bleu, filet blanc, cadre vert */
+.plaque {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 12px 8px;
+  background: #1f4596;
+  border: 2px solid #fff;
+  border-radius: 7px;
+  box-shadow: 0 0 0 4px #2c6b3c;
+  margin: 4px;
+}
+.plaque-top {
+  font:
+    400 13px/1.3 Anton,
+    Impact,
+    sans-serif;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.plaque-name {
+  font:
+    400 38px/1 Anton,
+    Impact,
+    sans-serif;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.onlinedesc {
+  margin: 0;
+  color: #c9ccd6;
+  font-size: 14px;
 }
 .mpform {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 10px;
-  margin-top: 12px;
 }
 .mpform input {
-  flex: 1 1 160px;
-  min-height: 44px;
+  min-height: 46px;
   padding: 0 14px;
   border: 1px solid #444a5c;
-  border-radius: 10px;
-  background: #11131a;
+  border-radius: 6px;
+  background: #0d0e13;
   color: #fff;
   font: inherit;
   user-select: text;
 }
-.mpform button {
-  flex: 1 1 160px;
-  min-height: 44px;
-  border: 0;
-  border-radius: 10px;
-  background: #1d3f8f;
-  color: #fff;
+.mpform input:focus {
+  outline: 2px solid #fff;
+  outline-offset: -1px;
 }
 .mpform button:disabled {
   opacity: 0.6;
   cursor: wait;
 }
-.mpwho {
-  flex: 1 1 160px;
-  margin: 0;
-  align-self: center;
-  font-weight: 700;
+#mpjoin {
+  min-height: 52px;
+  border: 0;
+  border-radius: 12px;
+  background: #1f4596;
+  color: #fff;
+  font:
+    400 24px Anton,
+    Impact,
+    sans-serif;
+  letter-spacing: 0.5px;
+  box-shadow: 0 4px 0 #112a62;
 }
-.mplinks {
-  flex-basis: 100%;
+#mpjoin:hover {
+  filter: brightness(1.15);
+}
+#mpjoin:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #112a62;
+}
+.pkbtn {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  border: 1px solid #5a6072;
+  border-radius: 6px;
+  background: #0d0e13;
+  color: #fff;
+  font-weight: 600;
 }
-.mpform .mplinks button.link {
-  flex: none;
-  min-height: 0;
-  background: none;
-  color: #ff8a80;
-  font-size: 13.5px;
+.pkbtn:hover {
+  border-color: #fff;
 }
-.mpform .mplinks button.link:hover {
+.pkbtn img {
+  width: 22px;
+  height: 22px;
+}
+.mpwho {
+  margin: 0;
+  color: #c9ccd6;
+}
+.mpwho b {
   color: #fff;
 }
+.mplinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.mpform .mplinks button.link {
+  font-size: 13.5px;
+}
 .mpmsg {
-  flex-basis: 100%;
-  min-height: 18px;
   margin: 0;
   color: #ffd23f;
   font-size: 13.5px;
+}
+.mpmsg:empty {
+  display: none;
+}
+.titlecard .fine {
+  margin: 0;
+  text-align: left;
+}
+@media (max-width: 760px) {
+  .ov.title {
+    background: rgba(12, 13, 18, 0.88);
+  }
+  .titlecard {
+    margin: 0 auto;
+    padding: 24px 20px;
+  }
 }
 
 /* menu pause */
