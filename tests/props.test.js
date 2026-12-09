@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { METROS, PROPS, canBreak } from '../src/world/props.js';
-import { insideSolid } from '../src/world/city.js';
+import { METROS, PROPS, STATIONS, canBreak } from '../src/world/props.js';
+import { blocks, insideSolid } from '../src/world/city.js';
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../src/world/places.js';
 import { ORIGIN, SIDEWALK } from '../src/world/layout.js';
 
@@ -68,6 +68,14 @@ describe('mobilier urbain', () => {
         nearY = Math.min(p.y - b.y0, b.y1 - p.y);
       expect(Math.max(nearX, nearY), p.type).toBeGreaterThan(40);
     }
+  });
+
+  it('aucun arbre ne bouche une porte de boutique, du commissariat ou une bouche de métro', () => {
+    const trees = blocks.flatMap((row) => row.flatMap((b) => b.trees)),
+      doors = [...SHOPS.map((s) => [s.dx, s.dy, s.name]), ...STATIONS.map((s) => [s.dx, s.dy, s.name])];
+    doors.push([POLICE_DOOR.x, POLICE_DOOR.y, 'commissariat']);
+    for (const [x, y, name] of doors)
+      expect(trees.filter(([tx, ty]) => Math.hypot(tx - x, ty - y) < 30).length, name).toBe(0);
   });
 
   it('des terrasses devant chaque café', () => {

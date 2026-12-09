@@ -85,7 +85,27 @@ function sideCoords(b, side, x, y) {
   return { t: y - b.y0, o: b.x1 - x };
 }
 
+// rayon dégagé devant chaque porte : un arbre du trottoir planté là cacherait la vitrine et gênerait l'entrée
+const DOOR_CLEAR = 32;
+/**
+ * Les arbres des trottoirs sont plantés avec les blocs (world/city.js), avant que les boutiques et les bouches
+ * de métro soient connues : on retire ceux qui tombent devant une porte.
+ */
+function clearDoors() {
+  const doors = [...SHOPS.map((s) => [s.dx, s.dy]), [POLICE_DOOR.x, POLICE_DOOR.y]];
+  for (const m of METROS) {
+    const q = onSide(blocks[m.by][m.bx], m.side, m.t, 12);
+    doors.push([q.x, q.y]);
+  }
+  for (const b of blocks.flat())
+    if (b.trees.length)
+      b.trees = b.trees.filter(([x, y]) =>
+        doors.every(([dx, dy]) => Math.hypot(x - dx, y - dy) > DOOR_CLEAR),
+      );
+}
+
 function generateProps() {
+  clearDoors();
   const props = [];
   for (const b of blocks.flat()) {
     // graine dédiée par bloc : ne change pas le reste de la carte
