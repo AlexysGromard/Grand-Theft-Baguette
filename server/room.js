@@ -10,9 +10,11 @@ import {
   playerName,
   readArg,
   readChat,
+  readVoice,
   sanitizeState,
   uniqueName,
 } from '../src/net/protocol.js';
+import { Calls } from './calls.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   action,
@@ -62,13 +64,15 @@ const PING_EVERY = 2000;
 class ParisRoom extends Room {
   maxClients = MAX_PLAYERS;
   autoDispose = false;
-  // le client envoie 15 états par seconde : de la marge, mais un client qui inonde est déconnecté
-  maxMessagesPerSecond = 40;
+  // le client envoie 15 états par seconde, et ~17 paquets de voix pendant un appel : de la marge, mais un
+  // client qui inonde est déconnecté
+  maxMessagesPerSecond = 60;
   // une place réservée par la requête HTTP doit être prise vite : sinon des réservations jamais utilisées
   // (15 s par défaut) suffiraient à remplir la partie
   seatReservationTimeout = 5;
   state = new ParisState();
   sims = new Map(); // sessionId -> joueur de la simulation
+  calls = new Calls();
 
   messages = {
     s(client, msg) {
@@ -137,6 +141,36 @@ class ParisRoom extends Room {
       if (dest) dest.send('pm', { id: client.sessionId, from: from.name, text });
       client.send('pmr', { to: m.to, ok: !!dest });
     },
+    // appel audio : sonner (ring), décrocher (accept), raccrocher ou refuser (end)
+    call(client, m) {
+      const me = client.sessionId,
+        name = this.state.players.get(me)?.name,
+        pl = this.sims.get(me),
+        now = performance.now();
+      if (!name || !pl || !m || typeof m !== 'object') return;
+      if (m.op === 'ring' && typeof m.to === 'string') {
+        // pas plus d'un appel lancé toutes les 2 s
+        if (now - (pl.callAt || 0) < 2000) return;
+        pl.callAt = now;
+        const exists = (id) => this.clients.some((c) => c.sessionId === id);
+        this.relayCalls(this.calls.ring(me, m.to, name, now, exists));
+      } else if (m.op === 'accept') this.relayCalls(this.calls.accept(me));
+      else if (m.op === 'end') this.relayCalls(this.calls.end(me));
+    },
+    // voix pendant un appel décroché, transmise telle quelle à l'autre (~3 ko/s par sens à 24 kbit/s)
+    v(client, m) {
+      const pl = this.sims.get(client.sessionId),
+        peer = this.calls.peerOf(client.sessionId),
+        frames = readVoice(m);
+      if (!pl || !peer || !frames) return;
+      const now = performance.now(),
+        bytes = frames.reduce((n, f) => n + f.length, 0);
+      // seau de 8 ko qui se remplit à 8 ko/s : une voix normale n'y touche pas, un flot est coupé
+      pl.vBudget = Math.min(8000, (pl.vBudget ?? 8000) + ((now - (pl.vAt || now)) / 1000) * 8000) - bytes;
+      pl.vAt = now;
+      if (pl.vBudget < 0) return;
+      this.clients.find((c) => c.sessionId === peer)?.send('v', frames);
+    },
     // réponse au ping : seule la dernière demande compte, une seule fois (un client ne peut que l'allonger,
     // et rewindOf plafonne le retard accordé)
     po(client, n) {
@@ -194,6 +228,11 @@ class ParisRoom extends Room {
           `pas le plus lent : ${ms.toFixed(1)} ms (${this.clients.length} joueurs, ${cars} voitures, ${peds} passants)`,
         );
     }, 60_000);
+    this.clock.setInterval(() => this.relayCalls(this.calls.tick(performance.now())), 1000);
+  }
+
+  relayCalls(list) {
+    for (const { to, m } of list) this.clients.find((c) => c.sessionId === to)?.send('call', m);
   }
 
   sendWorld() {
@@ -224,6 +263,8 @@ class ParisRoom extends Room {
     const name = this.state.players.get(client.sessionId)?.name,
       pl = this.sims.get(client.sessionId);
     if (pl) idle(pl);
+    // l'autre ne parlerait plus qu'au vide : l'appel s'arrête dès la coupure
+    this.relayCalls(this.calls.end(client.sessionId, 'gone'));
     // un client éjecté (trop de messages, message inconnu) ne garde pas sa place
     if (code === CloseCode.CONSENTED || code === CloseCode.WITH_ERROR) {
       console.log(`x ${name} coupé (code ${code})`);
@@ -247,6 +288,7 @@ class ParisRoom extends Room {
     const p = this.state.players.get(client.sessionId),
       pl = this.sims.get(client.sessionId);
     this.state.players.delete(client.sessionId);
+    this.relayCalls(this.calls.end(client.sessionId, 'gone'));
     if (pl) removePlayer(pl);
     this.sims.delete(client.sessionId);
     console.log(`- ${p?.name} (${this.clients.length}/${MAX_PLAYERS}, code ${code})`);

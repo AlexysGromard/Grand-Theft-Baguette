@@ -19,5 +19,9 @@ export default [
     files: ['tests/**', 'tools/**', 'server/**', '.claude/**', '*.config.js'],
     languageOptions: { globals: { ...globals.node } },
   },
+  {
+    files: ['public/*-worklet.js'],
+    languageOptions: { globals: { ...globals.audioWorklet } },
+  },
   prettier,
 ];

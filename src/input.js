@@ -208,7 +208,7 @@ onUnexpectedUnlock(() => {
   mouse.down = false;
   // téléphone sorti : Échap revient en arrière dedans, pas de menu pause (le navigateur libère la souris ;
   // un clic la recapture sans tirer)
-  if (phoneOpen()) return phoneBack();
+  if (phoneOpen()) return phoneBack(true);
   if (S.running && !S.over && !S.paused && !S.shop && !S.mapOpen) setPaused(true);
 });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());

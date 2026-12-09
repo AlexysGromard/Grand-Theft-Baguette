@@ -101,7 +101,18 @@ function readChat(v) {
   return s && Array.from(s).length <= CHAT_MAX ? s : null;
 }
 
+// voix d'un appel : des paquets Opus de 20 ms, envoyés par trois (moins de messages par seconde)
+const VOICE_BATCH = 3;
+const VOICE_PACKET_MAX = 400; // octets : bien plus qu'un paquet Opus de 20 ms à 24 kbit/s (~60)
+/** Paquets de voix reçus du réseau, ou null s'ils n'en ont pas la forme. */
+function readVoice(v) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > VOICE_BATCH * 2) return null;
+  return v.every((p) => p instanceof Uint8Array && p.length > 0 && p.length <= VOICE_PACKET_MAX) ? v : null;
+}
+const CALL_OPS = ['ring', 'accept', 'end', 'busy', 'gone', 'missed'];
+
 export {
+  CALL_OPS,
   CHAT_MAX,
   INTERP_DELAY,
   MAX_PLAYERS,
@@ -111,6 +122,8 @@ export {
   readAnswer,
   readArg,
   readChat,
+  readVoice,
   sanitizeState,
   uniqueName,
+  VOICE_BATCH,
 };

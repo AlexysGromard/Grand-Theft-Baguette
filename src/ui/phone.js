@@ -16,6 +16,7 @@ import { KMH, UNITS_PER_METER, WORLD } from '../world/layout.js';
 import { RADARS, RADAR_WARN, radarAhead } from '../world/places.js';
 import { PERIPH_LIMIT, ROAD, ringNearest } from '../world/periph.js';
 import { openMap } from './bigmap.js';
+import { CALL, callKey, callPlayer, inCall, renderCall, updCall } from './call.js';
 import { navMap } from './navmap.js';
 import { gps } from '../game/gps.js';
 
@@ -38,6 +39,8 @@ const P = {
   confirm: -1,
   shown: '',
   thread: null, // pseudo du joueur dont la conversation est ouverte dans Messages
+  col: 0, // dans Joueurs : appeler (0) ou écrire (1)
+  byCall: false, // sorti tout seul pour un appel entrant : il se range à la fin de l'appel
 };
 const COLS = 3; // icônes par rangée sur l'écran d'accueil
 // notifications reçues pendant la partie, pour l'appli Messages (la plus récente en premier)
@@ -418,15 +421,26 @@ function renderPlayers(box) {
   box.append(mine);
   for (const r of list) {
     const row = el('div', 'ph-item'),
-      dot = el('span', 'ph-dot');
+      dot = el('span', 'ph-dot'),
+      sel = P.rows.length === P.row;
     dot.style.background = r.color;
+    const act = (icon, i) => el('span', 'ph-act2' + (sel && P.col === i ? ' on' : ''), icon);
     row.append(
       dot,
       el('span', 'ph-name', r.name),
       el('span', 'ph-val', r.view ? meters(hyp(r.view.x - me.x, r.view.y - me.y)) : '...'),
-      el('span', 'ph-val', '💬'),
+      act('📞', 0),
+      act('💬', 1),
     );
-    pick(box, row, { enter: () => openThread(r.name) });
+    const side = (c) => () => {
+      P.col = c;
+      render();
+    };
+    pick(box, row, {
+      enter: () => (P.col ? openThread(r.name) : callPlayer(r.id)),
+      left: side(0),
+      right: side(1),
+    });
   }
 }
 
@@ -535,6 +549,13 @@ function renderHome() {
 function render() {
   screen.replaceChildren();
   P.rows = [];
+  // un appel passe par-dessus toutes les applis
+  if (inCall()) {
+    screen.className = '';
+    const box = el('div', 'ph-body');
+    screen.append(box);
+    return renderCall(box, el);
+  }
   const a = P.app;
   // Wazo prend tout l'écran, comme une appli de navigation
   screen.className = a?.id === 'wazo' ? 'full' : '';
@@ -573,6 +594,7 @@ function openPhone() {
 function closePhone() {
   chatInput.blur();
   P.open = false;
+  P.byCall = false;
   P.auto = false;
   root.classList.add('hidden');
 }
@@ -582,11 +604,15 @@ const phoneOpen = () => P.open;
  * Échap arrive à la fois en touche et en perte de capture : un seul retour par appui.
  */
 let backAt = -Infinity;
-function phoneBack() {
+function phoneBack(unlocked = false) {
   const now = performance.now();
   if (now - backAt < 250) return;
   backAt = now;
-  if (P.thread) {
+  // pendant un appel, Échap range le téléphone sans raccrocher ; la souris libérée (fenêtre du micro) ne
+  // range rien
+  if (inCall()) {
+    if (!unlocked) closePhone();
+  } else if (P.thread) {
     chatInput.blur();
     P.thread = null;
     render();
@@ -612,6 +638,7 @@ on('vehicleChange', (pl) => {
  * a servi.
  */
 function phoneKey(code) {
+  if (inCall()) return callKey(code);
   if (!P.app) {
     const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS }[code];
     if (move) {
@@ -644,6 +671,7 @@ function phoneKey(code) {
 
 /** À chaque image : relève les notifications, range le téléphone si la partie s'arrête, rafraîchit l'appli. */
 function updPhone() {
+  updCall();
   for (const t of player.toasts)
     if (!seen.has(t)) {
       seen.add(t);
@@ -652,15 +680,27 @@ function updPhone() {
     }
   if (!P.open) return;
   if (!S.running || S.over || S.shop || S.paused) return closePhone();
-  const wazo = P.app?.id === 'wazo';
+  const wazo = P.app?.id === 'wazo' && !inCall();
   if (wazo) drawWazo();
   if (++P.tick % 12) return;
   clock.textContent = clockText(S.clock);
-  if (wazo) wazoInfo();
+  if (inCall()) render();
+  else if (wazo) wazoInfo();
   else if (P.app?.live && !P.thread) render();
 }
 // argent changé (achat, virement, ou instantané du serveur) : la banque ouverte suit
 on('personal', () => {
   if (P.open && P.app?.id === 'banque' && bankState() !== P.shown) render();
+});
+// appel qui commence ou qui finit : le téléphone sort tout seul pour un appel entrant, et se range après
+on('phoneCall', (kind) => {
+  if (kind === 'ring' && !P.open) {
+    openPhone();
+    P.byCall = P.open;
+    if (!P.open) toast(`📞 ${CALL.name} t'appelle`);
+  } else if (!inCall() && P.byCall) {
+    P.byCall = false;
+    closePhone();
+  } else if (P.open) render();
 });
 export { closePhone, openPhone, phoneBack, phoneKey, phoneOpen, updPhone };

@@ -7,7 +7,7 @@ import { toast } from '../game/objectives.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
 import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
-import { readAnswer, readChat } from './protocol.js';
+import { CALL_OPS, readAnswer, readChat, readVoice } from './protocol.js';
 
 // couleurs de maillot des autres joueurs (le joueur local garde sa marinière)
 const PALETTE = [
@@ -174,6 +174,16 @@ async function connect(token) {
     if (!text || typeof m.id !== 'string' || typeof m.from !== 'string' || m.from.length > 40) return;
     emit('pm', { id: m.id, from: m.from, text });
   });
+  // appel audio (signalisation) et voix de l'autre pendant l'appel
+  r.onMessage('call', (m) => {
+    if (!m || typeof m.id !== 'string' || !CALL_OPS.includes(m.op)) return;
+    const from = typeof m.from === 'string' && m.from.length <= 40 ? m.from : '';
+    emit('call', { id: m.id, op: m.op, from });
+  });
+  r.onMessage('v', (m) => {
+    const frames = readVoice(m);
+    if (frames) voiceSink?.(frames);
+  });
   r.onMessage('pmr', (m) => {
     if (m && typeof m.to === 'string') emit('pmSent', { to: m.to, ok: m.ok === true });
   });
@@ -335,6 +345,17 @@ function sendPm(to, text) {
   return t;
 }
 
+let voiceSink = null;
+/** Qui joue la voix reçue (net/voice.js), sans que ce module dépende de l'audio. */
+const onVoice = (fn) => (voiceSink = fn);
+/** Signalisation d'appel : ring (vers `to`), accept ou end. */
+function sendCall(op, to) {
+  if (room?.connection.isOpen) room.send('call', { op, to });
+}
+function sendVoice(frames) {
+  if (room?.connection.isOpen) room.send('v', frames);
+}
+
 function requestBuy(i, l) {
   if (room?.connection.isOpen && Number.isInteger(i)) room.send('buy', { i, l });
 }
@@ -465,6 +486,7 @@ export {
   joinOnline,
   killFeed,
   nearRemoteDriver,
+  onVoice,
   onlineName,
   remoteBodies,
   remoteCars,
@@ -472,7 +494,9 @@ export {
   requestAction,
   requestBuy,
   requestCar,
+  sendCall,
   sendPm,
   sendState,
+  sendVoice,
   updRemotes,
 };
