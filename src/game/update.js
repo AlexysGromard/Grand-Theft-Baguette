@@ -92,8 +92,12 @@ function advance(dt, scale = 1, step = update) {
   return n;
 }
 
+/** Place de stationnement impossible : rue piétonne, pont, ou devant la porte d'un garage. */
+const noParking = (x, y) => !!pedestrianAt(x, y) || !!bridgeAt(x, y) || beforeGarage(x, y);
 function respawnWorld() {
-  const Rp = mulberry(77);
+  const Rp = mulberry(77),
+    // parkings du centre commercial : des places pour voitures et deux-roues, pas pour un bus ou un camion
+    LOT = TRAFFIC.filter((k) => MODELS[k].tier || MODELS[k].cat === 'moto');
   // vitrine de la concession : premium à voler (alarme), hypercars verrouillées
   const cs = SHOPS.find((s) => s.kind === 'concession');
   [
@@ -129,7 +133,7 @@ function respawnWorld() {
                   ? [b.x1 + gapC, along(b.y0, b.y1), PI / 2]
                   : [b.x0 - gapC, along(b.y0, b.y1), -PI / 2];
         const model = lux[Math.floor(Rl() * lux.length)];
-        if (S.cars.some((c) => hyp(c.x - q[0], c.y - q[1]) < 80) || beforeGarage(q[0], q[1])) continue;
+        if (S.cars.some((c) => hyp(c.x - q[0], c.y - q[1]) < 80) || noParking(q[0], q[1])) continue;
         S.cars.push(Object.assign(makeCar(model, q[0], q[1], q[2]), { parked: true }));
       }
     }
@@ -145,7 +149,7 @@ function respawnWorld() {
     const x = h ? al : RC(k) + off,
       y = h ? RC(k) + off : al,
       a = h ? (side > 0 ? 0 : PI) : side > 0 ? -PI / 2 : PI / 2;
-    if (insideSolid(x, y) || S.cars.some((c) => hyp(c.x - x, c.y - y) < 80) || beforeGarage(x, y)) continue;
+    if (insideSolid(x, y) || S.cars.some((c) => hyp(c.x - x, c.y - y) < 80) || noParking(x, y)) continue;
     const c = makeCar(TRAFFIC[Math.floor(Rp() * TRAFFIC.length)], x, y, a);
     c.parked = true;
     S.cars.push(c);
@@ -153,7 +157,7 @@ function respawnWorld() {
   // parkings de la banlieue : utilitaires devant les entrepôts, voitures au centre commercial
   for (const b of blocks.flat())
     for (const [x, y, a] of b.parking || []) {
-      const model = b.type === 'entrepot' ? 'kangoo' : TRAFFIC[Math.floor(Rp() * TRAFFIC.length)];
+      const model = b.type === 'entrepot' ? 'kangoo' : LOT[Math.floor(Rp() * LOT.length)];
       S.cars.push(Object.assign(makeCar(model, x, y, a), { parked: true }));
     }
   for (const x of [2580, 2660, 2900].map((v) => v + ORIGIN))
