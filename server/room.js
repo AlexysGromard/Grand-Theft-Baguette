@@ -11,6 +11,7 @@ import {
   addPlayer,
   buy,
   carAction,
+  census,
   clearFx,
   commandFromClient,
   idle,
@@ -164,9 +165,12 @@ class ParisRoom extends Room {
     }, PING_EVERY);
     // une fois par minute, le pas de simulation le plus lent : de quoi voir si le serveur tient la cadence
     this.clock.setInterval(() => {
-      const ms = takeSlowest();
+      const ms = takeSlowest(),
+        { cars, peds } = census();
       if (this.clients.length)
-        console.log(`pas le plus lent : ${ms.toFixed(1)} ms (${this.clients.length} joueurs)`);
+        console.log(
+          `pas le plus lent : ${ms.toFixed(1)} ms (${this.clients.length} joueurs, ${cars} voitures, ${peds} passants)`,
+        );
     }, 60_000);
   }
 

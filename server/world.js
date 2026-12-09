@@ -113,7 +113,18 @@ function removePlayer(pl) {
     pl.car.accepted = null;
     pl.car = null;
   }
+  // ses voitures achetées partent avec lui, sauf celle qu'un autre joueur conduit (elle devient la sienne)
+  for (const c of S.cars) {
+    if (c.owner !== pl) continue;
+    if (c.player) c.owner = null;
+    else c.remove = true;
+  }
   callOffPursuit(pl); // la police ne poursuit pas un joueur parti
+}
+
+/** Taille de la ville, pour le journal : un nombre qui ne fait que monter trahit une fuite. */
+function census() {
+  return { cars: S.cars.length, peds: S.peds.length };
 }
 
 /**
@@ -255,6 +266,7 @@ export {
   addPlayer,
   buy,
   carAction,
+  census,
   clearFx,
   commandFromClient,
   idle,

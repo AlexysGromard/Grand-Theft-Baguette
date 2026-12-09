@@ -244,13 +244,18 @@ function dispatch(pl, dt) {
     }
   }
 }
+/**
+ * Voiture que plus rien ne retient : ni conducteur, ni place d'origine (une voiture garée volée la perd), ni
+ * propriétaire en jeu. Sans ce nettoyage, les voitures abandonnées s'accumulent et ralentissent le serveur.
+ */
+const abandoned = (c) => !c.ai && !c.driver && !c.parked && !(c.owner && S.players.includes(c.owner));
 function cleanup() {
   S.cars = S.cars.filter((c) => {
     if (c.player || S.players.some((pl) => pl.job?.van === c)) return true;
     if (c.remove) return false;
     const d = nearestDist(c.x, c.y);
     if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;
-    if (c.wreck && d > 1600) return false;
+    if ((c.wreck || abandoned(c)) && d > 1600) return false;
     return true;
   });
   S.peds = S.peds.filter((p) => {
