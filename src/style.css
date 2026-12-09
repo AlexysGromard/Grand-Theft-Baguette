@@ -1608,6 +1608,10 @@ button.danger:hover {
   opacity: 1;
   background: rgba(255, 255, 255, 0.18);
 }
+.ph-act2.gps {
+  opacity: 1;
+  background: rgba(54, 197, 240, 0.35);
+}
 .ph-call {
   display: flex;
   flex-direction: column;
@@ -1688,4 +1692,77 @@ button.danger:hover {
     monospace;
   letter-spacing: 1px;
   user-select: all;
+}
+
+/* Recherche sur la grande carte */
+#mapsearch {
+  position: fixed;
+  z-index: 2;
+  font:
+    13px system-ui,
+    sans-serif;
+  color: #e8e8e8;
+}
+#mapsearch input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(22, 24, 33, 0.95);
+  color: #fff;
+  font:
+    600 14px system-ui,
+    sans-serif;
+  outline: none;
+}
+#mapsearch input:focus {
+  border-color: #ffd23f;
+}
+.ms-list {
+  width: max(100%, 360px);
+  margin-top: 4px;
+  border-radius: 10px;
+  background: rgba(22, 24, 33, 0.96);
+  overflow: hidden;
+}
+.ms-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.ms-row.sel,
+.ms-row:hover {
+  background: rgba(255, 210, 63, 0.2);
+}
+.ms-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+}
+.ms-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ms-dist {
+  flex: none;
+  color: #9aa;
+  font-weight: 600;
+}
+.ms-none {
+  display: block;
+  padding: 8px 10px;
+  color: #9aa;
 }

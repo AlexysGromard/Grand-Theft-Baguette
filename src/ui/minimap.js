@@ -1,9 +1,9 @@
 // Minimap (centrée sur le joueur) et éléments partagés avec la grande carte :
 // plan précalculé, icônes des lieux, tracé du GPS, flèche du joueur.
-import { ctx } from '../core/canvas.js';
+import { W, ctx } from '../core/canvas.js';
 import { M, S, player, pp } from '../core/state.js';
-import { PI, TAU, angDiff, clamp } from '../core/utils.js';
-import { gps, gpsHint } from '../game/gps.js';
+import { PI, TAU, angDiff, clamp, hyp } from '../core/utils.js';
+import { ROUTE_COLOR, distText, gps, gpsHint } from '../game/gps.js';
 import { FOUNTAIN, blocks } from '../world/city.js';
 import { HALF_ROAD, NB, NR, RC, RING, WORLD } from '../world/layout.js';
 import { ARC, ETOILE_C, ISLAND, RO } from '../world/etoile.js';
@@ -20,7 +20,6 @@ import { remotes } from '../net/client.js';
 import { BOUNDS, CHAIRS, SOLIDS as ND_SOLIDS, inCathedral, wx, wy } from '../world/notredame.js';
 
 const COP_SIGHT = 840; // portée de copSees() (peds.js) : hors de vue, les étoiles finissent par retomber
-const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b' };
 
 /* ---------- plan de la ville, dessiné une fois en haute définition ---------- */
 const MAP_PX = 2048;
@@ -269,7 +268,10 @@ function drawMetroLines(w) {
   ctx.restore();
 }
 
-function pois() {
+const TYPE = Object.fromEntries(CATEGORIES.map(([id, , , label]) => [id, label]));
+
+/** Tous les lieux à montrer, sans le filtre de la légende. `type` : libellé de la catégorie (pour la recherche). */
+function allPois() {
   const list = SHOPS.map((s) => ({
     cat: s.kind,
     x: s.dx,
@@ -328,10 +330,18 @@ function pois() {
       y: gps.waypoint.y,
       icon: '📍',
       bg: '#7a3fd1',
-      label: 'Repère',
+      label: gps.waypoint.label || 'Repère',
+      waypoint: true,
       edge: true,
       big: true,
     });
+  for (const p of list) if (p.cat) p.type = TYPE[p.cat];
+  return list;
+}
+
+/** Lieux affichés : tous, ou seulement les catégories cochées dans la légende. */
+function pois() {
+  const list = allPois();
   if (!mapFilter.size) return list;
   // filtre : seulement les catégories choisies, accrochées au bord de la minimap pour montrer la direction
   return list.filter((p) => !p.cat || mapFilter.has(p.cat)).map((p) => (p.cat ? { ...p, edge: true } : p));
@@ -382,6 +392,53 @@ function playerArrow(x, y, a, size = 7, fill = '#fff') {
   ctx.restore();
 }
 
+/** Halo jaune qui pulse sous ta flèche : on se retrouve d'un coup d'oeil. */
+function selfHalo(x, y, r) {
+  const t = (performance.now() % 1400) / 1400;
+  ctx.fillStyle = 'rgba(255,210,63,.4)';
+  ctx.strokeStyle = '#ffd23f';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = `rgba(255,210,63,${(1 - t).toFixed(2)})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, r * (1 + t), 0, TAU);
+  ctx.stroke();
+}
+
+/**
+ * Étiquette d'un joueur : son nom à sa couleur, puis un détail en blanc. `align` comme textAlign.
+ * `taken` : étiquettes déjà posées ; celle-ci se décale (vers le bas, ou le haut si `up`) pour ne pas les couvrir.
+ */
+function nameTag(x, y, name, color, { detail = '', align = 'center', fs = 11, taken = [], up = false } = {}) {
+  ctx.font = `700 ${fs}px system-ui`;
+  const wn = ctx.measureText(name).width;
+  ctx.font = `600 ${fs}px system-ui`;
+  const wd = detail ? ctx.measureText(' ' + detail).width : 0,
+    w = wn + wd + 10,
+    h = fs + 7,
+    x0 = clamp(align === 'left' ? x : align === 'right' ? x - w : x - w / 2, 4, W - w - 4);
+  const hits = (t) => x0 < t.x + t.w && t.x < x0 + w && y - h / 2 < t.y + t.h && t.y < y + h / 2;
+  while (taken.some(hits)) y += up ? -(h + 2) : h + 2;
+  taken.push({ x: x0, y: y - h / 2, w, h });
+  ctx.fillStyle = 'rgba(0,0,0,.72)';
+  rrPath(x0, y - h / 2, w, h, h / 2);
+  ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${fs}px system-ui`;
+  ctx.fillStyle = color;
+  ctx.fillText(name, x0 + 5, y + 0.5);
+  if (detail) {
+    ctx.font = `600 ${fs}px system-ui`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(' ' + detail, x0 + 5 + wn, y + 0.5);
+  }
+}
+
 /** Trace l'itinéraire dans le repère courant (coordonnées du monde). `px` = épaisseur en unités du monde. */
 function drawRoute(px) {
   if (!gps.route) return;
@@ -425,12 +482,43 @@ function drawCopSight() {
   ctx.fill('nonzero');
 }
 
-/** Flèches des autres joueurs en ligne, à leur couleur. */
-function remoteArrows(toScreen, size, rot = 0) {
+/** Flèches des autres joueurs en ligne, à leur couleur, avec leur nom si `named` (sauf `quiet`, déjà affiché). */
+function remoteArrows(toScreen, size, named = false, quiet = null) {
+  const taken = [];
   for (const r of remotes.values()) {
     if (!r.view) continue;
     const [x, y] = toScreen(r.view.x, r.view.y);
-    playerArrow(x, y, r.view.a + rot, size, r.color);
+    playerArrow(x, y, r.view.a, size, r.color);
+    if (named && r !== quiet) nameTag(x + size + 5, y, r.name, r.color, { align: 'left', fs: 12, taken });
+  }
+}
+
+/**
+ * Autres joueurs sur la minimap : à leur place s'ils sont dans le cadre, sinon une flèche accrochée au bord
+ * qui pointe vers eux, avec leur nom et la distance.
+ */
+function minimapPlayers(toScreen, box, P) {
+  const { x, y, size, cx, cy, inner, rot } = box,
+    taken = [];
+  for (const r of remotes.values()) {
+    if (!r.view) continue;
+    const [sx, sy] = toScreen(r.view.x, r.view.y),
+      dx = sx - cx,
+      dy = sy - cy,
+      m = Math.max(Math.abs(dx), Math.abs(dy));
+    if (m <= inner) {
+      playerArrow(sx, sy, r.view.a + rot, 6, r.color);
+      continue;
+    }
+    const ex = cx + (dx * inner) / m,
+      ey = cy + (dy * inner) / m;
+    playerArrow(ex, ey, Math.atan2(dy, dx), 7, r.color);
+    // l'étiquette se tourne vers l'intérieur de la minimap
+    const tx = clamp(ex - (dx / m) * 20, x + 4, x + size - 4),
+      ty = clamp(ey - (dy / m) * 20, y + 10, y + size - 10),
+      align = dx / m > 0.5 ? 'right' : dx / m < -0.5 ? 'left' : 'center';
+    const detail = distText(hyp(r.view.x - P.x, r.view.y - P.y));
+    nameTag(tx, ty, r.name, r.color, { detail, align, fs: 10, taken, up: dy > 0 });
   }
 }
 
@@ -530,9 +618,10 @@ function drawMinimap(x, y, size) {
   rrPath(x, y, size, size, 9);
   ctx.clip();
   copDots(toScreen, 3);
-  remoteArrows(toScreen, 6, view.rot);
   ctx.restore();
-  playerArrow(cx, cy, (car ? car.a : player.a) + view.rot, 8);
+  minimapPlayers(toScreen, { x, y, size, cx, cy, inner, rot: view.rot }, P);
+  selfHalo(cx, cy, 11);
+  playerArrow(cx, cy, (car ? car.a : player.a) + view.rot, 9);
 
   // nord, quand la carte tourne
   if (Math.abs(angDiff(view.rot, 0)) > 0.05) {
@@ -583,8 +672,8 @@ function drawMinimap(x, y, size) {
 
 export {
   CATEGORIES,
+  allPois,
   MAPC,
-  ROUTE_COLOR,
   copDots,
   drawCopSight,
   drawMetroLines,
@@ -592,8 +681,10 @@ export {
   drawRoute,
   icon,
   mapFilter,
+  nameTag,
   playerArrow,
   pois,
   porteXY,
   remoteArrows,
+  selfHalo,
 };

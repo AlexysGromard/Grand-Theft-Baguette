@@ -21,7 +21,7 @@ import { casinoKey, casinoOpen, closeCasino } from './ui/casino.js';
 import { bankOpen, closeBank } from './ui/bank.js';
 import { closeGuide, guideOpen } from './ui/guide.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
-import { closeMap, mapClick, openMap } from './ui/bigmap.js';
+import { closeMap, mapDown, mapMove, mapUp, mapWheel, openMap } from './ui/bigmap.js';
 import { closePhone, openPhone, phoneBack, phoneKey, phoneOpen } from './ui/phone.js';
 import { togglePerfOverlay } from './render/quality.js';
 import { jumpBoat } from './systems/boats.js';
@@ -164,6 +164,7 @@ cv.addEventListener('mousemove', (e) => {
   if (!isLocked()) {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
+    if (S.mapOpen) mapMove();
   } else if (wheelOpen()) {
     // souris capturée : la roue de sélection suit un curseur virtuel
     mouse.x = clamp(mouse.x + e.movementX, 0, W);
@@ -176,7 +177,7 @@ cv.addEventListener('mousedown', (e) => {
     mouse.y = e.clientY;
   }
   if (S.mapOpen) {
-    mapClick(e.button);
+    mapDown(e.button);
     if (!S.mapOpen) relockAfter(e); // trajet en métro : on repart directement
     return;
   }
@@ -186,6 +187,7 @@ cv.addEventListener('mousedown', (e) => {
   if (e.button === 0 && !clickWheel()) mouse.down = true;
 });
 addEventListener('mouseup', (e) => {
+  if (S.mapOpen) mapUp(e.button);
   if (e.button === 0) mouse.down = false;
   if (e.button === 2) view.aiming = false;
 });
@@ -221,7 +223,8 @@ cv.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
-    if (S.running && !S.mapOpen) cycleWeapon(player, e.deltaY > 0 ? 1 : -1);
+    if (S.mapOpen) mapWheel(e);
+    else if (S.running) cycleWeapon(player, e.deltaY > 0 ? 1 : -1);
   },
   { passive: false },
 );
