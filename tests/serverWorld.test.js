@@ -237,3 +237,36 @@ describe('serveur : boutiques, livraisons et objectifs de chaque joueur', { time
     expect(looks.find((l) => l.id === car.id)?.color).toBe(car.color);
   });
 });
+
+describe('serveur : une ville qui ne grossit pas', { timeout: 30_000 }, () => {
+  it('retire les voitures abandonnées loin de tous, garde les garées et celles des joueurs présents', async () => {
+    const { update } = await import('../src/game/update.js');
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const pl = world.addPlayer(),
+      far = { x: pl.x + 3000, y: pl.y };
+    const at = (props) => Object.assign(makeCar('clio', far.x, far.y, 0), props);
+    // conducteur parti, voiture volée puis laissée : rien ne la retient
+    const left = at({}),
+      parked = at({ parked: true }),
+      mine = at({ owner: pl }),
+      gone = at({ owner: world.addPlayer() });
+    S.cars.push(left, parked, mine, gone);
+    world.removePlayer(gone.owner);
+    update(0.5);
+    expect(S.cars).not.toContain(left);
+    expect(S.cars).not.toContain(gone);
+    expect(S.cars).toContain(parked);
+    expect(S.cars).toContain(mine);
+    expect(world.census().cars).toBe(S.cars.length);
+  });
+
+  it('garde une voiture abandonnée tant qu un joueur est assez près pour la voir', async () => {
+    const { update } = await import('../src/game/update.js');
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const pl = world.addPlayer(),
+      c = makeCar('clio', pl.x + 300, pl.y, 0);
+    S.cars.push(c);
+    update(0.5);
+    expect(S.cars).toContain(c);
+  });
+});
