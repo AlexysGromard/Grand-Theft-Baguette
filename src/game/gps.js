@@ -41,6 +41,11 @@ function setWaypoint(x, y, label = '') {
   announced = null;
   refreshRoute(); // tout de suite : la grande carte (jeu en pause) doit afficher le trajet
 }
+/** GPS vers un lieu de la carte ({ x, y, label }), annoncé par un toast. */
+function goToPlace(p, how = '') {
+  setWaypoint(p.x, p.y, p.label);
+  toast(`📍 GPS vers ${p.label}${how}`);
+}
 /** Guide vers un joueur en ligne : l'itinéraire suit ses déplacements. */
 function followPlayer(id) {
   if (!remotes.has(id)) return;
@@ -125,4 +130,4 @@ function gpsHint() {
   return `${icon} ${Math.round(meters(t.dist))} m`;
 }
 
-export { ROUTE_COLOR, clearWaypoint, distText, followPlayer, gps, gpsHint, setWaypoint, updGps };
+export { ROUTE_COLOR, clearWaypoint, distText, followPlayer, goToPlace, gps, gpsHint, setWaypoint, updGps };

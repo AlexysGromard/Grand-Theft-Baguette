@@ -1,8 +1,7 @@
 // Recherche d'un lieu sur la grande carte : un champ au-dessus du plan, les résultats les plus proches d'abord.
 // Entrée ou un clic sur un résultat lance le GPS. Le champ garde ses touches (input.js ne les voit pas).
 import { pp } from '../core/state.js';
-import { distText, setWaypoint } from '../game/gps.js';
-import { toast } from '../game/objectives.js';
+import { distText, goToPlace } from '../game/gps.js';
 import { allPois } from './minimap.js';
 import { searchPlaces } from './placeSearch.js';
 
@@ -62,8 +61,7 @@ function refresh() {
 }
 
 function go(p) {
-  setWaypoint(p.x, p.y, p.label);
-  toast(`📍 GPS vers ${p.label}`);
+  goToPlace(p);
   clear();
   input.blur();
 }

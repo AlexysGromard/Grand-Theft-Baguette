@@ -250,6 +250,47 @@ const CATEGORIES = [
   ['police', '🚔', '#22305a', 'Commissariat'],
   ['manif', '✊', '#ef4135', 'Manif'],
 ];
+/** Famille de chaque catégorie dans la légende ; une catégorie absente (boutique ajoutée plus tard) va dans shop. */
+const FAMILY_OF = {
+  boulangerie: 'food',
+  grec: 'food',
+  cafe: 'food',
+  fromagerie: 'food',
+  caviste: 'food',
+  armurerie: 'arms',
+  police: 'arms',
+  radar: 'arms',
+  manif: 'arms',
+  garage: 'cars',
+  concession: 'cars',
+  autoecole: 'cars',
+  banque: 'money',
+  impots: 'money',
+  offshore: 'money',
+  casino: 'money',
+  bonneteau: 'money',
+  prefecture: 'money',
+  services: 'money',
+  interim: 'money',
+  immo: 'money',
+  metro: 'transport',
+  velib: 'transport',
+};
+/** Familles de la légende ; `cats` : leurs catégories, dans l'ordre de CATEGORIES. */
+const FAMILIES = [
+  ['food', '🍽️', '#b5651d', 'Manger et boire'],
+  ['arms', '🔫', '#22305a', 'Armes et police'],
+  ['cars', '🚗', '#c9a227', 'Voitures'],
+  ['money', '💶', '#0b5d3b', 'Argent et papiers'],
+  ['shop', '🛍️', '#8e44ad', 'Shopping et santé'],
+  ['transport', '🚇', '#1f4a33', 'Transports'],
+].map(([id, ic, c, label]) => ({
+  id,
+  ic,
+  c,
+  label,
+  cats: CATEGORIES.filter(([cat]) => (FAMILY_OF[cat] || 'shop') === id),
+}));
 /** Catégories cochées sur la grande carte ; vide = tout afficher. */
 const mapFilter = new Set();
 
@@ -673,6 +714,7 @@ function drawMinimap(x, y, size) {
 
 export {
   CATEGORIES,
+  FAMILIES,
   MAPC,
   copDots,
   drawCopSight,

@@ -19,11 +19,11 @@ function searchPlaces(list, query, x, y, max = 6) {
     .slice(0, max);
 }
 
-/** Lieu de la catégorie `cat` le plus proche de (x, y), avec sa distance ; null s'il n'y en a pas. */
-function nearestPlace(list, cat, x, y) {
+/** Lieu d'une des catégories `cats` le plus proche de (x, y), avec sa distance ; null s'il n'y en a pas. */
+function nearestPlace(list, cats, x, y) {
   let best = null;
   for (const p of list) {
-    if (p.cat !== cat) continue;
+    if (!cats.includes(p.cat)) continue;
     const d = Math.hypot(p.x - x, p.y - y);
     if (!best || d < best.d) best = { p, d };
   }

@@ -30,8 +30,8 @@ describe('recherche de lieux', () => {
   });
 
   it('trouve le lieu le plus proche d’une catégorie', () => {
-    expect(nearestPlace(PLACES, 'boulangerie', 1000, 0).p.label).toBe('Boulangerie « Chez Josiane »');
-    expect(nearestPlace(PLACES, 'boulangerie', 0, 0).d).toBe(100);
-    expect(nearestPlace(PLACES, 'casino', 0, 0)).toBeNull();
+    expect(nearestPlace(PLACES, ['boulangerie'], 1000, 0).p.label).toBe('Boulangerie « Chez Josiane »');
+    expect(nearestPlace(PLACES, ['boulangerie'], 0, 0).d).toBe(100);
+    expect(nearestPlace(PLACES, ['casino'], 0, 0)).toBeNull();
   });
 });
