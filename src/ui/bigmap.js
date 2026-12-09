@@ -80,12 +80,16 @@ const TOP = 70,
   SIDE = 16;
 let drag = null;
 
-/** Place libre pour la ville : entre les bandeaux, et à gauche de la légende s'il reste assez de largeur. */
+/**
+ * Place libre pour la ville, centrée sur l'écran : entre les bandeaux, avec de chaque côté la largeur de la
+ * légende pour ne pas passer dessous. Sur un écran étroit, la ville garde toute la hauteur et la légende la
+ * recouvre un peu.
+ */
 function area() {
   const h = H - TOP - BOTTOM,
     lw = S.metroFrom ? 0 : legendSize(h).w + SIDE,
-    beside = W - 2 * SIDE - lw > h * 0.6;
-  return { x0: SIDE, x1: W - SIDE - (beside ? lw : 0), y0: TOP, y1: H - BOTTOM };
+    side = SIDE + (W - 2 * (SIDE + lw) >= h ? lw : 0);
+  return { x0: side, x1: W - side, y0: TOP, y1: H - BOTTOM };
 }
 /** Échelle (pixels par unité du monde) et origine (ox, oy) : un point du monde est à l'écran en ox + x * k. */
 function layout() {
