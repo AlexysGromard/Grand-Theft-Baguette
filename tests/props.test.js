@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { METROS, PROPS, STATIONS, canBreak } from '../src/world/props.js';
+import { METROS, PROPS, STATIONS, canBreak, propRadius } from '../src/world/props.js';
 import { blocks, insideSolid } from '../src/world/city.js';
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../src/world/places.js';
 import { ORIGIN, SIDEWALK } from '../src/world/layout.js';
@@ -83,6 +83,19 @@ describe('mobilier urbain', () => {
       const near = PROPS.filter((p) => p.type === 'terrasse' && Math.hypot(p.x - s.dx, p.y - s.dy) < 110);
       expect(near.length, s.name).toBeGreaterThan(0);
     }
+  });
+
+  it("aucun objet n'est posé dans un autre (banc dans une terrasse...)", () => {
+    const r = (p) => (p.type === 'terrasse' ? 10 : propRadius(p));
+    const hits = [];
+    for (let i = 0; i < PROPS.length; i++)
+      for (let j = i + 1; j < PROPS.length; j++) {
+        const a = PROPS[i],
+          b = PROPS[j];
+        if (Math.hypot(a.x - b.x, a.y - b.y) < r(a) + r(b) - 2)
+          hits.push(`${a.type}/${b.type} ${a.x},${a.y}`);
+      }
+    expect(hits).toEqual([]);
   });
 });
 

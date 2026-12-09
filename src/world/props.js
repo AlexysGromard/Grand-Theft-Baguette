@@ -148,13 +148,16 @@ function generateProps() {
       // contre les façades : les passants passent devant
       if (metro) place('metro', metro.t, FACADE, { name: metro.name });
       // terrasses de café devant les boulangeries, le tabac et le grec
+      const terr = [];
       for (const s of SHOPS)
         if (s.b === b && CAFES.has(s.kind)) {
           const c = sideCoords(b, side, s.dx, s.dy);
           if (c.o < 0 || c.o > 45) continue;
           for (const dt of [-85, -48, 48, 85])
-            if (b.trees.every(([x, y]) => Math.abs(sideCoords(b, side, x, y).t - (c.t + dt)) > 22))
+            if (b.trees.every(([x, y]) => Math.abs(sideCoords(b, side, x, y).t - (c.t + dt)) > 22)) {
               props.push({ type: 'terrasse', side, block: b, ...onSide(b, side, c.t + dt, FACADE) });
+              terr.push(c.t + dt);
+            }
         }
       // lampadaires réguliers, en bord de trottoir
       for (let t = 75; t < len - 50; t += LAMP_STEP) {
@@ -169,6 +172,8 @@ function generateProps() {
         const r = FOOTPRINT[type]?.[0] ?? 14;
         // les passants marchent au milieu du trottoir (à 20) sans contourner : on reste côté rue
         const o = type === 'banc' ? 30 : CURB;
+        // un banc se pose côté façade, comme les tables des terrasses : pas l'un dans l'autre
+        if (type === 'banc' && terr.some((tt) => Math.abs(t - tt) < r + 14)) continue;
         if (free(t, r)) place(type, t, o);
       }
     }
