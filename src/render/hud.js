@@ -11,7 +11,7 @@ import { drawMinimap } from '../ui/minimap.js';
 import { KMH, UNITS_PER_METER } from '../world/layout.js';
 import { lightsOn, signalLit } from '../entities/vehicles.js';
 import { STAGES, stageOf } from '../systems/drunk.js';
-import { RADARS } from '../world/places.js';
+import { radarAhead } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
 import { isThirdPerson, view } from '../game/view.js';
 import { isLocked, lockUnavailable } from '../ui/pointer.js';
@@ -264,15 +264,10 @@ function drawHUD() {
   if (player.car && !S.over) {
     const c = player.car,
       kmh = Math.round(Math.abs(c.fwd) * KMH);
-    let lim = null,
-      dr = 1e9;
-    for (const r of RADARS) {
-      const d = hyp(r.x - c.x, r.y - c.y);
-      if (d < 380 && d < dr) {
-        dr = d;
-        lim = r.lim;
-      }
-    }
+    // zone radar : de 300 m avant le radar (dans son sens) jusqu'à son passage, limite affichée tout du long
+    const ahead = radarAhead(c.x, c.y, c.a),
+      lim = ahead && ahead.r.lim + (S.event?.radar || 0),
+      dr = ahead?.d;
     // compte-tours en bas à droite, nom du véhicule et radio dessous
     const R = tachoR(),
       tx = W - pad - R - 6;
@@ -306,16 +301,18 @@ function drawHUD() {
       '#000',
       3,
     );
-    if (lim)
+    if (lim) {
+      const fast = kmh > lim;
       otext(
-        `🐺 Coyote : radar ${lim} à ${Math.round(dr / UNITS_PER_METER)} m`,
+        `🐺 Coyote : radar ${lim} à ${Math.round(dr / UNITS_PER_METER)} m${fast ? ' - ralentis !' : ''}`,
         W / 2,
         H - 24,
-        '700 14px system-ui',
-        '#ffd23f',
+        `700 ${fast ? 18 : 15}px system-ui`,
+        fast ? '#ff5a4f' : '#ffd23f',
         '#000',
         4,
       );
+    }
     const d = nearDoor(player);
     if (d) hint = 'E — ' + d.name;
     else if (c.burn) hint = '🔥 Burn ! Lâche Espace pour un départ canon';
