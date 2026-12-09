@@ -9,7 +9,7 @@ import { OBJ, toast } from '../game/objectives.js';
 import { FLASH_COL, backblast, debris, fireball, lightFlash, popText, sparks } from '../systems/effects.js';
 import { addRocket, groundBurst } from '../systems/fireworks.js';
 import { COMPANIES } from '../systems/market.js';
-import { PROPS } from '../world/props.js';
+import { PROPS, breakProp, repairProp } from '../world/props.js';
 import { readShared } from './shared.js';
 import { tune } from '../systems/shops.js';
 import { insideSolid } from '../world/city.js';
@@ -217,15 +217,23 @@ function applyShared(o) {
     mk.t = t;
     S.news = news;
   }
-  for (const i of o.broken || []) {
-    const p = PROPS[i];
-    if (p.broken) continue;
-    p.broken = true;
-    if (p.solid) p.block.solids.splice(p.block.solids.indexOf(p.solid), 1);
-    S.broken.push(p);
-    debris(p.type, p.x, p.y, 0, 0);
-  }
+  if (o.broken) applyBroken(o.broken);
   if (o.boules) S.boules = o.boules;
+}
+
+// au-delà, un mobilier qui tombe n'est pas visible : pas de débris
+const DEBRIS_R = 1400;
+/** Mobilier cassé selon le serveur (liste complète) : on casse ce qui manque, on relève ce qu'il a réparé. */
+function applyBroken(list) {
+  const now = new Set(list.map((i) => PROPS[i]));
+  for (const p of S.broken) if (!now.has(p)) repairProp(p);
+  for (const p of now) {
+    if (p.broken) continue;
+    breakProp(p);
+    if (hyp(p.x - player.x, p.y - player.y) < DEBRIS_R) debris(p.type, p.x, p.y, 0, 0);
+  }
+  S.broken = [...now];
+  S.propsV++;
 }
 
 /** Effet envoyé par le serveur : pour l'oeil et l'oreille seulement, il ne touche à rien. */
