@@ -1,8 +1,8 @@
-// Téléphone du joueur (touche N) : écran d'accueil et applis. Surcouche DOM qui ne met rien en pause, même en
-// solo : on peut conduire en regardant Wazo. Les achats et virements passent par les actions (act), que le
-// serveur vérifie en ligne.
+// Téléphone du joueur (flèche du haut) : écran d'accueil et applis, au clavier seulement (la souris reste au
+// jeu). Surcouche DOM qui ne met rien en pause, même en solo : on peut conduire en regardant Wazo. Les achats
+// et virements passent par les actions (act), que le serveur vérifie en ligne.
 import { on } from '../core/events.js';
-import { S, mouse, player, posOf, pp } from '../core/state.js';
+import { S, player, posOf, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp, fmt, hyp } from '../core/utils.js';
 import { isLaw } from '../entities/peds.js';
 import { act } from '../game/act.js';
@@ -11,7 +11,8 @@ import { CONCESSION, costOf, isOwned, shopItems } from '../systems/shops.js';
 import { HOURS_PER_FRAME, clockText } from '../systems/daynight.js';
 import { LDDS_CAP, LIVRET_CAP } from '../systems/market.js';
 import { KMH, UNITS_PER_METER, WORLD } from '../world/layout.js';
-import { RADARS, radarAhead } from '../world/places.js';
+import { RADARS, RADAR_WARN, radarAhead } from '../world/places.js';
+import { PERIPH_LIMIT, ROAD, ringNearest } from '../world/periph.js';
 import { openMap } from './bigmap.js';
 import { navMap } from './navmap.js';
 import { gps } from '../game/gps.js';
@@ -21,7 +22,20 @@ const root = $('phone'),
   screen = $('phscreen'),
   clock = $('phclock');
 
-const P = { auto: false, open: false, app: null, sel: 0, tick: 0, msg: null, confirm: -1, shown: '' };
+// sel : appli choisie sur l'accueil ; row : ligne choisie dans l'appli ; rows : ses lignes (rangées au rendu)
+const P = {
+  auto: false,
+  open: false,
+  app: null,
+  sel: 0,
+  row: 0,
+  rows: [],
+  amount: 2, // montant choisi dans la Banque (place dans AMOUNTS)
+  tick: 0,
+  msg: null,
+  confirm: -1,
+  shown: '',
+};
 const COLS = 3; // icônes par rangée sur l'écran d'accueil
 // notifications reçues pendant la partie, pour l'appli Messages (la plus récente en premier)
 const inbox = [],
@@ -39,10 +53,15 @@ function el(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
-function button(text, cls, fn) {
-  const b = el('button', cls, text);
-  b.onclick = fn;
-  return b;
+/**
+ * Ligne qu'on choisit au clavier : `on` donne ce que font Entrée (enter), gauche et droite (left, right).
+ * La ligne choisie porte la classe sel.
+ */
+function pick(box, e, on) {
+  if (P.rows.length === P.row) e.classList.add('sel');
+  P.rows.push(on);
+  box.append(e);
+  return e;
 }
 /** Bandeau de réponse d'une action ({ msg, kind } ou { ok, msg }). */
 function note(box) {
@@ -55,10 +74,22 @@ function note(box) {
 /* Wazo : plan de GPS qui suit le joueur, cap en haut et incliné, redessiné à chaque image (updPhone). Par-dessus,
    comme sur une appli de navigation : la consigne en haut, le compteur et la limite en bas à gauche, une alerte
    radar ou police, et sous le plan l'heure d'arrivée. */
-const WZ = { cv: null, turn: null, speed: null, lim: null, alert: null, eta: null, rot: 0, r: 500 };
+const WZ = {
+  cv: null,
+  turn: null,
+  speed: null,
+  lim: null,
+  zone: null,
+  zoneFill: null,
+  alert: null,
+  eta: null,
+  rot: 0,
+  r: 500,
+};
 const heading = () => (player.car ? player.car.a : player.a);
 const night = () => S.clock < 7 || S.clock >= 20;
-const ROUTE = ['#1a6fc4', '#3cb4ff']; // bord et coeur de l'itinéraire
+const ROUTE = ['#0062a3', '#0099ff']; // bord et coeur de l'itinéraire, bleu de Waze
+const CITY_LIMIT = 50;
 const AVG_SPEED = 45 / KMH; // vitesse moyenne supposée en ville, pour l'heure d'arrivée (unités par image)
 
 function renderWazo(box) {
@@ -66,16 +97,29 @@ function renderWazo(box) {
   WZ.cv = el('canvas');
   WZ.turn = el('div', 'wz-turn hidden');
   WZ.alert = el('div', 'wz-alert hidden');
+  // limitation au-dessus de la vitesse, en bas à gauche ; la barre de la zone de contrôle longe le bord gauche
   const corner = el('div', 'wz-corner');
   WZ.speed = el('div', 'wz-speed');
-  WZ.lim = el('div', 'wz-lim hidden');
-  corner.append(WZ.speed, WZ.lim);
-  map.append(WZ.cv, WZ.turn, WZ.alert, corner);
+  WZ.lim = el('div', 'wz-lim');
+  corner.append(WZ.lim, WZ.speed);
+  WZ.zone = el('div', 'wz-zone hidden');
+  WZ.zoneFill = el('div', 'wz-zone-fill');
+  WZ.zone.append(WZ.zoneFill);
+  map.append(WZ.cv, WZ.turn, WZ.alert, WZ.zone, corner);
   WZ.eta = el('div', 'wz-eta');
   WZ.rot = -(heading() + PI / 2);
   box.append(map, WZ.eta);
   wazoInfo();
   drawWazo();
+}
+
+/**
+ * Limitation affichée : celle du radar dans une zone de contrôle, celle du périph dessus, 50 ailleurs (le jeu
+ * n'a pas de limitation par rue). Un pic de pollution les abaisse toutes.
+ */
+function speedLimit(me, ahead) {
+  const base = ahead ? ahead.r.lim : ringNearest(me.x, me.y).d < ROAD ? PERIPH_LIMIT : CITY_LIMIT;
+  return base + (S.event?.radar || 0);
 }
 
 /** Police la plus proche (voiture ou agent), en unités, ou Infinity. */
@@ -91,16 +135,23 @@ function wazoInfo() {
   const c = player.car,
     me = posOf(player),
     ahead = c && radarAhead(c.x, c.y, c.a),
-    lim = ahead && ahead.r.lim + (S.event?.radar || 0),
-    kmh = c ? Math.round(Math.abs(c.fwd) * KMH) : 0;
+    lim = speedLimit(me, ahead),
+    kmh = c ? Math.round(Math.abs(c.fwd) * KMH) : 0,
+    fast = !!c && kmh > lim;
   WZ.speed.replaceChildren(el('b', '', c ? String(kmh) : '🚶'), el('small', '', c ? 'km/h' : 'à pied'));
-  WZ.speed.classList.toggle('bad', !!lim && kmh > lim);
-  WZ.lim.classList.toggle('hidden', !lim);
-  if (lim) WZ.lim.textContent = lim;
-  // une alerte à la fois : le radar devant soi d'abord, sinon la police proche
+  WZ.speed.classList.toggle('bad', fast);
+  WZ.lim.classList.toggle('hidden', !c);
+  WZ.lim.textContent = lim;
+  // zone de contrôle : la barre se remplit jusqu'au radar, rouge si on roule trop vite
+  WZ.zone.classList.toggle('hidden', !ahead);
+  if (ahead) {
+    WZ.zoneFill.style.height = `${Math.round((1 - ahead.d / RADAR_WARN) * 100)}%`;
+    WZ.zone.classList.toggle('bad', fast);
+  }
+  // une alerte à la fois : la zone de contrôle d'abord, sinon la police proche
   const cop = nearestCop(me);
   let alert = null;
-  if (ahead) alert = ['📷', 'Radar', meters(ahead.d), 'radar'];
+  if (ahead) alert = ['📷', 'Zone de contrôle', meters(ahead.d), 'radar'];
   else if (cop < POLICE_NEAR * 3) alert = ['👮', 'Police signalée', meters(cop), 'police'];
   WZ.alert.classList.toggle('hidden', !alert);
   if (alert) {
@@ -125,7 +176,7 @@ function wazoInfo() {
       el('span', '', `${Math.max(1, Math.round(hours * 60))} min`),
       el('span', '', meters(d)),
     );
-  } else WZ.eta.replaceChildren(el('span', 'ph-fine', 'Où va-t-on ? Pose une destination sur la carte (G).'));
+  } else WZ.eta.replaceChildren(el('b', '', clockText(S.clock)));
   if (player.wanted > 0) WZ.eta.append(el('span', 'wz-stars', '★'.repeat(player.wanted)));
 }
 
@@ -178,7 +229,7 @@ function drawWazo() {
   };
   const seen = (x, y) => x > -30 && x < w + 30 && y > -30 && y < h + 30;
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = dark ? '#1c2230' : '#efebe1';
+  g.fillStyle = dark ? '#1b202a' : '#e8e9eb';
   g.fillRect(0, 0, w, h);
   g.save();
   g.translate(cx, cy);
@@ -226,7 +277,7 @@ function drawWazo() {
   g.save();
   g.translate(cx, cy);
   g.rotate(a + WZ.rot + PI / 2);
-  g.fillStyle = '#1e6bff';
+  g.fillStyle = '#0099ff';
   g.strokeStyle = '#fff';
   g.lineWidth = 3 * dpr;
   g.lineJoin = 'round';
@@ -281,6 +332,7 @@ const ACCOUNTS = [
   ['livret', 'Livret A', LIVRET_CAP],
   ['ldds', 'LDDS', LDDS_CAP],
 ];
+const AMOUNTS = [100, 500, 1000, 5000, 10000, 50000, 0]; // 0 : tout ce qu'il y a sur le compte de départ
 const bankState = () => JSON.stringify([player.money, player.bank, player.livret, player.ldds]);
 function renderBank(box) {
   P.shown = bankState();
@@ -292,16 +344,18 @@ function renderBank(box) {
   line('💳 Compte courant', player.bank);
   for (const [k, name, cap] of ACCOUNTS) line('🇫🇷 ' + name, player[k], cap);
   line('💶 Liquide', player.money);
-  const input = el('input', 'ph-input');
-  input.type = 'text'; // le clavier du jeu ignore les champs texte
-  input.inputMode = 'numeric';
-  input.placeholder = 'Montant en €';
-  box.append(input);
-  const grid = el('div', 'ph-grid');
+  const amount = AMOUNTS[P.amount];
+  const step = (d) => () => {
+    P.amount = Math.max(0, Math.min(AMOUNTS.length - 1, P.amount + d));
+    render();
+  };
+  const sum = el('div', 'ph-item ph-amount');
+  sum.append(el('span', '', '◀'), el('b', '', amount ? euros(amount) : 'Tout'), el('span', '', '▶'));
+  pick(box, sum, { left: step(-1), right: step(1) });
   const move = (from, to) => async () => {
-    const v = Math.floor(Number(input.value.replace(/\s/g, '').replace(',', '.')));
+    const v = amount || Math.floor(player[from]);
     if (!(v > 0)) {
-      P.msg = { text: 'Indique un montant.', kind: 'lose' };
+      P.msg = { text: 'Rien à virer.', kind: 'lose' };
       return render();
     }
     const r = await act('bank', { op: 'move', from, to, v });
@@ -309,12 +363,11 @@ function renderBank(box) {
     render();
   };
   for (const [k, name] of ACCOUNTS) {
-    grid.append(button(`Compte → ${name}`, 'ph-btn', move('bank', k)));
-    grid.append(button(`${name} → Compte`, 'ph-btn', move(k, 'bank')));
+    pick(box, el('div', 'ph-item ph-act', `Compte → ${name}`), { enter: move('bank', k) });
+    pick(box, el('div', 'ph-item ph-act', `${name} → Compte`), { enter: move(k, 'bank') });
   }
-  box.append(grid);
   note(box);
-  box.append(el('p', 'ph-fine', "Dépôts et retraits d'espèces, Bourse et crédits : au guichet."));
+  box.append(el('p', 'ph-fine', 'Espèces, Bourse et crédits : au guichet.'));
 }
 
 function renderCars(box) {
@@ -325,42 +378,41 @@ function renderCars(box) {
     const row = el('div', 'ph-car'),
       price = costOf(it, CONCESSION.kind).ttc,
       owned = isOwned(it, player),
+      sure = P.confirm === i,
       info = el('div', 'ph-carinfo');
     info.append(el('span', 'ph-name', it.l), el('span', 'ph-fine', `${it.tab} · ${it.d}`));
-    row.append(info);
-    if (owned) row.append(el('span', 'ph-val', '✔ À toi'));
-    else {
-      const sure = P.confirm === i;
-      row.append(
-        button(
-          sure ? `Confirmer ${euros(price)}` : euros(price),
-          'ph-btn' + (sure ? ' ok' : ''),
-          async () => {
-            if (!sure) {
-              P.confirm = i;
-              return render();
-            }
-            P.confirm = -1;
-            const r = await act('phoneCar', { i, l: it.l });
-            P.msg = r?.ok ? { text: r.msg, kind: 'win' } : { text: r?.msg || 'Achat refusé.', kind: 'lose' };
-            render();
-            screen.scrollTop = 0;
-          },
-        ),
-      );
-    }
-    box.append(row);
+    row.append(
+      info,
+      el(
+        'span',
+        'ph-val' + (sure ? ' ph-sure' : ''),
+        owned ? '✔ À toi' : sure ? `Acheter ${euros(price)} ?` : euros(price),
+      ),
+    );
+    pick(box, row, {
+      enter: async () => {
+        if (owned) return;
+        if (!sure) {
+          P.confirm = i;
+          return render();
+        }
+        P.confirm = -1;
+        const r = await act('phoneCar', { i, l: it.l });
+        P.msg = r?.ok ? { text: r.msg, kind: 'win' } : { text: r?.msg || 'Achat refusé.', kind: 'lose' };
+        P.row = 0;
+        render();
+      },
+    });
   });
 }
 
 const APPS = [
-  { id: 'wazo', name: 'Wazo', icon: '🐦', bg: '#2bb5f0', render: renderWazo },
+  { id: 'wazo', name: 'Wazo', icon: '🐦', bg: '#33ccff', render: renderWazo },
   { id: 'messages', name: 'Messages', icon: '💬', bg: '#2fb350', render: renderMessages, live: true },
   { id: 'plans', name: 'Plans', icon: '🗺️', bg: '#e9e4d8', run: () => (closePhone(), openMap()) },
   { id: 'joueurs', name: 'Joueurs', icon: '👥', bg: '#5a55d6', render: renderPlayers, live: true },
-  // mouse : appli qui se manipule à la souris (champs, boutons) ; les autres laissent la souris au jeu
-  { id: 'banque', name: 'Banque', icon: '🏦', bg: '#000091', render: renderBank, mouse: true },
-  { id: 'auto', name: 'Concession', icon: '🏎️', bg: '#1b1b1b', render: renderCars, mouse: true },
+  { id: 'banque', name: 'Banque', icon: '🏦', bg: '#000091', render: renderBank },
+  { id: 'auto', name: 'Concession', icon: '🏎️', bg: '#1b1b1b', render: renderCars },
 ];
 
 /* ---------- écran ---------- */
@@ -368,30 +420,33 @@ const APPS = [
 function renderHome() {
   const grid = el('div', 'ph-apps');
   APPS.forEach((a, i) => {
-    const b = el('button', 'ph-app' + (i === P.sel ? ' sel' : ''));
+    const b = el('div', 'ph-app' + (i === P.sel ? ' sel' : ''));
     const ic = el('span', 'ph-icon', a.icon);
     ic.style.background = a.bg;
     b.append(ic, el('span', 'ph-label', a.name));
-    b.onclick = () => openApp(a);
     grid.append(b);
   });
   screen.append(grid);
 }
 function render() {
   screen.replaceChildren();
+  P.rows = [];
   const a = P.app;
+  // Wazo prend tout l'écran, comme une appli de navigation
+  screen.className = a?.id === 'wazo' ? 'full' : '';
   if (!a) return renderHome();
-  const head = el('div', 'ph-head');
-  head.append(button('‹', 'ph-back', goHome), el('span', 'ph-title', `${a.icon} ${a.name}`));
   const box = el('div', 'ph-body');
-  screen.append(head, box);
+  if (a.id !== 'wazo') screen.append(el('div', 'ph-title', `${a.icon} ${a.name}`));
+  screen.append(box);
   a.render(box);
+  screen.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
 }
 function openApp(a) {
   if (a.run) return a.run();
   P.app = a;
   P.msg = null;
   P.confirm = -1;
+  P.row = 0;
   render();
 }
 function goHome() {
@@ -405,7 +460,6 @@ function openPhone() {
   P.open = true;
   P.msg = null;
   P.confirm = -1;
-  mouse.down = false;
   root.classList.remove('hidden');
   render();
 }
@@ -415,12 +469,6 @@ function closePhone() {
   root.classList.add('hidden');
 }
 const phoneOpen = () => P.open;
-/** Le téléphone a besoin du pointeur (Banque, Concession) : la souris ne pilote plus la caméra. */
-const phoneNeedsMouse = () => P.open && !!P.app?.mouse;
-/** Clic dans la ville pendant une appli à la souris : retour à l'accueil, la souris revient au jeu. */
-function phoneHome() {
-  if (P.app) goHome();
-}
 // mode voiture : en montant en voiture, le téléphone se pose sur Wazo ; il se range en descendant s'il
 // s'était ouvert tout seul (le joueur qui l'a fermé en route ne le revoit qu'à la voiture suivante)
 on('vehicleChange', (pl) => {
@@ -434,8 +482,9 @@ on('vehicleChange', (pl) => {
 });
 /**
  * Touche du clavier, téléphone sorti. Accueil : les flèches choisissent l'appli, Entrée l'ouvre, Retour
- * arrière range le téléphone. Dans une appli : haut et bas font défiler, gauche ou Retour arrière reviennent
- * à l'accueil. Renvoie true si la touche a servi.
+ * arrière range le téléphone. Dans une appli : haut et bas choisissent la ligne (ou font défiler), gauche et
+ * droite changent sa valeur, Entrée la valide, Retour arrière revient à l'accueil. Renvoie true si la touche
+ * a servi.
  */
 function phoneKey(code) {
   if (!P.app) {
@@ -449,8 +498,18 @@ function phoneKey(code) {
     else return false;
     return true;
   }
-  if (code === 'ArrowUp' || code === 'ArrowDown') screen.scrollTop += code === 'ArrowUp' ? -60 : 60;
-  else if (code === 'ArrowLeft' || code === 'Backspace') goHome();
+  const row = P.rows[P.row];
+  if (code === 'Backspace') goHome();
+  else if (code === 'ArrowUp' || code === 'ArrowDown') {
+    const d = code === 'ArrowUp' ? -1 : 1;
+    if (P.rows.length) {
+      P.row = Math.max(0, Math.min(P.rows.length - 1, P.row + d));
+      P.confirm = -1;
+      render();
+    } else screen.scrollTop += d * 60;
+  } else if (code === 'ArrowLeft') row?.left?.();
+  else if (code === 'ArrowRight') row?.right?.();
+  else if (code === 'Enter') row?.enter?.();
   else return false;
   return true;
 }
@@ -470,16 +529,10 @@ function updPhone() {
   if (++P.tick % 12) return;
   clock.textContent = clockText(S.clock);
   if (wazo) wazoInfo();
-  else if (P.app?.live && document.activeElement?.tagName !== 'INPUT') render();
+  else if (P.app?.live) render();
 }
 // argent changé (achat, virement, ou instantané du serveur) : la banque ouverte suit
 on('personal', () => {
-  if (
-    P.open &&
-    P.app?.id === 'banque' &&
-    bankState() !== P.shown &&
-    document.activeElement?.tagName !== 'INPUT'
-  )
-    render();
+  if (P.open && P.app?.id === 'banque' && bankState() !== P.shown) render();
 });
-export { closePhone, openPhone, phoneHome, phoneKey, phoneNeedsMouse, phoneOpen, updPhone };
+export { closePhone, openPhone, phoneKey, phoneOpen, updPhone };

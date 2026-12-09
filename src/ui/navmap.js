@@ -1,5 +1,5 @@
-// Plan de l'appli Wazo : la même ville que la minimap, aux couleurs d'un GPS (rues blanches sur fond clair,
-// périph en voie rapide jaune, eau bleu pâle), en version jour et nuit. Dessiné une fois, à la demande.
+// Plan de l'appli Wazo : la même ville que la minimap, aux couleurs de Waze (rues blanches sur fond gris clair,
+// périph en voie rapide violette, eau bleu pâle), en version jour et nuit. Dessiné une fois, à la demande.
 import { TAU } from '../core/utils.js';
 import { drawRamps } from '../render/draw2d.js';
 import { blocks } from '../world/city.js';
@@ -12,28 +12,32 @@ import { BRIDGES, RIVER } from '../world/seine.js';
 import { porteXY } from './minimap.js';
 
 const NAV_PX = 2048;
+// couleurs de la légende Waze (communauté des éditeurs de carte) : voie rapide violette, bretelles grises,
+// rues blanches sur fond gris clair ; la nuit, les mêmes sur fond bleu nuit
 const PALETTES = {
   day: {
     road: '#ffffff',
-    edge: '#d3cdc0',
-    block: '#efebe1',
-    built: '#e4ded1',
-    green: '#cde8b5',
-    water: '#a9d8f5',
-    walk: '#f6f2e8',
-    fast: '#ffc93c',
-    fastEdge: '#e0a019',
+    edge: '#cfd2d6',
+    block: '#e8e9eb',
+    built: '#dcdde0',
+    green: '#cfe8c4',
+    water: '#a8d4f2',
+    walk: '#f4f4f2',
+    fast: '#c577d2',
+    fastEdge: '#623b69',
+    ramp: '#b9bcc2',
   },
   night: {
-    road: '#4a5468',
-    edge: '#2a3140',
-    block: '#1c2230',
-    built: '#232a3a',
-    green: '#1f3328',
-    water: '#18324d',
-    walk: '#323a4c',
-    fast: '#c98f1c',
-    fastEdge: '#8a6010',
+    road: '#4b5466',
+    edge: '#262c38',
+    block: '#1b202a',
+    built: '#232934',
+    green: '#1e2e26',
+    water: '#16314a',
+    walk: '#353d4c',
+    fast: '#a35fb0',
+    fastEdge: '#4a2d50',
+    ramp: '#6b7383',
   },
 };
 const GREEN = new Set(['parc', 'jardin', 'bois', 'periph', 'pavillons']);
@@ -96,7 +100,7 @@ function build(c) {
     m.roundRect(AXIS.x0, AXIS.y0, AXIS.x1 - AXIS.x0, AXIS.y1 - AXIS.y0, CORNER_R);
     m.stroke();
   }
-  drawRamps(m, c.fastEdge, c.fast);
+  drawRamps(m, c.edge, c.ramp);
   m.fillStyle = c.road;
   for (const p of PORTES) {
     const { x, y } = porteXY(p),

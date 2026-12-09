@@ -919,7 +919,6 @@ button.danger:hover {
   pointer-events: none;
 }
 .ph-frame {
-  pointer-events: auto;
   width: 290px;
   height: min(560px, 72vh);
   display: flex;
@@ -953,16 +952,25 @@ button.danger:hover {
   border-radius: 12px;
   background: #000;
 }
+/* on défile au clavier : pas de barre de défilement */
 #phscreen {
   flex: 1;
   overflow-y: auto;
+  scrollbar-width: none;
   padding: 8px 14px 12px;
 }
-.ph-foot {
-  padding: 6px 0 10px;
-  text-align: center;
-  font-size: 10px;
-  color: #9aa0b3;
+#phscreen::-webkit-scrollbar {
+  display: none;
+}
+#phscreen.full {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+#phscreen.full .ph-body {
+  flex: 1;
+  gap: 0;
 }
 .ph-apps {
   display: grid;
@@ -1001,23 +1009,29 @@ button.danger:hover {
 .ph-label {
   font-size: 12px;
 }
-.ph-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 2px 0 10px;
-}
-.ph-back {
-  background: none;
-  border: 0;
-  color: #6fb3ff;
-  font-size: 26px;
-  line-height: 1;
-  padding: 0 6px 2px 0;
-}
 .ph-title {
   font-weight: 700;
   font-size: 16px;
+  margin: 2px 0 10px;
+}
+/* ligne choisie au clavier */
+.ph-item.sel,
+.ph-car.sel {
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: inset 3px 0 0 #33ccff;
+}
+.ph-amount {
+  justify-content: space-between;
+}
+.ph-amount b {
+  font-size: 16px;
+}
+.ph-act {
+  font-weight: 600;
+}
+.ph-sure {
+  color: #2fdc63;
+  font-weight: 800;
 }
 .ph-body {
   display: flex;
@@ -1143,10 +1157,9 @@ button.danger:hover {
    consigne, alerte, compteur et limite comme sur une appli de navigation */
 .ph-map {
   position: relative;
-  height: 340px;
-  margin: 0 -14px;
+  flex: 1;
   overflow: hidden;
-  background: #efebe1;
+  background: #e8e8e8;
 }
 .ph-map canvas {
   display: block;
@@ -1212,11 +1225,32 @@ button.danger:hover {
 }
 .wz-corner {
   position: absolute;
-  left: 8px;
+  left: 20px;
   bottom: 10px;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: center;
   gap: 6px;
+}
+/* zone de contrôle : barre le long du bord gauche, remplie jusqu'au radar */
+.wz-zone {
+  position: absolute;
+  left: 6px;
+  top: 70px;
+  bottom: 12px;
+  width: 8px;
+  display: flex;
+  flex-direction: column-reverse;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.wz-zone-fill {
+  background: #ff9f1c;
+  transition: height 0.2s linear;
+}
+.wz-zone.bad .wz-zone-fill {
+  background: #ef4135;
 }
 .wz-speed {
   display: flex;
@@ -1262,7 +1296,6 @@ button.danger:hover {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  margin: 0 -14px;
   padding: 10px 16px;
   background: #fff;
   color: #555;
@@ -1271,9 +1304,6 @@ button.danger:hover {
 .wz-eta b {
   color: #111;
   font-size: 18px;
-}
-.wz-eta .ph-fine {
-  color: #666;
 }
 .wz-stars {
   margin-left: auto;
