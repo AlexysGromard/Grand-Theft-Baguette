@@ -153,10 +153,18 @@ describe("failles d'argent", { timeout: 30_000 }, () => {
     let t = 0;
     const now = vi.spyOn(performance, 'now').mockImplementation(() => (t += 100));
     for (let k = 0; k < 100; k++) world.action(pl, 'casino', { op: 'play', game: 'patron', stake: 1000 });
-    now.mockRestore();
-    setRandom();
     expect(pl.money - start).toBeLessThanOrEqual(PATRON.cap + 1000);
     expect(pl.money - start).toBeGreaterThan(0);
+    // se reconnecter (ou recharger la partie) ne rouvre pas la table
+    const { readProgress, progressOf, applyProgress } = await import('../src/game/progress.js');
+    const back = world.addPlayer();
+    at(back, 'casino');
+    applyProgress(back, readProgress(JSON.parse(JSON.stringify(progressOf(pl)))));
+    const before = back.money;
+    expect(world.action(back, 'casino', { op: 'play', game: 'patron', stake: 1000 }).refused).toBeTruthy();
+    expect(back.money).toBe(before);
+    now.mockRestore();
+    setRandom();
   });
 
   it("la banque ne prête pas plus que ce que le patrimoine permet, et saisit les livrets en cas d'impayé", async () => {

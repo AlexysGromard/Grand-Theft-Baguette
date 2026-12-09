@@ -60,6 +60,8 @@ const valid = {
   jobs: 2,
   louvreT: 600,
   vanT: 0,
+  patronWon: 0,
+  patronLeft: 0,
   rate: 0.041,
   day: 13,
   clock: 18.5,

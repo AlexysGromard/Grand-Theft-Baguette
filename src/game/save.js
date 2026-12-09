@@ -8,6 +8,7 @@ import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 import { KNOWN, readWanted, restoreWanted } from './progress.js';
+import { patronLoad, patronSave } from './casino.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { freshFisc } from '../systems/fisc.js';
 import { RATE0 } from '../systems/finance.js';
@@ -99,6 +100,7 @@ function snapshot() {
     louvreT: Math.round(player.louvreT || 0),
     vanT: Math.round(player.vanT || 0),
     wanted: Math.round(player.wanted || 0),
+    ...patronSave(player),
   };
 }
 
@@ -169,6 +171,7 @@ function applyState(d) {
   cam.x = player.x;
   cam.y = player.y;
   restoreWanted(player, d.wanted || 0);
+  patronLoad(player, d.patronWon, d.patronLeft);
   const done = new Set(d.objectives || []);
   for (const o of OBJ) o.done = done.has(o.id);
   S.allDone = OBJ.every((o) => o.done);

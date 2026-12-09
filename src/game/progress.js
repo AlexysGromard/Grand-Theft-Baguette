@@ -13,6 +13,7 @@ import { PLACES } from '../world/homes.js';
 import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { inCathedral } from '../world/notredame.js';
 import { HEAT_STARS } from '../systems/wanted.js';
+import { patronLoad, patronSave } from './casino.js';
 import { OBJ, doneBy } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 
@@ -76,6 +77,7 @@ function progressOf(pl) {
     louvreT: Math.round(pl.louvreT || 0),
     vanT: Math.round(pl.vanT || 0),
     wanted: Math.round(pl.wanted || 0),
+    ...patronSave(pl),
   };
 }
 
@@ -134,6 +136,7 @@ function applyProgress(pl, d) {
     pl.y = d.y;
   }
   restoreWanted(pl, d.wanted || 0);
+  patronLoad(pl, d.patronWon, d.patronLeft);
 }
 
 export { KNOWN, applyProgress, progressOf, readProgress, readWanted, restoreWanted };

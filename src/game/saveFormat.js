@@ -167,6 +167,9 @@ function sanitizeSave(raw, known) {
     // ne doit pas les remettre à zéro
     louvreT: num(raw.louvreT, 0, COOLDOWN_MAX, 0),
     vanT: num(raw.vanT, 0, COOLDOWN_MAX, 0),
+    // table du patron (game/casino.js) : gains du quart d'heure en cours et temps qu'il lui reste
+    patronWon: num(raw.patronWon, -1e7, 1e7, 0),
+    patronLeft: num(raw.patronLeft, 0, 60 * 60 * 15, 0),
     // taux directeur et calendrier : sans eux, recharger remettrait le marché des OAT à zéro
     rate: num(raw.rate, 0.005, 0.09, 0.035),
     day: int(raw.day, 0, 1e6, 2),

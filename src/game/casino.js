@@ -57,6 +57,20 @@ const cas = (pl) =>
     patronFrom: 0,
   });
 
+/** Table du patron, pour la sauvegarde : gains du quart d'heure en cours et temps qu'il lui reste (images). */
+function patronSave(pl) {
+  const c = pl.cas,
+    left = c ? PATRON.every - (S.time - c.patronFrom) : 0;
+  return left > 0 && c.patronWon ? { patronWon: Math.round(c.patronWon), patronLeft: Math.round(left) } : {};
+}
+/** Sauvegarde relue : recharger la partie ne rouvre pas une table que le patron a fermée. */
+function patronLoad(pl, won, left) {
+  if (!won || !(left > 0)) return;
+  const c = cas(pl);
+  c.patronWon = won;
+  c.patronFrom = S.time - (PATRON.every - left);
+}
+
 /** Encaisse : mult = gain total pour 1 € misé (0 = perdu). Renvoie le gain. */
 function pay(pl, stake, mult) {
   const gain = Math.floor(stake * mult);
@@ -324,4 +338,4 @@ addActions({
   },
 });
 
-export { PATRON, QUIZ_TIME };
+export { PATRON, QUIZ_TIME, patronLoad, patronSave };
