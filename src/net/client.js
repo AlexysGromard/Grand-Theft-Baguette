@@ -204,9 +204,9 @@ async function connect(token) {
     }
     myName = name;
     joinHow = null;
-    account = { name, passkeys: Number.isInteger(m.passkeys) ? m.passkeys : 0 };
+    account = { name, passkeys: readPasskeys(m.passkeys), code: m.code === true };
     if (ready) {
-      ready.resolve({ name, back: m.back === true, x: m.x, y: m.y });
+      ready.resolve({ name, back: m.back === true, x: m.x, y: m.y, secured: accountSecured() });
       ready = null;
     } else {
       // retour après une coupure : là où le serveur nous a remis
@@ -223,12 +223,14 @@ async function connect(token) {
       ready?.reject(new Error('Passkey inconnue ou refusée.'));
     } else if (m.step === 'register' && m.options) emit('passkeyOptions', m.options);
     else if (m.step === 'registered') {
-      if (account && Number.isInteger(m.count)) account.passkeys = m.count;
+      if (account && Array.isArray(m.passkeys)) account.passkeys = readPasskeys(m.passkeys);
       emit('passkeyRegistered', m.ok === true);
     }
   });
   r.onMessage('rc', (code) => {
-    if (typeof code === 'string' && /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(code)) emit('recoveryCode', code);
+    if (typeof code !== 'string' || !/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(code)) return;
+    if (account) account.code = true;
+    emit('recoveryCode', code);
   });
   // appel audio (signalisation) et voix de l'autre pendant l'appel
   r.onMessage('call', (m) => {
@@ -360,8 +362,23 @@ const retryPasskey = () => pendingLogin && passkeyLogin(pendingLogin.r, pendingL
 /** Abandonne la connexion en cours (passkey qu'on ne veut plus signer, par exemple). */
 const cancelJoin = () => ready?.reject(new Error('Connexion annulée.'));
 
-/** Compte en jeu ({ name, passkeys }), ou null hors ligne. */
+/** Passkeys du compte décrites par le serveur : [{ by, synced, created, used }], gestionnaire et dates. */
+function readPasskeys(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 10)
+    .filter((p) => p && typeof p === 'object')
+    .map((p) => ({
+      by: typeof p.by === 'string' ? p.by.slice(0, 30) : null,
+      synced: typeof p.synced === 'boolean' ? p.synced : null,
+      created: Number.isFinite(p.created) ? p.created : null,
+      used: Number.isFinite(p.used) ? p.used : null,
+    }));
+}
+/** Compte en jeu ({ name, passkeys, code }), ou null hors ligne. */
 const onlineAccount = () => account;
+/** Le compte peut-il s'ouvrir ailleurs que dans ce navigateur (passkey ou code de récupération) ? */
+const accountSecured = () => !account || account.passkeys.length > 0 || account.code;
 const requestPasskeyOptions = () => room?.connection.isOpen && room.send('pkr');
 /**
  * Réponse du navigateur à la création d'une passkey, sans ce que le serveur recalcule lui-même (clé publique,
@@ -650,6 +667,7 @@ function nearRemoteDriver() {
 
 export {
   FEED_MS,
+  accountSecured,
   cancelJoin,
   deleteAccount,
   onlineAccount,
