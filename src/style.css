@@ -1168,10 +1168,10 @@ button.danger:hover {
 .ph-map canvas {
   position: absolute;
   left: -45%;
-  top: -75%;
+  top: -100%;
   width: 190%;
-  height: 175%;
-  transform: perspective(380px) rotateX(34deg);
+  height: 200%;
+  transform: perspective(500px) rotateX(28deg);
   transform-origin: 50% 86%;
 }
 .wz-turn {

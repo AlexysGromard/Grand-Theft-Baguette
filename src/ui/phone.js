@@ -201,7 +201,8 @@ function pin(g, x, y, emoji, bg, dpr) {
 function drawWazo() {
   const cv = WZ.cv;
   if (!cv?.isConnected) return;
-  const dpr = devicePixelRatio || 1,
+  // densité plafonnée : le plan est grand et le lointain, écrasé par l'inclinaison, n'a pas besoin de détail
+  const dpr = Math.min(devicePixelRatio || 1, 1.5),
     w = Math.round(cv.clientWidth * dpr),
     h = Math.round(cv.clientHeight * dpr);
   if (!w || !h) return;
