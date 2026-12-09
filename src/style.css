@@ -1138,3 +1138,83 @@ button.danger:hover {
 .ph-note.lose {
   background: rgba(239, 65, 53, 0.3);
 }
+
+/* Wazo : plan incliné, plus large que son cadre pour que l'inclinaison ne découvre pas les coins */
+.ph-map {
+  position: relative;
+  height: 250px;
+  margin: 0 -14px;
+  overflow: hidden;
+  background: #56664a;
+}
+.ph-map canvas {
+  display: block;
+  width: 150%;
+  height: 120%;
+  margin: -12% 0 0 -25%;
+  transform: perspective(380px) rotateX(34deg);
+  transform-origin: 50% 85%;
+}
+.ph-hint {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #2ee86b;
+  color: #111;
+  font-weight: 800;
+  font-size: 13px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.ph-wbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ph-wspeed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  line-height: 1;
+}
+.ph-wspeed b {
+  font:
+    26px/1 Anton,
+    system-ui,
+    sans-serif;
+}
+.ph-wspeed small {
+  font-size: 10px;
+}
+.ph-wspeed.bad {
+  background: #ef4135;
+  color: #fff;
+}
+.ph-wlim {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: #fff;
+  border: 5px solid #d62828;
+  color: #111;
+  font-weight: 800;
+}
+.ph-wlines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
