@@ -1,5 +1,5 @@
 // Grande carte plein écran (touche G) : quartiers, légende, repère GPS posé au clic. Le jeu est en pause.
-import { H, W, ctx } from '../core/canvas.js';
+import { H, W, ctx, cv } from '../core/canvas.js';
 import { S, cam, mouse, player, pp, releaseInput } from '../core/state.js';
 import { TAU, fmt, hyp } from '../core/utils.js';
 import { act } from '../game/act.js';
@@ -13,6 +13,7 @@ import { LANDMARKS } from '../world/etoile.js';
 import {
   CATEGORIES,
   MAPC,
+  allPois,
   copDots,
   drawCopSight,
   drawMetroLines,
@@ -27,6 +28,8 @@ import {
   selfHalo,
 } from './minimap.js';
 import { remotes } from '../net/client.js';
+import { searchResults, syncSearch } from './mapSearch.js';
+import { nearestPlace } from './placeSearch.js';
 import { STATIONS } from '../world/props.js';
 import { LINES, metroRoute } from '../world/metro.js';
 import { PORTES } from '../world/periph.js';
@@ -67,7 +70,8 @@ const LEGEND_FIXED = [
   ['🛣️', '#ffd23f', 'Porte du périph'],
   ['📍', '#7a3fd1', 'Ton repère'],
 ];
-let legendHits = [];
+let legendHits = [],
+  legendBox = null;
 
 function layout() {
   const size = Math.max(200, Math.min(H - 130, W - 40));
@@ -83,6 +87,8 @@ function openMap() {
 function closeMap() {
   S.mapOpen = false;
   S.metroFrom = null;
+  syncSearch(null);
+  cv.style.cursor = '';
 }
 
 /** Joueur en ligne sous la souris (à moins de 16 px de sa flèche). */
@@ -98,9 +104,40 @@ function hoveredPlayer() {
   return best;
 }
 
+const poiR = (p) => (p.big ? 12 : p.small ? 7 : 10);
+/** Lieu affiché sous la souris, le plus proche de son centre. */
+function hoveredPoi() {
+  const { x, y, k } = layout();
+  let best = null,
+    bd = Infinity;
+  for (const p of pois()) {
+    const d = hyp(x + p.x * k - mouse.x, y + p.y * k - mouse.y);
+    if (d < poiR(p) + 4 && d < bd) [best, bd] = [p, d];
+  }
+  return best;
+}
+const onLegend = () =>
+  legendBox &&
+  mouse.x >= legendBox.x &&
+  mouse.x < legendBox.x + legendBox.w &&
+  mouse.y >= legendBox.y &&
+  mouse.y < legendBox.y + legendBox.h;
+const legendHit = () =>
+  legendHits.find((h) => mouse.x >= h.x && mouse.x < h.x + h.w && mouse.y >= h.y && mouse.y < h.y + h.h);
+
+function stopGps() {
+  if (!gps.waypoint && !gps.follow) return;
+  toast(gps.follow ? '📍 GPS coupé' : '📍 Repère effacé');
+  clearWaypoint();
+}
+function goTo(p, how = '') {
+  setWaypoint(p.x, p.y, p.label);
+  toast(`📍 GPS vers ${p.label}${how}`);
+}
+
 /**
- * Clic sur la grande carte : gauche = rejoindre le joueur visé, ou poser le repère (l'effacer si on clique
- * dessus) ; droit = effacer le repère.
+ * Clic sur la grande carte, à gauche : un joueur ou un lieu pour y aller, le repère pour l'effacer, sinon un
+ * repère à cet endroit. À droite : couper le GPS.
  */
 function mapClick(button) {
   if (S.metroFrom) {
@@ -108,58 +145,63 @@ function mapClick(button) {
     if (s) ride(s);
     return;
   }
-  const hit = legendHits.find(
-    (h) => mouse.x >= h.x && mouse.x < h.x + h.w && mouse.y >= h.y && mouse.y < h.y + h.h,
-  );
+  const hit = legendHit();
   if (hit) {
-    if (hit.cat === '*') mapFilter.clear();
+    if (hit.go) {
+      const P = pp(),
+        n = nearestPlace(allPois(), hit.go, P.x, P.y);
+      if (n) goTo(n.p, ', le plus proche');
+    } else if (hit.cat === '*') mapFilter.clear();
     else if (!mapFilter.delete(hit.cat)) mapFilter.add(hit.cat);
     return;
   }
-  const friend = button === 0 && hoveredPlayer();
+  if (onLegend()) return;
+  if (button === 2) return stopGps();
+  if (button !== 0) return;
+  const friend = hoveredPlayer();
   if (friend) {
-    if (gps.follow === friend.id) {
-      clearWaypoint();
-      toast('📍 GPS coupé');
-    } else {
+    if (gps.follow === friend.id) stopGps();
+    else {
       followPlayer(friend.id);
       toast(`📍 GPS vers ${friend.r.name}`);
     }
     return;
   }
+  const spot = hoveredPoi();
+  if (spot) return spot.waypoint ? stopGps() : goTo(spot);
   const { x, y, k } = layout(),
     wx = (mouse.x - x) / k,
     wy = (mouse.y - y) / k;
-  const onWaypoint = gps.waypoint && Math.hypot(gps.waypoint.x - wx, gps.waypoint.y - wy) * k < 14;
-  if (button === 2 || onWaypoint) {
-    if (gps.waypoint) {
-      clearWaypoint();
-      toast('📍 Repère effacé');
-    }
-    return;
-  }
-  if (button !== 0 || wx < 0 || wy < 0 || wx > WORLD || wy > WORLD) return;
+  if (wx < 0 || wy < 0 || wx > WORLD || wy > WORLD) return;
   setWaypoint(wx, wy);
   toast('📍 Repère placé : suis le GPS');
 }
 
-/** Légende en une ou plusieurs colonnes ; un clic sur une catégorie la filtre (sur les deux cartes). */
+/**
+ * Légende en une ou plusieurs colonnes ; un clic sur une catégorie la filtre (sur les deux cartes), un clic sur
+ * la distance mène au lieu le plus proche.
+ */
+const COL_W = 250;
 function legendSize(maxH) {
   const rowH = 21,
     rows = CATEGORIES.length + LEGEND_FIXED.length + 2,
     perCol = Math.max(8, Math.floor((maxH - 46) / rowH)),
     cols = Math.ceil(rows / perCol);
-  return { rowH, perCol, cols, w: cols * 172, h: Math.min(rows, perCol) * rowH + 46 };
+  return { rowH, perCol, cols, w: cols * COL_W, h: Math.min(rows, perCol) * rowH + 46 };
 }
 function drawLegend(lx, ly, inside, maxH) {
   const { rowH, perCol, w, h } = legendSize(maxH);
+  legendBox = { x: lx, y: ly, w, h };
   ctx.fillStyle = inside ? 'rgba(12,13,19,.82)' : 'rgba(22,24,33,.92)';
   rrPath(lx, ly, w, h, 10);
   ctx.fill();
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   otext('LÉGENDE', lx + 12, ly + 15, `15px ${AF}`, '#ffd23f');
-  otext('clic : filtrer', lx + 86, ly + 16, '600 11px system-ui', '#9aa');
+  otext('clic : filtrer · distance : y aller', lx + 86, ly + 16, '600 11px system-ui', '#9aa');
+  const P = pp(),
+    all = allPois(),
+    hit = legendHit(); // zones de l'image précédente : la souris n'a pas bougé depuis
   legendHits = [];
   const rows = [
     ...(mapFilter.size ? [['*', '✖', '#555', 'Tout afficher']] : [['', '🔎', '#333', 'Choisis des lieux']]),
@@ -167,13 +209,26 @@ function drawLegend(lx, ly, inside, maxH) {
     ...LEGEND_FIXED.map(([e, bg, l]) => ['', e, bg, l]),
   ];
   rows.forEach(([cat, e, bg, label], i) => {
-    const rx = lx + Math.floor(i / perCol) * 172,
+    const rx = lx + Math.floor(i / perCol) * COL_W,
       ry = ly + 36 + (i % perCol) * rowH,
-      on = mapFilter.has(cat);
+      on = mapFilter.has(cat),
+      near = cat && cat !== '*' && nearestPlace(all, cat, P.x, P.y);
     if (on) {
       ctx.fillStyle = 'rgba(255,210,63,.22)';
-      rrPath(rx + 6, ry - rowH / 2 + 1, 160, rowH - 2, 6);
+      rrPath(rx + 6, ry - rowH / 2 + 1, COL_W - 12, rowH - 2, 6);
       ctx.fill();
+    }
+    if (near) {
+      const go = { x: rx + COL_W - 66, y: ry - rowH / 2, w: 60, h: rowH, go: cat },
+        hot = hit?.go === cat;
+      if (hot) {
+        ctx.fillStyle = 'rgba(54,197,240,.3)';
+        rrPath(go.x, go.y + 1, go.w, rowH - 2, 6);
+        ctx.fill();
+      }
+      ctx.textAlign = 'right';
+      otext(`${distText(near.d)} ›`, rx + COL_W - 10, ry, '600 11.5px system-ui', hot ? '#fff' : '#8fd8f0');
+      legendHits.push(go);
     }
     icon(rx + 20, ry, e, bg, 8);
     ctx.textAlign = 'left'; // icon() recentre le texte
@@ -184,11 +239,11 @@ function drawLegend(lx, ly, inside, maxH) {
       `${on ? 700 : 600} 12.5px system-ui`,
       mapFilter.size && !on && cat ? '#888' : '#e8e8e8',
     );
-    if (cat) legendHits.push({ x: rx, y: ry - rowH / 2, w: 168, h: rowH, cat });
+    if (cat) legendHits.push({ x: rx, y: ry - rowH / 2, w: COL_W - 4, h: rowH, cat });
   });
   const ry = ly + 36 + (rows.length % perCol) * rowH;
   if (rows.length % perCol) {
-    const rx = lx + Math.floor(rows.length / perCol) * 172;
+    const rx = lx + Math.floor(rows.length / perCol) * COL_W;
     ctx.fillStyle = 'rgba(61,123,255,.35)';
     ctx.beginPath();
     ctx.arc(rx + 20, ry, 8, 0, TAU);
@@ -322,6 +377,8 @@ function drawBigMap() {
   ctx.drawImage(MAPC, 0, 0, WORLD, WORLD);
   if (S.metroFrom) {
     ctx.restore();
+    syncSearch(null);
+    cv.style.cursor = '';
     return drawMetro(x, y, size, k);
   }
   drawCopSight();
@@ -363,25 +420,49 @@ function drawBigMap() {
   }
 
   const toScreen = (wx, wy) => [x + wx * k, y + wy * k];
-  for (const p of pois()) icon(...toScreen(p.x, p.y), p.icon, p.bg, p.big ? 12 : p.small ? 7 : 10);
+  for (const p of pois()) icon(...toScreen(p.x, p.y), p.icon, p.bg, poiR(p));
   copDots(toScreen, 4.5);
-  const friend = hoveredPlayer();
+  const onMap = !onLegend() && mouse.x > x && mouse.x < x + size && mouse.y > y && mouse.y < y + size,
+    friend = onMap && hoveredPlayer(),
+    spot = onMap && !friend && hoveredPoi();
   remoteArrows(toScreen, 10, true, friend?.r);
   const P = pp();
   selfHalo(x + P.x * k, y + P.y * k, 15);
   playerArrow(x + P.x * k, y + P.y * k, player.car ? player.car.a : player.a, 13);
 
+  // résultats de la recherche : cerclés, même ceux que la légende cache
+  const t = (performance.now() % 1000) / 1000;
+  for (const { p } of searchResults()) {
+    const [sx, sy] = toScreen(p.x, p.y);
+    ctx.strokeStyle = `rgba(255,210,63,${(1 - t).toFixed(2)})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(sx, sy, poiR(p) + 4 + t * 10, 0, TAU);
+    ctx.stroke();
+    icon(sx, sy, p.icon, p.bg, poiR(p) + 2);
+  }
+
+  const room = W - (x + size);
+  if (room >= legendSize(size).w + 16) drawLegend(x + size + 16, y, false, size);
+  else drawLegend(x + 10, y + 10, true, size - 20);
+
+  // bulle sur ce que vise la souris, sinon le viseur du repère
+  const tip = (name, color, detail) =>
+    nameTag(mouse.x + 14, mouse.y - 18, name, color, { detail, align: 'left', fs: 13 });
   if (friend) {
-    const { r } = friend,
-      far = distText(hyp(r.view.x - P.x, r.view.y - P.y)),
-      what = gps.follow === friend.id ? 'clic : couper le GPS' : 'clic : y aller';
-    nameTag(mouse.x + 14, mouse.y - 18, r.name, r.color, {
-      detail: `${far} · ${what}`,
-      align: 'left',
-      fs: 13,
-    });
-  } else if (mouse.x > x && mouse.x < x + size && mouse.y > y && mouse.y < y + size) {
-    // viseur sous la souris
+    const { r } = friend;
+    tip(
+      r.name,
+      r.color,
+      `${distText(hyp(r.view.x - P.x, r.view.y - P.y))} · clic : ${gps.follow === friend.id ? 'couper le GPS' : 'y aller'}`,
+    );
+  } else if (spot) {
+    tip(
+      spot.label,
+      '#ffd23f',
+      `${distText(hyp(spot.x - P.x, spot.y - P.y))} · clic : ${spot.waypoint ? 'effacer' : 'y aller'}`,
+    );
+  } else if (onMap) {
     ctx.strokeStyle = ROUTE_COLOR.waypoint;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -396,21 +477,19 @@ function drawBigMap() {
     ctx.lineTo(mouse.x, mouse.y + 17);
     ctx.stroke();
   }
-
-  const room = W - (x + size);
-  if (room >= legendSize(size).w + 16) drawLegend(x + size + 16, y, false, size);
-  else drawLegend(x + 10, y + 10, true, size - 20);
+  cv.style.cursor = friend || spot || legendHit() ? 'pointer' : '';
+  syncSearch({ x, y: y - 44, w: Math.max(160, Math.min(280, size / 2 - 120)) });
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const to = {
     job: 'à la livraison',
-    waypoint: 'au repère',
+    waypoint: gps.waypoint?.label ? `à ${gps.waypoint.label}` : 'au repère',
     player: `à ${remotes.get(gps.follow)?.name}`,
   };
   const info = gps.route ? `GPS : ${distText(gps.route.len)} jusqu'${to[gps.route.kind]} · ` : '';
   otext(
-    `${info}Clic : repère ou joueur à rejoindre · clic droit : effacer · G ou Échap : fermer`,
+    `${info}Clic : y aller ou poser un repère · clic droit : couper le GPS · G ou Échap : fermer`,
     W / 2,
     y + size + 20,
     '600 14px system-ui',

@@ -1,6 +1,6 @@
 // Minimap (centrée sur le joueur) et éléments partagés avec la grande carte :
 // plan précalculé, icônes des lieux, tracé du GPS, flèche du joueur.
-import { ctx } from '../core/canvas.js';
+import { W, ctx } from '../core/canvas.js';
 import { M, S, player, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp, hyp } from '../core/utils.js';
 import { ROUTE_COLOR, distText, gps, gpsHint } from '../game/gps.js';
@@ -268,7 +268,10 @@ function drawMetroLines(w) {
   ctx.restore();
 }
 
-function pois() {
+const TYPE = Object.fromEntries(CATEGORIES.map(([id, , , label]) => [id, label]));
+
+/** Tous les lieux à montrer, sans le filtre de la légende. `type` : libellé de la catégorie (pour la recherche). */
+function allPois() {
   const list = SHOPS.map((s) => ({
     cat: s.kind,
     x: s.dx,
@@ -327,10 +330,18 @@ function pois() {
       y: gps.waypoint.y,
       icon: '📍',
       bg: '#7a3fd1',
-      label: 'Repère',
+      label: gps.waypoint.label || 'Repère',
+      waypoint: true,
       edge: true,
       big: true,
     });
+  for (const p of list) if (p.cat) p.type = TYPE[p.cat];
+  return list;
+}
+
+/** Lieux affichés : tous, ou seulement les catégories cochées dans la légende. */
+function pois() {
+  const list = allPois();
   if (!mapFilter.size) return list;
   // filtre : seulement les catégories choisies, accrochées au bord de la minimap pour montrer la direction
   return list.filter((p) => !p.cat || mapFilter.has(p.cat)).map((p) => (p.cat ? { ...p, edge: true } : p));
@@ -409,7 +420,7 @@ function nameTag(x, y, name, color, { detail = '', align = 'center', fs = 11, ta
   const wd = detail ? ctx.measureText(' ' + detail).width : 0,
     w = wn + wd + 10,
     h = fs + 7,
-    x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
+    x0 = clamp(align === 'left' ? x : align === 'right' ? x - w : x - w / 2, 4, W - w - 4);
   const hits = (t) => x0 < t.x + t.w && t.x < x0 + w && y - h / 2 < t.y + t.h && t.y < y + h / 2;
   while (taken.some(hits)) y += up ? -(h + 2) : h + 2;
   taken.push({ x: x0, y: y - h / 2, w, h });
@@ -668,6 +679,7 @@ export {
   drawMetroLines,
   drawMinimap,
   drawRoute,
+  allPois,
   icon,
   mapFilter,
   nameTag,

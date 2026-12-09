@@ -33,9 +33,10 @@ function distText(d) {
   return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
 }
 
-function setWaypoint(x, y) {
+/** Repère GPS ; `label` : nom du lieu visé, s'il y en a un. */
+function setWaypoint(x, y, label = '') {
   const p = snapToRoad(x, y);
-  gps.waypoint = { x: p.x, y: p.y };
+  gps.waypoint = { x: p.x, y: p.y, label };
   gps.follow = null;
   announced = null;
   refreshRoute(); // tout de suite : la grande carte (jeu en pause) doit afficher le trajet
