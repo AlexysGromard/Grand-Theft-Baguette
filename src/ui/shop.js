@@ -146,6 +146,7 @@ function priceText(it, owned) {
         ? '✔ Sur toi'
         : '✔ Possédé';
   }
+  if (it.gain) return '+' + fmt(it.gain) + ' €';
   if (it.price) return player.car ? '+' + fmt(resale(player.car)) + ' €' : '-';
   if (it.job && player.job) return 'en cours';
   if (it.job && !it.p) return it.job;

@@ -15,7 +15,18 @@ import { cure, drink, stageOf } from './drunk.js';
 import { priceMult } from './events.js';
 import { malus, priceTTC, r2, tvaRate } from './fisc.js';
 import { RACE_STAKE, RACE_WIN, startJob } from './jobs.js';
-import { AREA, deposit, forgetCar, moveIn, owns, sleep, storeNew, withdraw } from './homes.js';
+import {
+  AREA,
+  deposit,
+  forgetCar,
+  moveIn,
+  owns,
+  sellHome,
+  sellPrice,
+  sleep,
+  storeNew,
+  withdraw,
+} from './homes.js';
 import { HOMES, LOOKS } from './poi.js';
 import { SCRATCH_PRICE, drawScratch } from './scratch.js';
 
@@ -108,6 +119,28 @@ const ownsHere = (pl) => {
   const L = locate(posOf(pl).x, posOf(pl).y);
   return !!L && L.slot === pl.slot && owns(pl, L.kind);
 };
+/** Article de l'agence pour le bien `k` (habitable ou à louer). */
+function homeItem(k, h) {
+  const n = PLACES[k];
+  return {
+    l: '🏠 ' + h.l,
+    d: n
+      ? `Habitable : tu peux y vivre, avec ${n} place${n > 1 ? 's' : ''} de parking au sous-sol. Et tu sous-loues une chambre : tes locataires te versent ${fmt(h.rent)} € par minute.`
+      : `Bien mis en location : tes locataires te versent ${fmt(h.rent)} € par minute.`,
+    p: h.p,
+    ownHome: k,
+    tab: n ? '🔑 Habitables' : '📈 Investissement',
+    f: (pl, sh) => {
+      pl.homes.push(k);
+      obj('proprio', pl);
+      const moved = n ? moveIn(pl, k).length : 0,
+        cars = moved ? ` Tes voitures t'attendent au parking (${moved}).` : '';
+      return n
+        ? `Félicitations, propriétaire ! Les clés t'attendent ${HOME_SITES[k].addr} (🏠 sur la carte).${cars} Ta chambre sous-louée te rapporte ${fmt(h.rent)} € par minute.`
+        : `Félicitations, propriétaire ! Déjà en location : ${fmt(h.rent)} € par minute pour toi (${HOMES[k].ic} sur la carte).`;
+    },
+  };
+}
 const ITEMS = {
   cafe: [
     {
@@ -216,27 +249,24 @@ const ITEMS = {
     look: k,
     f: (pl) => wear(pl, k),
   })),
-  immo: Object.entries(HOMES).map(([k, h]) => {
-    const n = PLACES[k];
-    return {
-      l: '🏠 ' + h.l,
-      d: n
-        ? `Habitable : tu peux y vivre, avec ${n} place${n > 1 ? 's' : ''} de parking au sous-sol. Et tu sous-loues une chambre : tes locataires te versent ${fmt(h.rent)} € par minute.`
-        : `Bien mis en location : tes locataires te versent ${fmt(h.rent)} € par minute.`,
-      p: h.p,
-      ownHome: k,
-      tab: n ? '🔑 Habitables' : '📈 Investissement',
-      f: (pl, sh) => {
-        pl.homes.push(k);
-        obj('proprio', pl);
-        const moved = n ? moveIn(pl, k).length : 0,
-          cars = moved ? ` Tes voitures t'attendent au parking (${moved}).` : '';
-        return n
-          ? `Félicitations, propriétaire ! Les clés t'attendent ${HOME_SITES[k].addr} (🏠 sur la carte).${cars} Ta chambre sous-louée te rapporte ${fmt(h.rent)} € par minute.`
-          : `Félicitations, propriétaire ! Déjà en location : ${fmt(h.rent)} € par minute pour toi (${HOMES[k].ic} sur la carte).`;
-      },
-    };
-  }),
+  // habitables d'abord, puis les biens à louer, puis ce qu'on peut revendre
+  immo: (pl) => [
+    ...Object.entries(HOMES)
+      .sort(([a], [b]) => (PLACES[a] ? 0 : 1) - (PLACES[b] ? 0 : 1))
+      .map(([k, h]) => homeItem(k, h)),
+    ...pl.homes
+      .filter((k) => HOMES[k])
+      .map((k) => ({
+        l: `💰 Revendre : ${HOMES[k].l}`,
+        d: PLACES[k]
+          ? `Century 22 le reprend (5 % de commission). Les voitures du parking déménagent dans un autre de tes garages, sinon au dépôt.`
+          : 'Century 22 le reprend (5 % de commission). Fini les loyers.',
+        p: 0,
+        gain: sellPrice(k),
+        tab: '💰 Revendre',
+        f: (pl) => sellHome(pl, k),
+      })),
+  ],
   impots: (pl) => {
     const f = pl.fisc,
       a = f.last;

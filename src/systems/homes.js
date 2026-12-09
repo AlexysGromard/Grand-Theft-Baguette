@@ -23,6 +23,7 @@ import { inCathedral } from '../world/notredame.js';
 import { HALF_ROAD, KMH, NB, PARK, RC, SEG } from '../world/layout.js';
 import { EXIT } from './cathedral.js';
 import { cure } from './drunk.js';
+import { HOMES } from './poi.js';
 import { callOffPursuit } from './wanted.js';
 
 const REACH = 30, // portes et ascenseurs, à pied
@@ -89,6 +90,53 @@ function moveIn(pl, kind) {
     moved.push(k);
   }
   return moved;
+}
+const SELL_FEE = 0.05, // commission de l'agence à la revente (les frais de notaire de l'achat sont perdus)
+  SELL_CONFIRM = 5 * 60; // deuxième appui pour confirmer, dans les 5 s
+/** Prix que l'agence paie pour le bien `kind`. */
+const sellPrice = (kind) => Math.round(HOMES[kind].p * (1 - SELL_FEE));
+/**
+ * Revente d'un bien à l'agence. Rien de ce qu'il contenait ne se perd : les voitures du parking vont dans un
+ * autre garage s'il reste de la place, sinon au dépôt (le voiturier les amène) ; le dernier logement vendu,
+ * le coffre-fort est vidé dans la poche. Premier appui : demande de confirmation. Renvoie le texte du vendeur
+ * ('!' devant : refus ou attente de confirmation).
+ */
+function sellHome(pl, kind) {
+  if (!pl.homes.includes(kind)) return "!Ce bien n'est pas à toi.";
+  const arm = pl.sellArm;
+  if (!arm || arm.kind !== kind || arm.t < S.time) {
+    pl.sellArm = { kind, t: S.time + SELL_CONFIRM };
+    return `!Sûr ? Century 22 te le reprend ${fmt(sellPrice(kind))} €. Appuie encore pour signer.`;
+  }
+  pl.sellArm = null;
+  if (pl.parkedIn === kind) emptyGarage(pl);
+  pl.homes = pl.homes.filter((k) => k !== kind);
+  const cars = pl.garage[kind] || [];
+  delete pl.garage[kind];
+  let moved = 0;
+  for (const m of cars) if (storeNew(pl, m)) moved++;
+  pl.rings = (pl.rings || []).filter((r) => r.kind !== kind);
+  const v = sellPrice(kind);
+  pl.money = cents(pl.money + v);
+  const parts = [`Vendu ${fmt(v)} €, chèque encaissé.`];
+  if (cars.length) {
+    const dep = cars.length - moved;
+    parts.push(
+      [
+        moved &&
+          `${moved} voiture${moved > 1 ? 's' : ''} déménagée${moved > 1 ? 's' : ''} dans ton autre garage`,
+        dep && `${dep} au dépôt (appli Voiturier)`,
+      ]
+        .filter(Boolean)
+        .join(', ') + '.',
+    );
+  }
+  if (!livable(pl).length && pl.safe > 0) {
+    parts.push(`Le coffre-fort part avec : ${fmt(pl.safe)} € te reviennent.`);
+    pl.money = cents(pl.money + pl.safe);
+    pl.safe = 0;
+  }
+  return parts.join(' ');
 }
 /** La voiture n'appartient plus au joueur (revendue, livrée à un receleur) : on l'oublie partout. */
 function forgetCar(pl, model) {
@@ -575,6 +623,8 @@ export {
   owns,
   rememberCars,
   ringsOf,
+  sellHome,
+  sellPrice,
   sleep,
   slotOf,
   storeNew,

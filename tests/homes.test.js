@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { insideSolid } from '../src/world/city.js';
 import { HOME_KINDS, PLANS, SLOTS, homeSpotAt, locate, toWorld } from '../src/world/homes.js';
 import { HOME_SITES } from '../src/world/homeSites.js';
+import { HOMES } from '../src/systems/poi.js';
 
 /** Cases libres pour un piéton (rayon r) en partant de `from` : remplissage sur une grille de 4 unités. */
 function reachable(kind, part, from, r = 8) {
@@ -242,6 +243,39 @@ describe('appartements : la simulation', () => {
     expect(tw.remove).toBe(true);
     expect(pl.carSt.twingo.hp).toBe(55);
     expect(homes.carsOut(pl)).toEqual(['p911']);
+  });
+
+  it("Century 22 : les habitables d'abord, et une revente qui ne perd rien", () => {
+    const tabs = [...new Set(shops.shopItems(pl, 'immo').map((it) => it.tab))];
+    expect(tabs).toEqual(['🔑 Habitables', '📈 Investissement']);
+    buy('immo', (it) => it.ownHome === 'studio');
+    buy('immo', (it) => it.ownHome === 'batignolles');
+    buy('concession', (it) => it.ownCar === 'clio');
+    buy('concession', (it) => it.ownCar === 'twingo');
+    buy('concession', (it) => it.ownCar === 'kangoo');
+    expect(pl.garage).toEqual({ studio: ['clio'], batignolles: ['twingo', 'kangoo'] });
+    pl.safe = 5000;
+    const sell = (kind) => buy('immo', (it) => it.tab === '💰 Revendre' && it.l.includes(HOMES[kind].l));
+    // premier appui : confirmation, rien ne change
+    const money = pl.money;
+    expect(sell('batignolles')).toMatchObject({ ok: false, msg: expect.stringMatching(/Appuie encore/) });
+    expect(pl.homes).toContain('batignolles');
+    expect(pl.money).toBe(money);
+    // deuxième appui : vendu ; le studio n'a pas de place, les deux voitures vont au dépôt
+    expect(sell('batignolles').ok).toBe(true);
+    expect(pl.homes).not.toContain('batignolles');
+    expect(pl.money).toBe(money + homes.sellPrice('batignolles'));
+    expect(pl.cars.sort()).toEqual(['clio', 'kangoo', 'twingo']);
+    expect(pl.garage).toEqual({ studio: ['clio'] });
+    expect(pl.safe).toBe(5000); // il reste le studio et son coffre
+    // le dernier logement : le coffre revient dans la poche, la Clio part au dépôt
+    sell('studio');
+    const before = pl.money;
+    expect(sell('studio').ok).toBe(true);
+    expect(pl.safe).toBe(0);
+    expect(pl.money).toBe(before + homes.sellPrice('studio') + 5000);
+    expect(pl.garage).toEqual({});
+    expect(homes.valetRefusal(pl, 'clio')).not.toMatch(/pas ta voiture/);
   });
 
   it('le voiturier qui ne peut pas livrer rend le pourboire', () => {
