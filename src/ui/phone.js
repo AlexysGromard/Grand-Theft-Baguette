@@ -215,7 +215,7 @@ function drawWazo() {
     a = heading(),
     dark = night();
   WZ.rot += angDiff(WZ.rot, -(a + PI / 2)) * 0.1;
-  const range = car ? 380 + clamp(Math.abs(car.fwd) / 7, 0, 1) * 420 : 260; // dézoom avec la vitesse
+  const range = car ? 650 + clamp(Math.abs(car.fwd) / 7, 0, 1) * 600 : 500; // dézoom avec la vitesse
   WZ.r += (range - WZ.r) * 0.05;
   const k = w / 2 / WZ.r,
     cx = w / 2,
@@ -469,6 +469,18 @@ function closePhone() {
   root.classList.add('hidden');
 }
 const phoneOpen = () => P.open;
+/**
+ * Échap ou Retour arrière : de l'appli à l'accueil, puis on range le téléphone. Quand la souris est capturée,
+ * Échap arrive à la fois en touche et en perte de capture : un seul retour par appui.
+ */
+let backAt = -Infinity;
+function phoneBack() {
+  const now = performance.now();
+  if (now - backAt < 250) return;
+  backAt = now;
+  if (P.app) goHome();
+  else closePhone();
+}
 // mode voiture : en montant en voiture, le téléphone se pose sur Wazo ; il se range en descendant s'il
 // s'était ouvert tout seul (le joueur qui l'a fermé en route ne le revoit qu'à la voiture suivante)
 on('vehicleChange', (pl) => {
@@ -482,7 +494,7 @@ on('vehicleChange', (pl) => {
 });
 /**
  * Touche du clavier, téléphone sorti. Accueil : les flèches choisissent l'appli, Entrée l'ouvre, Retour
- * arrière range le téléphone. Dans une appli : haut et bas choisissent la ligne (ou font défiler), gauche et
+ * arrière (ou Échap) range le téléphone. Dans une appli : haut et bas choisissent la ligne (ou font défiler), gauche et
  * droite changent sa valeur, Entrée la valide, Retour arrière revient à l'accueil. Renvoie true si la touche
  * a servi.
  */
@@ -494,12 +506,12 @@ function phoneKey(code) {
       if (n >= 0 && n < APPS.length) P.sel = n;
       render();
     } else if (code === 'Enter') openApp(APPS[P.sel]);
-    else if (code === 'Backspace') closePhone();
+    else if (code === 'Backspace') phoneBack();
     else return false;
     return true;
   }
   const row = P.rows[P.row];
-  if (code === 'Backspace') goHome();
+  if (code === 'Backspace') phoneBack();
   else if (code === 'ArrowUp' || code === 'ArrowDown') {
     const d = code === 'ArrowUp' ? -1 : 1;
     if (P.rows.length) {
@@ -535,4 +547,4 @@ function updPhone() {
 on('personal', () => {
   if (P.open && P.app?.id === 'banque' && bankState() !== P.shown) render();
 });
-export { closePhone, openPhone, phoneKey, phoneOpen, updPhone };
+export { closePhone, openPhone, phoneBack, phoneKey, phoneOpen, updPhone };

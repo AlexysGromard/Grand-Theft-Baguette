@@ -22,7 +22,7 @@ import { bankOpen, closeBank } from './ui/bank.js';
 import { closeGuide, guideOpen } from './ui/guide.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
-import { closePhone, openPhone, phoneKey, phoneOpen } from './ui/phone.js';
+import { closePhone, openPhone, phoneBack, phoneKey, phoneOpen } from './ui/phone.js';
 import { togglePerfOverlay } from './render/quality.js';
 import { jumpBoat } from './systems/boats.js';
 import { isOnline, requestCar } from './net/client.js';
@@ -86,9 +86,9 @@ addEventListener('keydown', (e) => {
   // téléphone sorti (clavier seulement, la souris reste au jeu) : flèches, Entrée, Retour arrière et Échap
   // sont à lui ; le reste continue de piloter (on peut conduire en regardant Wazo)
   if (phoneOpen()) {
+    // Échap revient en arrière dans le téléphone, sans ouvrir le menu pause
     if (e.code === 'Escape') {
-      closePhone();
-      relockAfter(e);
+      phoneBack();
       return;
     }
     if (phoneKey(e.code)) {
@@ -206,8 +206,9 @@ function syncPointer() {
 onUnexpectedUnlock(() => {
   view.aiming = false;
   mouse.down = false;
-  // téléphone sorti : Échap le range (le navigateur garde la touche pour lui quand la souris est capturée)
-  if (phoneOpen()) return closePhone();
+  // téléphone sorti : Échap revient en arrière dedans, pas de menu pause (le navigateur libère la souris ;
+  // un clic la recapture sans tirer)
+  if (phoneOpen()) return phoneBack();
   if (S.running && !S.over && !S.paused && !S.shop && !S.mapOpen) setPaused(true);
 });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());

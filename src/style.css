@@ -970,6 +970,7 @@ button.danger:hover {
 }
 #phscreen.full .ph-body {
   flex: 1;
+  min-height: 0;
   gap: 0;
 }
 .ph-apps {
@@ -1158,14 +1159,17 @@ button.danger:hover {
 .ph-map {
   position: relative;
   flex: 1;
+  min-height: 0;
   overflow: hidden;
   background: #e8e8e8;
 }
+/* hors du flux : sinon le cadre grandit avec le plan, qui grandit avec le cadre... */
 .ph-map canvas {
-  display: block;
+  position: absolute;
+  left: -25%;
+  top: -12%;
   width: 150%;
   height: 120%;
-  margin: -12% 0 0 -25%;
   transform: perspective(380px) rotateX(34deg);
   transform-origin: 50% 85%;
 }
