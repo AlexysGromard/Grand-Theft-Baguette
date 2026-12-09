@@ -37,6 +37,7 @@ import {
   WALL0,
   WALL1,
   dipAt,
+  dipDepth,
   isRing,
   rectMinus,
   ringNearest,
@@ -46,7 +47,7 @@ import {
 import { BRIDGES, PIER_HALF, RIVER, RIVER_MID, WATER_DEPTH, bridgePiers } from '../../world/seine.js';
 import { LOW_Y, OPENING, RAMPS, RAMP_LEN, STRIPS, WATER_Y } from '../../world/quais.js';
 import { ARC, ARC_PIERS, AVENUE, ETOILE_C } from '../../world/etoile.js';
-import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
+import { POLICE_DOOR, RADARS, RADAR_SIGN, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { STATIONS } from '../../world/props.js';
 import { DOOR } from '../../world/notredame.js';
 import { PORTAL } from '../../systems/cathedral.js';
@@ -1404,6 +1405,42 @@ for (const r of RADARS) {
   limPool(r.lim).put(r.ax === 'h' ? bx - 26 : bx, 32, r.ax === 'h' ? bz : bz - 26, 14);
 }
 for (const p of Object.values(LIMTEX)) p.end();
+// panneau « Contrôle radar » 200 m avant chaque radar, sur le terre-plein central (aucune bretelle ne le
+// coupe), tourné vers les conducteurs qui arrivent
+const radarSignMat = new T.MeshLambertMaterial({
+  map: ctex(128, 96, (g) => {
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 128, 96);
+    g.strokeStyle = '#111';
+    g.lineWidth = 6;
+    g.strokeRect(5, 5, 118, 86);
+    // pictogramme : un boîtier de radar et son objectif
+    g.fillStyle = '#111';
+    g.fillRect(46, 14, 36, 24);
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(64, 26, 7, 0, TAU);
+    g.fill();
+    g.fillStyle = '#111';
+    g.font = 'bold 19px system-ui';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('CONTRÔLE', 64, 56);
+    g.fillText('RADAR', 64, 76);
+  }),
+});
+for (const r of RADARS) {
+  const sx = r.x - r.dir * RADAR_SIGN,
+    sz = r.y - LANES[1], // axe du périph, au milieu du terre-plein
+    base = dipDepth(sx, sz);
+  const pole = new T.Mesh(new T.CylinderGeometry(1.2, 1.2, 54, 6), mat('#777'));
+  pole.position.set(sx, base + 27, sz);
+  scene.add(pole);
+  const panel = new T.Mesh(new T.PlaneGeometry(36, 27), radarSignMat);
+  panel.position.set(sx - r.dir * 1.5, base + 54, sz);
+  panel.rotation.y = -r.dir * (PI / 2);
+  scene.add(panel);
+}
 /* devantures */
 // enseignes et stores : un atlas par type, pour qu'ils partagent un seul matériau et soient fusionnés
 // (une texture par boutique coûtait deux appels de dessin par devanture)
