@@ -7,6 +7,7 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 const num = (v, min, max, def) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def);
 const int = (v, min, max, def) => Math.round(num(v, min, max, def));
 const COOLDOWN_MAX = 60 * 60 * 10; // le plus long délai de jeu enregistré : 10 minutes, en images
+const AMMO_MAX = 9999; // munitions d'une arme : la boutique n'en vend pas au-delà, la sauvegarde non plus
 
 /**
  * @param {unknown} raw  objet issu de JSON.parse
@@ -24,7 +25,7 @@ function sanitizeSave(raw, known) {
     if (w !== 'fists' && Object.hasOwn(rawOwned, w)) owned[w] = rawOwned[w] === true;
 
   const rawAmmo = isPlainObject(raw.ammo) ? raw.ammo : {};
-  const ammo = Object.fromEntries(known.ammo.map((w) => [w, int(rawAmmo[w], 0, 9999, 0)]));
+  const ammo = Object.fromEntries(known.ammo.map((w) => [w, int(rawAmmo[w], 0, AMMO_MAX, 0)]));
 
   const weapon = known.weapons.includes(raw.weapon) && owned[raw.weapon] ? raw.weapon : 'fists';
   const objectives = Array.isArray(raw.objectives)
@@ -191,4 +192,4 @@ function sanitizeAccount(raw) {
   return name ? { key: raw.key, name } : null;
 }
 
-export { sanitizeAccount, sanitizeName, sanitizeSave };
+export { AMMO_MAX, sanitizeAccount, sanitizeName, sanitizeSave };

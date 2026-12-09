@@ -3,6 +3,7 @@ import { sfxFor } from '../core/sfx.js';
 import { S, nextId, posOf } from '../core/state.js';
 import { rand, ri, rnd } from '../core/utils.js';
 import { heal } from '../entities/player.js';
+import { AMMO_MAX } from '../game/saveFormat.js';
 import { popText } from './effects.js';
 import { landBlocks, perimPos } from '../world/city.js';
 
@@ -51,7 +52,7 @@ function updPickups(dt) {
         sfxFor(pl, 'coin');
       } else if (k.kind === 'ammo') {
         if (pl.owned.pistol) {
-          pl.ammo.pistol += k.v;
+          pl.ammo.pistol = Math.min(AMMO_MAX, pl.ammo.pistol + k.v);
           popText(k.x, k.y - 10, `+${k.v} balles`, '#ffd93b');
         } else {
           pl.money += 10;

@@ -424,6 +424,9 @@ function openDoor(pl, name) {
     h = HOME_SITES[r.kind];
   if (!S.players.includes(v) || v.over || v.car || hyp(v.x - h.door.x, v.y - h.door.y) > 120)
     return { ok: false, msg: `${name} est reparti.` };
+  // comme pour le propriétaire : les flics verraient où il se cache
+  if ((v.wanted || 0) > MAX_WANTED_IN)
+    return { ok: false, msg: `${name} a la police aux trousses : impossible de lui ouvrir.` };
   const p = PLANS[r.kind],
     to = flatSpot(r.kind, slotOf(pl), p.arrival.u, p.arrival.v, p.arrival.a);
   pl.rings = pl.rings.filter((x) => x !== r);

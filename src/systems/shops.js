@@ -6,6 +6,7 @@ import { WDEF, addWanted, exitCar, heal, nearDoor } from '../entities/player.js'
 import { copsNear } from '../entities/peds.js';
 import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
+import { AMMO_MAX } from '../game/saveFormat.js';
 import { passTime } from '../game/metro.js';
 import { obj } from '../game/objectives.js';
 import { SHOPS } from '../world/places.js';
@@ -67,6 +68,11 @@ function scratch(pl) {
 }
 // lot de la fève : en moyenne, une galette rapporte moins qu'elle ne coûte (sinon on les achèterait à la chaîne)
 const GALETTE_WIN = 60;
+/** Ajoute n munitions de l'arme w, sans dépasser ce que garde la sauvegarde ; renvoie un refus sinon. */
+function addAmmo(pl, w, n) {
+  if (pl.ammo[w] + n > AMMO_MAX) return '!Ton sac est plein. Tire un peu avant de racheter.';
+  pl.ammo[w] += n;
+}
 /** Une arme et, si elle tire, sa recharge. */
 function gun(w, l, d, p, n, ammoL, ammoP) {
   const it = [
@@ -92,7 +98,7 @@ function gun(w, l, d, p, n, ammoL, ammoP) {
       ammoOf: w,
       f: (pl, sh) => {
         if (!pl.owned[w]) return "!Il te faut l'arme d'abord.";
-        pl.ammo[w] += n;
+        return addAmmo(pl, w, n);
       },
     });
   return it;
@@ -245,13 +251,20 @@ const ITEMS = {
       },
     },
   ],
-  fripes: Object.entries(LOOKS).map(([k, o]) => ({
-    l: '👕 ' + o.l,
-    d: 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
-    p: o.p,
-    look: k,
-    f: (pl) => wear(pl, k),
-  })),
+  // une tenue déjà achetée se remet gratuitement : sans appartement (et son armoire), on la paierait encore
+  fripes: (pl) =>
+    Object.entries(LOOKS).map(([k, o]) => {
+      const mine = pl.looks.includes(k);
+      return {
+        l: '👕 ' + o.l,
+        d: mine
+          ? 'Déjà à toi : la vendeuse te la ressort. Sans flic en vue, changer de tenue fait perdre 2 étoiles.'
+          : 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
+        p: mine ? 0 : o.p,
+        look: k,
+        f: (pl) => wear(pl, k),
+      };
+    }),
   // habitables d'abord, puis les biens à louer, puis ce qu'on peut revendre
   immo: (pl) => [
     ...Object.entries(HOMES)
@@ -711,7 +724,7 @@ const ITEMS = {
       ammoOf: 'pistol',
       f: (pl, sh) => {
         if (!pl.owned.pistol) return "!Il te faut un pistolet d'abord.";
-        pl.ammo.pistol += 24;
+        return addAmmo(pl, 'pistol', 24);
       },
     },
     {
@@ -734,7 +747,7 @@ const ITEMS = {
       ammoOf: 'shotgun',
       f: (pl, sh) => {
         if (!pl.owned.shotgun) return "!Il te faut un fusil d'abord.";
-        pl.ammo.shotgun += 12;
+        return addAmmo(pl, 'shotgun', 12);
       },
     },
     ...gun('opinel', '🔪 Opinel n°8', 'Le couteau de pique-nique. Rapide et silencieux.', 120, 0),
@@ -932,7 +945,8 @@ const ITEMS = {
       d: 'Santé au max, la police perd ta trace et la partie est enregistrée.',
       p: 0,
       leave: true,
-      f: (pl) => sleep(pl),
+      // en visite, on ne dort pas chez les autres : ce serait un abri contre la police
+      f: (pl) => (ownsHere(pl) ? sleep(pl) : "!Ce n'est pas ton lit. Ton hôte apprécierait moyennement."),
     },
   ],
   frigo: [
