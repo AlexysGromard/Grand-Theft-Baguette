@@ -51,7 +51,7 @@ const FAMILIES = [
   cats: CATEGORIES.filter(([cat]) => (FAMILY_OF[cat] || 'shop') === id),
 }));
 
-const W_LEGEND = 250;
+const W_LEGEND = 264;
 // repères qu'on ne filtre pas, sous les familles
 const FIXED = [
   ['👥', '#36c5f0', 'Autres joueurs'],
@@ -116,14 +116,14 @@ function legendClick() {
   return true;
 }
 
-function drawLegend(lx, ly, over, maxH) {
+function drawLegend(lx, ly, maxH) {
   const { rowH, w, h } = legendSize(maxH),
     P = pp(),
     all = allPois(),
     hot = legendHit(); // zones de l'image précédente : la souris n'a pas bougé depuis
   box = { x: lx, y: ly, w, h };
   hits = [];
-  ctx.fillStyle = over ? 'rgba(12,13,19,.82)' : 'rgba(22,24,33,.92)';
+  ctx.fillStyle = 'rgba(16,17,24,.88)';
   rrPath(lx, ly, w, h, 10);
   ctx.fill();
   ctx.textAlign = 'left';

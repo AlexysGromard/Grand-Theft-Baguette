@@ -70,37 +70,53 @@ const DISTRICTS = (() => {
   return [...m].map(([name, e]) => ({ name, x: e.x / e.n, y: e.y / e.n })).concat(LANDMARKS);
 })();
 
-// zoom : z = 1 montre toute la ville, (cx, cy) est le point du monde au centre du cadre
+// La carte prend tout l'écran : bandeaux en haut (titre, recherche) et en bas (aide), légende à droite.
+// Zoom : z = 1 montre toute la ville dans la place libre ; (cx, cy) est le point du monde au centre de celle-ci.
 const view = { z: 1, cx: WORLD / 2, cy: WORLD / 2 };
 const Z_MAX = 4; // au-delà, le plan précalculé (MAPC) devient flou
 const LABELS_AT = 2.2; // zoom à partir duquel les lieux affichent leur nom
+const TOP = 70,
+  BOTTOM = 46,
+  SIDE = 16;
 let drag = null;
 
-/** Cadre du plan à l'écran. */
-function frame() {
-  const size = Math.max(200, Math.min(H - 130, W - 40));
-  return { size, x: (W - size) / 2, y: (H - size) / 2 + 18 };
+/** Place libre pour la ville : entre les bandeaux, et à gauche de la légende s'il reste assez de largeur. */
+function area() {
+  const h = H - TOP - BOTTOM,
+    lw = S.metroFrom ? 0 : legendSize(h).w + SIDE,
+    beside = W - 2 * SIDE - lw > h * 0.6;
+  return { x0: SIDE, x1: W - SIDE - (beside ? lw : 0), y0: TOP, y1: H - BOTTOM };
 }
-/** Cadre, échelle (pixels par unité du monde) et origine (ox, oy) : un point du monde est en ox + x * k. */
+/** Échelle (pixels par unité du monde) et origine (ox, oy) : un point du monde est à l'écran en ox + x * k. */
 function layout() {
-  const f = frame(),
-    k = (f.size / WORLD) * view.z;
-  return { ...f, k, ox: f.x + f.size / 2 - view.cx * k, oy: f.y + f.size / 2 - view.cy * k };
+  const a = area(),
+    k = (Math.max(200, Math.min(a.x1 - a.x0, a.y1 - a.y0)) / WORLD) * view.z;
+  return { a, k, ox: (a.x0 + a.x1) / 2 - view.cx * k, oy: (a.y0 + a.y1) / 2 - view.cy * k };
 }
 function resetView() {
   view.z = 1;
   view.cx = view.cy = WORLD / 2;
   drag = null;
 }
-/** Le cadre reste dans la ville. */
+/**
+ * Pas de vide inutile : sur un axe où la ville dépasse la place libre, ses bords ne peuvent pas entrer dedans ;
+ * sur un axe où elle tient, elle reste centrée.
+ */
 function clampView() {
-  const half = WORLD / 2 / view.z;
-  view.cx = clamp(view.cx, half, WORLD - half);
-  view.cy = clamp(view.cy, half, WORLD - half);
+  const { a, k } = layout(),
+    axis = (c, lo, hi) => {
+      const half = (hi - lo) / 2 / k; // demi-largeur visible, en unités du monde
+      return WORLD <= 2 * half ? WORLD / 2 : clamp(c, half, WORLD - half);
+    };
+  view.cx = axis(view.cx, a.x0, a.x1);
+  view.cy = axis(view.cy, a.y0, a.y1);
 }
-function onFrame() {
-  const { x, y, size } = frame();
-  return !onLegend() && mouse.x > x && mouse.x < x + size && mouse.y > y && mouse.y < y + size;
+/** Souris sur le plan (hors de la légende) et sur la ville. */
+function onCity() {
+  const { ox, oy, k } = layout(),
+    wx = (mouse.x - ox) / k,
+    wy = (mouse.y - oy) / k;
+  return !onLegend() && wx >= 0 && wy >= 0 && wx <= WORLD && wy <= WORLD;
 }
 
 function openMap() {
@@ -160,7 +176,7 @@ function mapClick(button) {
   }
   if (legendClick()) return;
   if (button === 2) return stopGps();
-  if (button !== 0 || !onFrame()) return;
+  if (button !== 0 || !onCity()) return;
   const friend = hoveredPlayer();
   if (friend) return toggleFollow(friend.id);
   const spot = hoveredPoi();
@@ -172,7 +188,7 @@ function mapClick(button) {
 
 /** Bouton enfoncé sur la carte : le clic gauche attend le relâchement, pour pouvoir faire glisser le plan. */
 function mapDown(button) {
-  if (button === 0 && !S.metroFrom && onFrame()) {
+  if (button === 0 && !S.metroFrom && !onLegend()) {
     drag = { x: mouse.x, y: mouse.y, cx: view.cx, cy: view.cy, moved: false };
     return;
   }
@@ -198,15 +214,15 @@ function mapUp(button) {
 /** Molette (ou pincement du pavé tactile) : zoom autour du point sous la souris. */
 function mapWheel(e) {
   if (S.metroFrom) return;
-  const { ox, oy, k } = layout(),
+  const { a, ox, oy, k } = layout(),
     wx = (mouse.x - ox) / k,
     wy = (mouse.y - oy) / k,
     dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1) * (e.ctrlKey ? 5 : 1),
-    f = frame();
-  view.z = clamp(view.z * Math.exp(-dy * 0.002), 1, Z_MAX);
-  const k2 = (f.size / WORLD) * view.z;
-  view.cx = wx - (mouse.x - f.x - f.size / 2) / k2;
-  view.cy = wy - (mouse.y - f.y - f.size / 2) / k2;
+    z = clamp(view.z * Math.exp(-dy * 0.002), 1, Z_MAX),
+    k2 = (k / view.z) * z;
+  view.z = z;
+  view.cx = wx - (mouse.x - (a.x0 + a.x1) / 2) / k2;
+  view.cy = wy - (mouse.y - (a.y0 + a.y1) / 2) / k2;
   clampView();
 }
 
@@ -227,11 +243,11 @@ function openMetro(station) {
 }
 /** Station sous la souris (à moins de 18 px), sauf celle de départ. */
 function hoveredStation() {
-  const { x, y, k } = layout();
+  const { ox, oy, k } = layout();
   let best = null,
     bd = 18;
   for (const s of STATIONS) {
-    const d = Math.hypot(x + s.dx * k - mouse.x, y + s.dy * k - mouse.y);
+    const d = Math.hypot(ox + s.dx * k - mouse.x, oy + s.dy * k - mouse.y);
     if (d < bd && s.station !== S.metroFrom.station) [best, bd] = [s, d];
   }
   return best;
@@ -297,7 +313,7 @@ function drawMetro(x, y, size, k) {
       ? `${legsText(r)} · ${r.stops} arrêt${r.stops > 1 ? 's' : ''} · ~${r.stops * 2} min · ticket ${fmt(ticket().ttc)} € (clic)`
       : 'Clique sur une station pour y aller · Échap : rester ici',
     W / 2,
-    y + size + 20,
+    H - BOTTOM / 2,
     '600 14px system-ui',
     r ? '#ffd23f' : '#ddd',
     '#000',
@@ -305,42 +321,51 @@ function drawMetro(x, y, size, k) {
   );
 }
 
-function drawBigMap() {
-  if (!S.mapOpen) return;
-  const { x, y, size, k, ox, oy } = layout();
-  ctx.fillStyle = 'rgba(8,9,14,.9)';
-  ctx.fillRect(0, 0, W, H);
+/** Bandeaux en dégradé sur le plan : titre et date en haut, place pour l'aide en bas. */
+function drawBands(title) {
+  let g = ctx.createLinearGradient(0, 0, 0, TOP + 20);
+  g.addColorStop(0, 'rgba(8,9,14,.92)');
+  g.addColorStop(1, 'rgba(8,9,14,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, TOP + 20);
+  g = ctx.createLinearGradient(0, H - BOTTOM - 20, 0, H);
+  g.addColorStop(0, 'rgba(8,9,14,0)');
+  g.addColorStop(1, 'rgba(8,9,14,.92)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, H - BOTTOM - 20, W, BOTTOM + 20);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  otext(S.metroFrom ? 'PLAN DU MÉTRO' : 'PLAN DE PANAME', W / 2, y - 26, `30px ${AF}`, '#fff', '#000', 5);
+  otext(title, W / 2, 36, `30px ${AF}`, '#fff', '#000', 5);
   ctx.textAlign = 'right';
   otext(
     (S.clock >= 7 && S.clock < 20 ? '☀️ ' : '🌙 ') +
       dateText(S.day, S.clock) +
       (S.event ? `  ${S.event.icon} ${S.event.name}` : ''),
-    x + size,
-    y - 26,
+    W - SIDE,
+    36,
     `18px ${AF}`,
     '#ffd23f',
     '#000',
     4,
   );
-  ctx.textAlign = 'center';
+}
 
-  // tout ce qui est sur le plan reste dans son cadre, même zoomé
-  ctx.save();
-  rrPath(x, y, size, size, 12);
-  ctx.clip();
+function drawBigMap() {
+  if (!S.mapOpen) return;
+  const { k, ox, oy } = layout(),
+    city = WORLD * k;
+  ctx.fillStyle = '#56664a'; // campagne autour de la ville, comme sur la minimap
+  ctx.fillRect(0, 0, W, H);
   ctx.save();
   ctx.translate(ox, oy);
   ctx.scale(k, k);
   ctx.drawImage(MAPC, 0, 0, WORLD, WORLD);
   if (S.metroFrom) {
     ctx.restore();
-    ctx.restore();
     syncSearch(null);
     cv.style.cursor = '';
-    return drawMetro(x, y, size, k);
+    drawBands('PLAN DU MÉTRO');
+    return drawMetro(ox, oy, city, k);
   }
   drawCopSight();
   ctx.globalAlpha = 0.45;
@@ -349,6 +374,7 @@ function drawBigMap() {
   drawRoute(5 / k);
   ctx.restore();
 
+  const base = city / view.z; // côté de la ville dézoomée : les textes gardent leur taille en zoomant
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   // les noms tiennent dans la largeur d'un pâté : coupés en deux lignes, puis réduits si besoin ;
@@ -357,7 +383,7 @@ function drawBigMap() {
     bw = (SEG - CELL) * k * 0.94;
   for (const d of DISTRICTS) {
     const lines = splitName(d.name.toUpperCase());
-    let fs = Math.max(10, Math.round(size * 0.021));
+    let fs = Math.max(10, Math.round(base * 0.021));
     ctx.font = `${fs}px ${AF}`;
     const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
     if (widest > bw) fs = Math.max(8, Math.floor((fs * bw) / widest));
@@ -376,7 +402,7 @@ function drawBigMap() {
   }
 
   // le périph et ses portes, en petit sur l'anneau
-  const ps = Math.max(8, Math.round(size * 0.011));
+  const ps = Math.max(8, Math.round(base * 0.011));
   for (const p of PORTES) {
     const q = porteXY(p);
     otext(
@@ -401,7 +427,7 @@ function drawBigMap() {
       const [sx, sy] = toScreen(p.x, p.y),
         w = ctx.measureText(p.label).width + 6,
         r = { x: sx - w / 2, y: sy + poiR(p) + 2, w, h: 13 };
-      if (sx < x - w || sx > x + size + w || sy < y - 20 || sy > y + size + 20) continue;
+      if (sx < -w || sx > W + w || sy < -20 || sy > H + 20) continue;
       if (taken.some((t) => r.x < t.x + t.w && t.x < r.x + r.w && r.y < t.y + t.h && t.y < r.y + r.h))
         continue;
       taken.push(r);
@@ -409,7 +435,7 @@ function drawBigMap() {
     }
   }
   copDots(toScreen, 4.5);
-  const onMap = onFrame() && !drag?.moved,
+  const onMap = onCity() && !drag?.moved,
     friend = onMap && hoveredPlayer(),
     spot = onMap && !friend && hoveredPoi();
   remoteArrows(toScreen, 10, true, friend?.r);
@@ -431,9 +457,9 @@ function drawBigMap() {
   }
   ctx.restore();
 
-  const room = W - (x + size);
-  if (room >= legendSize(size).w + 16) drawLegend(x + size + 16, y, false, size);
-  else drawLegend(x + 10, y + 10, true, size - 20);
+  drawBands('PLAN DE PANAME');
+  const lh = H - TOP - BOTTOM;
+  drawLegend(W - SIDE - legendSize(lh).w, TOP, lh);
 
   // bulle sur ce que vise la souris, sinon le viseur du repère
   const tip = (name, color, detail) =>
@@ -467,7 +493,7 @@ function drawBigMap() {
     ctx.stroke();
   }
   cv.style.cursor = drag?.moved ? 'grabbing' : friend || spot || legendHit() ? 'pointer' : '';
-  syncSearch({ x, y: y - 44, w: Math.max(160, Math.min(280, size / 2 - 120)) });
+  syncSearch({ x: SIDE, y: 18, w: clamp(W / 2 - 140 - SIDE, 160, 300) });
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -480,7 +506,7 @@ function drawBigMap() {
   otext(
     `${info}Clic : y aller · glisser, molette : se déplacer, zoomer · clic droit : couper le GPS · G : fermer`,
     W / 2,
-    y + size + 20,
+    H - BOTTOM / 2,
     '600 14px system-ui',
     '#ddd',
     '#000',
