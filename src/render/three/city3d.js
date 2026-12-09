@@ -1,5 +1,6 @@
 // Construction de la ville en 3D (statique, exécutée une fois au chargement).
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { withCtx } from '../../core/canvas.js';
 import { PI, TAU, mulberry } from '../../core/utils.js';
 import {
@@ -46,6 +47,9 @@ import { BRIDGES, PIER_HALF, RIVER, RIVER_MID, WATER_DEPTH, bridgePiers } from '
 import { LOW_Y, OPENING, RAMPS, RAMP_LEN, STRIPS, WATER_Y } from '../../world/quais.js';
 import { ARC, ARC_PIERS, AVENUE, ETOILE_C } from '../../world/etoile.js';
 import { POLICE_DOOR, RADARS, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
+import { STATIONS } from '../../world/props.js';
+import { DOOR } from '../../world/notredame.js';
+import { PORTAL } from '../../systems/cathedral.js';
 import { buildProps } from './props3d.js';
 import { buildFacades } from './facades.js';
 import { buildNotreDame } from './notredame3d.js';
@@ -1434,19 +1438,41 @@ const awningMat = new T.MeshLambertMaterial({
     }
   }),
 });
-// anneaux jaunes devant les boutiques, animés à chaque image (entities3d.js) : le plus proche est opaque
-const ringMat = (opacity) =>
+// halo jaune devant chaque entrée (boutique, métro, Notre-Dame), animé à chaque image (entities3d.js) :
+// un anneau au sol et une colonne qui s'efface vers le haut, en une seule forme pour un seul appel de dessin
+const haloMat = (opacity) =>
   new T.MeshBasicMaterial({
-    color: 0xffd23f,
+    vertexColors: true,
     transparent: true,
     opacity,
     side: T.DoubleSide,
     depthWrite: false,
   });
-const RING = new T.RingGeometry(7, 10.5, 28).rotateX(-PI / 2),
-  shopRings = {
-    near: new InstancePool(RING, ringMat(1), 1, { shadow: false }),
-    far: new InstancePool(RING, ringMat(0.6), SHOPS.length, { shadow: false }),
+const HALO_H = 46;
+// partout où la touche E fait entrer : boutiques, bouches de métro, portail de Notre-Dame et sa sortie
+const ENTRANCES = [
+  ...[...SHOPS, ...STATIONS].map((s) => ({ x: s.dx, y: s.dy, door: s })),
+  { x: PORTAL.x, y: PORTAL.y, door: 'in' },
+  { x: DOOR.x, y: DOOR.y, door: 'out' },
+];
+function haloGeometry() {
+  const ring = new T.RingGeometry(7, 10.5, 28).rotateX(-PI / 2),
+    column = new T.CylinderGeometry(9.5, 10.5, HALO_H, 28, 4, true).translate(0, HALO_H / 2, 0);
+  // couleur RGBA par sommet : l'opacité de la colonne baisse avec la hauteur
+  const paint = (g, alpha) => {
+    const pos = g.attributes.position,
+      c = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++) c.set([1, 0.82, 0.25, alpha(pos.getY(i))], i * 4);
+    g.setAttribute('color', new T.BufferAttribute(c, 4));
+  };
+  paint(ring, () => 1);
+  paint(column, (y) => 0.5 * (1 - y / HALO_H) ** 2);
+  return mergeGeometries([ring, column]);
+}
+const HALO = haloGeometry(),
+  entranceHalos = {
+    near: new InstancePool(HALO, haloMat(1), 1, { shadow: false }),
+    far: new InstancePool(HALO, haloMat(0.6), ENTRANCES.length, { shadow: false }),
   };
 for (const s of SHOPS) {
   const I = s.b.in;
@@ -1530,4 +1556,4 @@ const cityStats = mergeStatic(
   scene.children.filter((o) => !existing.has(o)),
 );
 
-export { WINDOW_MATS, cityStats, cullStatic, ndVaults, occluders, shopRings, waterTex };
+export { ENTRANCES, WINDOW_MATS, cityStats, cullStatic, entranceHalos, ndVaults, occluders, waterTex };
