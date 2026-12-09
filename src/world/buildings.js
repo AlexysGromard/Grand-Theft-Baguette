@@ -6,6 +6,7 @@ import { CHIC, POPU } from './layout.js';
 
 const BAY = 40, // une travée : une colonne de fenêtres
   FLOOR = 37.5, // un étage (~2,7 m)
+  GROUND = 56, // rez-de-chaussée (~4 m) : boutiques et porches à la taille du joueur
   COURT = 110; // profondeur des ailes autour de la cour
 // étages (rez-de-chaussée compris) et nombre de teintes par style
 const STYLES = {
@@ -75,7 +76,7 @@ function parcelsOf(b) {
         axis,
         bays: n,
         floors,
-        h: floors * FLOOR,
+        h: GROUND + (floors - 1) * FLOOR,
         style,
         tint: Math.floor(r() * STYLES[style].tints),
         roof,
@@ -92,4 +93,4 @@ function streetSides(p, I) {
   return { N: p.y0 < I.y0 + e, S: p.y1 > I.y1 - e, W: p.x0 < I.x0 + e, E: p.x1 > I.x1 - e };
 }
 
-export { BAY, COURT, FLOOR, STYLES, parcelsOf, streetSides };
+export { BAY, COURT, FLOOR, GROUND, STYLES, parcelsOf, streetSides };

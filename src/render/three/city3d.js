@@ -53,7 +53,7 @@ import { PORTAL } from '../../systems/cathedral.js';
 import { buildProps } from './props3d.js';
 import { buildFacades } from './facades.js';
 import { buildNotreDame } from './notredame3d.js';
-import { BAY, FLOOR, parcelsOf, streetSides } from '../../world/buildings.js';
+import { BAY, FLOOR, GROUND, parcelsOf, streetSides } from '../../world/buildings.js';
 
 // tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
 const existing = new Set(scene.children);
@@ -290,6 +290,17 @@ function addBox(x0, z0, x1, z1, y0, h, mats, tu, tv, occ, slope, uOff) {
   me.receiveShadow = true;
   scene.add(me);
   return me;
+}
+/**
+ * Mur sans fenêtre avec la texture d'un étage : on n'en lit qu'une colonne prise sur le bord de la travée
+ * (enduit, pierre ou brique, jamais une fenêtre), étirée sur toute la hauteur `h`. Même matériau que les
+ * étages, donc pas d'appel de dessin en plus.
+ */
+function plainWall(geo, h) {
+  const p = geo.attributes.position,
+    uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, 3 / 64, p.getY(i) / h);
+  uv.needsUpdate = true;
 }
 /** Toit d'un grand bâtiment : acrotère tout autour et quelques blocs de climatisation. */
 function roofKit(I, h, seed) {
@@ -917,7 +928,10 @@ for (const row of blocks)
           // façades sur rue et sur cour : fenêtres ; côtés mitoyens : pignon aveugle (sauf à l'angle de la rue)
           side = (k) => (st[k] || (along ? k === 'N' || k === 'S' : k === 'W' || k === 'E') ? wall : mPignon),
           mats = [side('E'), side('W'), mHausTop, mHausTop, side('S'), side('N')];
-        addBox(p.x0, p.y0, p.x1, p.y1, 0, p.h, mats, BAY, FLOOR, true, null, (p.bays % 2) / 2);
+        // rez-de-chaussée plus haut que les étages : sa propre boîte, sans fenêtres (devantures et porches
+        // sont posés par facades.js), puis les étages au-dessus, la texture recalée sur le premier étage
+        plainWall(addBox(p.x0, p.y0, p.x1, p.y1, 0, GROUND, mats, 0, 0, true).geometry, GROUND);
+        addBox(p.x0, p.y0, p.x1, p.y1, GROUND, p.h - GROUND, mats, BAY, FLOOR, true, null, (p.bays % 2) / 2);
         if (p.style === 'haussmann')
           for (const k of 'NSWE') {
             if (!st[k]) continue;
@@ -930,7 +944,7 @@ for (const row of blocks)
                   : k === 'W'
                     ? [p.x0 - o, p.y0, p.x0, p.y1]
                     : [p.x1, p.y0, p.x1 + o, p.y1];
-            addBox(...r, 0, FLOOR, M6(mPlinth, mPlinth), BAY, FLOOR / 2);
+            addBox(...r, 0, GROUND, M6(mPlinth, mPlinth), BAY, GROUND / 3);
           }
         // toit : retrait et pente côté rue et côté cour, pas contre le voisin
         const out = (k) => st[k] || (along ? k === 'N' || k === 'S' : k === 'W' || k === 'E'),
@@ -1520,16 +1534,16 @@ for (const s of SHOPS) {
   } else {
     const sign = new T.Mesh(atlasUV(new T.PlaneGeometry(64, 15), s.kind), signMat);
     // devant le bandeau de façade (qui dépasse de 1,2) : sinon l'enseigne disparaît dans le mur
-    sign.position.set(x + nx * 2.2, 31, z + nz * 2.2);
+    sign.position.set(x + nx * 2.2, 47, z + nz * 2.2);
     sign.rotation.y = th;
     scene.add(sign);
     const aw = new T.Mesh(atlasUV(box(52, 2.5, 12).clone(), s.kind), awningMat);
-    aw.position.set(x + nx * 6, 19, z + nz * 6);
+    aw.position.set(x + nx * 6, 37, z + nz * 6);
     aw.rotation.y = th;
     aw.castShadow = true;
     scene.add(aw);
-    const door = new T.Mesh(new T.PlaneGeometry(13, 18), mat('#2a2f36'));
-    door.position.set(x + nx * 1.6, 9, z + nz * 1.6);
+    const door = new T.Mesh(new T.PlaneGeometry(18, 34), mat('#2a2f36'));
+    door.position.set(x + nx * 1.6, 17, z + nz * 1.6);
     door.rotation.y = th;
     scene.add(door);
   }
@@ -1538,7 +1552,7 @@ for (const s of SHOPS) {
       new T.PlaneGeometry(12, 12).rotateZ(PI / 4).scale(1, 1.6, 1),
       new T.MeshBasicMaterial({ color: 0xd62828, side: T.DoubleSide }),
     );
-    d.position.set(x + nx * 11, 46, z + nz * 11);
+    d.position.set(x + nx * 11, 66, z + nz * 11);
     d.rotation.y = th + PI / 2;
     scene.add(d);
   }

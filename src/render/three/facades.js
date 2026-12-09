@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { mulberry } from '../../core/utils.js';
 import { SHOPS } from '../../world/places.js';
-import { BAY, FLOOR, streetSides } from '../../world/buildings.js';
+import { BAY, FLOOR, GROUND, streetSides } from '../../world/buildings.js';
 import { seeThrough } from './seeThrough.js';
 
 // Matériaux propres aux façades (ajourés comme les murs quand ils cachent le joueur).
@@ -76,7 +76,7 @@ function buildFacades(scene, b, parcels, { roofInset, slope }) {
 
       // corniche ; balcons filants au 2e et au dernier étage (haussmannien seulement)
       const bands = [[p.h - 2, haus ? 4 : 2.5, haus ? 5 : 2.5, haus ? M.corniche : M.bandeau]];
-      if (haus) bands.push([2 * FLOOR, 9, 1.6, M.balcon], [(p.floors - 1) * FLOOR, 9, 1.6, M.balcon]);
+      if (haus) bands.push([GROUND + FLOOR, 9, 1.6, M.balcon], [p.h - FLOOR, 9, 1.6, M.balcon]);
       if (p.roof !== 'flat')
         for (const [y, depth, thick, m] of bands) {
           const [x, z] = at(mid, depth / 2);
@@ -108,18 +108,22 @@ function buildFacades(scene, b, parcels, { roofInset, slope }) {
       for (let t = t0 + BAY / 2; t < f.len - 30; t += 2 * BAY) {
         const [px, pz] = at(t, 0);
         if (doors.some((d) => Math.hypot(d.dx - px, d.dy - pz) < 75)) continue;
-        if (rnd() < (haus ? 0.3 : 0.15)) continue; // porches d'immeuble nus
         const front = FRONTS[Math.floor(rnd() * FRONTS.length)];
         const [x, z] = at(t, 0.5);
-        piece(scene, BOX, front, x, 17, z, 58, 30, 1, 0, ry);
+        if (rnd() < (haus ? 0.3 : 0.15)) {
+          // porche d'immeuble : une porte cochère en bois peint
+          piece(scene, BOX, front, x, 21, z, 26, 42, 1, 0, ry);
+          continue;
+        }
+        piece(scene, BOX, front, x, 24, z, 58, 46, 1, 0, ry);
         const [gx, gz] = at(t, 1.1);
-        piece(scene, BOX, M.vitrine, gx, 14, gz, 46, 18, 0.4, 0, ry);
+        piece(scene, BOX, M.vitrine, gx, 21, gz, 46, 32, 0.4, 0, ry);
         if (rnd() < 0.45) {
           // store banne incliné vers la rue
           const awn = AWNINGS[Math.floor(rnd() * AWNINGS.length)];
           const [ax, az] = at(t, 6);
           const me = new T.Mesh(BOX, awn);
-          me.position.set(ax, 32.5, az);
+          me.position.set(ax, 50, az);
           me.scale.set(58, 1, 12);
           // incliner autour de l'axe de la façade : le bord côté rue descend
           me.rotation.set(0, ry, 0);
