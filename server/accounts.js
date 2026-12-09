@@ -51,11 +51,25 @@ class Accounts {
         pubkey BLOB NOT NULL,
         counter INTEGER NOT NULL,
         transports TEXT NOT NULL,
-        created INTEGER NOT NULL
+        created INTEGER NOT NULL,
+        aaguid TEXT,
+        synced INTEGER,
+        used INTEGER
       );
       CREATE INDEX IF NOT EXISTS keys_account ON keys(account);
       CREATE INDEX IF NOT EXISTS passkeys_account ON passkeys(account);
     `);
+    // bases créées avant ces colonnes (v0.12.0) : on les ajoute, les passkeys déjà là restent sans détail
+    const cols = this.db
+      .prepare('PRAGMA table_info(passkeys)')
+      .all()
+      .map((c) => c.name);
+    for (const [col, type] of [
+      ['aaguid', 'TEXT'],
+      ['synced', 'INTEGER'],
+      ['used', 'INTEGER'],
+    ])
+      if (!cols.includes(col)) this.db.exec(`ALTER TABLE passkeys ADD COLUMN ${col} ${type}`);
     const q = (sql) => this.db.prepare(sql);
     this.q = {
       names: q('SELECT name FROM accounts'),
@@ -74,14 +88,16 @@ class Accounts {
       seen: q('UPDATE accounts SET seen = ? WHERE id = ?'),
       save: q('UPDATE accounts SET progress = ?, seen = ? WHERE id = ?'),
       setCode: q('UPDATE accounts SET recovery = ? WHERE id = ?'),
+      hasCode: q('SELECT recovery IS NOT NULL AS has FROM accounts WHERE id = ?'),
       remove: q('DELETE FROM accounts WHERE id = ?'),
       purge: q('DELETE FROM accounts WHERE seen < ?'),
       passkey: q('SELECT id, account, pubkey, counter, transports FROM passkeys WHERE id = ?'),
-      passkeysOf: q('SELECT id, transports FROM passkeys WHERE account = ?'),
+      passkeysOf: q('SELECT id, transports, aaguid, synced, created, used FROM passkeys WHERE account = ?'),
       addPasskey: q(
-        'INSERT INTO passkeys (id, account, pubkey, counter, transports, created) VALUES (?, ?, ?, ?, ?, ?)',
+        `INSERT INTO passkeys (id, account, pubkey, counter, transports, created, aaguid, synced)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       ),
-      setCounter: q('UPDATE passkeys SET counter = ? WHERE id = ?'),
+      usePasskey: q('UPDATE passkeys SET counter = ?, used = ? WHERE id = ?'),
     };
   }
 
@@ -142,6 +158,11 @@ class Accounts {
     return code;
   }
 
+  /** Le compte a-t-il un code de récupération ? */
+  hasCode(id) {
+    return !!this.q.hasCode.get(id)?.has;
+  }
+
   byCode(raw) {
     const c = normalizeCode(raw);
     const a = c && this.q.byCode.get(sha(c));
@@ -153,8 +174,16 @@ class Accounts {
     return p ? { ...p, transports: JSON.parse(p.transports) } : null;
   }
 
+  /** Passkeys du compte : de quoi les exclure à la création (id, transports) et les décrire au joueur. */
   passkeysOf(id) {
-    return this.q.passkeysOf.all(id).map((p) => ({ id: p.id, transports: JSON.parse(p.transports) }));
+    return this.q.passkeysOf.all(id).map((p) => ({
+      id: p.id,
+      transports: JSON.parse(p.transports),
+      aaguid: p.aaguid,
+      synced: p.synced === null ? null : !!p.synced,
+      created: p.created,
+      used: p.used,
+    }));
   }
 
   /** Enregistre une passkey. Renvoie false si le compte en a déjà trop. */
@@ -167,12 +196,15 @@ class Accounts {
       cred.counter,
       JSON.stringify(cred.transports || []),
       now,
+      cred.aaguid || null,
+      cred.synced === undefined ? null : cred.synced ? 1 : 0,
     );
     return true;
   }
 
-  setCounter(credId, counter) {
-    this.q.setCounter.run(counter, credId);
+  /** Connexion réussie avec la passkey `credId` : nouveau compteur, date d'usage. */
+  usePasskey(credId, counter, now = Date.now()) {
+    this.q.usePasskey.run(counter, now, credId);
   }
 
   remove(id) {

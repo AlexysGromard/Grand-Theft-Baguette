@@ -7,6 +7,7 @@ import { PI, TAU, angDiff, clamp, fmt, hyp } from '../core/utils.js';
 import { isLaw } from '../entities/peds.js';
 import { act } from '../game/act.js';
 import {
+  accountSecured,
   deleteAccount,
   isOnline,
   onlineAccount,
@@ -610,22 +611,59 @@ on('recoveryCode', (code) => {
   ACC.code = code;
   if (P.app?.id === 'compte') render();
 });
+// « aujourd'hui », « hier » ou « le 9 déc. » (avec l'année si ce n'est pas celle-ci)
+function dayOf(t) {
+  const d = new Date(t),
+    today = new Date();
+  const days = Math.round((new Date(today).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+  if (days === 0) return "aujourd'hui";
+  if (days === 1) return 'hier';
+  const opts = { day: 'numeric', month: 'short' };
+  if (d.getFullYear() !== today.getFullYear()) opts.year = 'numeric';
+  return 'le ' + d.toLocaleDateString('fr-FR', opts);
+}
+// une passkey : son gestionnaire (iCloud, Google, Windows Hello...), synchronisée ou non, et ses dates
+function passkeyCard(p) {
+  const kind = p.synced === true ? 'synchronisée' : p.synced === false ? 'non synchronisée' : '';
+  const head = el('div', 'ph-pkname');
+  head.append(el('b', '', p.by || 'Passkey'), kind ? ` · ${kind}` : '');
+  const when = [p.created && `créée ${dayOf(p.created)}`, p.used && `utilisée ${dayOf(p.used)}`].filter(
+    Boolean,
+  );
+  const card = el('div', 'ph-pk');
+  card.append(head, el('div', 'ph-fine', when.join(' · ')));
+  return card;
+}
 function renderAccount(box) {
   const acc = onlineAccount();
   if (!isOnline() || !acc) {
     box.append(el('p', 'ph-fine', 'Joue en ligne pour avoir un compte : ta progression y est gardée.'));
     return;
   }
+  const n = acc.passkeys.length;
   box.append(
     el('div', 'ph-accname', acc.name),
-    el(
-      'div',
-      'ph-sub',
-      acc.passkeys ? `🔑 ${acc.passkeys} passkey${acc.passkeys > 1 ? 's' : ''}` : 'Aucune passkey',
-    ),
+    el('div', 'ph-sub', n ? `🔑 ${n} passkey${n > 1 ? 's' : ''}` : 'Aucune passkey'),
   );
+  for (const p of acc.passkeys) box.append(passkeyCard(p));
+  if (n)
+    box.append(
+      el(
+        'p',
+        'ph-fine',
+        "Une passkey synchronisée suit tous tes appareils. N'en ajoute une que pour un appareil qui ne la voit pas.",
+      ),
+    );
+  else if (!accountSecured())
+    box.append(
+      el(
+        'p',
+        'ph-fine',
+        "Ton compte n'est gardé que par ce navigateur. Crée une passkey ou note un code pour le retrouver ailleurs.",
+      ),
+    );
   const row = (label, enter) => pick(box, el('div', 'ph-item', label), { enter });
-  row('🔑 Créer une passkey', createPasskey);
+  row(n ? '🔑 Ajouter une passkey' : '🔑 Créer une passkey', createPasskey);
   row('🧾 Code de récupération', () => {
     ACC.code = null;
     requestRecoveryCode();
@@ -671,6 +709,8 @@ function renderHome() {
     ic.style.background = a.bg;
     const n = a.id === 'messages' ? unread() : 0;
     if (n) ic.append(el('span', 'ph-badge', String(n)));
+    // compte gardé par ce seul navigateur : une pastille tant qu'il n'a ni passkey ni code
+    if (a.id === 'compte' && isOnline() && !accountSecured()) ic.append(el('span', 'ph-badge', '!'));
     b.append(ic, el('span', 'ph-label', a.name));
     grid.append(b);
   });

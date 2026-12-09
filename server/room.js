@@ -19,6 +19,7 @@ import {
   codeTries,
   loginOptions,
   newTries,
+  passkeyList,
   loginPasskey,
   registerPasskey,
   registrationOptions,
@@ -221,7 +222,7 @@ class ParisRoom extends Room {
       if (c?.kind !== 'register' || !a) return;
       this.challenges.delete(sid);
       const ok = await registerPasskey(this.origins.get(sid), a, c.challenge, response);
-      client.send('pk', { step: 'registered', ok, count: accounts.passkeysOf(a.id).length });
+      client.send('pk', { step: 'registered', ok, passkeys: passkeyList(a.id) });
     },
     // nouveau code de récupération (l'ancien ne marche plus)
     rc(client) {
@@ -398,7 +399,8 @@ class ParisRoom extends Room {
       back: !!saved,
       x: pl.x,
       y: pl.y,
-      passkeys: accounts.passkeysOf(account.id).length,
+      passkeys: passkeyList(account.id),
+      code: accounts.hasCode(account.id),
     });
     console.log(`+ ${p.name}${saved ? ' (retour)' : ''} (${this.clients.length}/${MAX_PLAYERS})`);
   }

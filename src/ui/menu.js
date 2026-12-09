@@ -130,6 +130,8 @@ function initOnline() {
         ? `Bon retour, ${info.name} ! Ta progression t'attendait.`
         : `Bienvenue en ligne, ${info.name} ! Tu repars de zéro.`,
     );
+    if (!info.secured)
+      toast('🔐 Pour retrouver ton compte sur un autre ordinateur : téléphone (↑), appli Compte.');
   }
   on('passkeyRetry', () => {
     show('mpretry', true);
