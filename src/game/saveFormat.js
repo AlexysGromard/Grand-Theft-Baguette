@@ -139,4 +139,11 @@ function sanitizeName(raw) {
   return Array.from(clean).slice(0, 16).join('').trim(); // par caractère : on ne coupe pas un emoji en deux
 }
 
-export { sanitizeName, sanitizeSave };
+/** Compte en ligne gardé par le navigateur : sa clé (43 caractères base64url) et son pseudo, ou null. */
+function sanitizeAccount(raw) {
+  if (!isPlainObject(raw) || typeof raw.key !== 'string' || !/^[\w-]{43}$/.test(raw.key)) return null;
+  const name = sanitizeName(raw.name);
+  return name ? { key: raw.key, name } : null;
+}
+
+export { sanitizeAccount, sanitizeName, sanitizeSave };

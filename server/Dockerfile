@@ -4,7 +4,8 @@ FROM node:24-alpine
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
-    PORT=2567
+    PORT=2567 \
+    DATA_DIR=/data
 
 WORKDIR /app/server
 COPY server/package.json server/package-lock.json ./
@@ -14,6 +15,10 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean -
 
 COPY src/ /app/src/
 COPY server/*.js ./
+
+# comptes des joueurs (SQLite) : un volume Docker, à l'utilisateur node pour qu'il puisse y écrire
+RUN mkdir -p /data && chown node:node /data
+VOLUME /data
 
 # l'utilisateur « node » de l'image : jamais root dans le conteneur
 USER node

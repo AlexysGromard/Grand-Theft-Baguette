@@ -25,8 +25,24 @@
         </div>
         <button id="multi" class="ghost">🌐 Jouer en ligne</button>
         <form id="mpform" class="mpform hidden">
+          <p id="mpwho" class="mpwho hidden"></p>
           <input id="mpname" type="text" maxlength="16" placeholder="Ton pseudo" autocomplete="nickname" />
+          <input
+            id="mpcode"
+            class="hidden"
+            type="text"
+            maxlength="24"
+            placeholder="Code de récupération"
+            autocomplete="off"
+            spellcheck="false"
+          />
           <button id="mpjoin" type="submit">Rejoindre la partie ▶</button>
+          <button id="mpretry" type="button" class="hidden">🔑 Continuer avec ma passkey</button>
+          <div class="mplinks">
+            <button id="mppasskey" type="button" class="link">🔑 Se connecter avec une passkey</button>
+            <button id="mpcodebtn" type="button" class="link">J'ai un code de récupération</button>
+            <button id="mpnew" type="button" class="link hidden">Nouveau compte</button>
+          </div>
           <p id="mpmsg" class="mpmsg"></p>
         </form>
         <p class="fine">Parodie, tout est fictif. Se joue au clavier et à la souris.</p>

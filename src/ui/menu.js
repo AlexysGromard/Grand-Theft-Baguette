@@ -7,7 +7,9 @@ import { fmt } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
 import { disableSave, freshOnline, resetGame } from '../game/save.js';
 import { sanitizeName } from '../game/saveFormat.js';
-import { joinOnline } from '../net/client.js';
+import { joinOnline, retryPasskey } from '../net/client.js';
+import { forgetAccount, savedAccount } from '../net/account.js';
+import { on } from '../core/events.js';
 import { closeWheel } from './wheel.js';
 import { isThirdPerson } from '../game/view.js';
 import { requestLock } from './pointer.js';
@@ -64,21 +66,112 @@ function initTitle(save) {
 
 /* ---------- multijoueur ---------- */
 const NAME_KEY = 'gtb.name';
+// pourquoi le jeu est revenu au menu (session fermée par le serveur, voir net/client.js)
+const BYE = {
+  replaced: 'Ton compte vient de se connecter ailleurs (autre onglet ou autre ordinateur).',
+  deleted: 'Compte supprimé.',
+};
 function initOnline() {
-  let saved = '';
+  let saved = '',
+    bye = null;
   try {
     saved = sanitizeName(localStorage.getItem(NAME_KEY));
+    bye = sessionStorage.getItem('gtb.bye');
+    sessionStorage.removeItem('gtb.bye');
   } catch {
     /* stockage indisponible */
   }
   $('mpname').value = saved;
-  $('multi').onclick = () => {
+  let mode = 'key'; // key : ce navigateur (ou nouveau compte), code : code de récupération
+  const show = (id, on) => $(id).classList.toggle('hidden', !on);
+  const sync = () => {
+    const acc = savedAccount();
+    $('mpwho').textContent = acc ? `Compte : ${acc.name}` : '';
+    show('mpwho', mode === 'key' && !!acc);
+    show('mpname', mode === 'key' && !acc);
+    show('mpcode', mode === 'code');
+    show('mpnew', mode === 'key' && !!acc);
+    $('mpcodebtn').textContent = mode === 'code' ? 'Retour' : "J'ai un code de récupération";
+    $('mpjoin').textContent = mode === 'code' ? 'Récupérer mon compte ▶' : 'Rejoindre la partie ▶';
+  };
+  const open = () => {
     $('multi').classList.add('hidden');
     $('mpform').classList.remove('hidden');
+    sync();
+    if (!$('mpname').classList.contains('hidden')) $('mpname').focus();
+  };
+  $('multi').onclick = open;
+  if (bye && BYE[bye]) {
+    open();
+    $('mpmsg').textContent = BYE[bye];
+  }
+
+  const busy = (on) => {
+    for (const id of ['mpjoin', 'mppasskey', 'mpcodebtn', 'mpnew']) $(id).disabled = on;
+  };
+  async function join(name, how) {
+    busy(true);
+    $('mpmsg').textContent = how?.passkey ? 'Pose ton doigt ou valide sur ton appareil...' : 'Connexion...';
+    let info;
+    try {
+      info = await joinOnline(name, how);
+    } catch (err) {
+      $('mpmsg').textContent = err.message;
+      show('mpretry', false);
+      busy(false);
+      sync();
+      return;
+    }
+    freshOnline();
+    // la progression arrive avec les instantanés du serveur ; la position, tout de suite
+    player.x = info.x;
+    player.y = info.y;
+    $('restart').classList.add('hidden'); // effacerait la sauvegarde solo
+    $('pausetitle').textContent = 'Menu (en ligne, le jeu continue)';
+    startGame(
+      info.back
+        ? `Bon retour, ${info.name} ! Ta progression t'attendait.`
+        : `Bienvenue en ligne, ${info.name} ! Tu repars de zéro.`,
+    );
+  }
+  on('passkeyRetry', () => {
+    show('mpretry', true);
+    $('mpmsg').textContent = 'Passkey annulée. Réessaie, ou attends deux minutes pour abandonner.';
+  });
+  $('mpretry').onclick = () => {
+    show('mpretry', false);
+    $('mpmsg').textContent = 'Pose ton doigt ou valide sur ton appareil...';
+    retryPasskey();
+  };
+  $('mppasskey').onclick = () => join('', { passkey: true });
+  $('mpcodebtn').onclick = () => {
+    mode = mode === 'code' ? 'key' : 'code';
+    $('mpmsg').textContent = '';
+    sync();
+    if (mode === 'code') $('mpcode').focus();
+  };
+  $('mpnew').onclick = () => {
+    const acc = savedAccount();
+    if (
+      acc &&
+      !confirm(
+        `Ce navigateur oubliera le compte ${acc.name}. Tu ne le retrouveras qu'avec une passkey ou un code.`,
+      )
+    )
+      return;
+    forgetAccount();
+    sync();
     $('mpname').focus();
   };
   $('mpform').onsubmit = async (e) => {
     e.preventDefault();
+    if (mode === 'code') {
+      const code = $('mpcode').value.trim();
+      if (!code) return ($('mpmsg').textContent = 'Saisis ton code de récupération.');
+      return join('', { code });
+    }
+    const acc = savedAccount();
+    if (acc) return join(acc.name);
     const name = sanitizeName($('mpname').value);
     if (!name) {
       $('mpmsg').textContent = 'Choisis un pseudo.';
@@ -89,19 +182,7 @@ function initOnline() {
     } catch {
       /* tant pis, on le redemandera */
     }
-    $('mpjoin').disabled = true;
-    $('mpmsg').textContent = 'Connexion...';
-    try {
-      await joinOnline(name);
-    } catch (err) {
-      $('mpmsg').textContent = err.message;
-      $('mpjoin').disabled = false;
-      return;
-    }
-    freshOnline();
-    $('restart').classList.add('hidden'); // effacerait la sauvegarde solo
-    $('pausetitle').textContent = 'Menu (en ligne, le jeu continue)';
-    startGame(`Bienvenue en ligne, ${name} ! Tu repars de zéro.`);
+    join(name);
   };
 }
 
