@@ -1,7 +1,8 @@
 // Jour et nuit dans la scène : ciel, soleil puis lune, fenêtres allumées, halos des réverbères, phares
 // des voitures et éclairs des explosions. L'heure vient de S.clock (systems/daynight.js).
 import * as T from 'three';
-import { S } from '../../core/state.js';
+import { S, cam } from '../../core/state.js';
+import { inHome } from '../../world/homes.js';
 import { FLASHES } from '../../systems/effects.js';
 import { lightsOn } from '../../entities/vehicles.js';
 import { daylight } from '../../systems/daynight.js';
@@ -160,8 +161,19 @@ const FOG = { near: scene.fog.near, far: scene.fog.far },
 /** Dans Notre-Dame : le soleil n'entre que par les vitraux, et la nef (130 m) ne doit pas se perdre dans la brume. */
 function interior(day) {
   const { x, y, z } = camera.position,
-    inside = inCathedral(x, z);
+    inside = inCathedral(x, z),
+    home = inHome(cam.x, cam.y);
   ndVaults.visible = inside && y < H.vault;
+  if (home) {
+    // appartement : un peu de jour par les fenêtres, et les lampes allumées le soir
+    sun.intensity *= 0.3;
+    hemi.intensity = Math.max(hemi.intensity * 0.8, 0.7 * LEGACY_LIGHT);
+    hemi.color.lerp(WARM, (1 - day) * 0.6);
+    hemi.groundColor.lerp(WARM_GROUND, (1 - day) * 0.6);
+    scene.fog.near = 6000;
+    scene.fog.far = 12000;
+    return;
+  }
   if (inside) {
     // le soleil n'entre que par les vitraux ; la nuit, les lustres et les cierges éclairent la nef d'un jaune chaud
     sun.intensity *= 0.18;

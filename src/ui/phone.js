@@ -21,6 +21,8 @@ import {
 import { CHAT_MAX } from '../net/protocol.js';
 import { toast } from '../game/objectives.js';
 import { CONCESSION, costOf, isOwned, shopItems } from '../systems/shops.js';
+import { AREA, VALET_TIP, carsOut, inGarage, streetPos } from '../systems/homes.js';
+import { MODELS } from '../entities/vehicles.js';
 import { HOURS_PER_FRAME, clockText } from '../systems/daynight.js';
 import { LDDS_CAP, LIVRET_CAP } from '../systems/market.js';
 import { KMH, UNITS_PER_METER, WORLD } from '../world/layout.js';
@@ -186,7 +188,7 @@ function wazoInfo() {
     );
   }
   if (gps.route) {
-    const pts = [pp(), ...gps.route.road, gps.route.to];
+    const pts = [streetPos(pp()), ...gps.route.road, gps.route.to];
     let d = 0;
     for (let i = 1; i < pts.length; i++) d += hyp(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
     const hours = (d / AVG_SPEED) * HOURS_PER_FRAME;
@@ -534,8 +536,81 @@ function renderBank(box) {
   box.append(el('p', 'ph-fine', 'Espèces, Bourse et crédits : au guichet.'));
 }
 
+/* Voiturier : il amène une de ses voitures (du garage ou du dépôt) au bord du trottoir le plus proche. */
+function renderValet(box) {
+  if (!player.cars.length) {
+    box.append(
+      el('p', 'ph-fine', "Pas encore de voiture à toi. L'appli Concession en vend, livrées au garage."),
+    );
+    return;
+  }
+  box.append(el('div', 'ph-sub', `Il te l'amène en quelques secondes · pourboire ${VALET_TIP} €`));
+  if (player.wanted > 0) box.append(el('p', 'ph-fine', '🚔 Il ne se déplace pas pour un fugitif.'));
+  note(box);
+  const out = isOnline() ? player.out || [] : carsOut(player);
+  for (const k of player.cars) {
+    const m = MODELS[k],
+      home = inGarage(player, k),
+      driving = player.car?.owner === player && player.car.model === k,
+      outside = out.includes(k),
+      row = el('div', 'ph-car'),
+      info = el('div', 'ph-carinfo');
+    info.append(
+      el('span', 'ph-name', m.name),
+      el(
+        'span',
+        'ph-fine',
+        driving
+          ? 'Tu es dedans'
+          : outside
+            ? 'Dehors (sur ta carte) · il peut la ramener'
+            : home
+              ? `Au garage · ${AREA[home]}`
+              : 'Au dépôt',
+      ),
+    );
+    row.append(info, el('span', 'ph-val', driving ? '' : outside ? 'Ramener' : 'Amener'));
+    pick(box, row, {
+      enter: async () => {
+        if (driving) return;
+        const r = await act('valet', k);
+        P.msg = r?.ok
+          ? { text: r.msg, kind: 'win' }
+          : { text: r?.msg || 'Le voiturier ne répond pas.', kind: 'lose' };
+        render();
+      },
+    });
+  }
+}
+
+/* Interphone : quelqu'un sonne chez toi (en ligne) ; on lui ouvre d'ici. */
+const ringNames = () => (isOnline() ? player.ringNames || [] : []);
+function renderDoor(box) {
+  if (!isOnline()) {
+    box.append(
+      el('p', 'ph-fine', 'En solo, personne ne sonne. En ligne, tes amis sonnent en bas de chez toi.'),
+    );
+    return;
+  }
+  const names = ringNames();
+  box.append(el('div', 'ph-sub', names.length ? 'À ta porte' : 'Personne à la porte'));
+  note(box);
+  for (const name of names) {
+    const row = el('div', 'ph-item');
+    row.append(el('span', 'ph-name', `🔔 ${name}`), el('span', 'ph-val', 'Ouvrir'));
+    pick(box, row, {
+      enter: async () => {
+        const r = await act('door', name);
+        P.msg = r?.ok ? { text: r.msg, kind: 'win' } : { text: r?.msg || 'Pas de réponse.', kind: 'lose' };
+        render();
+      },
+    });
+  }
+  box.append(el('p', 'ph-fine', "Tu dois être chez toi pour l'accueillir : il monte directement."));
+}
+
 function renderCars(box) {
-  box.append(el('div', 'ph-sub', 'Livraison devant la concession, à Neuilly'));
+  box.append(el('div', 'ph-sub', "Livrée dans ton garage s'il reste une place, sinon devant la concession"));
   note(box);
   shopItems(player, 'concession').forEach((it, i) => {
     if (!it.ownCar) return;
@@ -700,6 +775,8 @@ const APPS = [
   { id: 'joueurs', name: 'Joueurs', icon: '👥', bg: '#5a55d6', render: renderPlayers, live: true },
   { id: 'banque', name: 'Banque', icon: '🏦', bg: '#000091', render: renderBank },
   { id: 'auto', name: 'Concession', icon: '🏎️', bg: '#1b1b1b', render: renderCars },
+  { id: 'voiturier', name: 'Voiturier', icon: '🚗', bg: '#b8873b', render: renderValet, live: true },
+  { id: 'interphone', name: 'Interphone', icon: '🔔', bg: '#6b4f3a', render: renderDoor, live: true },
   { id: 'compte', name: 'Compte', icon: '🔐', bg: '#3a3d46', render: renderAccount },
 ];
 
@@ -711,7 +788,7 @@ function renderHome() {
     const b = el('div', 'ph-app' + (i === P.sel ? ' sel' : ''));
     const ic = el('span', 'ph-icon', a.icon);
     ic.style.background = a.bg;
-    const n = a.id === 'messages' ? unread() : 0;
+    const n = a.id === 'messages' ? unread() : a.id === 'interphone' ? ringNames().length : 0;
     if (n) ic.append(el('span', 'ph-badge', String(n)));
     // compte gardé par ce seul navigateur : une pastille tant qu'il n'a ni passkey ni code
     if (a.id === 'compte' && isOnline() && !accountSecured()) ic.append(el('span', 'ph-badge', '!'));

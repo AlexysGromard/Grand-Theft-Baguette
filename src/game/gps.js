@@ -8,6 +8,7 @@ import { remotes } from '../net/client.js';
 import { findRoute, nextTurn, snapToRoad } from '../world/gps.js';
 import { UNITS_PER_METER } from '../world/layout.js';
 import { toast } from './objectives.js';
+import { streetPos } from '../systems/homes.js';
 
 const RECALC_FRAMES = 12; // l'itinéraire suit le joueur : recalcul ~5 fois par seconde
 const ANNOUNCE_AT = 650; // distance (unités du monde) à laquelle on annonce le prochain virage
@@ -68,7 +69,7 @@ function clearWaypoint() {
 /** Recalcule l'itinéraire vers la destination active (ou l'efface s'il n'y en a plus). */
 function refreshRoute() {
   const t = gpsTarget(),
-    P = pp();
+    P = streetPos(pp());
   recalc = RECALC_FRAMES;
   lastKind = t && t.kind;
   gps.route = t
@@ -94,7 +95,7 @@ function updGps(dt) {
     toast('📍 GPS coupé');
   }
   const t = gpsTarget(),
-    P = pp();
+    P = streetPos(pp());
   if (!t) {
     if (gps.route) {
       gps.route = gps.turn = null;

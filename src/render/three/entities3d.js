@@ -6,6 +6,8 @@ import { BODY } from '../../entities/carPhysics.js';
 import { nearDoor } from '../../entities/player.js';
 import { ENTRANCES, entranceHalos, waterTex } from './city3d.js';
 import { portalOf } from '../../systems/cathedral.js';
+import { homeDoorOf } from '../../systems/homes.js';
+import { PLANS, locate, spotsOf } from '../../world/homes.js';
 import { BOATS, deckY } from '../../systems/boats.js';
 import { WATER_Y, groundY } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
@@ -1653,7 +1655,11 @@ function sync3D() {
   });
   for (let i = S.gas.length; i < gasPool.length; i++) gasPool[i].visible = false;
   // l'entrée devant laquelle on se tient : boutique ou métro, sinon le portail de Notre-Dame ('in' ou 'out')
-  const nd = nearDoor(player) || portalOf(player),
+  const hd = !player.car && homeDoorOf(player),
+    nd =
+      nearDoor(player) ||
+      portalOf(player) ||
+      (hd ? (hd.type === 'enter' ? 'home:' : hd.type + ':') + hd.kind : null),
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
   waterTex.offset.x = S.time * 0.0009; // la Seine coule vers l'ouest
   waterTex.offset.y = Math.sin(S.time * 0.004) * 0.02;
@@ -1664,6 +1670,28 @@ function sync3D() {
       _ring.makeScale(pu, 1, pu).setPosition(e.x, 0.8, e.y),
       WHITE,
     );
+  // chez soi : meubles, porte palière, ascenseur ; au parking : ascenseur et porte piétonne
+  const L = locate(player.x, player.y);
+  if (L) {
+    const p = PLANS[L.kind],
+      g = p.garage,
+      list =
+        L.part === 'flat'
+          ? [
+              ...spotsOf(L).map((s) => [s.dx, s.dy, s]),
+              [L.ox + p.door.u, L.oy + p.door.v, 'leave:' + L.kind],
+              [L.ox + p.lift.u, L.oy + p.lift.v, 'down:' + L.kind],
+            ]
+          : [
+              [L.ox + g.lift.u, L.oy + g.lift.v, 'up:' + L.kind],
+              [L.ox + g.gateFoot.u, L.oy + g.gateFoot.v, 'gate:' + L.kind],
+            ];
+    for (const [x, y, key] of list)
+      (key === nd ? entranceHalos.near : entranceHalos.far).push(
+        _ring.makeScale(pu, 1, pu).setPosition(x, 0.8, y),
+        WHITE,
+      );
+  }
   entranceHalos.near.end();
   entranceHalos.far.end();
   if (S.job) {

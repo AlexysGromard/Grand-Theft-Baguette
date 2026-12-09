@@ -18,6 +18,8 @@ import { LINES } from '../world/metro.js';
 import { dateText } from '../systems/daynight.js';
 import { remotes } from '../net/client.js';
 import { BOUNDS, CHAIRS, SOLIDS as ND_SOLIDS, inCathedral, wx, wy } from '../world/notredame.js';
+import { PLANS, homeSolidsOf, locate } from '../world/homes.js';
+import { HOME_SITES } from '../world/homeSites.js';
 
 const COP_SIGHT = 840; // portée de copSees() (peds.js) : hors de vue, les étoiles finissent par retomber
 
@@ -249,6 +251,7 @@ const CATEGORIES = [
   ['radar', '📸', '#3a3d44', 'Radar'],
   ['police', '🚔', '#22305a', 'Commissariat'],
   ['manif', '✊', '#ef4135', 'Manif'],
+  ['home', '🏠', '#8a5a2b', 'Chez toi'],
 ];
 /** Catégories cochées sur la grande carte ; vide = tout afficher. */
 const mapFilter = new Set();
@@ -335,6 +338,17 @@ function allPois() {
       edge: true,
       big: true,
     });
+  // ses appartements habitables, à la porte cochère
+  for (const k of player.homes)
+    if (HOME_SITES[k])
+      list.push({
+        cat: 'home',
+        x: HOME_SITES[k].door.x,
+        y: HOME_SITES[k].door.y,
+        icon: '🏠',
+        bg: '#8a5a2b',
+        label: `Chez toi : ${PLANS[k].label}`,
+      });
   for (const p of list) if (p.cat) p.type = TYPE[p.cat];
   return list;
 }
@@ -558,6 +572,19 @@ function drawNotreDamePlan() {
   ctx.drawImage(ndPlan, BOUNDS.x0, BOUNDS.y0, BOUNDS.x1 - BOUNDS.x0, BOUNDS.y1 - BOUNDS.y0);
 }
 
+/** Chez soi : le sol de l'appartement (ou du parking), ses murs et ses meubles. */
+function drawHomePlan(P) {
+  const L = locate(P.x, P.y);
+  if (!L) return;
+  const p = PLANS[L.kind],
+    [w, h, top] =
+      L.part === 'garage' ? [p.garage.w, p.garage.h, 0] : [p.w, p.h, p.balcony ? p.balcony.v0 : 0];
+  ctx.fillStyle = L.part === 'garage' ? '#8d8f92' : '#c9a57a';
+  ctx.fillRect(L.ox, L.oy + top, w, h - top);
+  ctx.fillStyle = '#3b342c';
+  for (const r of homeSolidsOf(L)) ctx.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+}
+
 /* ---------- minimap ---------- */
 // La minimap suit la caméra : nord en haut en vue du dessus, cap de la voiture en haut en caméra poursuite.
 const view = { rot: 0, r: 420 };
@@ -594,6 +621,7 @@ function drawMinimap(x, y, size) {
   ctx.translate(-P.x, -P.y);
   ctx.drawImage(MAPC, 0, 0, WORLD, WORLD);
   if (inCathedral(P.x, P.y)) drawNotreDamePlan();
+  drawHomePlan(P);
   drawCopSight();
   if (mapFilter.has('metro')) drawMetroLines(5 / k);
   drawRoute(7 / k);

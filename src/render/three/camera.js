@@ -1,6 +1,7 @@
 // Caméra 3D, transparence des bâtiments qui masquent le joueur, projections écran.
 import * as T from 'three';
 import { inCathedral } from '../../world/notredame.js';
+import { CEIL, GARAGE_CEIL, inHome, locate } from '../../world/homes.js';
 import { H, W } from '../../core/canvas.js';
 import { S, cam, mouse, player, pp } from '../../core/state.js';
 import { clamp, rand } from '../../core/utils.js';
@@ -67,8 +68,11 @@ function thirdPerson(v) {
     LOOK.copy(camPos).addScaledVector(DIR, 100);
   } else {
     // bus et camions : la caméra recule et monte avec la taille du véhicule
-    const big = c ? Math.max(0, c.m.l - 60) : 0;
-    cur.dist += (p.dist + big * 0.9 - cur.dist) * k;
+    const big = c ? Math.max(0, c.m.l - 60) : 0,
+      // chez soi, les pièces font 4 à 6 m : la caméra se rapproche (au parking, les murs suffisent à l'arrêter)
+      home = locate(cam.x, cam.y),
+      tight = home?.part === 'flat' ? 0.75 : 1;
+    cur.dist += ((p.dist + big * 0.9) * tight - cur.dist) * k;
     cur.height += (p.height + big * 0.2 - cur.height) * k;
     cur.side += (p.side - cur.side) * k;
     const P = pp();
@@ -83,6 +87,7 @@ function thirdPerson(v) {
     cur.col = free < cur.col ? free : cur.col + (free - cur.col) * 0.08;
     camPos.copy(SHOULDER).addScaledVector(TV, Math.min(cur.col, cur.dist));
     if (camPos.y < gy + 3) camPos.y = gy + 3;
+    if (home) camPos.y = Math.min(camPos.y, (home.part === 'garage' ? GARAGE_CEIL : CEIL) - 5);
     camera.position.copy(camPos);
     LOOK.copy(SHOULDER).addScaledVector(DIR, 100);
   }
@@ -105,9 +110,11 @@ function topDown() {
     // au-dessus des immeubles (plus hauts depuis la mise à l'échelle) ; dans Notre-Dame, au-dessus des voûtes
     const sp = player.car ? Math.abs(player.car.fwd) : 0,
       nd = inCathedral(cam.x, cam.y),
-      h = nd ? 820 : 400 + sp * 32;
-    // dans la nef, presque à la verticale : en biais, les murs de 30 m cacheraient le joueur
-    TV.set(cam.x, h, cam.y + h * (nd ? 0.1 : 0.5));
+      home = !nd && inHome(cam.x, cam.y),
+      h = nd ? 820 : home ? 360 : 400 + sp * 32;
+    // dans la nef, presque à la verticale : en biais, les murs de 30 m cacheraient le joueur ; chez soi, une
+    // maison de poupée vue d'en haut (les plafonds sont cachés)
+    TV.set(cam.x, h, cam.y + h * (nd ? 0.1 : home ? 0.18 : 0.5));
     TV2.set(cam.x, 0, cam.y);
     camPos.lerp(TV, 0.15);
     camLook.lerp(TV2, 0.25);
