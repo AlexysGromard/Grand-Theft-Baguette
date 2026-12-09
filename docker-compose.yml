@@ -23,6 +23,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # comptes et progression des joueurs : gardés d'un déploiement à l'autre (seul endroit inscriptible)
+    volumes:
+      - gtb_data:/data
     cap_drop:
       - ALL
     security_opt:
@@ -34,6 +37,10 @@ services:
       options:
         max-size: 10m
         max-file: '3'
+
+volumes:
+  gtb_data:
+    name: gtb_data
 
 networks:
   proxy:

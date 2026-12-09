@@ -9,27 +9,58 @@
     <canvas id="gl"></canvas>
     <canvas id="game"></canvas>
 
-    <div id="start" class="ov">
-      <div class="card">
+    <div id="start" class="ov title">
+      <div class="titlecard">
         <div class="flag"><span></span><span></span><span></span></div>
         <h1>Grand Theft<br /><span class="bag">Baguette</span></h1>
         <p class="sub">
           Édition Hexagone. Bienvenue à Paname-sur-Seine : radars à chaque coin de rue, manif place de la
           République, CRS en ligne, armurerie dans la cité et Clio de ta tante garée en double file.
         </p>
-        <div class="ctrl" id="ctrl-title"></div>
-        <button id="play">C'est parti, mon kiki ▶</button>
-        <div id="saveinfo" class="saveinfo hidden">
-          <span id="savetext"></span>
-          <button id="newgame" class="link">Nouvelle partie</button>
-        </div>
-        <button id="multi" class="ghost">🌐 Jouer en ligne</button>
-        <form id="mpform" class="mpform hidden">
-          <input id="mpname" type="text" maxlength="16" placeholder="Ton pseudo" autocomplete="nickname" />
-          <button id="mpjoin" type="submit">Rejoindre la partie ▶</button>
-          <p id="mpmsg" class="mpmsg"></p>
-        </form>
-        <p class="fine">Parodie, tout est fictif. Se joue au clavier et à la souris.</p>
+        <section class="solo">
+          <button id="play">C'est parti, mon kiki ▶</button>
+          <div id="saveinfo" class="saveinfo hidden">
+            <span id="savetext"></span>
+            <button id="newgame" class="link">Nouvelle partie</button>
+          </div>
+          <p id="solonote" class="solonote">Partie solo, sauvegardée dans ce navigateur.</p>
+        </section>
+        <section class="online">
+          <div class="plaque">
+            <span id="mpcap" class="plaque-top"></span>
+            <span class="plaque-name">En ligne</span>
+          </div>
+          <p class="onlinedesc">
+            Toute la ville, avec les autres joueurs. Ta progression reste sur le serveur.
+          </p>
+          <form id="mpform" class="mpform">
+            <p id="mpwho" class="mpwho hidden"></p>
+            <input id="mpname" type="text" maxlength="16" placeholder="Ton pseudo" autocomplete="nickname" />
+            <input
+              id="mpcode"
+              class="hidden"
+              type="text"
+              maxlength="24"
+              placeholder="Code de récupération"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button id="mpjoin" type="submit">Rejoindre la partie ▶</button>
+            <button id="mpretry" type="button" class="pkbtn hidden">
+              <img src="passkey.svg" alt="" />Continuer avec ma passkey
+            </button>
+            <button id="mppasskey" type="button" class="pkbtn">
+              <img src="passkey.svg" alt="" />Se connecter avec une passkey
+            </button>
+            <div class="mplinks">
+              <button id="mpcodebtn" type="button" class="link">J'ai un code de récupération</button>
+              <button id="mpnew" type="button" class="link hidden">Nouveau compte</button>
+              <button id="mpcancel" type="button" class="link hidden">Annuler</button>
+            </div>
+            <p id="mpmsg" class="mpmsg" role="status"></p>
+          </form>
+        </section>
+        <p class="fine">Parodie, tout est fictif. Les commandes sont dans le menu pause (P).</p>
       </div>
     </div>
 

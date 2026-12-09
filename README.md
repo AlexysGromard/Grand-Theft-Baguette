@@ -46,7 +46,7 @@ Après une modification du code, relancer `npm run test:prod` reconstruit le sit
 
 ### Jouer en ligne
 
-Sur l'écran titre, « Jouer en ligne » demande un pseudo puis rejoint l'unique partie (10 joueurs maximum). En ligne, on repart de zéro et la sauvegarde solo n'est pas touchée ; le monde ne se met pas en pause dans les menus. Pour tester à plusieurs sur le même ordinateur, ouvrir plusieurs onglets.
+Sur l'écran titre, « Jouer en ligne » demande un pseudo puis rejoint l'unique partie (10 joueurs maximum). La première fois, cela crée un compte sans mot de passe : le navigateur garde une clé, et le serveur garde la progression en ligne (argent, armes, objectifs, position), séparée de la sauvegarde solo. Depuis l'application « Compte » du téléphone, on peut créer une passkey ou obtenir un code de récupération pour retrouver son compte sur un autre ordinateur, ou supprimer son compte. Le monde ne se met pas en pause dans les menus. Pour tester à plusieurs sur le même ordinateur, ouvrir plusieurs onglets.
 
 ### Vérifier avant de pousser
 
@@ -173,7 +173,7 @@ Prérequis : Docker avec le plugin `docker compose` (v2), et l'utilisateur SSH d
 
 3. Ajouter à la configuration de nginx [`server/nginx-http.conf.example`](server/nginx-http.conf.example) (niveau `http`) et [`server/nginx-server.conf.example`](server/nginx-server.conf.example) (dans le `server` du site), vérifier avec `docker exec <conteneur nginx> nginx -t`, puis recharger (`docker exec <conteneur nginx> nginx -s reload`). Derrière Cloudflare, décommenter `real_ip_header CF-Connecting-IP` avec toutes les plages de Cloudflare.
 
-Le conteneur du jeu n'ouvre aucun port sur la machine : seul nginx le joint, par le réseau Docker (`gtb_game:2567`). Il tourne sans droits root, en lecture seule, redémarre seul et garde 30 Mo de logs au plus (`docker compose logs -f game`). Si le serveur de jeu est arrêté, le site reste en ligne : seul `/ws` répond une erreur.
+Le conteneur du jeu n'ouvre aucun port sur la machine : seul nginx le joint, par le réseau Docker (`gtb_game:2567`). Il tourne sans droits root, en lecture seule, redémarre seul et garde 30 Mo de logs au plus (`docker compose logs -f game`). Les comptes des joueurs sont dans une base SQLite, `/data/accounts.db`, sur le volume Docker `gtb_data` : elle survit aux redéploiements, et c'est le seul fichier à sauvegarder (`docker run --rm -v gtb_data:/data -v "$PWD":/out alpine sh -c 'cp /data/accounts.db* /out/'`, de préférence serveur arrêté). Les comptes inutilisés depuis 6 mois sont effacés au démarrage. Si le serveur de jeu est arrêté, le site reste en ligne : seul `/ws` répond une erreur.
 
 Tester en local exactement comme sur le VPS (Docker requis) : `npm run test:prod` construit le site, lance le serveur de jeu et un nginx en conteneurs avec les fichiers d'exemple ci-dessus, vérifie le tout, puis laisse le jeu sur http://localhost:8088. `npm run test:prod -- stop` arrête tout. La CI lance la même commande à chaque push.
 

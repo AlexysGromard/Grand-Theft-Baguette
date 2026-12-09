@@ -6,7 +6,17 @@ import { S, player, posOf, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp, fmt, hyp } from '../core/utils.js';
 import { isLaw } from '../entities/peds.js';
 import { act } from '../game/act.js';
-import { isOnline, onlineName, remotes, sendPm } from '../net/client.js';
+import {
+  deleteAccount,
+  isOnline,
+  onlineAccount,
+  onlineName,
+  remotes,
+  requestPasskeyOptions,
+  requestRecoveryCode,
+  sendPasskeyRegistration,
+  sendPm,
+} from '../net/client.js';
 import { CHAT_MAX } from '../net/protocol.js';
 import { toast } from '../game/objectives.js';
 import { CONCESSION, costOf, isOwned, shopItems } from '../systems/shops.js';
@@ -42,6 +52,7 @@ const P = {
   thread: null, // pseudo du joueur dont la conversation est ouverte dans Messages
   col: 0, // dans Joueurs : appeler (0) ou écrire (1)
   byCall: false, // sorti tout seul pour un appel entrant : il se range à la fin de l'appel
+  busy: false, // fenêtre de passkey ouverte : la souris libérée ne fait pas revenir en arrière
 };
 const COLS = 3; // icônes par rangée sur l'écran d'accueil
 // notifications reçues pendant la partie, pour l'appli Messages (la plus récente en premier)
@@ -554,6 +565,92 @@ function renderCars(box) {
   });
 }
 
+/* Compte : la progression en ligne est gardée par le serveur. Passkey et code de récupération ouvrent le
+   compte sur un autre ordinateur. Le défi de la passkey est demandé dès l'ouverture de l'appli : Safari ne
+   crée une passkey que tout de suite après l'appui sur une touche. */
+const ACC = { options: null, want: false, code: null };
+let webauthn = null;
+const loadWebauthn = () => (webauthn ||= import('@simplewebauthn/browser'));
+function accountMsg(ok, text) {
+  P.msg = { kind: ok ? 'win' : 'lose', text };
+  if (P.app?.id === 'compte') render();
+}
+async function createPasskey() {
+  if (P.busy) return; // fenêtre déjà ouverte : un second appui l'annulerait
+  const o = ACC.options;
+  if (!o) {
+    ACC.want = true;
+    requestPasskeyOptions();
+    return accountMsg(true, 'Préparation de la passkey...');
+  }
+  ACC.want = false;
+  P.busy = true;
+  let response;
+  try {
+    const { startRegistration } = await loadWebauthn();
+    response = await startRegistration({ optionsJSON: o });
+  } catch {
+    // annulée : le même défi reste valable pour réessayer (le serveur ne l'efface qu'à la réponse)
+    accountMsg(false, 'Passkey non créée.');
+    return;
+  } finally {
+    P.busy = false;
+  }
+  ACC.options = null;
+  sendPasskeyRegistration(response);
+}
+on('passkeyOptions', (o) => {
+  ACC.options = o;
+  if (ACC.want) createPasskey();
+});
+on('passkeyRegistered', (ok) => {
+  accountMsg(ok, ok ? '🔑 Passkey créée.' : 'Passkey refusée (déjà enregistrée ?).');
+});
+on('recoveryCode', (code) => {
+  ACC.code = code;
+  if (P.app?.id === 'compte') render();
+});
+function renderAccount(box) {
+  const acc = onlineAccount();
+  if (!isOnline() || !acc) {
+    box.append(el('p', 'ph-fine', 'Joue en ligne pour avoir un compte : ta progression y est gardée.'));
+    return;
+  }
+  box.append(
+    el('div', 'ph-accname', acc.name),
+    el(
+      'div',
+      'ph-sub',
+      acc.passkeys ? `🔑 ${acc.passkeys} passkey${acc.passkeys > 1 ? 's' : ''}` : 'Aucune passkey',
+    ),
+  );
+  const row = (label, enter) => pick(box, el('div', 'ph-item', label), { enter });
+  row('🔑 Créer une passkey', createPasskey);
+  row('🧾 Code de récupération', () => {
+    ACC.code = null;
+    requestRecoveryCode();
+  });
+  const del = P.rows.length;
+  row(P.confirm === del ? 'Supprimer ? Entrée pour confirmer' : '🗑️ Supprimer mon compte', () => {
+    if (P.confirm !== del) {
+      P.confirm = del;
+      return render();
+    }
+    deleteAccount();
+  });
+  if (ACC.code) {
+    box.append(
+      el('div', 'ph-code', ACC.code),
+      el(
+        'p',
+        'ph-fine',
+        "Note-le : il ouvre ton compte sur un autre ordinateur. L'ancien code ne marche plus.",
+      ),
+    );
+  }
+  note(box);
+}
+
 const APPS = [
   { id: 'wazo', name: 'Wazo', icon: '🐦', bg: '#33ccff', render: renderWazo },
   { id: 'messages', name: 'Messages', icon: '💬', bg: '#2fb350', render: renderMessages, live: true },
@@ -561,6 +658,7 @@ const APPS = [
   { id: 'joueurs', name: 'Joueurs', icon: '👥', bg: '#5a55d6', render: renderPlayers, live: true },
   { id: 'banque', name: 'Banque', icon: '🏦', bg: '#000091', render: renderBank },
   { id: 'auto', name: 'Concession', icon: '🏎️', bg: '#1b1b1b', render: renderCars },
+  { id: 'compte', name: 'Compte', icon: '🔐', bg: '#3a3d46', render: renderAccount },
 ];
 
 /* ---------- écran ---------- */
@@ -605,6 +703,11 @@ function openApp(a) {
   P.app = a;
   P.thread = null;
   P.msg = null;
+  if (a.id === 'compte' && isOnline()) {
+    ACC.code = null;
+    loadWebauthn();
+    requestPasskeyOptions();
+  }
   P.confirm = -1;
   P.row = 0;
   render();
@@ -638,6 +741,7 @@ const phoneOpen = () => P.open;
  */
 let backAt = -Infinity;
 function phoneBack(unlocked = false) {
+  if (unlocked && P.busy) return;
   const now = performance.now();
   if (now - backAt < 250) return;
   backAt = now;

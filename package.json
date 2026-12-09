@@ -23,6 +23,7 @@
   "dependencies": {
     "@colyseus/sdk": "^0.18.10",
     "@fontsource/anton": "^5.3.0",
+    "@simplewebauthn/browser": "14.2.0",
     "postprocessing": "^6.39.6",
     "three": "0.187.0"
   },

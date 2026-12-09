@@ -8,6 +8,8 @@ import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
 import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
 import { CALL_OPS, readAnswer, readChat, readVoice } from './protocol.js';
+import { forgetAccount, savedAccount, storeAccount } from './account.js';
+import { sanitizeName } from '../game/saveFormat.js';
 
 // couleurs de maillot des autres joueurs (le joueur local garde sa marinière)
 const PALETTE = [
@@ -106,6 +108,22 @@ let sdk = null; // client Colyseus, chargé à la demande : le solo n'a pas à l
 let myName = '';
 const onlineName = () => myName;
 let onlineMode = false; // partie en ligne choisie, même pendant une reconnexion
+// compte : la clé retenue aussi en mémoire (stockage parfois indisponible), le moyen choisi pour la première
+// connexion (code ou passkey), le compte en jeu, et l'attente de son arrivée pendant joinOnline
+let accountKey = null;
+let joinHow = null;
+let account = null;
+let ready = null;
+let pendingLogin = null; // défi de passkey à signer, si le navigateur a demandé un clic
+// fins de session décidées par le serveur (server/room.js) : on ne revient pas tout seul
+const CLOSE = { replaced: 4100, passkey: 4101, deleted: 4103 };
+// le pseudo part avec la clé : si le serveur ne connaît plus le compte (supprimé, base remise à zéro), il en
+// crée un nouveau à ce nom plutôt qu'un « Anonyme »
+const joinOptions = () => {
+  if (joinHow) return joinHow;
+  const key = accountKey || savedAccount()?.key;
+  return key ? { key, name: myName } : { name: myName };
+};
 let leaving = false;
 let rejoining = false; // une seule boucle de retour à la fois : jamais deux sessions pour un onglet
 
@@ -113,7 +131,7 @@ let rejoining = false; // une seule boucle de retour à la fois : jamais deux se
 async function connect(token) {
   const client = new sdk.Client(endpoint());
   const r = await joinWithTimeout(
-    token ? client.reconnect(token) : client.joinById(ROOM, { name: myName }),
+    token ? client.reconnect(token) : client.joinById(ROOM, joinOptions()),
     8000,
   );
   if (room || leaving) {
@@ -173,6 +191,44 @@ async function connect(token) {
     const text = readChat(m?.text);
     if (!text || typeof m.id !== 'string' || typeof m.from !== 'string' || m.from.length > 40) return;
     emit('pm', { id: m.id, from: m.from, text });
+  });
+  // notre compte : son pseudo, sa clé quand elle est nouvelle, et où le serveur nous fait entrer
+  r.onMessage('acct', (m) => {
+    const name = sanitizeName(m?.name);
+    if (!name || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
+    const key =
+      typeof m.key === 'string' && /^[\w-]{43}$/.test(m.key) ? m.key : accountKey || savedAccount()?.key;
+    if (key) {
+      accountKey = key;
+      storeAccount(key, name);
+    }
+    myName = name;
+    joinHow = null;
+    account = { name, passkeys: Number.isInteger(m.passkeys) ? m.passkeys : 0 };
+    if (ready) {
+      ready.resolve({ name, back: m.back === true, x: m.x, y: m.y });
+      ready = null;
+    } else {
+      // retour après une coupure : là où le serveur nous a remis
+      player.x = m.x;
+      player.y = m.y;
+    }
+    emit('account', account);
+  });
+  r.onMessage('pk', (m) => {
+    if (!m || typeof m !== 'object') return;
+    if (m.step === 'login' && m.options) passkeyLogin(r, m.options);
+    else if (m.step === 'fail') {
+      if (m.unknown === true) forgetPasskey();
+      ready?.reject(new Error('Passkey inconnue ou refusée.'));
+    } else if (m.step === 'register' && m.options) emit('passkeyOptions', m.options);
+    else if (m.step === 'registered') {
+      if (account && Number.isInteger(m.count)) account.passkeys = m.count;
+      emit('passkeyRegistered', m.ok === true);
+    }
+  });
+  r.onMessage('rc', (code) => {
+    if (typeof code === 'string' && /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(code)) emit('recoveryCode', code);
   });
   // appel audio (signalisation) et voix de l'autre pendant l'appel
   r.onMessage('call', (m) => {
@@ -241,11 +297,90 @@ async function connect(token) {
     room = null;
     remotes.clear();
     if (leaving || code === sdk.CloseCode.CONSENTED) return;
+    if (Object.values(CLOSE).includes(code)) return closedByServer(code);
     // le SDK ne se reconnecte que sur une coupure réseau : on reprend la main pour les autres cas
     console.info(`[GTB] sorti de la partie (code ${code}), retour automatique`);
     rejoin(r.reconnectionToken, 0);
   });
 }
+
+/**
+ * Session fermée par le serveur : passkey refusée pendant la connexion, ou compte ouvert ailleurs ou supprimé
+ * en pleine partie. Dans ces deux derniers cas, on revient au menu, qui dit pourquoi.
+ */
+function closedByServer(code) {
+  if (ready) {
+    ready.reject(
+      new Error(
+        code === CLOSE.passkey
+          ? 'Passkey refusée ou trop lente : réessaie.'
+          : 'Ton compte vient de se connecter ailleurs.',
+      ),
+    );
+    ready = null;
+    return;
+  }
+  // connexion déjà abandonnée (passkey refusée, annulée) : le menu a déjà dit pourquoi
+  if (!onlineMode || code === CLOSE.passkey) return;
+  if (code === CLOSE.deleted) forgetAccount();
+  try {
+    sessionStorage.setItem('gtb.bye', code === CLOSE.deleted ? 'deleted' : 'replaced');
+  } catch {
+    /* le menu ne dira pas pourquoi */
+  }
+  location.reload();
+}
+
+/** Signe le défi de connexion avec une passkey. Safari exige parfois un clic : le menu propose alors retryPasskey. */
+async function passkeyLogin(r, options) {
+  pendingLogin = { r, options };
+  try {
+    const { startAuthentication } = await import('@simplewebauthn/browser');
+    const response = await startAuthentication({ optionsJSON: options });
+    if (pendingLogin?.r !== r) return; // connexion abandonnée entre-temps
+    pendingLogin = null;
+    lastPasskey = response.id;
+    r.send('pka', response);
+  } catch {
+    if (pendingLogin?.r === r) emit('passkeyRetry');
+  }
+}
+/**
+ * Passkey que le serveur ne connaît pas (compte supprimé) : les navigateurs récents l'effacent alors de
+ * l'appareil, pour qu'elle ne soit plus proposée (API Signal de WebAuthn).
+ */
+let lastPasskey = null;
+function forgetPasskey() {
+  const signal = globalThis.PublicKeyCredential?.signalUnknownCredential;
+  if (!lastPasskey || typeof signal !== 'function') return;
+  signal.call(PublicKeyCredential, { rpId: location.hostname, credentialId: lastPasskey }).catch(() => {});
+  lastPasskey = null;
+}
+const retryPasskey = () => pendingLogin && passkeyLogin(pendingLogin.r, pendingLogin.options);
+/** Abandonne la connexion en cours (passkey qu'on ne veut plus signer, par exemple). */
+const cancelJoin = () => ready?.reject(new Error('Connexion annulée.'));
+
+/** Compte en jeu ({ name, passkeys }), ou null hors ligne. */
+const onlineAccount = () => account;
+const requestPasskeyOptions = () => room?.connection.isOpen && room.send('pkr');
+/**
+ * Réponse du navigateur à la création d'une passkey, sans ce que le serveur recalcule lui-même (clé publique,
+ * données de l'authentificateur) : les messages du jeu sont limités à 4 Ko.
+ */
+function sendPasskeyRegistration(r) {
+  if (!room?.connection.isOpen) return;
+  const { clientDataJSON, attestationObject, transports } = r.response;
+  room.send('pkv', {
+    id: r.id,
+    rawId: r.rawId,
+    type: r.type,
+    authenticatorAttachment: r.authenticatorAttachment,
+    clientExtensionResults: r.clientExtensionResults,
+    response: { clientDataJSON, attestationObject, transports },
+  });
+}
+const requestRecoveryCode = () => room?.connection.isOpen && room.send('rc');
+const deleteAccount = () => room?.connection.isOpen && room.send('del', 'supprimer');
 
 /** Revient dans la partie après une déconnexion, sans intervention du joueur. */
 function rejoin(token, attempt) {
@@ -287,20 +422,53 @@ addEventListener('pageshow', (e) => {
   rejoin(null, 0);
 });
 
-/** Rejoint la partie en ligne. Rejette avec un message lisible par le joueur. */
-async function joinOnline(name) {
+/**
+ * Rejoint la partie en ligne avec le compte de ce navigateur, ou un nouveau au pseudo `name`. `how` choisit un
+ * autre compte : { code } (code de récupération) ou { passkey: true }. Renvoie { name, back, x, y } une fois
+ * le compte ouvert ; rejette avec un message lisible par le joueur.
+ */
+async function joinOnline(name, how = null) {
   myName = name;
+  joinHow = how;
   sdk = await import('@colyseus/sdk');
+  const arrived = new Promise((resolve, reject) => (ready = { resolve, reject }));
   try {
     await connect();
-    onlineMode = true;
   } catch (err) {
     room = null;
-    const full = /locked|full/i.test(err?.message || '');
+    ready = null;
+    const full = /locked|full/i.test(err?.message || ''),
+      told = err?.code === 401 || err?.code === 429; // code inconnu, trop d'essais : le serveur explique
     throw new Error(
-      full ? 'La partie est pleine (10 joueurs), réessaie plus tard.' : 'Serveur de jeu injoignable.',
+      full
+        ? 'La partie est pleine (10 joueurs), réessaie plus tard.'
+        : told
+          ? err.message
+          : 'Serveur de jeu injoignable.',
       { cause: err },
     );
+  }
+  // la passkey laisse le temps de poser le doigt ; le serveur abandonne au bout de 2 minutes
+  const wait = how?.passkey ? 125_000 : 8000;
+  let timer;
+  try {
+    const info = await Promise.race([
+      arrived,
+      new Promise(
+        (_, reject) => (timer = setTimeout(() => reject(new Error('Le serveur ne répond pas.')), wait)),
+      ),
+    ]);
+    onlineMode = true;
+    return info;
+  } catch (err) {
+    ready = null;
+    pendingLogin = null;
+    const r = room;
+    room = null;
+    r?.leave(true);
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -482,6 +650,13 @@ function nearRemoteDriver() {
 
 export {
   FEED_MS,
+  cancelJoin,
+  deleteAccount,
+  onlineAccount,
+  requestPasskeyOptions,
+  requestRecoveryCode,
+  retryPasskey,
+  sendPasskeyRegistration,
   isOnline,
   joinOnline,
   killFeed,

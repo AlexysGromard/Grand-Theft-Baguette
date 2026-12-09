@@ -6,11 +6,8 @@ import { EXIT } from '../systems/cathedral.js';
 import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
-import { AMMO, WEAP } from '../entities/player.js';
-import { MODELS } from '../entities/vehicles.js';
-import { HOMES, LOOKS } from '../systems/poi.js';
+import { KNOWN } from './progress.js';
 import { freshDrunk } from '../systems/drunk.js';
-import { COMPANIES } from '../systems/market.js';
 import { freshFisc } from '../systems/fisc.js';
 import { RATE0 } from '../systems/finance.js';
 
@@ -102,15 +99,7 @@ function saveGame() {
 function readSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY));
-    return sanitizeSave(raw, {
-      weapons: WEAP,
-      ammo: AMMO,
-      objectives: OBJ.map((o) => o.id),
-      cars: Object.keys(MODELS).filter((k) => MODELS[k].tier || MODELS[k].cat),
-      homes: Object.keys(HOMES),
-      looks: Object.keys(LOOKS),
-      companies: COMPANIES.map((c) => c.id),
-    });
+    return sanitizeSave(raw, KNOWN);
   } catch {
     return null;
   }

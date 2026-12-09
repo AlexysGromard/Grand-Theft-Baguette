@@ -19,3 +19,6 @@ dist/
 # Claude Code : réglages et notes perso (les réglages partagés sont dans .claude/settings.json)
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Comptes du serveur de jeu en local (npm run server)
+server/data/
