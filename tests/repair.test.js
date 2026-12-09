@@ -1,9 +1,13 @@
 // La ville se répare loin des joueurs : mobilier remis debout, voitures garées rendues à leur place.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let world, S, PROPS, breakProp, insideSolid, update;
 beforeEach(async () => {
   vi.resetModules();
+  // la simulation tire au hasard (circulation, passants) : avec une graine, ces tests se rejouent toujours à
+  // l'identique. Sans elle, « rend sa voiture » échouait de temps en temps dans la suite complète.
+  const utils = await import('../src/core/utils.js');
+  utils.setRandom(utils.mulberry(7));
   world = await import('../server/world.js');
   ({ S } = await import('../src/core/state.js'));
   ({ PROPS, breakProp } = await import('../src/world/props.js'));
@@ -11,7 +15,10 @@ beforeEach(async () => {
   ({ update } = await import('../src/game/update.js'));
 });
 
+afterEach(async () => (await import('../src/core/utils.js')).setRandom());
+
 // deux secondes de simulation : la réparation fait sa ronde à ce rythme
+
 const twoSeconds = () => {
   for (let i = 0; i < 250; i++) update(0.5);
 };
