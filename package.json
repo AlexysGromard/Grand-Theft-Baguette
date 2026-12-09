@@ -1,6 +1,6 @@
 {
   "name": "grand-theft-baguette",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "private": true,
   "type": "module",
   "description": "Jeu d'action en vue de dessus, parodie version Hexagone.",
