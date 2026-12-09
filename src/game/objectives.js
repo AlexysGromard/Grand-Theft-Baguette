@@ -61,6 +61,7 @@ function flashed(pl, kmh, lim) {
     fine = ex < 50 ? 135 : 1500;
   const paid = Math.min(pl.money, fine);
   pl.money -= paid;
+  if (paid > 0) pl.fine = paid; // la dernière amende, qu'on peut contester à la préfecture
   pl.permis = Math.max(0, pl.permis - pts);
   pl.flash = 1;
   sfxFor(pl, 'flash');

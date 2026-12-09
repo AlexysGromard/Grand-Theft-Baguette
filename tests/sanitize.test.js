@@ -58,6 +58,8 @@ const valid = {
   av: { value: 0, paid: 0, risk: 0, age: 0, t: 0 },
   objectives: ['vol', 'grec'],
   jobs: 2,
+  louvreT: 600,
+  vanT: 0,
   rate: 0.041,
   day: 13,
   clock: 18.5,

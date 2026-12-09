@@ -72,6 +72,8 @@ function progressOf(pl) {
     av: pl.av,
     objectives: [...doneBy(pl)],
     jobs: pl.jobs || 0,
+    louvreT: Math.round(pl.louvreT || 0),
+    vanT: Math.round(pl.vanT || 0),
     wanted: Math.round(pl.wanted || 0),
   };
 }
@@ -115,6 +117,8 @@ function applyProgress(pl, d) {
     bonds: structuredClone(d.bonds),
     av: { ...d.av },
     jobs: d.jobs,
+    louvreT: d.louvreT || 0,
+    vanT: d.vanT || 0,
     wanted: d.wanted,
     objs: new Set(d.objectives),
   });

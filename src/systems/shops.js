@@ -8,9 +8,10 @@ import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { passTime } from '../game/metro.js';
 import { obj } from '../game/objectives.js';
-import { SHOPS, curbSpot } from '../world/places.js';
+import { SHOPS } from '../world/places.js';
 import { PLACES, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
+import { freeCurb } from './curb.js';
 import { cure, drink, stageOf } from './drunk.js';
 import { priceMult } from './events.js';
 import { malus, priceTTC, r2, tvaRate } from './fisc.js';
@@ -64,6 +65,8 @@ function scratch(pl) {
       ? 'Remboursé : 5 € !'
       : `Gagné : ${w} € !`;
 }
+// lot de la fève : en moyenne, une galette rapporte moins qu'elle ne coûte (sinon on les achèterait à la chaîne)
+const GALETTE_WIN = 60;
 /** Une arme et, si elle tire, sa recharge. */
 function gun(w, l, d, p, n, ammoL, ammoP) {
   const it = [
@@ -521,12 +524,15 @@ const ITEMS = {
     },
     {
       l: '📋 Contester une amende',
-      d: 'Un recours en bonne et due forme. Une chance sur trois que ça passe.',
+      d: 'Un recours contre ta dernière amende. Une chance sur trois que ça passe.',
       p: 20,
       f: (pl, sh) => {
+        const fine = pl.fine || 0;
+        if (!fine) return "!Aucune amende à contester. Le guichetier te regarde d'un drôle d'air.";
+        pl.fine = 0; // un seul recours par amende
         if (rnd() < 1 / 3) {
-          pl.money += 135;
-          return 'Recours accepté ! On te rembourse 135 €. Un miracle administratif.';
+          pl.money = r2(pl.money + fine);
+          return `Recours accepté ! On te rembourse ${fmt(fine)} €. Un miracle administratif.`;
         }
         return "Recours rejeté : « formulaire Cerfa non conforme ». Comme d'hab.";
       },
@@ -577,9 +583,12 @@ const ITEMS = {
       d: 'Location 3 €. Silencieux, discret, parfait pour semer les flics dans les petites rues.',
       p: 3,
       f: (pl, sh) => {
-        const q = curbSpot(sh),
-          c = makeCar('velib', q.x, q.y, q.a);
-        c.parked = true;
+        if (S.cars.some((c) => c.rentedBy === pl && c.parked && !c.player && !c.remove))
+          return "!Ton Vélib' t'attend déjà à la borne.";
+        const q = freeCurb(sh, 'velib');
+        if (!q) return '!Plus un vélo à la borne. Reviens plus tard.';
+        const c = makeCar('velib', q.x, q.y, q.a);
+        Object.assign(c, { parked: true, loan: true, rentedBy: pl });
         S.cars.push(c);
         return "Il t'attend à la borne. La batterie est à 12 %, comme d'hab.";
       },
@@ -628,8 +637,8 @@ const ITEMS = {
       p: 16,
       f: (pl, sh) => {
         if (rnd() < 1 / 6) {
-          pl.money += 500;
-          return 'La fève ! Couronne en carton sur la tête, et 500 € de la tombola du quartier.';
+          pl.money += GALETTE_WIN;
+          return `La fève ! Couronne en carton sur la tête, et ${GALETTE_WIN} € de la tombola du quartier.`;
         }
         return pick(["Pas de fève. Quelqu'un a triché, c'est sûr.", 'Pas de fève, mais une dent en moins.']);
       },
@@ -849,7 +858,9 @@ const ITEMS = {
       price: true,
       f: (pl, sh) => {
         const c = pl.car;
-        const v = resale(c);
+        if (c.loan) return "!C'est un véhicule de location : le garagiste connaît le loueur, pas question.";
+        const v = resale(c, pl);
+        if (!v) return '!Le garagiste ne touche pas à ça. Même lui a des limites.';
         if (c.owner === pl) forgetCar(pl, c.model);
         exitCar(pl);
         c.remove = true;
@@ -986,16 +997,28 @@ const ITEMS = {
     },
   ],
 };
-// rachat : moitié du prix neuf selon l'état ; bonus de tuning fixe pour qu'acheter, tuner et revendre ne rapporte rien
-const resale = (c) => Math.round((c.m.price || 600) * 0.5 * (0.4 + (0.6 * c.hp) / 100)) + (c.tuned ? 200 : 0);
-/** Voiture achetée : une seule à la fois par modèle et par joueur, garée devant la boutique. */
+// Rachat selon l'état : la moitié du prix neuf pour sa propre voiture, bien moins pour une voiture volée (le
+// receleur prend des risques, et le convoyage sur commande doit rester mieux payé). Bonus de tuning fixe, pour
+// qu'acheter, tuner et revendre ne rapporte rien. Sans prix (Vélib', engins de l'armée, fourgon) : invendable.
+const RESALE = { own: 0.5, stolen: 0.2 };
+const resale = (c, pl) =>
+  c.loan || !c.m.price
+    ? 0
+    : Math.round(c.m.price * (c.owner === pl ? RESALE.own : RESALE.stolen) * (0.4 + (0.6 * c.hp) / 100)) +
+      (c.tuned ? 200 : 0);
+/**
+ * Voiture achetée : une seule à la fois par modèle et par joueur, garée devant la boutique. Si le trottoir est
+ * plein, elle part au dépôt (le voiturier l'amène). Renvoie vrai si elle est devant.
+ */
 function spawnOwned(pl, model, sh) {
   for (const c of S.cars) if (c.owner === pl && c.model === model && c !== pl.car) c.remove = true;
-  const q = curbSpot(sh),
-    c = makeCar(model, q.x, q.y, q.a);
+  const q = freeCurb(sh, model);
+  if (!q) return false;
+  const c = makeCar(model, q.x, q.y, q.a);
   c.owner = pl;
   c.parked = true;
   S.cars.push(c);
+  return true;
 }
 const TIER = ['', 'Populaire', 'Familiale', 'Sportive', 'Premium', 'Hypercar'];
 const CATS = { moto: '🏍️ Deux-roues', util: '🚐 Utilitaires', lourd: '🚛 Poids lourds' };
@@ -1017,7 +1040,8 @@ const carItems = () =>
           const home = storeNew(pl, k);
           if (home)
             return `Livrée dans ton garage (${AREA[home]}). Appelle le voiturier depuis ton téléphone.`;
-          spawnOwned(pl, k, sh);
+          if (!spawnOwned(pl, k, sh))
+            return 'Plus de place devant : elle attend au dépôt. Appelle le voiturier depuis ton téléphone.';
           return "Elle t'attend devant. Perdue ou cramée ? L'appli Voiturier du téléphone te la ramène.";
         },
       };
@@ -1103,7 +1127,7 @@ const CONCESSION = SHOPS.find((s) => s.kind === 'concession');
 function phoneCar(pl, { i, l }) {
   if (pl.over || !shopItems(pl, 'concession')[i]?.ownCar) return { ok: false };
   const r = purchase(pl, CONCESSION, i, l);
-  if (r.ok && !/garage/.test(r.msg || ''))
+  if (r.ok && !/garage|dépôt/.test(r.msg || ''))
     r.msg = "Elle t'attend garée devant la concession, à Neuilly. Les clés sont sous le tapis.";
   return r;
 }
@@ -1114,7 +1138,7 @@ addActions({
       !!a && Number.isInteger(a.i) && a.i >= 0 && a.i < 1000 && typeof a.l === 'string' && a.l.length <= 80,
     run: phoneCar,
   },
-  // secret : au tabac, la monnaie tombée derrière le comptoir (aucun indice en jeu), ~12 pièces par seconde au plus
+  // secret : au tabac, la monnaie tombée derrière le comptoir (aucun indice en jeu), une pièce toutes les 5 s au plus
   tip: {
     run: (pl) => {
       if (nearDoor(pl)?.kind !== 'tabac' || S.time - (pl.tipT ?? -Infinity) < 5) return false;

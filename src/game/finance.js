@@ -2,8 +2,20 @@
 import { sfxFor } from '../core/sfx.js';
 import { S } from '../core/state.js';
 import { fmt, rnd } from '../core/utils.js';
-import { AV, BOND, LOAN, avMarket, avTick, coupon, loanStep, reprice, stepRate } from '../systems/finance.js';
+import {
+  AV,
+  BOND,
+  LOAN,
+  avMarket,
+  avTick,
+  bondPrice,
+  coupon,
+  loanStep,
+  reprice,
+  stepRate,
+} from '../systems/finance.js';
 import { r2 } from '../systems/fisc.js';
+import { HOMES } from '../systems/poi.js';
 import { COMPANIES, livretInterest, newMarket, stepMarket } from '../systems/market.js';
 import { toast } from './objectives.js';
 
@@ -51,10 +63,13 @@ function updAccounts(pl, dt) {
   if (i + j > 0) toast(`🇫🇷 Livrets : +${fmt(i + j)} € d'intérêts`, pl);
 }
 
-/** Débite le compte courant puis le liquide ; renvoie ce qui n'a pas pu être payé. */
+/**
+ * Débite le compte courant, puis le liquide, puis les livrets (saisis par la banque) ; renvoie ce qui n'a pas
+ * pu être payé.
+ */
 function take(pl, amount) {
   let left = amount;
-  for (const k of ['bank', 'money']) {
+  for (const k of ['bank', 'money', 'livret', 'ldds']) {
     const t = Math.min(left, Math.max(0, pl[k]));
     pl[k] = r2(pl[k] - t);
     left = r2(left - t);
@@ -133,4 +148,29 @@ function updFinance(pl, dt) {
 const debtLeft = (pl) => pl.loans.reduce((s, l) => s + l.due, 0);
 const blacklisted = (pl) => pl.loans.some((l) => l.late);
 
-export { blacklisted, debtLeft, market, payLoans, take, updAccounts, updFinance, updMarket };
+/** Patrimoine net : liquide, comptes, coffre, placements et biens immobiliers, crédits déduits. */
+function netWorth(pl) {
+  const price = market().price,
+    shares = Object.entries(pl.shares).reduce((s, [id, n]) => s + (price[id] || 0) * n, 0),
+    bonds = pl.bonds.reduce((s, b) => s + bondPrice(b, S.rate) * b.qty, 0),
+    homes = pl.homes.reduce((s, k) => s + (HOMES[k]?.p || 0), 0);
+  return r2(
+    pl.money + pl.bank + pl.livret + pl.ldds + pl.safe + pl.av.value + shares + bonds + homes - debtLeft(pl),
+  );
+}
+/** Ce que la banque prête encore à `pl` (voir LOAN). */
+const loanRoom = (pl) =>
+  Math.max(0, Math.floor(Math.min(LOAN.max, Math.max(LOAN.floor, LOAN.ratio * netWorth(pl))) - debtLeft(pl)));
+
+export {
+  blacklisted,
+  debtLeft,
+  loanRoom,
+  market,
+  netWorth,
+  payLoans,
+  take,
+  updAccounts,
+  updFinance,
+  updMarket,
+};

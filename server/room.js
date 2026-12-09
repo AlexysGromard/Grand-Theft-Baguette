@@ -37,6 +37,7 @@ import {
   clearFx,
   commandFromClient,
   idle,
+  leaving,
   moveFromClient,
   removePlayer,
   resetView,
@@ -414,7 +415,10 @@ class ParisRoom extends Room {
   /** Ferme la session `sid` au profit d'une nouvelle du même compte, après avoir enregistré sa progression. */
   replace(sid) {
     const pl = this.sims.get(sid);
-    if (pl) leaveHomes(pl);
+    if (pl) {
+      leaving(pl);
+      leaveHomes(pl);
+    }
     this.saveOne(sid);
     this.accountOf.delete(sid);
     const waiting = this.waiting.get(sid);
@@ -460,8 +464,12 @@ class ParisRoom extends Room {
     const sid = client.sessionId,
       p = this.state.players.get(sid),
       pl = this.sims.get(sid);
-    // voitures du parking rangées avec leur état, voiturier remboursé : avant l'enregistrement
-    if (pl) leaveHomes(pl);
+    // mort ou arrêté : il réapparaît ; voitures du parking rangées avec leur état, voiturier remboursé. Tout ça
+    // avant l'enregistrement
+    if (pl) {
+      leaving(pl);
+      leaveHomes(pl);
+    }
     this.saveOne(sid);
     for (const m of [this.accountOf, this.origins, this.challenges]) m.delete(sid);
     this.state.players.delete(client.sessionId);

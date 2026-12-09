@@ -147,7 +147,10 @@ function priceText(it, owned) {
         : '✔ Possédé';
   }
   if (it.gain) return '+' + fmt(it.gain) + ' €';
-  if (it.price) return player.car ? '+' + fmt(resale(player.car)) + ' €' : '-';
+  if (it.price) {
+    const v = player.car ? resale(player.car, player) : 0;
+    return v ? '+' + fmt(v) + ' €' : '-';
+  }
   if (it.job && player.job) return 'en cours';
   if (it.job && !it.p) return it.job;
   if (S.shop.home) return ''; // chez soi, rien ne se paie
@@ -256,7 +259,7 @@ on('shopAnswer', answer);
 const shownState = () =>
   JSON.stringify([
     player.money,
-    player.car && resale(player.car),
+    player.car && resale(player.car, player),
     !!player.job,
     player.owned,
     player.ammo,

@@ -96,6 +96,8 @@ function snapshot() {
     clock: S.clock,
     objectives: OBJ.filter((o) => o.done).map((o) => o.id),
     jobs: S.jobs || 0,
+    louvreT: Math.round(player.louvreT || 0),
+    vanT: Math.round(player.vanT || 0),
   };
 }
 
@@ -145,6 +147,8 @@ function applyState(d) {
     loans: structuredClone(d.loans),
     bonds: structuredClone(d.bonds),
     av: { ...d.av },
+    louvreT: d.louvreT || 0,
+    vanT: d.vanT || 0,
   });
   // les cours repartent des derniers connus (le marché est recréé à la première cotation)
   S.market = null;

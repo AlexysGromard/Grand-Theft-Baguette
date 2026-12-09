@@ -5,10 +5,21 @@ import { S } from '../core/state.js';
 import { fmt } from '../core/utils.js';
 import { nearDoor } from '../entities/player.js';
 import { FLAT_TAX, flatTax } from '../systems/fisc.js';
-import { AV, BOND, LOAN, avDeposit, avWithdraw, bondPrice, earlyRepay, newLoan } from '../systems/finance.js';
+import {
+  AV,
+  BOND,
+  LOAN,
+  MAX_BONDS,
+  MAX_LOANS,
+  avDeposit,
+  avWithdraw,
+  bondPrice,
+  earlyRepay,
+  newLoan,
+} from '../systems/finance.js';
 import { COMPANIES, LDDS_CAP, LIVRET_CAP, order, r2, sale } from '../systems/market.js';
 import { addActions } from './actions.js';
-import { blacklisted, debtLeft, market } from './finance.js';
+import { blacklisted, loanRoom, market } from './finance.js';
 
 const euros = (v) => fmt(v) + ' €';
 const pctRate = (r) => (r * 100).toFixed(2).replace('.', ',') + ' %';
@@ -76,6 +87,8 @@ function trade(pl, { id, qty, buy }) {
 /* OAT : on prête à l'État, au taux du jour, pour 30 minutes */
 function bondBuy(pl, { qty }) {
   const cost = BOND.face * qty;
+  if (pl.bonds.length >= MAX_BONDS)
+    return lose(`Déjà ${MAX_BONDS} lots d'OAT : attends qu'un lot soit remboursé.`);
   if (cost > pl.bank) return lose(`Il faut ${euros(cost)} sur le compte courant.`);
   pl.bank = r2(pl.bank - cost);
   pl.bonds.push({ qty, rate: S.rate, age: 0, paid: 0 });
@@ -132,8 +145,13 @@ function avOut(pl, { v }) {
 /* crédit : taux fixé à la signature, échéances à chaque avis d'imposition */
 function loan(pl, { v, n }) {
   if (blacklisted(pl)) return lose('Fiché à la Banque de France : régularise tes impayés avant de revenir.');
-  if (debtLeft(pl) + v > LOAN.max)
-    return lose(`Taux d'endettement dépassé : ${euros(LOAN.max)} de crédits au maximum.`);
+  if (pl.loans.length >= MAX_LOANS)
+    return lose(`Déjà ${MAX_LOANS} crédits en cours : rembourses-en un avant d'en signer un autre.`);
+  const room = loanRoom(pl);
+  if (v > room)
+    return lose(
+      `Taux d'endettement dépassé : la banque te prête encore ${euros(room)} au plus (selon ton patrimoine).`,
+    );
   const rate = S.rate + LOAN.spread,
     l = newLoan(v, rate, n, pl.taxEvery);
   pl.loans.push(l);

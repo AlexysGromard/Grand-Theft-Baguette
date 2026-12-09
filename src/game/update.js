@@ -260,12 +260,14 @@ function dispatch(pl, dt) {
 }
 /**
  * Voiture que plus rien ne retient : ni conducteur, ni place d'origine (une voiture garée volée la perd), ni
- * propriétaire en jeu. Sans ce nettoyage, les voitures abandonnées s'accumulent et ralentissent le serveur.
+ * propriétaire en jeu (un véhicule prêté par l'agence ne compte pas : on ne le garde pas une fois laissé).
+ * Sans ce nettoyage, les voitures abandonnées s'accumulent et ralentissent le serveur.
  */
-const abandoned = (c) => !c.ai && !c.driver && !c.parked && !(c.owner && S.players.includes(c.owner));
+const abandoned = (c) =>
+  !c.ai && !c.driver && !c.parked && !(c.owner && !c.loan && S.players.includes(c.owner));
 function cleanup() {
   S.cars = S.cars.filter((c) => {
-    if (c.player || S.players.some((pl) => pl.job?.van === c)) return true;
+    if (c.player || S.players.some((pl) => pl.job?.van === c || pl.job?.car === c)) return true;
     if (c.remove) return false;
     const d = nearestDist(c.x, c.y);
     if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;
@@ -515,7 +517,9 @@ function respawn(pl) {
   } else {
     pl.x = POLICE_DOOR.x;
     pl.y = POLICE_DOOR.y;
-    pl.money = Math.max(0, pl.money - 100);
+    const fine = Math.min(100, Math.max(0, pl.money));
+    pl.money -= fine;
+    if (fine > 0) pl.fine = fine;
     toast('🚔 Sorti de garde à vue. Munitions confisquées, amende : 100 €.', pl);
   }
   // on garde ses armes et, à l'hôpital, ses munitions ; la police, elle, les confisque
@@ -610,4 +614,4 @@ function update(dt) {
   for (const pl of S.players) updPersonal(pl, dt);
 }
 
-export { STEP, advance, busted, callOffPursuit, respawnWorld, update, updPersonal, updZone, wasted };
+export { STEP, advance, busted, callOffPursuit, respawn, respawnWorld, update, updPersonal, updZone, wasted };
