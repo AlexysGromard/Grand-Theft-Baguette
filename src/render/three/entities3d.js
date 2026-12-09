@@ -4,8 +4,8 @@ import { M, S, player } from '../../core/state.js';
 import { PI, clamp, hyp, shade } from '../../core/utils.js';
 import { BODY } from '../../entities/carPhysics.js';
 import { nearDoor } from '../../entities/player.js';
-import { shopRings, waterTex } from './city3d.js';
-import { SHOPS } from '../../world/places.js';
+import { ENTRANCES, entranceHalos, waterTex } from './city3d.js';
+import { portalOf } from '../../systems/cathedral.js';
 import { BOATS, deckY } from '../../systems/boats.js';
 import { WATER_Y, groundY } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
@@ -1652,19 +1652,20 @@ function sync3D() {
     m.material.opacity = Math.min(1, g.life / 120) * 0.4;
   });
   for (let i = S.gas.length; i < gasPool.length; i++) gasPool[i].visible = false;
-  const nd = nearDoor(player),
+  // l'entrée devant laquelle on se tient : boutique ou métro, sinon le portail de Notre-Dame ('in' ou 'out')
+  const nd = nearDoor(player) || portalOf(player),
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
   waterTex.offset.x = S.time * 0.0009; // la Seine coule vers l'ouest
   waterTex.offset.y = Math.sin(S.time * 0.004) * 0.02;
-  shopRings.near.begin();
-  shopRings.far.begin();
-  for (const s of SHOPS)
-    (s === nd ? shopRings.near : shopRings.far).push(
-      _ring.makeScale(pu, pu, pu).setPosition(s.dx, 0.8, s.dy),
+  entranceHalos.near.begin();
+  entranceHalos.far.begin();
+  for (const e of ENTRANCES)
+    (e.door === nd ? entranceHalos.near : entranceHalos.far).push(
+      _ring.makeScale(pu, 1, pu).setPosition(e.x, 0.8, e.y),
       WHITE,
     );
-  shopRings.near.end();
-  shopRings.far.end();
+  entranceHalos.near.end();
+  entranceHalos.far.end();
   if (S.job) {
     jobBeam.visible = true;
     jobBeam.position.set(S.job.x, 85, S.job.y);
