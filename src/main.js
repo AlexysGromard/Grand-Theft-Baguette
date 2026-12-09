@@ -15,7 +15,7 @@ import { updPhone } from './ui/phone.js';
 import { applyQualitySetting, qualityTick, stats } from './render/quality.js';
 import { settings } from './core/settings.js';
 import { isOnline, sendState, updRemotes } from './net/client.js';
-import { mirrorActive, updMirror } from './net/mirror.js';
+import { updMirror } from './net/mirror.js';
 import { predict, readInput, updLocal } from './game/local.js';
 
 applyQualitySetting();
@@ -40,15 +40,16 @@ function frame(now) {
     const t0 = performance.now();
     // En ligne, le monde ne s'arrête pas pour un joueur : menu, boutique et carte ne figent rien, et la roue
     // de sélection ne ralentit pas le temps. En solo, ils mettent le jeu en pause.
-    const online = isOnline();
-    if (online && mirrorActive()) {
-      // en ligne, la ville est celle du serveur : on ne simule que nos propres déplacements
+    if (isOnline()) {
+      // en ligne, la ville est celle du serveur : on ne simule que nos propres déplacements. Même en attendant
+      // la ville (reconnexion) : la simulation du solo planterait sur les passants reçus du serveur, qui n'ont
+      // pas ses données, et pourrait déplacer le joueur
       readInput();
       advance(dt, 1, predict);
       updMirror(now, dt);
       updLocal(dt);
-    } else if (online || (!S.paused && !S.shop && !S.mapOpen)) {
-      const scale = online ? 1 : timeScale();
+    } else if (!S.paused && !S.shop && !S.mapOpen) {
+      const scale = timeScale();
       readInput();
       advance(dt, scale);
       updLocal(dt * scale);
