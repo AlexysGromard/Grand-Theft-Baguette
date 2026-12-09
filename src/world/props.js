@@ -5,6 +5,7 @@ import { mulberry } from '../core/utils.js';
 import { blocks } from './city.js';
 import { RING } from './layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from './places.js';
+import { HOME_SITES } from './homeSites.js';
 import { BRIDGES } from './seine.js';
 import { PEDESTRIAN, pedestrianRect } from './roads.js';
 
@@ -100,6 +101,12 @@ function generateProps() {
         if (c.o > -5 && c.o < 45) busy.push([c.t, r]);
       };
       for (const s of SHOPS) if (s.b === b) avoid(s.dx, s.dy, 45);
+      // porte cochère et porte du garage des appartements : la voiture doit pouvoir passer
+      for (const h of Object.values(HOME_SITES))
+        if (h.b === b) {
+          avoid(h.door.x, h.door.y, 40);
+          avoid(h.garage.x, h.garage.y, 55);
+        }
       avoid(POLICE_DOOR.x, POLICE_DOOR.y, 45);
       for (const r of RADARS) {
         const bx = r.ax === 'h' ? r.x : r.x + r.off,
