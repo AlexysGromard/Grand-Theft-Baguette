@@ -163,15 +163,15 @@ function voiceLevel() {
   return level;
 }
 
-/** Sonnerie : « in » pour un appel reçu (deux notes), « out » pour la tonalité d'attente de l'appelant. */
+/** Sonnerie : « in » pour un appel reçu, « out » pour la tonalité d'attente de l'appelant, « msg » pour un message. */
 async function ringTone(kind) {
   try {
     const { ctx } = await output(),
       t = ctx.currentTime,
       g = ctx.createGain();
     g.connect(ctx.destination);
-    const notes = kind === 'in' ? [880, 660, 880, 660] : [440];
-    const len = kind === 'in' ? 0.12 : 1;
+    const notes = { in: [880, 660, 880, 660], out: [440], msg: [1320, 1760] }[kind];
+    const len = { in: 0.12, out: 1, msg: 0.07 }[kind];
     notes.forEach((f, i) => {
       const o = ctx.createOscillator(),
         start = t + i * (len + 0.04);

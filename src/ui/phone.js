@@ -17,6 +17,7 @@ import { RADARS, RADAR_WARN, radarAhead } from '../world/places.js';
 import { PERIPH_LIMIT, ROAD, ringNearest } from '../world/periph.js';
 import { openMap } from './bigmap.js';
 import { CALL, callKey, callPlayer, inCall, renderCall, updCall } from './call.js';
+import { ringTone } from '../net/voice.js';
 import { navMap } from './navmap.js';
 import { gps } from '../game/gps.js';
 
@@ -318,6 +319,11 @@ chatInput.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     e.preventDefault();
     phoneBack();
+  } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+    // relire le haut de la conversation sans quitter la saisie
+    e.preventDefault();
+    const list = screen.querySelector('.ph-chat');
+    if (list) list.scrollTop += e.code === 'ArrowUp' ? -60 : 60;
   } else if (e.code === 'Enter') {
     e.preventDefault();
     const id = remoteNamed(P.thread),
@@ -350,7 +356,7 @@ function renderThread(box) {
     box.append(chatInput);
     chatInput.focus({ preventScroll: true });
   } else box.append(el('p', 'ph-fine', `${P.thread} n'est plus en ligne.`));
-  list.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  list.scrollTop = list.scrollHeight; // le dernier message en bas, au-dessus de la saisie
 }
 function renderMessages(box) {
   if (P.thread) return renderThread(box);
@@ -387,6 +393,30 @@ function renderMessages(box) {
     box.append(b);
   }
 }
+/* Notification d'un message reçu, comme sur un vrai téléphone : une bannière avec un petit son, en haut de
+   l'écran si le téléphone est sorti, juste au-dessus de sa place s'il est rangé. */
+const banner = el('div', 'ph-notif hidden');
+document.body.append(banner);
+let bannerUntil = 0;
+function notify(title, text) {
+  banner.replaceChildren(el('b', '', title), el('span', '', text));
+  const frame = P.open && root.querySelector('.ph-frame')?.getBoundingClientRect();
+  Object.assign(
+    banner.style,
+    frame
+      ? {
+          top: `${frame.top + 42}px`,
+          left: `${frame.left + 10}px`,
+          width: `${frame.width - 20}px`,
+          bottom: 'auto',
+          right: 'auto',
+        }
+      : { top: '', left: '', width: '', bottom: '', right: '' },
+  );
+  banner.classList.remove('hidden');
+  bannerUntil = performance.now() + 4500;
+  ringTone('msg');
+}
 on('pm', ({ from, text }) => {
   const c = chatOf(from),
     reading = P.open && P.thread === from;
@@ -394,8 +424,7 @@ on('pm', ({ from, text }) => {
   if (c.msgs.length > 60) c.msgs.shift();
   if (!reading) {
     c.unread++;
-    toast(`💬 ${from} : ${text}`);
-    seen.add(player.toasts.at(-1)); // déjà dans la conversation : pas en double dans les notifications
+    notify(`💬 ${from}`, text);
   }
   if (P.open && (P.app?.id === 'messages' || !P.app)) render();
 });
@@ -561,7 +590,8 @@ function render() {
   }
   const a = P.app;
   // Wazo prend tout l'écran, comme une appli de navigation
-  screen.className = a?.id === 'wazo' ? 'full' : '';
+  // Wazo prend tout l'écran ; une conversation garde son titre et sa saisie, seuls les messages défilent
+  screen.className = a?.id === 'wazo' ? 'full' : P.thread ? 'chat' : '';
   if (!a) return renderHome();
   const box = el('div', 'ph-body');
   if (a.id !== 'wazo')
@@ -675,6 +705,10 @@ function phoneKey(code) {
 /** À chaque image : relève les notifications, range le téléphone si la partie s'arrête, rafraîchit l'appli. */
 function updPhone() {
   updCall();
+  if (bannerUntil && performance.now() > bannerUntil) {
+    bannerUntil = 0;
+    banner.classList.add('hidden');
+  }
   for (const t of player.toasts)
     if (!seen.has(t)) {
       seen.add(t);
