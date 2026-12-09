@@ -1,7 +1,7 @@
 // Tracé du GPS au sol (ruban sur la chaussée) et colonne lumineuse sur le repère.
 import * as T from 'three';
 import { pp } from '../../core/state.js';
-import { gps } from '../../game/gps.js';
+import { ROUTE_COLOR, gps } from '../../game/gps.js';
 import { scene } from './engine.js';
 
 const MAX_SEG = 64,
@@ -77,7 +77,7 @@ function syncGps3D() {
   }
   if (!r || builtVersion === gps.version) return;
   builtVersion = gps.version;
-  mRoute.color.set(r.kind === 'job' ? 0x2ee86b : 0xc58cff);
+  mRoute.color.set(ROUTE_COLOR[r.kind]);
   const P = pp();
   rebuild([{ x: P.x, y: P.y }, ...r.road, r.to]);
 }
