@@ -219,7 +219,7 @@ function drawWazo() {
   WZ.r += (range - WZ.r) * 0.05;
   const k = w / 2 / WZ.r,
     cx = w / 2,
-    cy = h * 0.72, // le joueur en bas du plan : on voit surtout ce qui arrive
+    cy = h * 0.86, // le joueur en bas de l'écran (le plan dépasse en haut) : on voit surtout ce qui arrive
     cos = Math.cos(WZ.rot),
     sin = Math.sin(WZ.rot);
   const at = (x, y) => {
