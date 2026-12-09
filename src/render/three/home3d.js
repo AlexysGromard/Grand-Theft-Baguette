@@ -676,10 +676,14 @@ function build(kind) {
   scene.add(group);
   // murs et meubles hauts arrêtent la caméra (voir camera.js), comme les murs de Notre-Dame ; le plafond, lui,
   // la fait glisser dessous
+  // murs, fenêtres et garde-corps montent très haut : la caméra, qui recule en montant puis redescend sous le
+  // plafond, ne doit pas passer par-dessus et se retrouver dehors
+  const TALL = 1e4;
   const local = [
-    ...p.walls.filter((r) => !r.rail).map((r) => [r.u0, 0, r.v0, r.u1, CEIL, r.v1]),
+    ...p.walls.map((r) => [r.u0, 0, r.v0, r.u1, TALL, r.v1]),
+    ...p.windows.filter((o) => !o.door).map((o) => [o.u0, 0, -WALL, o.u1, TALL, 0]),
     ...p.furn.filter((f) => f.h > 25).map((f) => [f.u0, 0, f.v0, f.u1, f.h, f.v1]),
-    ...p.garage.solids.map((s) => [s.u0, 0, GARAGE_V + s.v0, s.u1, G_CEIL, GARAGE_V + s.v1]),
+    ...p.garage.solids.map((s) => [s.u0, 0, GARAGE_V + s.v0, s.u1, TALL, GARAGE_V + s.v1]),
   ].map(([a, b, c, d, e, f]) => new T.Box3(new T.Vector3(a, b, c), new T.Vector3(d, e, f)));
   const boxes = local.map((b) => b.clone().translate(FAR));
   occluders.push(...boxes);
