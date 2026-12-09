@@ -155,7 +155,7 @@ class ParisRoom extends Room {
         const exists = (id) => this.clients.some((c) => c.sessionId === id);
         this.relayCalls(this.calls.ring(me, m.to, name, now, exists));
       } else if (m.op === 'accept') this.relayCalls(this.calls.accept(me));
-      else if (m.op === 'end') this.relayCalls(this.calls.end(me));
+      else if (m.op === 'end') this.relayCalls(this.calls.end(me, 'end', now));
     },
     // voix pendant un appel décroché, transmise telle quelle à l'autre (~3 ko/s par sens à 24 kbit/s)
     v(client, m) {

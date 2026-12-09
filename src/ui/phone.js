@@ -323,7 +323,7 @@ chatInput.addEventListener('keydown', (e) => {
     const id = remoteNamed(P.thread),
       text = id && sendPm(id, chatInput.value);
     if (!text) return;
-    chatOf(P.thread).msgs.push({ me: true, text, at: clockText(S.clock), wait: true });
+    chatOf(P.thread).msgs.push({ me: true, text, at: clockText(S.clock), wait: id });
     chatInput.value = '';
     render();
   }
@@ -400,12 +400,15 @@ on('pm', ({ from, text }) => {
   if (P.open && (P.app?.id === 'messages' || !P.app)) render();
 });
 on('pmSent', ({ to, ok }) => {
-  const name = remotes.get(to)?.name,
-    m = name && chats.get(name)?.msgs.find((x) => x.wait);
-  if (!m) return;
-  m.wait = false;
-  m.fail = !ok;
-  if (P.open && P.thread === name && !ok) render();
+  // le premier message encore en route vers ce joueur (les accusés reviennent dans l'ordre d'envoi)
+  for (const [name, c] of chats) {
+    const m = c.msgs.find((x) => x.wait === to);
+    if (!m) continue;
+    m.wait = false;
+    m.fail = !ok;
+    if (P.open && P.thread === name && !ok) render();
+    return;
+  }
 });
 
 function renderPlayers(box) {

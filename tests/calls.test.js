@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Calls, RING_MS } from '../server/calls.js';
+import { Calls, REFUSED_MS, RING_MS } from '../server/calls.js';
 import { readVoice } from '../src/net/protocol.js';
 
 const here = () => true;
@@ -54,5 +54,17 @@ describe('appels audio entre joueurs (#125)', () => {
     expect(readVoice([new Uint8Array(401)])).toBe(null);
     expect(readVoice(Array(7).fill(p))).toBe(null);
     expect(readVoice(['texte'])).toBe(null);
+  });
+});
+
+describe('appel refusé (#125)', () => {
+  it('empêche de rappeler aussitôt la personne qui a refusé, pas les autres', () => {
+    const c = new Calls();
+    c.ring('a', 'b', 'Alice', 0, () => true);
+    c.end('b', 'end', 1000); // Bob refuse
+    expect(c.ring('a', 'b', 'Alice', 2000, () => true)).toEqual([{ to: 'a', m: { id: 'b', op: 'busy' } }]);
+    expect(c.ring('b', 'a', 'Bob', 2000, () => true)[0].m.op).toBe('ring'); // Bob peut rappeler Alice
+    c.end('b', 'end', 2000); // Bob raccroche son propre appel : pas de refus noté contre lui
+    expect(c.ring('a', 'b', 'Alice', 1000 + REFUSED_MS + 1, () => true)[0].m.op).toBe('ring');
   });
 });

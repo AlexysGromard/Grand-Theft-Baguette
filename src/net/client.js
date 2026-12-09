@@ -333,10 +333,6 @@ function requestCar() {
   room.send('f', player.car ? 0 : 1);
 }
 
-/**
- * Achat de l'article `i` (avec son libellé `l`) de la boutique ouverte : le serveur vérifie qu'on est à sa
- * porte, que l'article est bien celui-là et qu'on peut payer.
- */
 /** Envoie un message privé au joueur `to` (son identifiant de session). Renvoie le texte envoyé, ou null. */
 function sendPm(to, text) {
   const t = readChat(text);
@@ -356,6 +352,10 @@ function sendVoice(frames) {
   if (room?.connection.isOpen) room.send('v', frames);
 }
 
+/**
+ * Achat de l'article `i` (avec son libellé `l`) de la boutique ouverte : le serveur vérifie qu'on est à sa
+ * porte, que l'article est bien celui-là et qu'on peut payer.
+ */
 function requestBuy(i, l) {
   if (room?.connection.isOpen && Number.isInteger(i)) room.send('buy', { i, l });
 }

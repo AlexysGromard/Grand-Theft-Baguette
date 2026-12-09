@@ -91,6 +91,11 @@ addEventListener('keydown', (e) => {
       phoneBack();
       return;
     }
+    // Entrée ou Retour arrière maintenus ne valident pas deux fois (décrocher puis raccrocher)
+    if (e.repeat && (e.code === 'Enter' || e.code === 'Backspace')) {
+      e.preventDefault();
+      return;
+    }
     if (phoneKey(e.code)) {
       e.preventDefault();
       return;
