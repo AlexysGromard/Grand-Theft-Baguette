@@ -1,30 +1,32 @@
 // Grande carte plein écran (touche G) : quartiers, légende, repère GPS posé au clic. Le jeu est en pause.
 import { H, W, ctx } from '../core/canvas.js';
 import { S, cam, mouse, player, pp, releaseInput } from '../core/state.js';
-import { TAU, fmt } from '../core/utils.js';
+import { TAU, fmt, hyp } from '../core/utils.js';
 import { act } from '../game/act.js';
-import { clearWaypoint, gps, setWaypoint } from '../game/gps.js';
+import { ROUTE_COLOR, clearWaypoint, distText, followPlayer, gps, setWaypoint } from '../game/gps.js';
 import { legsText, ticket } from '../game/metro.js';
 import { toast } from '../game/objectives.js';
 import { AF, otext, rrPath } from '../render/draw2d.js';
 import { blocks } from '../world/city.js';
-import { CELL, SEG, UNITS_PER_METER, WORLD } from '../world/layout.js';
+import { CELL, SEG, WORLD } from '../world/layout.js';
 import { LANDMARKS } from '../world/etoile.js';
 import {
   CATEGORIES,
   MAPC,
-  ROUTE_COLOR,
   copDots,
   drawCopSight,
   drawMetroLines,
   drawRoute,
   icon,
   mapFilter,
+  nameTag,
   playerArrow,
   pois,
   porteXY,
   remoteArrows,
+  selfHalo,
 } from './minimap.js';
+import { remotes } from '../net/client.js';
 import { STATIONS } from '../world/props.js';
 import { LINES, metroRoute } from '../world/metro.js';
 import { PORTES } from '../world/periph.js';
@@ -83,7 +85,23 @@ function closeMap() {
   S.metroFrom = null;
 }
 
-/** Clic sur la grande carte : gauche = poser le repère (ou l'effacer si on clique dessus), droit = l'effacer. */
+/** Joueur en ligne sous la souris (à moins de 16 px de sa flèche). */
+function hoveredPlayer() {
+  const { x, y, k } = layout();
+  let best = null,
+    bd = 16;
+  for (const [id, r] of remotes) {
+    if (!r.view) continue;
+    const d = hyp(x + r.view.x * k - mouse.x, y + r.view.y * k - mouse.y);
+    if (d < bd) [best, bd] = [{ id, r }, d];
+  }
+  return best;
+}
+
+/**
+ * Clic sur la grande carte : gauche = rejoindre le joueur visé, ou poser le repère (l'effacer si on clique
+ * dessus) ; droit = effacer le repère.
+ */
 function mapClick(button) {
   if (S.metroFrom) {
     const s = button === 0 && hoveredStation();
@@ -96,6 +114,17 @@ function mapClick(button) {
   if (hit) {
     if (hit.cat === '*') mapFilter.clear();
     else if (!mapFilter.delete(hit.cat)) mapFilter.add(hit.cat);
+    return;
+  }
+  const friend = button === 0 && hoveredPlayer();
+  if (friend) {
+    if (gps.follow === friend.id) {
+      clearWaypoint();
+      toast('📍 GPS coupé');
+    } else {
+      followPlayer(friend.id);
+      toast(`📍 GPS vers ${friend.r.name}`);
+    }
     return;
   }
   const { x, y, k } = layout(),
@@ -336,12 +365,23 @@ function drawBigMap() {
   const toScreen = (wx, wy) => [x + wx * k, y + wy * k];
   for (const p of pois()) icon(...toScreen(p.x, p.y), p.icon, p.bg, p.big ? 12 : p.small ? 7 : 10);
   copDots(toScreen, 4.5);
-  remoteArrows(toScreen, 9);
+  const friend = hoveredPlayer();
+  remoteArrows(toScreen, 10, true, friend?.r);
   const P = pp();
-  playerArrow(x + P.x * k, y + P.y * k, player.car ? player.car.a : player.a, 11);
+  selfHalo(x + P.x * k, y + P.y * k, 15);
+  playerArrow(x + P.x * k, y + P.y * k, player.car ? player.car.a : player.a, 13);
 
-  // viseur sous la souris
-  if (mouse.x > x && mouse.x < x + size && mouse.y > y && mouse.y < y + size) {
+  if (friend) {
+    const { r } = friend,
+      far = distText(hyp(r.view.x - P.x, r.view.y - P.y)),
+      what = gps.follow === friend.id ? 'clic : couper le GPS' : 'clic : y aller';
+    nameTag(mouse.x + 14, mouse.y - 18, r.name, r.color, {
+      detail: `${far} · ${what}`,
+      align: 'left',
+      fs: 13,
+    });
+  } else if (mouse.x > x && mouse.x < x + size && mouse.y > y && mouse.y < y + size) {
+    // viseur sous la souris
     ctx.strokeStyle = ROUTE_COLOR.waypoint;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -363,11 +403,14 @@ function drawBigMap() {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const info = gps.route
-    ? `GPS : ${Math.round(gps.route.len / UNITS_PER_METER)} m jusqu'${gps.route.kind === 'job' ? 'à la livraison' : 'au repère'} · `
-    : '';
+  const to = {
+    job: 'à la livraison',
+    waypoint: 'au repère',
+    player: `à ${remotes.get(gps.follow)?.name}`,
+  };
+  const info = gps.route ? `GPS : ${distText(gps.route.len)} jusqu'${to[gps.route.kind]} · ` : '';
   otext(
-    `${info}Clic : placer un repère · clic droit : l'effacer · G ou Échap : fermer`,
+    `${info}Clic : repère ou joueur à rejoindre · clic droit : effacer · G ou Échap : fermer`,
     W / 2,
     y + size + 20,
     '600 14px system-ui',

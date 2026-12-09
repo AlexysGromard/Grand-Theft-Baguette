@@ -1,8 +1,10 @@
-// GPS : repère posé sur la grande carte (ou livraison en cours), itinéraire recalculé en continu, consignes vocales.
+// GPS : repère posé sur la grande carte, joueur à rejoindre ou livraison en cours, itinéraire recalculé en
+// continu, consignes vocales.
 import { gpsSay } from '../audio/radio.js';
 import { GPS_ARRIVED, gpsLine } from '../audio/radioScript.js';
 import { S, player, pp } from '../core/state.js';
 import { hyp } from '../core/utils.js';
+import { remotes } from '../net/client.js';
 import { findRoute, nextTurn, snapToRoad } from '../world/gps.js';
 import { UNITS_PER_METER } from '../world/layout.js';
 import { toast } from './objectives.js';
@@ -10,23 +12,44 @@ import { toast } from './objectives.js';
 const RECALC_FRAMES = 12; // l'itinéraire suit le joueur : recalcul ~5 fois par seconde
 const ANNOUNCE_AT = 650; // distance (unités du monde) à laquelle on annonce le prochain virage
 const ARRIVED = 60;
+const JOINED = 25 * UNITS_PER_METER; // un joueur bouge : on l'a rejoint quand on le voit à côté
 
-/** État lu par la minimap, la grande carte et le rendu 3D. `version` change à chaque nouvel itinéraire. */
-const gps = { waypoint: null, route: null, turn: null, version: 0 };
+const ROUTE_COLOR = { waypoint: '#c58cff', job: '#2ee86b', player: '#36c5f0' };
+
+/**
+ * État lu par la minimap, la grande carte et le rendu 3D. `follow` : id du joueur en ligne à rejoindre.
+ * `version` change à chaque nouvel itinéraire.
+ */
+const gps = { waypoint: null, follow: null, route: null, turn: null, version: 0 };
 let recalc = 0,
   announced = null,
   lastKind = null;
 
 const meters = (d) => d / UNITS_PER_METER;
 
+/** Distance lisible : « 350 m », « 1,2 km ». */
+function distText(d) {
+  const m = meters(d);
+  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+}
+
 function setWaypoint(x, y) {
   const p = snapToRoad(x, y);
   gps.waypoint = { x: p.x, y: p.y };
+  gps.follow = null;
   announced = null;
   refreshRoute(); // tout de suite : la grande carte (jeu en pause) doit afficher le trajet
 }
-function clearWaypoint() {
+/** Guide vers un joueur en ligne : l'itinéraire suit ses déplacements. */
+function followPlayer(id) {
+  if (!remotes.has(id)) return;
+  gps.follow = id;
   gps.waypoint = null;
+  announced = null;
+  refreshRoute();
+}
+function clearWaypoint() {
+  gps.waypoint = gps.follow = null;
   refreshRoute();
 }
 
@@ -43,14 +66,21 @@ function refreshRoute() {
   gps.version++;
 }
 
-/** Destination active : le repère du joueur en priorité, sinon la livraison du grec. */
+/** Destination active : le repère ou le joueur choisi en priorité, sinon la livraison du grec. */
 function gpsTarget() {
   if (gps.waypoint) return { ...gps.waypoint, kind: 'waypoint' };
+  const v = gps.follow && remotes.get(gps.follow)?.view;
+  if (v) return { x: v.x, y: v.y, kind: 'player' };
   if (S.job) return { x: S.job.x, y: S.job.y, kind: 'job' };
   return null;
 }
 
 function updGps(dt) {
+  const friend = gps.follow && remotes.get(gps.follow);
+  if (gps.follow && !friend) {
+    clearWaypoint();
+    toast('📍 GPS coupé');
+  }
   const t = gpsTarget(),
     P = pp();
   if (!t) {
@@ -64,6 +94,11 @@ function updGps(dt) {
     clearWaypoint(); // repasse sur la livraison s'il y en a une
     toast('📍 Vous êtes arrivé à destination.');
     if (player.car) gpsSay(GPS_ARRIVED);
+    return;
+  }
+  if (t.kind === 'player' && hyp(t.x - P.x, t.y - P.y) < JOINED) {
+    clearWaypoint();
+    toast(`👥 Tu as rejoint ${friend.name}`);
     return;
   }
   recalc -= dt;
@@ -89,4 +124,4 @@ function gpsHint() {
   return `${icon} ${Math.round(meters(t.dist))} m`;
 }
 
-export { clearWaypoint, gps, gpsHint, setWaypoint, updGps };
+export { ROUTE_COLOR, clearWaypoint, distText, followPlayer, gps, gpsHint, setWaypoint, updGps };

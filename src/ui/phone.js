@@ -30,7 +30,7 @@ import { openMap } from './bigmap.js';
 import { CALL, callKey, callPlayer, inCall, renderCall, updCall } from './call.js';
 import { ringTone } from '../net/voice.js';
 import { navMap } from './navmap.js';
-import { gps } from '../game/gps.js';
+import { clearWaypoint, distText, followPlayer, gps } from '../game/gps.js';
 
 const $ = (id) => document.getElementById(id);
 const root = $('phone'),
@@ -51,7 +51,7 @@ const P = {
   confirm: -1,
   shown: '',
   thread: null, // pseudo du joueur dont la conversation est ouverte dans Messages
-  col: 0, // dans Joueurs : appeler (0) ou écrire (1)
+  col: 0, // dans Joueurs : appeler (0), écrire (1) ou y aller (2)
   byCall: false, // sorti tout seul pour un appel entrant : il se range à la fin de l'appel
   busy: false, // fenêtre de passkey ouverte : la souris libérée ne fait pas revenir en arrière
 };
@@ -62,10 +62,6 @@ const inbox = [],
 const POLICE_NEAR = 100 * UNITS_PER_METER;
 
 const euros = (v) => fmt(v) + ' €';
-const meters = (d) => {
-  const m = d / UNITS_PER_METER;
-  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
-};
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -170,8 +166,8 @@ function wazoInfo() {
   // une alerte à la fois : la zone de contrôle d'abord, sinon la police proche
   const cop = nearestCop(me);
   let alert = null;
-  if (ahead) alert = ['📷', 'Zone de contrôle', meters(ahead.d), 'radar'];
-  else if (cop < POLICE_NEAR * 3) alert = ['👮', 'Police signalée', meters(cop), 'police'];
+  if (ahead) alert = ['📷', 'Zone de contrôle', distText(ahead.d), 'radar'];
+  else if (cop < POLICE_NEAR * 3) alert = ['👮', 'Police signalée', distText(cop), 'police'];
   WZ.alert.classList.toggle('hidden', !alert);
   if (alert) {
     WZ.alert.className = 'wz-alert ' + alert[3];
@@ -183,7 +179,11 @@ function wazoInfo() {
   if (t) {
     const arrow = t.dir === 'droite' ? '↱' : t.dir === 'gauche' ? '↰' : '🏁',
       say = t.dir === 'droite' ? 'Tourne à droite' : t.dir === 'gauche' ? 'Tourne à gauche' : 'Arrivée';
-    WZ.turn.replaceChildren(el('span', 'wz-arrow', arrow), el('b', '', meters(t.dist)), el('span', '', say));
+    WZ.turn.replaceChildren(
+      el('span', 'wz-arrow', arrow),
+      el('b', '', distText(t.dist)),
+      el('span', '', say),
+    );
   }
   if (gps.route) {
     const pts = [pp(), ...gps.route.road, gps.route.to];
@@ -193,7 +193,7 @@ function wazoInfo() {
     WZ.eta.replaceChildren(
       el('b', '', clockText(S.clock + hours)),
       el('span', '', `${Math.max(1, Math.round(hours * 60))} min`),
-      el('span', '', meters(d)),
+      el('span', '', distText(d)),
     );
   } else WZ.eta.replaceChildren(el('b', '', clockText(S.clock)));
   if (player.wanted > 0) WZ.eta.append(el('span', 'wz-stars', '★'.repeat(player.wanted)));
@@ -458,34 +458,49 @@ function renderPlayers(box) {
     return;
   }
   const me = posOf(player),
-    list = [...remotes.values()];
-  box.append(el('div', 'ph-sub', `${list.length + 1} joueur${list.length ? 's' : ''} en ligne`));
+    n = remotes.size;
+  box.append(el('div', 'ph-sub', `${n + 1} joueur${n ? 's' : ''} en ligne`));
   const mine = el('div', 'ph-item');
   mine.append(el('span', 'ph-name', `${onlineName()} (toi)`));
   box.append(mine);
-  for (const r of list) {
+  for (const [id, r] of remotes) {
     const row = el('div', 'ph-item'),
       dot = el('span', 'ph-dot'),
       sel = P.rows.length === P.row;
     dot.style.background = r.color;
     const act = (icon, i) => el('span', 'ph-act2' + (sel && P.col === i ? ' on' : ''), icon);
+    const go = act('📍', 2);
+    if (gps.follow === id) go.classList.add('gps');
     row.append(
       dot,
       el('span', 'ph-name', r.name),
-      el('span', 'ph-val', r.view ? meters(hyp(r.view.x - me.x, r.view.y - me.y)) : '...'),
+      el('span', 'ph-val', r.view ? distText(hyp(r.view.x - me.x, r.view.y - me.y)) : '...'),
       act('📞', 0),
       act('💬', 1),
+      go,
     );
-    const side = (c) => () => {
-      P.col = c;
+    const side = (d) => () => {
+      P.col = Math.max(0, Math.min(2, P.col + d));
       render();
     };
     pick(box, row, {
-      enter: () => (P.col ? openThread(r.name) : callPlayer(r.id)),
-      left: side(0),
+      enter: () => [() => callPlayer(id), () => openThread(r.name), () => goTo(id)][P.col](),
+      left: side(-1),
       right: side(1),
     });
   }
+  box.append(el('p', 'ph-fine', '◀ ▶ puis Entrée : 📞 appeler, 💬 écrire, 📍 y aller'));
+}
+/** GPS vers un joueur (ou arrêt si on le suivait déjà). */
+function goTo(id) {
+  if (gps.follow === id) {
+    clearWaypoint();
+    toast('📍 GPS coupé');
+  } else {
+    followPlayer(id);
+    toast(`📍 GPS vers ${remotes.get(id)?.name}`);
+  }
+  render();
 }
 
 const ACCOUNTS = [
