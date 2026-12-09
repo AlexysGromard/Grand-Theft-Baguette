@@ -131,7 +131,11 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     ammo: noAmmo(),
     permis: 12,
     look: 'mariniere', // tenue achetée à la friperie
+    looks: ['mariniere'], // tenues dans l'armoire
     homes: [], // biens immobiliers (loyers)
+    garage: {}, // voitures rangées au parking de chaque appartement (systems/homes.js)
+    carSt: {}, // état de chaque voiture achetée, gardé quand on la range : { hp, color, tuned }
+    safe: 0, // argent dans le coffre-fort de l'appartement : on ne le perd pas en mourant
     drunk: { alc: 0, peak: 0, hang: 0, fast: 0, inv: 0 }, // alcool (systems/drunk.js)
     patron: false, // table secrète du casino débloquée
     cd: 0,

@@ -40,6 +40,7 @@ import { LINES, metroRoute } from '../world/metro.js';
 import { PORTES } from '../world/periph.js';
 import { dateText } from '../systems/daynight.js';
 import { closeWheel } from './wheel.js';
+import { streetPos } from '../systems/homes.js';
 
 /** Coupe un nom long en deux lignes, à l'espace ou au tiret le plus proche du milieu. */
 function splitName(n) {
@@ -443,7 +444,7 @@ function drawBigMap() {
     friend = onMap && hoveredPlayer(),
     spot = onMap && !friend && hoveredPoi();
   remoteArrows(toScreen, 10, true, friend?.r);
-  const P = pp(),
+  const P = streetPos(pp()),
     [px, py] = toScreen(P.x, P.y);
   selfHalo(px, py, 15);
   playerArrow(px, py, player.car ? player.car.a : player.a, 13);

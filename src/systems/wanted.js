@@ -1,4 +1,5 @@
 // Niveaux de recherche à la GTA : points de chaleur, paliers d'étoiles, renforts par niveau (pur : testable).
+import { S } from '../core/state.js';
 import { rnd } from '../core/utils.js';
 
 /** Chaleur minimale pour 0 à 5 étoiles : un délit simple vaut HEAT_PER, il en faut 7 pour 3 étoiles. */
@@ -65,7 +66,19 @@ function searchPoint(o, lx, ly, rand = rnd, spread = 320) {
 /** Rayon de fouille selon le temps passé hors de vue : les patrouilles s'éloignent peu à peu du dernier point connu. */
 const searchSpread = (calm) => 320 + Math.min(1100, Math.max(0, calm - SEARCH_AFTER) * 0.9);
 
+/** La police lâche le joueur `pl` : ses voitures et agents à ses trousses repartent. */
+function callOffPursuit(pl) {
+  for (const c of S.cars) if (c.cop && c.target === pl) c.remove = true;
+  for (const p of S.peds)
+    if (
+      p.target === pl &&
+      (p.type === 'cop' || p.type === 'raid' || p.type === 'mil' || (p.type === 'crs' && p.van))
+    )
+      p.remove = true;
+}
+
 export {
+  callOffPursuit,
   ARMY_AFTER,
   searchSpread,
   DISPATCH,

@@ -8,6 +8,7 @@ import { distText, goToPlace } from '../game/gps.js';
 import { AF, otext, rrPath } from '../render/draw2d.js';
 import { CATEGORIES, allPois, icon, mapFilter } from './minimap.js';
 import { nearestPlace } from './placeSearch.js';
+import { streetPos } from '../systems/homes.js';
 
 /** Famille de chaque catégorie ; une catégorie absente (boutique ajoutée plus tard) va dans shop. */
 const FAMILY_OF = {
@@ -32,6 +33,8 @@ const FAMILY_OF = {
   services: 'money',
   interim: 'money',
   immo: 'money',
+  home: 'money',
+  invest: 'money',
   metro: 'transport',
   velib: 'transport',
 };
@@ -96,7 +99,7 @@ function legendClick() {
   const hit = legendHit();
   if (!hit) return onLegend();
   if (hit.go) {
-    const P = pp(),
+    const P = streetPos(pp()),
       n = nearestPlace(allPois(), hit.go, P.x, P.y);
     if (n) goToPlace(n.p, ', le plus proche');
   } else if (hit.all) {
@@ -118,7 +121,7 @@ function legendClick() {
 
 function drawLegend(lx, ly, maxH) {
   const { rowH, w, h } = legendSize(maxH),
-    P = pp(),
+    P = streetPos(pp()),
     all = allPois(),
     hot = legendHit(); // zones de l'image précédente : la souris n'a pas bougé depuis
   box = { x: lx, y: ly, w, h };

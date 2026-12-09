@@ -16,6 +16,7 @@ import { remotes } from '../net/client.js';
 import { updateSky } from './three/sky.js';
 import { updateDayNight } from './three/daynight.js';
 import { cullStatic } from './three/city3d.js';
+import { syncHomes } from './three/home3d.js';
 
 function bubbleS(x, y, s, col) {
   ctx.font = 'bold 12px system-ui';
@@ -41,6 +42,7 @@ function render() {
   const t0 = performance.now();
   sync3D();
   syncGps3D();
+  syncHomes(camera.position.y);
   updateDayNight(); // avant cam3D, qui place le soleil selon SUN_DIR
   cam3D();
   cullStatic(camera.position.x, camera.position.z);

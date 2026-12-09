@@ -50,6 +50,7 @@ import { ARC, ARC_PIERS, AVENUE, ETOILE_C } from '../../world/etoile.js';
 import { POLICE_DOOR, RADARS, RADAR_SIGN, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { STATIONS } from '../../world/props.js';
 import { DOOR } from '../../world/notredame.js';
+import { HOME_SITES } from '../../world/homeSites.js';
 import { PORTAL } from '../../systems/cathedral.js';
 import { buildProps } from './props3d.js';
 import { buildFacades } from './facades.js';
@@ -1505,6 +1506,7 @@ const ENTRANCES = [
   ...[...SHOPS, ...STATIONS].map((s) => ({ x: s.dx, y: s.dy, door: s })),
   { x: PORTAL.x, y: PORTAL.y, door: 'in' },
   { x: DOOR.x, y: DOOR.y, door: 'out' },
+  ...Object.values(HOME_SITES).map((h) => ({ x: h.door.x, y: h.door.y, door: 'home:' + h.kind })),
 ];
 function haloGeometry() {
   const ring = new T.RingGeometry(7, 10.5, 28).rotateX(-PI / 2),
@@ -1523,7 +1525,7 @@ function haloGeometry() {
 const HALO = haloGeometry(),
   entranceHalos = {
     near: new InstancePool(HALO, haloMat(1), 1, { shadow: false }),
-    far: new InstancePool(HALO, haloMat(0.6), ENTRANCES.length, { shadow: false }),
+    far: new InstancePool(HALO, haloMat(0.6), ENTRANCES.length + 8, { shadow: false }), // + meubles de l'appartement
   };
 for (const s of SHOPS) {
   const I = s.b.in;
@@ -1593,6 +1595,25 @@ for (const s of SHOPS) {
     d.rotation.y = th + PI / 2;
     scene.add(d);
   }
+}
+
+/* immeubles des appartements : porte cochère en bois, porte du garage, plaque de laiton */
+for (const h of Object.values(HOME_SITES)) {
+  const { nx, ny } = h.n,
+    th = Math.atan2(nx, ny),
+    at = (p, d, w, hh, y, m) => {
+      const o = new T.Mesh(new T.PlaneGeometry(w, hh), m);
+      o.position.set(p.x + nx * d, y + hh / 2, p.y + ny * d);
+      o.rotation.y = th;
+      scene.add(o);
+    };
+  at(h.facade, 1.4, 52, 66, 0, mat('#d9cfbd')); // encadrement de pierre
+  at(h.facade, 1.6, 44, 60, 0, mat('#24402f')); // porte cochère vert sapin
+  at(h.facade, 1.7, 1.2, 58, 0, mat('#14251b'));
+  at({ x: h.facade.x + nx * 0 + ny * 30, y: h.facade.y + ny * 0 - nx * 30 }, 1.8, 6, 4, 30, mat('#c9a227'));
+  at(h.garageFacade, 1.4, 50, 42, 0, mat('#d9cfbd'));
+  at(h.garageFacade, 1.6, 44, 38, 0, mat('#6d7277')); // porte de garage en tôle
+  for (let y = 4; y < 38; y += 5) at(h.garageFacade, 1.7, 44, 0.8, y, mat('#4f5357'));
 }
 
 /* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro...) */

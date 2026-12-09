@@ -8,8 +8,9 @@ const int = (v, min, max, def) => Math.round(num(v, min, max, def));
 
 /**
  * @param {unknown} raw  objet issu de JSON.parse
- * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[], homes: string[], looks: string[], companies: string[] }} known
- *   armes, armes à munitions, objectifs, véhicules achetables, biens immobiliers, tenues et entreprises cotées
+ * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[], homes: string[], looks: string[], companies: string[], places?: Object<string, number> }} known
+ *   armes, armes à munitions, objectifs, véhicules achetables, biens immobiliers, tenues, entreprises cotées
+ *   et places de parking de chaque bien habitable
  * @returns {object|null} sauvegarde propre, ou null si elle est inutilisable
  */
 function sanitizeSave(raw, known) {
@@ -36,6 +37,40 @@ function sanitizeSave(raw, known) {
     ? [...new Set(raw.homes.filter((k) => typeof k === 'string' && (known.homes || []).includes(k)))]
     : [];
   const look = (known.looks || []).includes(raw.look) ? raw.look : 'mariniere';
+  // tenues dans l'armoire : celles achetées, celle qu'on porte et la marinière du départ
+  const looks = [
+    ...new Set([
+      ...(Array.isArray(raw.looks) ? raw.looks : []).filter(
+        (k) => typeof k === 'string' && (known.looks || []).includes(k),
+      ),
+      look,
+      'mariniere',
+    ]),
+  ];
+  // garage de chaque appartement : des voitures achetées, chacune dans un seul garage, sans dépasser les places
+  const places = isPlainObject(known.places) ? known.places : {},
+    rawGarage = isPlainObject(raw.garage) ? raw.garage : {},
+    garage = {},
+    parked = new Set();
+  for (const h of homes) {
+    const list = Array.isArray(rawGarage[h]) ? rawGarage[h] : [],
+      out = [];
+    for (const k of list)
+      if (typeof k === 'string' && cars.includes(k) && !parked.has(k) && out.length < (places[h] || 0)) {
+        parked.add(k);
+        out.push(k);
+      }
+    if (out.length) garage[h] = out;
+  }
+  // état de chaque voiture achetée, gardé quand on la range
+  const rawSt = isPlainObject(raw.carSt) ? raw.carSt : {},
+    carSt = {};
+  for (const k of cars) {
+    const st = rawSt[k];
+    if (!isPlainObject(st)) continue;
+    carSt[k] = { hp: int(st.hp, 1, 100, 100), tuned: st.tuned === true };
+    if (typeof st.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(st.color)) carSt[k].color = st.color;
+  }
 
   // Bourse : actions détenues et derniers cours, seulement pour les entreprises connues
   const rawShares = isPlainObject(raw.shares) ? raw.shares : {},
@@ -105,6 +140,10 @@ function sanitizeSave(raw, known) {
     cars,
     homes,
     look,
+    looks,
+    garage,
+    carSt,
+    safe: Math.round(num(raw.safe, 0, 1e9, 0) * 100) / 100,
     patron: raw.patron === true,
     ammo,
     permis: int(raw.permis, 0, 12, 12),

@@ -4,6 +4,7 @@ import { pp } from '../core/state.js';
 import { distText, goToPlace } from '../game/gps.js';
 import { allPois } from './minimap.js';
 import { searchPlaces } from './placeSearch.js';
+import { streetPos } from '../systems/homes.js';
 
 const box = document.createElement('div'),
   input = document.createElement('input'),
@@ -49,7 +50,7 @@ function show() {
 }
 
 function refresh() {
-  const P = pp();
+  const P = streetPos(pp());
   results = searchPlaces(
     allPois().filter((p) => !p.waypoint),
     input.value,

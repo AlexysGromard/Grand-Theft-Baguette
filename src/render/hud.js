@@ -4,6 +4,7 @@ import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
 import { BOUL_LABEL, WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
 import { portalOf } from '../systems/cathedral.js';
+import { garageHint, homeHint } from '../systems/homes.js';
 import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
@@ -313,18 +314,27 @@ function drawHUD() {
         4,
       );
     }
-    const d = nearDoor(player);
+    const d = nearDoor(player),
+      g = !d && garageHint(player);
     if (d) hint = 'E — ' + d.name;
+    else if (g) hint = g;
     else if (c.burn) hint = '🔥 Burn ! Lâche Espace pour un départ canon';
     else if (c.wheelieT > 30) hint = `🏍️ Wheeling ! ${(c.wheelieT / 60).toFixed(1)} s`;
   } else if (!S.over) {
     const d = nearDoor(player),
-      portal = !d && portalOf(player);
+      portal = !d && portalOf(player),
+      home = !d && !portal && homeHint(player);
     if (d)
       hint =
-        (d.kind === 'bonneteau' ? 'E - Jouer : ' : d.kind === 'metro' ? 'E - Prendre le ' : 'E - Entrer : ') +
-        d.name;
+        (d.home
+          ? 'E - '
+          : d.kind === 'bonneteau'
+            ? 'E - Jouer : '
+            : d.kind === 'metro'
+              ? 'E - Prendre le '
+              : 'E - Entrer : ') + d.name;
     else if (portal) hint = portal === 'in' ? 'E - Entrer dans Notre-Dame' : 'E - Sortir sur le parvis';
+    else if (home) hint = home;
     else {
       const c = nearCar(player),
         r = !c && nearRemoteDriver();

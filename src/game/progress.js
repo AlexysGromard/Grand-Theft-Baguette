@@ -9,6 +9,8 @@ import { freshFisc } from '../systems/fisc.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { insideSolid } from '../world/city.js';
+import { PLACES } from '../world/homes.js';
+import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { inCathedral } from '../world/notredame.js';
 import { OBJ, doneBy } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
@@ -25,27 +27,36 @@ const KNOWN = {
   homes: Object.keys(HOMES),
   looks: Object.keys(LOOKS),
   companies: COMPANIES.map((c) => c.id),
+  places: PLACES,
 };
 
 /** Progression de `pl`, prête à être enregistrée (JSON). */
 function progressOf(pl) {
+  rememberCars(pl);
   const onFoot = !pl.car,
-    inND = onFoot && inCathedral(pl.x, pl.y);
+    at = onFoot ? pl : pl.car,
+    // dans Notre-Dame, le parvis ; dans un appartement ou son parking, la porte cochère
+    out = onFoot && inCathedral(pl.x, pl.y) ? EXIT : homeExit(at.x, at.y);
   return {
     v: 1,
     map: MAP_VERSION,
     savedAt: Date.now(),
-    // en voiture, la position de la voiture ; dans Notre-Dame, le parvis
-    x: Math.round(inND ? EXIT.x : onFoot ? pl.x : pl.car.x),
-    y: Math.round(inND ? EXIT.y : onFoot ? pl.y : pl.car.y),
+    // en voiture, la position de la voiture
+    x: Math.round(out ? out.x : at.x),
+    y: Math.round(out ? out.y : at.y),
     hp: Math.max(1, Math.round(pl.hp)),
     armor: Math.round(pl.armor),
-    money: pl.money,
+    // un voiturier encore en route : son pourboire n'est pas perdu si la partie s'arrête là
+    money: pl.money + (pl.valet ? VALET_TIP : 0),
     weapon: pl.weapon,
     owned: pl.owned,
     cars: pl.cars,
     homes: pl.homes,
     look: pl.look,
+    looks: pl.looks,
+    garage: pl.garage,
+    carSt: pl.carSt,
+    safe: pl.safe,
     patron: pl.patron,
     ammo: pl.ammo,
     permis: pl.permis,
@@ -85,6 +96,10 @@ function applyProgress(pl, d) {
     cars: [...d.cars],
     homes: [...d.homes],
     look: d.look,
+    looks: [...d.looks],
+    garage: structuredClone(d.garage),
+    carSt: structuredClone(d.carSt),
+    safe: d.safe,
     patron: d.patron,
     drunk: freshDrunk(),
     ammo: structuredClone(d.ammo),

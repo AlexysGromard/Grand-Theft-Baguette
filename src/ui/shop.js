@@ -46,6 +46,13 @@ const SHOPDESC = {
     `Moquette épaisse, pas de plaque sur la porte. Ton compte aux Caïmans : ${fmt(player.fisc.offshore)} €. ${player.fisc.declared < 1 ? 'Déclaration « optimisée » en cours.' : ''}`,
   metro: 'Odeur de croissant tiède et de pneu chaud. Un accordéoniste attaque « Les Champs-Élysées ».',
   musee: 'Gardiens fatigués, alarmes approximatives. La Joconde est au premier.',
+  // chez soi (systems/homes.js)
+  lit: 'Draps propres, oreiller moelleux. Le monde peut bien attendre.',
+  frigo: 'La lumière du frigo éclaire trois trucs et un pot de moutarde.',
+  tele: 'La télécommande est dans le canapé. Comme toujours.',
+  armoire: 'Tes tenues, pliées (plus ou moins). Celles de la friperie arrivent ici.',
+  coffre: () =>
+    `Un coffre scellé au mur. Dedans : ${fmt(player.safe)} €. Mourir ne le vide pas, les flics ne le trouvent pas.`,
 };
 const shopEl = document.getElementById('shop'),
   stabs = document.getElementById('stabs'),
@@ -139,9 +146,11 @@ function priceText(it, owned) {
         ? '✔ Sur toi'
         : '✔ Possédé';
   }
+  if (it.gain) return '+' + fmt(it.gain) + ' €';
   if (it.price) return player.car ? '+' + fmt(resale(player.car)) + ' €' : '-';
   if (it.job && player.job) return 'en cours';
   if (it.job && !it.p) return it.job;
+  if (S.shop.home) return ''; // chez soi, rien ne se paie
   return it.p ? fmt(costOf(it, S.shop.kind).ttc) + ' €' : 'Gratuit';
 }
 /** Ligne de taxes sous un article (vide si rien n'est taxé). */
@@ -255,6 +264,8 @@ const shownState = () =>
     player.homes,
     player.look,
     player.permis,
+    player.looks,
+    player.safe,
     { ...player.fisc, t: 0 },
     player.drunk.alc > 0,
   ]);

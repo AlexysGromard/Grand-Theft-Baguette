@@ -36,10 +36,19 @@ import { spawnPickup, spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../systems/jobs.js';
 import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
-import { ARMY_AFTER, DISPATCH, HEAT_STARS, SEARCH_AFTER, UNITS, searchTime } from '../systems/wanted.js';
+import {
+  ARMY_AFTER,
+  DISPATCH,
+  HEAT_STARS,
+  SEARCH_AFTER,
+  UNITS,
+  callOffPursuit,
+  searchTime,
+} from '../systems/wanted.js';
 import { HOURS_PER_FRAME } from '../systems/daynight.js';
 import { updDangers } from '../systems/danger.js';
 import { bells, updCathedral } from '../systems/cathedral.js';
+import { updHomes } from '../systems/homes.js';
 import { declare, updTaxes } from './taxes.js';
 import { updAccounts, updMarket } from './finance.js';
 import { updEvents } from './events.js';
@@ -51,6 +60,9 @@ import { porteAt } from '../world/periph.js';
 import { bridgeAt } from '../world/seine.js';
 import { CELL, HALF_ROAD, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../world/layout.js';
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../world/places.js';
+import { beforeGarage } from '../world/homeSites.js';
+import { PLANS, locate } from '../world/homes.js';
+import { inCathedral } from '../world/notredame.js';
 import { updPigeons } from '../systems/pigeons.js';
 import { updBoats } from '../systems/boats.js';
 import { rememberParking, updRepair } from '../systems/repair.js';
@@ -117,7 +129,7 @@ function respawnWorld() {
                   ? [b.x1 + gapC, along(b.y0, b.y1), PI / 2]
                   : [b.x0 - gapC, along(b.y0, b.y1), -PI / 2];
         const model = lux[Math.floor(Rl() * lux.length)];
-        if (S.cars.some((c) => hyp(c.x - q[0], c.y - q[1]) < 80)) continue;
+        if (S.cars.some((c) => hyp(c.x - q[0], c.y - q[1]) < 80) || beforeGarage(q[0], q[1])) continue;
         S.cars.push(Object.assign(makeCar(model, q[0], q[1], q[2]), { parked: true }));
       }
     }
@@ -133,7 +145,7 @@ function respawnWorld() {
     const x = h ? al : RC(k) + off,
       y = h ? RC(k) + off : al,
       a = h ? (side > 0 ? 0 : PI) : side > 0 ? -PI / 2 : PI / 2;
-    if (insideSolid(x, y) || S.cars.some((c) => hyp(c.x - x, c.y - y) < 80)) continue;
+    if (insideSolid(x, y) || S.cars.some((c) => hyp(c.x - x, c.y - y) < 80) || beforeGarage(x, y)) continue;
     const c = makeCar(TRAFFIC[Math.floor(Rp() * TRAFFIC.length)], x, y, a);
     c.parked = true;
     S.cars.push(c);
@@ -400,7 +412,10 @@ function updZone(pl, dt) {
   const P = posOf(pl),
     spot = porteAt(P.x, P.y) || bridgeAt(P.x, P.y),
     rue = pedestrianAt(P.x, P.y),
+    home = locate(P.x, P.y),
     name =
+      (home && (home.part === 'garage' ? 'Parking -1' : PLANS[home.kind].label)) ||
+      (inCathedral(P.x, P.y) && 'Notre-Dame de Paris') ||
       landmarkAt(P.x, P.y) ||
       (rue && rue.name + ' (piétonne)') ||
       (spot ? spot.name : nearestBlock(P.x, P.y).name);
@@ -520,16 +535,6 @@ function respawn(pl) {
   callOffPursuit(pl);
   emit('respawn', pl);
 }
-/** La police qui poursuivait `pl` rentre au poste. */
-function callOffPursuit(pl) {
-  for (const c of S.cars) if (c.cop && c.target === pl) c.remove = true;
-  for (const p of S.peds)
-    if (
-      p.target === pl &&
-      (p.type === 'cop' || p.type === 'raid' || p.type === 'mil' || (p.type === 'crs' && p.van))
-    )
-      p.remove = true;
-}
 /** Minuteries personnelles : messages, secousses, délais entre deux plaintes. */
 /** serverDecides : en ligne, dans le navigateur, c'est le serveur qui fait réapparaître le joueur. */
 function updPersonal(pl, dt, serverDecides = false) {
@@ -598,6 +603,7 @@ function update(dt) {
   }
   population(dt);
   updCathedral(dt);
+  updHomes(dt);
   bells();
   updRepair(dt);
   cleanup();
