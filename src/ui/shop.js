@@ -10,9 +10,8 @@ import { act } from '../game/act.js';
 import { toast } from '../game/objectives.js';
 import { nextLevy } from '../game/taxes.js';
 import { isOnline, requestBuy } from '../net/client.js';
-import { weekday } from '../systems/daynight.js';
 import { tvaRate } from '../systems/fisc.js';
-import { costOf, isOwned, purchase, resale, shopItems } from '../systems/shops.js';
+import { closedWhy, costOf, isOwned, purchase, resale, shopItems } from '../systems/shops.js';
 import { KMH } from '../world/layout.js';
 import { openBank } from './bank.js';
 import { openMetro } from './bigmap.js';
@@ -59,10 +58,8 @@ const shopEl = document.getElementById('shop'),
   slist = document.getElementById('slist'),
   smsg = document.getElementById('smsg');
 function openShop(sh) {
-  if (S.event?.closed?.includes(sh.kind))
-    return toast(`${S.event.icon} « Fermé pour congés annuels, réouverture le 1er septembre. »`);
-  if (sh.kind === 'boulangerie' && weekday(S.day) === 0)
-    return toast('🥖 Fermé le lundi. Évidemment. Il y en a une autre à deux rues... fermée aussi ?');
+  const closed = closedWhy(sh.kind);
+  if (closed) return toast(closed);
   if (sh.kind === 'fripes' && S.event?.id === 'soldes' && !S.event.queued) {
     S.event.queued = true;
     toast('🏷️ Premier jour des soldes : une heure de file, des coudes et un pull à 70 %.');

@@ -13,6 +13,7 @@ import { SHOPS } from '../world/places.js';
 import { PLACES, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
 import { freeCurb } from './curb.js';
+import { weekday } from './daynight.js';
 import { cure, drink, stageOf } from './drunk.js';
 import { priceMult } from './events.js';
 import { malus, priceTTC, r2, tvaRate } from './fisc.js';
@@ -57,7 +58,7 @@ function wear(pl, k) {
   return 'Ça te va très bien.';
 }
 function scratch(pl) {
-  const w = drawScratch();
+  const w = drawScratch(rnd());
   if (!w) return 'Perdu ! Retente ta chance... ou pas.';
   pl.money += w;
   return w >= 500
@@ -1107,6 +1108,15 @@ function costOf(it, kind, ev = S.event) {
   return priceTTC(r2(it.p * m), rate, it.ownCar ? malus(MODELS[it.ownCar]) : 0);
 }
 
+/** Pourquoi la boutique `kind` est fermée en ce moment (texte), ou '' si elle est ouverte. */
+function closedWhy(kind) {
+  if (S.event?.closed?.includes(kind))
+    return `${S.event.icon} « Fermé pour congés annuels, réouverture le 1er septembre. »`;
+  if (kind === 'boulangerie' && weekday(S.day) === 0)
+    return '🥖 Fermé le lundi. Évidemment. Il y en a une autre à deux rues... fermée aussi ?';
+  return '';
+}
+
 /**
  * Achat de l'article `i` (place dans shopItems) de la boutique `sh` par le joueur `pl`. Renvoie
  * { ok, msg, say, leave } : msg est la réponse du vendeur (absente : formule de politesse), say un texte
@@ -1116,6 +1126,9 @@ function costOf(it, kind, ev = S.event) {
 function purchase(pl, sh, i, label) {
   const it = shopItems(pl, sh.kind)[i];
   if (!it || it.guide || (label !== undefined && label !== it.l)) return { ok: false };
+  // l'écran ne s'ouvre pas, mais en ligne le serveur ne le croit pas sur parole
+  const closed = closedWhy(sh.kind);
+  if (closed) return { ok: false, msg: closed };
   if (isOwned(it, pl))
     return {
       ok: false,
@@ -1163,4 +1176,4 @@ addActions({
   },
 });
 
-export { CONCESSION, ITEMS, costOf, isOwned, purchase, resale, shopItems };
+export { CONCESSION, ITEMS, closedWhy, costOf, isOwned, purchase, resale, shopItems };

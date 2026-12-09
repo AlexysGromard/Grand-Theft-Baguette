@@ -21,7 +21,7 @@ import { roadblock, spawnCopCar } from '../entities/police.js';
 import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnRingCar, updCar } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { spawnTraffic } from '../entities/traffic.js';
-import { flashed, obj, toast } from './objectives.js';
+import { flashed, obj, permisVoided, toast } from './objectives.js';
 import {
   popText,
   throwNade,
@@ -606,6 +606,7 @@ function update(dt) {
       updTaxes(pl, dt);
       updAccounts(pl, dt);
       updCliches(pl, dt);
+      permisVoided(pl, dt);
       if (pl.louvreT > 0) pl.louvreT -= dt;
     }
   }
