@@ -8,20 +8,20 @@ import { isLaw } from '../entities/peds.js';
 import { act } from '../game/act.js';
 import { isOnline, onlineName, remotes } from '../net/client.js';
 import { CONCESSION, costOf, isOwned, shopItems } from '../systems/shops.js';
-import { clockText } from '../systems/daynight.js';
+import { HOURS_PER_FRAME, clockText } from '../systems/daynight.js';
 import { LDDS_CAP, LIVRET_CAP } from '../systems/market.js';
 import { KMH, UNITS_PER_METER, WORLD } from '../world/layout.js';
 import { RADARS, radarAhead } from '../world/places.js';
 import { openMap } from './bigmap.js';
-import { MAPC, ROUTE_COLOR } from './minimap.js';
-import { gps, gpsHint } from '../game/gps.js';
+import { navMap } from './navmap.js';
+import { gps } from '../game/gps.js';
 
 const $ = (id) => document.getElementById(id);
 const root = $('phone'),
   screen = $('phscreen'),
   clock = $('phclock');
 
-const P = { open: false, app: null, sel: 0, tick: 0, msg: null, confirm: -1, shown: '' };
+const P = { auto: false, open: false, app: null, sel: 0, tick: 0, msg: null, confirm: -1, shown: '' };
 const COLS = 3; // icônes par rangée sur l'écran d'accueil
 // notifications reçues pendant la partie, pour l'appli Messages (la plus récente en premier)
 const inbox = [],
@@ -52,59 +52,99 @@ function note(box) {
 
 /* ---------- applis ---------- */
 
-/* Wazo : un plan qui suit le joueur, cap en haut et incliné comme un GPS, redessiné à chaque image (updPhone),
-   et sous le plan la vitesse et les alertes, rafraîchies quelques fois par seconde */
-const WZ = { cv: null, hint: null, info: null, rot: 0, r: 500 };
+/* Wazo : plan de GPS qui suit le joueur, cap en haut et incliné, redessiné à chaque image (updPhone). Par-dessus,
+   comme sur une appli de navigation : la consigne en haut, le compteur et la limite en bas à gauche, une alerte
+   radar ou police, et sous le plan l'heure d'arrivée. */
+const WZ = { cv: null, turn: null, speed: null, lim: null, alert: null, eta: null, rot: 0, r: 500 };
 const heading = () => (player.car ? player.car.a : player.a);
+const night = () => S.clock < 7 || S.clock >= 20;
+const ROUTE = ['#1a6fc4', '#3cb4ff']; // bord et coeur de l'itinéraire
+const AVG_SPEED = 45 / KMH; // vitesse moyenne supposée en ville, pour l'heure d'arrivée (unités par image)
 
 function renderWazo(box) {
   const map = el('div', 'ph-map');
   WZ.cv = el('canvas');
-  WZ.hint = el('div', 'ph-hint hidden');
-  map.append(WZ.cv, WZ.hint);
-  WZ.info = el('div', 'ph-body');
+  WZ.turn = el('div', 'wz-turn hidden');
+  WZ.alert = el('div', 'wz-alert hidden');
+  const corner = el('div', 'wz-corner');
+  WZ.speed = el('div', 'wz-speed');
+  WZ.lim = el('div', 'wz-lim hidden');
+  corner.append(WZ.speed, WZ.lim);
+  map.append(WZ.cv, WZ.turn, WZ.alert, corner);
+  WZ.eta = el('div', 'wz-eta');
   WZ.rot = -(heading() + PI / 2);
-  box.append(map, WZ.info);
+  box.append(map, WZ.eta);
   wazoInfo();
   drawWazo();
 }
 
+/** Police la plus proche (voiture ou agent), en unités, ou Infinity. */
+function nearestCop(me) {
+  let d = Infinity;
+  for (const c of S.cars) if (c.cop && !c.wreck) d = Math.min(d, hyp(c.x - me.x, c.y - me.y));
+  for (const p of S.peds) if (isLaw(p) && p.state !== 'dead') d = Math.min(d, hyp(p.x - me.x, p.y - me.y));
+  return d;
+}
+
+/** Textes de Wazo : compteur, limite, alerte, consigne et arrivée (quelques fois par seconde). */
 function wazoInfo() {
-  const box = WZ.info,
-    c = player.car,
-    me = posOf(player);
-  box.replaceChildren();
-  const ahead = c && radarAhead(c.x, c.y, c.a),
+  const c = player.car,
+    me = posOf(player),
+    ahead = c && radarAhead(c.x, c.y, c.a),
     lim = ahead && ahead.r.lim + (S.event?.radar || 0),
     kmh = c ? Math.round(Math.abs(c.fwd) * KMH) : 0;
-  const bar = el('div', 'ph-wbar'),
-    speed = el('div', 'ph-wspeed' + (lim && kmh > lim ? ' bad' : ''));
-  speed.append(el('b', '', c ? String(kmh) : '🚶'), el('small', '', c ? 'km/h' : 'à pied'));
-  bar.append(speed);
-  if (ahead) bar.append(el('div', 'ph-wlim', String(lim)));
-  const cops =
-    S.cars.filter((k) => k.cop && !k.wreck && hyp(k.x - me.x, k.y - me.y) < POLICE_NEAR).length +
-    S.peds.filter((p) => isLaw(p) && p.state !== 'dead' && hyp(p.x - me.x, p.y - me.y) < POLICE_NEAR).length;
-  const lines = el('div', 'ph-wlines');
-  if (ahead)
-    lines.append(el('div', 'ph-alert' + (kmh > lim ? ' bad' : ''), `📸 Radar dans ${meters(ahead.d)}`));
-  else {
-    const r = RADARS.reduce((p, q) => (hyp(p.x - me.x, p.y - me.y) < hyp(q.x - me.x, q.y - me.y) ? p : q));
-    lines.append(
-      el(
-        'div',
-        'ph-fine',
-        `📸 Radar ${r.y < WORLD / 2 ? 'périph nord' : 'périph sud'} : ${meters(hyp(r.x - me.x, r.y - me.y))}`,
-      ),
-    );
+  WZ.speed.replaceChildren(el('b', '', c ? String(kmh) : '🚶'), el('small', '', c ? 'km/h' : 'à pied'));
+  WZ.speed.classList.toggle('bad', !!lim && kmh > lim);
+  WZ.lim.classList.toggle('hidden', !lim);
+  if (lim) WZ.lim.textContent = lim;
+  // une alerte à la fois : le radar devant soi d'abord, sinon la police proche
+  const cop = nearestCop(me);
+  let alert = null;
+  if (ahead) alert = ['📷', 'Radar', meters(ahead.d), 'radar'];
+  else if (cop < POLICE_NEAR * 3) alert = ['👮', 'Police signalée', meters(cop), 'police'];
+  WZ.alert.classList.toggle('hidden', !alert);
+  if (alert) {
+    WZ.alert.className = 'wz-alert ' + alert[3];
+    WZ.alert.replaceChildren(el('span', 'wz-pin', alert[0]), el('b', '', alert[1]), el('span', '', alert[2]));
   }
-  lines.append(
-    el('div', 'ph-fine', cops ? `🚓 ${cops} policier${cops > 1 ? 's' : ''} à 100 m` : '🚓 Pas de police'),
-  );
-  if (player.wanted > 0) lines.append(el('div', 'ph-fine', `⭐ Recherché ${'★'.repeat(player.wanted)}`));
-  if (S.event?.radar) lines.append(el('div', 'ph-fine', `⚠️ ${S.event.name}`));
-  bar.append(lines);
-  box.append(bar);
+  // consigne et heure d'arrivée
+  const t = gps.route && gps.turn;
+  WZ.turn.classList.toggle('hidden', !t);
+  if (t) {
+    const arrow = t.dir === 'droite' ? '↱' : t.dir === 'gauche' ? '↰' : '🏁',
+      say = t.dir === 'droite' ? 'Tourne à droite' : t.dir === 'gauche' ? 'Tourne à gauche' : 'Arrivée';
+    WZ.turn.replaceChildren(el('span', 'wz-arrow', arrow), el('b', '', meters(t.dist)), el('span', '', say));
+  }
+  if (gps.route) {
+    const pts = [pp(), ...gps.route.road, gps.route.to];
+    let d = 0;
+    for (let i = 1; i < pts.length; i++) d += hyp(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    const hours = (d / AVG_SPEED) * HOURS_PER_FRAME;
+    WZ.eta.replaceChildren(
+      el('b', '', clockText(S.clock + hours)),
+      el('span', '', `${Math.max(1, Math.round(hours * 60))} min`),
+      el('span', '', meters(d)),
+    );
+  } else WZ.eta.replaceChildren(el('span', 'ph-fine', 'Où va-t-on ? Pose une destination sur la carte (G).'));
+  if (player.wanted > 0) WZ.eta.append(el('span', 'wz-stars', '★'.repeat(player.wanted)));
+}
+
+/** Épingle d'appli de navigation : une bulle ronde à pointe, l'emoji dedans, la pointe sur le lieu. */
+function pin(g, x, y, emoji, bg, dpr) {
+  const r = 12 * dpr,
+    cy = y - r - 6 * dpr;
+  g.fillStyle = bg;
+  g.strokeStyle = '#fff';
+  g.lineWidth = 2.5 * dpr;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.lineTo(x - r * 0.55, cy + r * 0.7);
+  g.arc(x, cy, r, PI * 0.75, PI * 0.25);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#000';
+  g.fillText(emoji, x, cy + dpr);
 }
 
 function drawWazo() {
@@ -121,13 +161,14 @@ function drawWazo() {
   const g = cv.getContext('2d'),
     P = pp(),
     car = player.car,
-    a = heading();
+    a = heading(),
+    dark = night();
   WZ.rot += angDiff(WZ.rot, -(a + PI / 2)) * 0.1;
   const range = car ? 380 + clamp(Math.abs(car.fwd) / 7, 0, 1) * 420 : 260; // dézoom avec la vitesse
   WZ.r += (range - WZ.r) * 0.05;
   const k = w / 2 / WZ.r,
     cx = w / 2,
-    cy = h * 0.7, // le joueur en bas du plan : on voit surtout ce qui arrive
+    cy = h * 0.72, // le joueur en bas du plan : on voit surtout ce qui arrive
     cos = Math.cos(WZ.rot),
     sin = Math.sin(WZ.rot);
   const at = (x, y) => {
@@ -135,62 +176,69 @@ function drawWazo() {
       dy = (y - P.y) * k;
     return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
   };
+  const seen = (x, y) => x > -30 && x < w + 30 && y > -30 && y < h + 30;
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = '#56664a';
+  g.fillStyle = dark ? '#1c2230' : '#efebe1';
   g.fillRect(0, 0, w, h);
   g.save();
   g.translate(cx, cy);
   g.rotate(WZ.rot);
   g.scale(k, k);
   g.translate(-P.x, -P.y);
-  g.drawImage(MAPC, 0, 0, WORLD, WORLD);
+  g.drawImage(navMap(dark), 0, 0, WORLD, WORLD);
   if (gps.route) {
     const pts = [P, ...gps.route.road, gps.route.to];
     g.lineJoin = g.lineCap = 'round';
-    for (const [lw, col] of [
-      [11, 'rgba(0,0,0,.5)'],
-      [7, ROUTE_COLOR[gps.route.kind]],
-    ]) {
+    ROUTE.forEach((col, i) => {
       g.strokeStyle = col;
-      g.lineWidth = (lw * dpr) / k;
+      g.lineWidth = ((i ? 7 : 11) * dpr) / k;
       g.beginPath();
-      pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+      pts.forEach((p, n) => (n ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
       g.stroke();
-    }
+    });
   }
   g.restore();
-  // radars, police et autres joueurs, toujours droits
+  // autres joueurs, puis épingles radar et police, toujours droites
+  for (const r of remotes.values())
+    if (r.view) {
+      const [x, y] = at(r.view.x, r.view.y);
+      g.fillStyle = r.color;
+      g.strokeStyle = '#fff';
+      g.lineWidth = 2 * dpr;
+      g.beginPath();
+      g.arc(x, y, 6 * dpr, 0, TAU);
+      g.fill();
+      g.stroke();
+    }
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = `${14 * dpr}px system-ui`;
-  for (const r of RADARS) g.fillText('📸', ...at(r.x, r.y));
-  const dot = (x, y, col, rad) => {
-    g.fillStyle = col;
-    g.beginPath();
-    g.arc(x, y, rad * dpr, 0, TAU);
-    g.fill();
-  };
-  const blink = Math.floor(S.time / 8) % 2 ? '#3d7bff' : '#ff3b3b';
-  for (const c of S.cars) if (c.cop && !c.wreck) dot(...at(c.x, c.y), blink, 4);
-  for (const r of remotes.values()) if (r.view) dot(...at(r.view.x, r.view.y), r.color, 5);
-  // le joueur : une flèche bleue dans un rond blanc, comme sur les GPS
-  dot(cx, cy, '#fff', 11);
+  g.font = `${13 * dpr}px system-ui`;
+  for (const r of RADARS) {
+    const [x, y] = at(r.x, r.y);
+    if (seen(x, y)) pin(g, x, y, '📷', '#ff9f1c', dpr);
+  }
+  for (const c of S.cars)
+    if (c.cop && !c.wreck) {
+      const [x, y] = at(c.x, c.y);
+      if (seen(x, y)) pin(g, x, y, '👮', '#3d8bff', dpr);
+    }
+  // le joueur : une flèche bleue cerclée de blanc
   g.save();
   g.translate(cx, cy);
   g.rotate(a + WZ.rot + PI / 2);
   g.fillStyle = '#1e6bff';
+  g.strokeStyle = '#fff';
+  g.lineWidth = 3 * dpr;
+  g.lineJoin = 'round';
   g.beginPath();
-  g.moveTo(0, -8 * dpr);
-  g.lineTo(6 * dpr, 6 * dpr);
-  g.lineTo(0, 3 * dpr);
-  g.lineTo(-6 * dpr, 6 * dpr);
+  g.moveTo(0, -12 * dpr);
+  g.lineTo(9 * dpr, 9 * dpr);
+  g.lineTo(0, 4 * dpr);
+  g.lineTo(-9 * dpr, 9 * dpr);
   g.closePath();
+  g.stroke();
   g.fill();
   g.restore();
-  // prochaine consigne du GPS, en bandeau
-  const txt = gps.turn && gps.route ? gpsHint() : '';
-  WZ.hint.classList.toggle('hidden', !txt);
-  if (txt && WZ.hint.textContent !== txt) WZ.hint.textContent = txt;
 }
 
 function renderMessages(box) {
@@ -310,8 +358,9 @@ const APPS = [
   { id: 'messages', name: 'Messages', icon: '💬', bg: '#2fb350', render: renderMessages, live: true },
   { id: 'plans', name: 'Plans', icon: '🗺️', bg: '#e9e4d8', run: () => (closePhone(), openMap()) },
   { id: 'joueurs', name: 'Joueurs', icon: '👥', bg: '#5a55d6', render: renderPlayers, live: true },
-  { id: 'banque', name: 'Banque', icon: '🏦', bg: '#000091', render: renderBank },
-  { id: 'auto', name: 'Concession', icon: '🏎️', bg: '#1b1b1b', render: renderCars },
+  // mouse : appli qui se manipule à la souris (champs, boutons) ; les autres laissent la souris au jeu
+  { id: 'banque', name: 'Banque', icon: '🏦', bg: '#000091', render: renderBank, mouse: true },
+  { id: 'auto', name: 'Concession', icon: '🏎️', bg: '#1b1b1b', render: renderCars, mouse: true },
 ];
 
 /* ---------- écran ---------- */
@@ -362,9 +411,27 @@ function openPhone() {
 }
 function closePhone() {
   P.open = false;
+  P.auto = false;
   root.classList.add('hidden');
 }
 const phoneOpen = () => P.open;
+/** Le téléphone a besoin du pointeur (Banque, Concession) : la souris ne pilote plus la caméra. */
+const phoneNeedsMouse = () => P.open && !!P.app?.mouse;
+/** Clic dans la ville pendant une appli à la souris : retour à l'accueil, la souris revient au jeu. */
+function phoneHome() {
+  if (P.app) goHome();
+}
+// mode voiture : en montant en voiture, le téléphone se pose sur Wazo ; il se range en descendant s'il
+// s'était ouvert tout seul (le joueur qui l'a fermé en route ne le revoit qu'à la voiture suivante)
+on('vehicleChange', (pl) => {
+  if (pl !== player) return;
+  if (player.car) {
+    if (P.open) return;
+    P.app = APPS[0];
+    openPhone();
+    P.auto = P.open;
+  } else if (P.auto) closePhone();
+});
 /**
  * Touche du clavier, téléphone sorti. Accueil : les flèches choisissent l'appli, Entrée l'ouvre, Retour
  * arrière range le téléphone. Dans une appli : haut et bas font défiler, gauche ou Retour arrière reviennent
@@ -415,4 +482,4 @@ on('personal', () => {
   )
     render();
 });
-export { closePhone, openPhone, phoneKey, phoneOpen, updPhone };
+export { closePhone, openPhone, phoneHome, phoneKey, phoneNeedsMouse, phoneOpen, updPhone };

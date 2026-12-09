@@ -22,7 +22,7 @@ import { bankOpen, closeBank } from './ui/bank.js';
 import { closeGuide, guideOpen } from './ui/guide.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
-import { closePhone, openPhone, phoneKey, phoneOpen } from './ui/phone.js';
+import { closePhone, openPhone, phoneHome, phoneKey, phoneNeedsMouse, phoneOpen } from './ui/phone.js';
 import { togglePerfOverlay } from './render/quality.js';
 import { jumpBoat } from './systems/boats.js';
 import { isOnline, requestCar } from './net/client.js';
@@ -93,7 +93,7 @@ addEventListener('keydown', (e) => {
     }
     if (phoneKey(e.code)) {
       e.preventDefault();
-      if (!phoneOpen()) relockAfter(e);
+      relockAfter(e); // sorti d'une appli à la souris : la caméra reprend la souris
       return;
     }
   }
@@ -171,9 +171,10 @@ cv.addEventListener('mousedown', (e) => {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
   }
-  // téléphone sorti : un clic dans la ville le range et rend la souris au jeu
-  if (phoneOpen()) {
-    closePhone();
+  // appli du téléphone à la souris (Banque, Concession) : un clic dans la ville revient à l'accueil du
+  // téléphone et rend la souris au jeu. Sinon le téléphone reste ouvert et le clic sert au jeu.
+  if (phoneNeedsMouse()) {
+    phoneHome();
     if (wantLock()) requestLock();
     return;
   }
@@ -195,7 +196,7 @@ addEventListener('mouseup', (e) => {
 /* ---------- capture de la souris (vue 3e personne) ---------- */
 /** La souris doit être capturée : vue 3e personne en jeu, sans menu ni carte ouverts. */
 function wantLock() {
-  return isThirdPerson() && !S.paused && !S.shop && !S.mapOpen && !phoneOpen();
+  return isThirdPerson() && !S.paused && !S.shop && !S.mapOpen && !phoneNeedsMouse();
 }
 /**
  * Recapture la souris après la fermeture d'un menu, sauf si on l'a fermé avec Échap : Échap est la touche
@@ -213,7 +214,9 @@ function syncPointer() {
 onUnexpectedUnlock(() => {
   view.aiming = false;
   mouse.down = false;
-  if (S.running && !S.over && !S.paused && !S.shop && !S.mapOpen && !phoneOpen()) setPaused(true);
+  // téléphone sorti : Échap le range (le navigateur garde la touche pour lui quand la souris est capturée)
+  if (phoneOpen()) return closePhone();
+  if (S.running && !S.over && !S.paused && !S.shop && !S.mapOpen) setPaused(true);
 });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener(
