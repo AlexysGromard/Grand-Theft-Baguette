@@ -8,7 +8,7 @@ import { MODELS, makeCar } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { passTime } from '../game/metro.js';
 import { obj } from '../game/objectives.js';
-import { curbSpot } from '../world/places.js';
+import { SHOPS, curbSpot } from '../world/places.js';
 import { cure, drink, stageOf } from './drunk.js';
 import { priceMult } from './events.js';
 import { malus, priceTTC, r2, tvaRate } from './fisc.js';
@@ -983,7 +983,21 @@ function purchase(pl, sh, i, label) {
   return { ok: true, msg: typeof r === 'string' ? r : undefined, say: it.say, leave: !!it.leave };
 }
 
+// achat d'une voiture depuis l'appli du téléphone : seulement une voiture neuve, livrée devant la concession
+const CONCESSION = SHOPS.find((s) => s.kind === 'concession');
+function phoneCar(pl, { i, l }) {
+  if (pl.over || !shopItems(pl, 'concession')[i]?.ownCar) return { ok: false };
+  const r = purchase(pl, CONCESSION, i, l);
+  if (r.ok) r.msg = "Elle t'attend garée devant la concession, à Neuilly. Les clés sont sous le tapis.";
+  return r;
+}
+
 addActions({
+  phoneCar: {
+    ok: (a) =>
+      !!a && Number.isInteger(a.i) && a.i >= 0 && a.i < 1000 && typeof a.l === 'string' && a.l.length <= 80,
+    run: phoneCar,
+  },
   // secret : au tabac, la monnaie tombée derrière le comptoir (aucun indice en jeu), ~12 pièces par seconde au plus
   tip: {
     run: (pl) => {
@@ -995,4 +1009,4 @@ addActions({
   },
 });
 
-export { ITEMS, costOf, isOwned, purchase, resale, shopItems, tune };
+export { CONCESSION, ITEMS, costOf, isOwned, purchase, resale, shopItems, tune };

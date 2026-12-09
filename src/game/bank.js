@@ -172,11 +172,14 @@ const OPS = {
   repay: [(a) => index(a.i, 1000) && amount(a.amount) && num(a.rate), repay],
 };
 
+/** Opération permise depuis l'appli du téléphone : un virement entre comptes. Le liquide passe au guichet. */
+const remoteOk = (a) => a.op === 'move' && a.from !== 'money' && a.to !== 'money';
+
 addActions({
   bank: {
     ok: (a) => !!a && typeof a === 'object' && Object.hasOwn(OPS, a.op) && OPS[a.op][0](a),
-    // au guichet seulement : le serveur ne croit pas l'écran ouvert sur parole
+    // au guichet, ou un virement depuis le téléphone : le serveur ne croit pas l'écran ouvert sur parole
     run: (pl, a) =>
-      nearDoor(pl)?.kind === 'banque' ? OPS[a.op][1](pl, a) : lose('Approche-toi du guichet.'),
+      nearDoor(pl)?.kind === 'banque' || remoteOk(a) ? OPS[a.op][1](pl, a) : lose('Approche-toi du guichet.'),
   },
 });

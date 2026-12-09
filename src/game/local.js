@@ -25,8 +25,9 @@ import { updPersonal, updZone } from './update.js';
 /** Remplit player.cmd une fois par image, avant la simulation. */
 function readInput() {
   const c = player.cmd,
-    fwd = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),
-    strafe = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
+    // les flèches sont au téléphone : on se déplace seulement avec ZQSD (WASD en QWERTY)
+    fwd = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0),
+    strafe = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0);
   c.fwd = fwd;
   c.strafe = strafe;
   c.fire = mouse.down;

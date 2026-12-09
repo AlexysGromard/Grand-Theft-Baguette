@@ -22,6 +22,7 @@ import { bankOpen, closeBank } from './ui/bank.js';
 import { closeGuide, guideOpen } from './ui/guide.js';
 import { clickWheel, closeWheel, openWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
 import { closeMap, mapClick, openMap } from './ui/bigmap.js';
+import { closePhone, openPhone, phoneKey, phoneOpen } from './ui/phone.js';
 import { togglePerfOverlay } from './render/quality.js';
 import { jumpBoat } from './systems/boats.js';
 import { isOnline, requestCar } from './net/client.js';
@@ -82,6 +83,20 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Tab') e.preventDefault();
     return;
   }
+  // téléphone sorti : les flèches, Entrée, Retour arrière et Échap sont à lui ; le reste continue de piloter
+  // (on peut conduire en regardant Wazo)
+  if (phoneOpen()) {
+    if (e.code === 'Escape') {
+      closePhone();
+      relockAfter(e);
+      return;
+    }
+    if (phoneKey(e.code)) {
+      e.preventDefault();
+      if (!phoneOpen()) relockAfter(e);
+      return;
+    }
+  }
   K[e.code] = true;
   const k = e.key.toLowerCase();
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code))
@@ -100,7 +115,11 @@ addEventListener('keydown', (e) => {
     const said = jumpBoat();
     if (said) toast(said);
   }
-  if (e.code === 'KeyG') openMap();
+  if (e.code === 'KeyG') {
+    closePhone();
+    openMap();
+  }
+  if (e.code === 'ArrowUp' && S.running && !S.over) openPhone();
   if (e.code === 'Tab' && S.running && !S.over) openWheel('weapon');
   if (e.code === 'KeyV' && S.running) {
     cycleView();
@@ -152,6 +171,12 @@ cv.addEventListener('mousedown', (e) => {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
   }
+  // téléphone sorti : un clic dans la ville le range et rend la souris au jeu
+  if (phoneOpen()) {
+    closePhone();
+    if (wantLock()) requestLock();
+    return;
+  }
   if (S.mapOpen) {
     mapClick(e.button);
     if (!S.mapOpen) relockAfter(e); // trajet en métro : on repart directement
@@ -170,7 +195,7 @@ addEventListener('mouseup', (e) => {
 /* ---------- capture de la souris (vue 3e personne) ---------- */
 /** La souris doit être capturée : vue 3e personne en jeu, sans menu ni carte ouverts. */
 function wantLock() {
-  return isThirdPerson() && !S.paused && !S.shop && !S.mapOpen;
+  return isThirdPerson() && !S.paused && !S.shop && !S.mapOpen && !phoneOpen();
 }
 /**
  * Recapture la souris après la fermeture d'un menu, sauf si on l'a fermé avec Échap : Échap est la touche
@@ -188,7 +213,7 @@ function syncPointer() {
 onUnexpectedUnlock(() => {
   view.aiming = false;
   mouse.down = false;
-  if (S.running && !S.over && !S.paused && !S.shop && !S.mapOpen) setPaused(true);
+  if (S.running && !S.over && !S.paused && !S.shop && !S.mapOpen && !phoneOpen()) setPaused(true);
 });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener(

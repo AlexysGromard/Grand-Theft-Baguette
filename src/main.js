@@ -11,6 +11,7 @@ import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
 import { updMarket } from './game/finance.js';
 import { updBank } from './ui/bank.js';
+import { updPhone } from './ui/phone.js';
 import { applyQualitySetting, qualityTick, stats } from './render/quality.js';
 import { settings } from './core/settings.js';
 import { isOnline, sendState, updRemotes } from './net/client.js';
@@ -53,6 +54,7 @@ function frame(now) {
       updLocal(dt * scale);
     } else if (S.running && S.shop && !S.paused) updMarket(dt); // la Bourse cote même boutique ouverte
     updBank();
+    updPhone();
     stats.updNow = performance.now() - t0;
     // en ligne, les autres continuent de bouger même quand notre jeu est en pause
     sendState(now);

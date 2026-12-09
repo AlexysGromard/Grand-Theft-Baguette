@@ -908,3 +908,233 @@ button.danger:hover {
 .bank .bo.down {
   color: #ff6b6b;
 }
+
+/* ---------- téléphone (touche N) ---------- */
+/* en bas à droite, par-dessus le compteur (Wazo donne la vitesse) ; le reste de l'écran laisse passer les clics */
+#phone {
+  position: fixed;
+  right: 24px;
+  bottom: 18px;
+  z-index: 4;
+  pointer-events: none;
+}
+.ph-frame {
+  pointer-events: auto;
+  width: 290px;
+  height: min(560px, 72vh);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(170deg, #1d2a5c 0%, #0f1530 55%, #3a1420 100%);
+  border: 10px solid #0b0c10;
+  border-radius: 44px;
+  box-shadow:
+    0 0 0 2px #3a3d48,
+    0 30px 70px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  animation: ph-up 0.18s ease-out;
+}
+@keyframes ph-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+.ph-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ph-island {
+  width: 78px;
+  height: 22px;
+  border-radius: 12px;
+  background: #000;
+}
+#phscreen {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 14px 12px;
+}
+.ph-foot {
+  padding: 6px 0 10px;
+  text-align: center;
+  font-size: 10px;
+  color: #9aa0b3;
+}
+.ph-apps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px 8px;
+  padding-top: 18px;
+}
+.ph-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  color: #fff;
+  padding: 0;
+}
+.ph-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  font-size: 30px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: transform 0.1s;
+}
+.ph-app:hover .ph-icon,
+.ph-app.sel .ph-icon {
+  transform: scale(1.08);
+}
+.ph-app.sel .ph-icon {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.ph-label {
+  font-size: 12px;
+}
+.ph-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+.ph-back {
+  background: none;
+  border: 0;
+  color: #6fb3ff;
+  font-size: 26px;
+  line-height: 1;
+  padding: 0 6px 2px 0;
+}
+.ph-title {
+  font-weight: 700;
+  font-size: 16px;
+}
+.ph-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ph-speed {
+  font:
+    64px/1 Anton,
+    system-ui,
+    sans-serif;
+  text-align: center;
+  margin-top: 6px;
+}
+.ph-sub {
+  text-align: center;
+  color: #b7bccb;
+  font-size: 12px;
+}
+.ph-row,
+.ph-item,
+.ph-car,
+.ph-bubble {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 9px 11px;
+  font-size: 13px;
+}
+.ph-alert {
+  background: #e0a800;
+  color: #111;
+  border-radius: 12px;
+  padding: 10px 11px;
+  font-weight: 800;
+  text-align: center;
+}
+.ph-alert.bad {
+  background: #ef4135;
+  color: #fff;
+}
+.ph-item,
+.ph-car {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ph-name {
+  flex: 1;
+  font-weight: 600;
+}
+.ph-val {
+  color: #cfd4e2;
+  font-variant-numeric: tabular-nums;
+}
+.ph-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.ph-carinfo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ph-fine {
+  color: #9aa0b3;
+  font-size: 11px;
+  margin: 0;
+}
+.ph-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ph-time {
+  color: #9aa0b3;
+  font-size: 10px;
+}
+.ph-input {
+  font: inherit;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #444a5c;
+  background: #0d0f16;
+  color: #fff;
+}
+.ph-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ph-btn {
+  background: #2d3350;
+  border: 0;
+  color: #fff;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ph-btn:hover {
+  background: #3d4570;
+}
+.ph-btn.ok {
+  background: #2fb350;
+}
+.ph-note {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.ph-note.win {
+  background: rgba(47, 179, 80, 0.3);
+}
+.ph-note.lose {
+  background: rgba(239, 65, 53, 0.3);
+}

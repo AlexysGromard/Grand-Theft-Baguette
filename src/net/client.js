@@ -104,6 +104,7 @@ function addRemote(p, id, cb) {
 
 let sdk = null; // client Colyseus, chargé à la demande : le solo n'a pas à le télécharger
 let myName = '';
+const onlineName = () => myName;
 let onlineMode = false; // partie en ligne choisie, même pendant une reconnexion
 let leaving = false;
 let rejoining = false; // une seule boucle de retour à la fois : jamais deux sessions pour un onglet
@@ -447,6 +448,7 @@ export {
   joinOnline,
   killFeed,
   nearRemoteDriver,
+  onlineName,
   remoteBodies,
   remoteCars,
   remotes,
