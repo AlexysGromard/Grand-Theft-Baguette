@@ -7,7 +7,7 @@ import { toast } from '../game/objectives.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
 import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
-import { readAnswer } from './protocol.js';
+import { readAnswer, readChat } from './protocol.js';
 
 // couleurs de maillot des autres joueurs (le joueur local garde sa marinière)
 const PALETTE = [
@@ -168,6 +168,15 @@ async function connect(token) {
     pending.delete(m.id);
     resolve(readAnswer(m.r));
   });
+  // message privé d'un autre joueur, et accusé de réception des nôtres (ok : false si refusé ou parti)
+  r.onMessage('pm', (m) => {
+    const text = readChat(m?.text);
+    if (!text || typeof m.id !== 'string' || typeof m.from !== 'string' || m.from.length > 40) return;
+    emit('pm', { id: m.id, from: m.from, text });
+  });
+  r.onMessage('pmr', (m) => {
+    if (m && typeof m.to === 'string') emit('pmSent', { to: m.to, ok: m.ok === true });
+  });
   // le serveur a refusé notre position (trop loin, dans un mur) : on reprend la sienne
   r.onMessage('pos', (m) => {
     if (!m || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
@@ -318,6 +327,14 @@ function requestCar() {
  * Achat de l'article `i` (avec son libellé `l`) de la boutique ouverte : le serveur vérifie qu'on est à sa
  * porte, que l'article est bien celui-là et qu'on peut payer.
  */
+/** Envoie un message privé au joueur `to` (son identifiant de session). Renvoie le texte envoyé, ou null. */
+function sendPm(to, text) {
+  const t = readChat(text);
+  if (!t || !room?.connection.isOpen || !remotes.has(to)) return null;
+  room.send('pm', { to, text: t });
+  return t;
+}
+
 function requestBuy(i, l) {
   if (room?.connection.isOpen && Number.isInteger(i)) room.send('buy', { i, l });
 }
@@ -455,6 +472,7 @@ export {
   requestAction,
   requestBuy,
   requestCar,
+  sendPm,
   sendState,
   updRemotes,
 };

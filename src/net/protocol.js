@@ -90,7 +90,19 @@ const readArg = (v) => readPlain(v, 2, 80, 16);
 /** Réponse du serveur à une action. */
 const readAnswer = (v) => readPlain(v, 4, 600, 64);
 
+const CHAT_MAX = 140;
+// caractères de contrôle et d'inversion de sens d'écriture : ils servent à maquiller un message
+// eslint-disable-next-line no-control-regex
+const CHAT_BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g;
+/** Texte d'un message entre joueurs, ou null s'il est vide ou trop long. */
+function readChat(v) {
+  if (typeof v !== 'string' || v.length > CHAT_MAX * 4) return null;
+  const s = v.replace(CHAT_BAD, ' ').replace(/\s+/g, ' ').trim();
+  return s && Array.from(s).length <= CHAT_MAX ? s : null;
+}
+
 export {
+  CHAT_MAX,
   INTERP_DELAY,
   MAX_PLAYERS,
   ROOM,
@@ -98,6 +110,7 @@ export {
   playerName,
   readAnswer,
   readArg,
+  readChat,
   sanitizeState,
   uniqueName,
 };

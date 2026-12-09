@@ -6,7 +6,9 @@ import { S, player, posOf, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp, fmt, hyp } from '../core/utils.js';
 import { isLaw } from '../entities/peds.js';
 import { act } from '../game/act.js';
-import { isOnline, onlineName, remotes } from '../net/client.js';
+import { isOnline, onlineName, remotes, sendPm } from '../net/client.js';
+import { CHAT_MAX } from '../net/protocol.js';
+import { toast } from '../game/objectives.js';
 import { CONCESSION, costOf, isOwned, shopItems } from '../systems/shops.js';
 import { HOURS_PER_FRAME, clockText } from '../systems/daynight.js';
 import { LDDS_CAP, LIVRET_CAP } from '../systems/market.js';
@@ -35,6 +37,7 @@ const P = {
   msg: null,
   confirm: -1,
   shown: '',
+  thread: null, // pseudo du joueur dont la conversation est ouverte dans Messages
 };
 const COLS = 3; // icônes par rangée sur l'écran d'accueil
 // notifications reçues pendant la partie, pour l'appli Messages (la plus récente en premier)
@@ -293,17 +296,114 @@ function drawWazo() {
   g.restore();
 }
 
+/* Messages : les conversations avec les autres joueurs (rangées par pseudo, qui reste unique dans la partie et
+   survit à une reconnexion), puis les notifications du jeu. */
+const chats = new Map(); // pseudo -> { msgs: [{ me, text, at, wait, fail }], unread }
+const chatOf = (name) => {
+  if (!chats.has(name)) chats.set(name, { msgs: [], unread: 0 });
+  return chats.get(name);
+};
+const remoteNamed = (name) => [...remotes].find(([, r]) => r.name === name)?.[0];
+const unread = () => [...chats.values()].reduce((n, c) => n + c.unread, 0);
+const chatInput = el('input', 'ph-input');
+chatInput.type = 'text';
+chatInput.maxLength = CHAT_MAX;
+chatInput.placeholder = 'Message';
+chatInput.autocomplete = 'off';
+chatInput.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.code === 'Escape') {
+    e.preventDefault();
+    phoneBack();
+  } else if (e.code === 'Enter') {
+    e.preventDefault();
+    const id = remoteNamed(P.thread),
+      text = id && sendPm(id, chatInput.value);
+    if (!text) return;
+    chatOf(P.thread).msgs.push({ me: true, text, at: clockText(S.clock), wait: true });
+    chatInput.value = '';
+    render();
+  }
+});
+
+function openThread(name) {
+  P.app = APPS.find((a) => a.id === 'messages');
+  P.thread = name;
+  chatOf(name).unread = 0;
+  render();
+}
+function renderThread(box) {
+  const c = chatOf(P.thread);
+  c.unread = 0;
+  const list = el('div', 'ph-chat');
+  if (!c.msgs.length) list.append(el('p', 'ph-fine', `Dis bonjour à ${P.thread}.`));
+  for (const m of c.msgs) {
+    const b = el('div', 'ph-msg' + (m.me ? ' me' : '') + (m.fail ? ' fail' : ''));
+    b.append(el('span', '', m.text), el('span', 'ph-time', m.fail ? 'Non distribué' : m.at));
+    list.append(b);
+  }
+  box.append(list);
+  if (remoteNamed(P.thread)) {
+    box.append(chatInput);
+    chatInput.focus({ preventScroll: true });
+  } else box.append(el('p', 'ph-fine', `${P.thread} n'est plus en ligne.`));
+  list.lastElementChild?.scrollIntoView({ block: 'nearest' });
+}
 function renderMessages(box) {
+  if (P.thread) return renderThread(box);
+  if (isOnline()) {
+    const names = new Set([...remotes.values()].map((r) => r.name));
+    for (const n of chats.keys()) names.add(n);
+    const last = (n) => chats.get(n)?.msgs.length || 0;
+    const sorted = [...names].sort(
+      (a, b) => (chats.get(b)?.unread || 0) - (chats.get(a)?.unread || 0) || last(b) - last(a),
+    );
+    if (!sorted.length) box.append(el('p', 'ph-fine', "Personne d'autre en ligne pour l'instant."));
+    for (const n of sorted) {
+      const c = chats.get(n),
+        m = c?.msgs.at(-1),
+        row = el('div', 'ph-item ph-conv' + (remoteNamed(n) ? '' : ' off')),
+        info = el('div', 'ph-carinfo');
+      info.append(
+        el('span', 'ph-name', n),
+        el('span', 'ph-fine', m ? (m.me ? 'Toi : ' : '') + m.text : 'Nouveau message'),
+      );
+      row.append(info);
+      if (c?.unread) row.append(el('span', 'ph-badge', String(c.unread)));
+      pick(box, row, { enter: () => openThread(n) });
+    }
+  }
   if (!inbox.length) {
-    box.append(el('p', 'ph-fine', "Aucun message. Même ta mère ne t'écrit plus."));
+    if (!isOnline()) box.append(el('p', 'ph-fine', "Aucun message. Même ta mère ne t'écrit plus."));
     return;
   }
+  box.append(el('div', 'ph-sub', 'Notifications'));
   for (const m of inbox) {
     const b = el('div', 'ph-bubble');
     b.append(el('span', 'ph-time', m.at), el('span', '', m.s));
     box.append(b);
   }
 }
+on('pm', ({ from, text }) => {
+  const c = chatOf(from),
+    reading = P.open && P.thread === from;
+  c.msgs.push({ me: false, text, at: clockText(S.clock) });
+  if (c.msgs.length > 60) c.msgs.shift();
+  if (!reading) {
+    c.unread++;
+    toast(`💬 ${from} : ${text}`);
+    seen.add(player.toasts.at(-1)); // déjà dans la conversation : pas en double dans les notifications
+  }
+  if (P.open && (P.app?.id === 'messages' || !P.app)) render();
+});
+on('pmSent', ({ to, ok }) => {
+  const name = remotes.get(to)?.name,
+    m = name && chats.get(name)?.msgs.find((x) => x.wait);
+  if (!m) return;
+  m.wait = false;
+  m.fail = !ok;
+  if (P.open && P.thread === name && !ok) render();
+});
 
 function renderPlayers(box) {
   if (!isOnline()) {
@@ -324,8 +424,9 @@ function renderPlayers(box) {
       dot,
       el('span', 'ph-name', r.name),
       el('span', 'ph-val', r.view ? meters(hyp(r.view.x - me.x, r.view.y - me.y)) : '...'),
+      el('span', 'ph-val', '💬'),
     );
-    box.append(row);
+    pick(box, row, { enter: () => openThread(r.name) });
   }
 }
 
@@ -424,6 +525,8 @@ function renderHome() {
     const b = el('div', 'ph-app' + (i === P.sel ? ' sel' : ''));
     const ic = el('span', 'ph-icon', a.icon);
     ic.style.background = a.bg;
+    const n = a.id === 'messages' ? unread() : 0;
+    if (n) ic.append(el('span', 'ph-badge', String(n)));
     b.append(ic, el('span', 'ph-label', a.name));
     grid.append(b);
   });
@@ -437,7 +540,8 @@ function render() {
   screen.className = a?.id === 'wazo' ? 'full' : '';
   if (!a) return renderHome();
   const box = el('div', 'ph-body');
-  if (a.id !== 'wazo') screen.append(el('div', 'ph-title', `${a.icon} ${a.name}`));
+  if (a.id !== 'wazo')
+    screen.append(el('div', 'ph-title', P.thread ? `💬 ${P.thread}` : `${a.icon} ${a.name}`));
   screen.append(box);
   a.render(box);
   screen.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
@@ -445,6 +549,7 @@ function render() {
 function openApp(a) {
   if (a.run) return a.run();
   P.app = a;
+  P.thread = null;
   P.msg = null;
   P.confirm = -1;
   P.row = 0;
@@ -452,6 +557,7 @@ function openApp(a) {
 }
 function goHome() {
   P.app = null;
+  P.thread = null;
   render();
 }
 
@@ -465,6 +571,7 @@ function openPhone() {
   render();
 }
 function closePhone() {
+  chatInput.blur();
   P.open = false;
   P.auto = false;
   root.classList.add('hidden');
@@ -479,7 +586,11 @@ function phoneBack() {
   const now = performance.now();
   if (now - backAt < 250) return;
   backAt = now;
-  if (P.app) goHome();
+  if (P.thread) {
+    chatInput.blur();
+    P.thread = null;
+    render();
+  } else if (P.app) goHome();
   else closePhone();
 }
 // mode voiture : en montant en voiture, le téléphone se pose sur Wazo ; il se range en descendant s'il
@@ -489,6 +600,7 @@ on('vehicleChange', (pl) => {
   if (player.car) {
     if (P.open) return;
     P.app = APPS[0];
+    P.thread = null;
     openPhone();
     P.auto = P.open;
   } else if (P.auto) closePhone();
@@ -522,8 +634,11 @@ function phoneKey(code) {
     } else screen.scrollTop += d * 60;
   } else if (code === 'ArrowLeft') row?.left?.();
   else if (code === 'ArrowRight') row?.right?.();
-  else if (code === 'Enter') row?.enter?.();
-  else return false;
+  else if (code === 'Enter') {
+    if (P.thread)
+      render(); // la saisie a perdu la main (clic) : on la lui rend
+    else row?.enter?.();
+  } else return false;
   return true;
 }
 
@@ -542,7 +657,7 @@ function updPhone() {
   if (++P.tick % 12) return;
   clock.textContent = clockText(S.clock);
   if (wazo) wazoInfo();
-  else if (P.app?.live) render();
+  else if (P.app?.live && !P.thread) render();
 }
 // argent changé (achat, virement, ou instantané du serveur) : la banque ouverte suit
 on('personal', () => {

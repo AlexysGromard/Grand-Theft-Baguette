@@ -4,7 +4,15 @@ import { CloseCode, Room, ServerError } from '@colyseus/core';
 import { ALLOWED } from './guard.js';
 import { originAllowed } from './origin.js';
 import { schema, t } from '@colyseus/schema';
-import { MAX_PLAYERS, ROOM, playerName, readArg, sanitizeState, uniqueName } from '../src/net/protocol.js';
+import {
+  MAX_PLAYERS,
+  ROOM,
+  playerName,
+  readArg,
+  readChat,
+  sanitizeState,
+  uniqueName,
+} from '../src/net/protocol.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   action,
@@ -114,6 +122,20 @@ class ParisRoom extends Room {
       if (!pl || (want !== 0 && want !== 1)) return;
       const r = carAction(pl, want === 1);
       if (r) client.send('car', r);
+    },
+    // message privé à un autre joueur, relayé avec le pseudo que le serveur connaît (pas celui qu'on annonce)
+    pm(client, m) {
+      const pl = this.sims.get(client.sessionId),
+        from = this.state.players.get(client.sessionId),
+        text = readChat(m?.text),
+        now = performance.now();
+      if (!pl || !from || !text || typeof m.to !== 'string' || m.to === client.sessionId) return;
+      // une rafale de messages ne passe pas : un toutes les 0,7 s
+      if (now - (pl.pmAt || 0) < 700) return client.send('pmr', { to: m.to, ok: false });
+      pl.pmAt = now;
+      const dest = this.clients.find((c) => c.sessionId === m.to);
+      if (dest) dest.send('pm', { id: client.sessionId, from: from.name, text });
+      client.send('pmr', { to: m.to, ok: !!dest });
     },
     // réponse au ping : seule la dernière demande compte, une seule fois (un client ne peut que l'allonger,
     // et rewindOf plafonne le retard accordé)

@@ -990,6 +990,7 @@ button.danger:hover {
   padding: 0;
 }
 .ph-icon {
+  position: relative;
   display: grid;
   place-items: center;
   width: 60px;
@@ -1314,4 +1315,75 @@ button.danger:hover {
   margin-left: auto;
   color: #e0a800;
   font-weight: 800;
+}
+
+/* Messages entre joueurs */
+.ph-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #ef4135;
+  color: #fff;
+  font:
+    700 11px/18px system-ui,
+    sans-serif;
+  text-align: center;
+}
+.ph-icon .ph-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+}
+.ph-conv .ph-fine {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 190px;
+}
+.ph-conv.off {
+  opacity: 0.55;
+}
+.ph-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ph-msg {
+  align-self: flex-start;
+  max-width: 78%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 11px;
+  border-radius: 16px 16px 16px 4px;
+  background: #3a3a3c;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ph-msg.me {
+  align-self: flex-end;
+  border-radius: 16px 16px 4px 16px;
+  background: #0a84ff;
+}
+.ph-msg.fail {
+  background: #5c2a2a;
+}
+.ph-msg .ph-time {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.ph-input {
+  position: sticky;
+  bottom: 0;
+  margin-top: 8px;
+  padding: 9px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 18px;
+  background: #1c1c1e;
+  color: #fff;
+  font:
+    13px system-ui,
+    sans-serif;
+  outline: none;
 }
