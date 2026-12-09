@@ -221,8 +221,8 @@ const ITEMS = {
     return {
       l: '🏠 ' + h.l,
       d: n
-        ? `Habitable : tu peux y vivre, avec ${n} place${n > 1 ? 's' : ''} de parking au sous-sol. Et tu sous-loues une chambre : +${fmt(h.rent)} € par minute.`
-        : `Loyer : +${fmt(h.rent)} € par minute.`,
+        ? `Habitable : tu peux y vivre, avec ${n} place${n > 1 ? 's' : ''} de parking au sous-sol. Et tu sous-loues une chambre : tes locataires te versent ${fmt(h.rent)} € par minute.`
+        : `Bien mis en location : tes locataires te versent ${fmt(h.rent)} € par minute.`,
       p: h.p,
       ownHome: k,
       tab: n ? '🔑 Habitables' : '📈 Investissement',
@@ -232,8 +232,8 @@ const ITEMS = {
         const moved = n ? moveIn(pl, k).length : 0,
           cars = moved ? ` Tes voitures t'attendent au parking (${moved}).` : '';
         return n
-          ? `Félicitations, propriétaire ! Les clés t'attendent ${HOME_SITES[k].addr} (🏠 sur la carte).${cars} +${fmt(h.rent)} € par minute.`
-          : `Félicitations, propriétaire ! +${fmt(h.rent)} € par minute.`;
+          ? `Félicitations, propriétaire ! Les clés t'attendent ${HOME_SITES[k].addr} (🏠 sur la carte).${cars} Ta chambre sous-louée te rapporte ${fmt(h.rent)} € par minute.`
+          : `Félicitations, propriétaire ! Déjà en location : ${fmt(h.rent)} € par minute pour toi (${HOMES[k].ic} sur la carte).`;
       },
     };
   }),

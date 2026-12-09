@@ -2,7 +2,7 @@
 // plan précalculé, icônes des lieux, tracé du GPS, flèche du joueur.
 import { W, ctx } from '../core/canvas.js';
 import { M, S, player, pp } from '../core/state.js';
-import { PI, TAU, angDiff, clamp, hyp } from '../core/utils.js';
+import { PI, TAU, angDiff, clamp, fmt, hyp } from '../core/utils.js';
 import { ROUTE_COLOR, distText, gps, gpsHint } from '../game/gps.js';
 import { FOUNTAIN, blocks } from '../world/city.js';
 import { HALF_ROAD, NB, NR, RC, RING, WORLD } from '../world/layout.js';
@@ -20,6 +20,7 @@ import { remotes } from '../net/client.js';
 import { BOUNDS, CHAIRS, SOLIDS as ND_SOLIDS, inCathedral, wx, wy } from '../world/notredame.js';
 import { PLANS, homeSolidsOf, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
+import { HOMES } from '../systems/poi.js';
 
 const COP_SIGHT = 840; // portée de copSees() (peds.js) : hors de vue, les étoiles finissent par retomber
 
@@ -252,6 +253,7 @@ const CATEGORIES = [
   ['police', '🚔', '#22305a', 'Commissariat'],
   ['manif', '✊', '#ef4135', 'Manif'],
   ['home', '🏠', '#8a5a2b', 'Chez toi'],
+  ['invest', '📈', '#0b5d3b', 'Tes biens loués'],
 ];
 /** Catégories cochées sur la grande carte ; vide = tout afficher. */
 const mapFilter = new Set();
@@ -349,6 +351,18 @@ function allPois() {
         bg: '#8a5a2b',
         label: `Chez toi : ${PLANS[k].label}`,
       });
+    else if (HOMES[k]?.at) {
+      // bien loué : au milieu de son quartier, on n'y entre pas
+      const b = blocks[RING + HOMES[k].at[1]][RING + HOMES[k].at[0]];
+      list.push({
+        cat: 'invest',
+        x: (b.x0 + b.x1) / 2,
+        y: (b.y0 + b.y1) / 2,
+        icon: HOMES[k].ic,
+        bg: '#0b5d3b',
+        label: `${HOMES[k].l} : à toi, loué ${fmt(HOMES[k].rent)} €/min`,
+      });
+    }
   for (const p of list) if (p.cat) p.type = TYPE[p.cat];
   return list;
 }

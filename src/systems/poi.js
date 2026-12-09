@@ -25,15 +25,16 @@ const LOOKS = {
 
 /**
  * Biens à acheter : prix et loyer encaissé chaque minute de jeu. Le studio, l'haussmannien et l'hôtel
- * particulier sont habitables, avec un parking (world/homes.js).
+ * particulier sont habitables, avec un parking (world/homes.js). Les autres sont loués : `at` est leur
+ * quartier (bloc, compté depuis le coin de Paris intra-muros) et `ic` leur icône sur les cartes.
  */
 const HOMES = {
-  bonne: { l: 'Chambre de bonne, 9 m² (Montmartre)', p: 12000, rent: 70 },
+  bonne: { l: 'Chambre de bonne, 9 m² (Montmartre)', p: 12000, rent: 70, at: [5, 0], ic: '🛏️' },
   studio: { l: 'Studio dans le Marais', p: 60000, rent: 380 },
-  peniche: { l: 'Péniche sur le canal Saint-Martin', p: 150000, rent: 1000 },
+  peniche: { l: 'Péniche sur le canal Saint-Martin', p: 150000, rent: 1000, at: [4, 2], ic: '🛥️' },
   batignolles: { l: 'Haussmannien aux Batignolles', p: 220000, rent: 1450 },
   foch: { l: 'Hôtel particulier, avenue Foch', p: 600000, rent: 4200 },
-  tour: { l: 'La tour Montparnasse (entière)', p: 5000000, rent: 37000 },
+  tour: { l: 'La tour Montparnasse (entière)', p: 5000000, rent: 37000, at: [0, 3], ic: '🏢' },
 };
 const RENT_EVERY = 60 * 60; // une minute de jeu, en images
 const rentOf = (homes) => homes.reduce((s, k) => s + (HOMES[k]?.rent || 0), 0);

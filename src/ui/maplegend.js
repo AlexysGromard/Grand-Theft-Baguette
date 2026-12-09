@@ -34,6 +34,7 @@ const FAMILY_OF = {
   interim: 'money',
   immo: 'money',
   home: 'money',
+  invest: 'money',
   metro: 'transport',
   velib: 'transport',
 };
