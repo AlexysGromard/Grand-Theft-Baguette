@@ -7,6 +7,7 @@ import { fmt, pick, ri } from '../core/utils.js';
 import { WDEF } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
 import { act } from '../game/act.js';
+import { saveGame } from '../game/save.js';
 import { toast } from '../game/objectives.js';
 import { nextLevy } from '../game/taxes.js';
 import { isOnline, requestBuy } from '../net/client.js';
@@ -249,7 +250,10 @@ function buy(i) {
   }
   // en ligne, l'argent est tenu par le serveur : il fait l'achat et répond (voir net/client.js)
   if (isOnline()) requestBuy(e.at, e.it.l);
-  else answer(purchase(player, S.shop, e.at, e.it.l));
+  else {
+    answer(purchase(player, S.shop, e.at, e.it.l));
+    saveGame(); // voir game/act.js : un ticket à gratter perdant ne se rejoue pas
+  }
 }
 on('shopAnswer', answer);
 // ce que la boutique affiche du joueur : si rien n'a changé, on ne recrée pas les boutons (le survol clignoterait)
