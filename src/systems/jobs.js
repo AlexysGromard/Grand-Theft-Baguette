@@ -18,10 +18,11 @@ import {
   vtcFare,
 } from './jobPay.js';
 import { spawnPickup } from './pickups.js';
-import { landBlocks, perimPos } from '../world/city.js';
+import { blockAt, insideSolid, landBlocks, perimPos } from '../world/city.js';
 import { findRoute } from '../world/gps.js';
 import { HALF_ROAD, KMH, NB, RC, RING, SEG } from '../world/layout.js';
 import { curbSpot } from '../world/places.js';
+import { pedestrianAt } from '../world/roads.js';
 import { freeCurb } from './curb.js';
 import { forgetCar, takeOut } from './homes.js';
 import { obj, toast } from '../game/objectives.js';
@@ -33,16 +34,35 @@ const RACE_WIN = 1250;
 const VAN_COOLDOWN = 5 * MIN;
 
 /** Point de trottoir entre min et max du joueur, éventuellement dans un type de quartier. */
-function spot(P, min, max, type) {
+function spot(P, min, max, type, ok = () => true) {
   for (let t = 0; t < 120; t++) {
     const b = landBlocks[ri(0, landBlocks.length - 1)];
     if (type && b.type !== type) continue;
     const q = perimPos(b.pr, rand(0, b.pr.P)),
       d = hyp(q[0] - P.x, q[1] - P.y);
-    if (d >= min && d <= max) return { x: q[0], y: q[1], name: b.name, d };
+    if (d >= min && d <= max && ok(q[0], q[1])) return { x: q[0], y: q[1], name: b.name, d };
   }
   return null;
 }
+const onBlock = (x, y) => {
+  const b = blockAt(x, y);
+  return !!b && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
+};
+/**
+ * Une voiture peut s'arrêter à côté : une chaussée ouverte aux voitures borde ce point du trottoir (ni rue
+ * piétonne ni parvis). Sinon le client du VTC attendait là où aucune voiture ne passe.
+ */
+const byCar = (x, y) =>
+  [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ].some(([dx, dy]) => {
+    const rx = x + dx * 45,
+      ry = y + dy * 45;
+    return !onBlock(rx, ry) && !pedestrianAt(rx, ry) && !insideSolid(rx, ry);
+  });
 const speed = (c) => hyp(c.vx, c.vy);
 /** Images -> « 1:05 » */
 const mmss = (f) => {
@@ -146,7 +166,7 @@ function startJob(pl, kind, sh = null) {
     return 'Commande en main ! Suis le GPS. 🛵';
   }
   if (kind === 'vtc') {
-    const q = spot(P, 400, 1100);
+    const q = spot(P, 400, 1100, null, byCar);
     if (!q) return '!Aucun client dans le coin.';
     const c = vehicleFor(pl, sh, isCar, 'sandero');
     pl.job = { kind, icon: '🚕', label: 'VTC : va chercher le client', ...q, car: c, step: 0, t: 2 * MIN };
@@ -423,7 +443,7 @@ const STEP = {
     if (j.t <= 0) return fail(pl, '⌛ Trop long : le client a commandé un autre VTC. Une étoile.');
     if (!near || speed(c) > 1.5) return;
     if (j.step === 0) {
-      const q = spot(P, 900, 2200);
+      const q = spot(P, 900, 2200, null, byCar);
       if (!q) return;
       const len = findRoute(P.x, P.y, q.x, q.y).len;
       Object.assign(j, q, { step: 1, len, hp0: c.hp, t: Math.round(len / 3 + 900) });

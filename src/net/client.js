@@ -152,12 +152,7 @@ async function connect(token) {
       lastSync = now;
       r.send('sync');
     }
-    // sorti de voiture par le serveur (mort, arrestation, éjecté par un autre joueur) : à la place qu'il donne
-    if (player.car && m?.me?.car === 0) {
-      const { x, y } = m.me;
-      if (Number.isFinite(x) && Number.isFinite(y)) leaveCar(x, y);
-      else leaveCar();
-    }
+    followServerCar(m?.me);
     emit('personal');
   });
   // le serveur mesure notre ping : on répond tout de suite
@@ -263,17 +258,8 @@ async function connect(token) {
     if (!m || !Number.isInteger(m.id) || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
     if (m.id === 0) return leaveCar(m.x, m.y);
     if (player.car) return;
-    const c = takeCar(m.id);
     // voiture pas encore reçue (très rare) : on en redescend plutôt que de conduire à l'aveugle
-    if (!c) return r.send('f', 0);
-    const fin = (v) => (Number.isFinite(v) ? v : 0);
-    Object.assign(c, { x: m.x, y: m.y, a: fin(m.a), vx: fin(m.vx), vy: fin(m.vy), fwd: 0 });
-    c.player = player;
-    c.driver = true;
-    player.car = c;
-    player.x = c.x;
-    player.y = c.y;
-    emit('vehicleChange', player);
+    if (!driveCar(m.id, m)) r.send('f', 0);
   });
   const cb = sdk.Callbacks.get(r);
   cb.onAdd('players', (p, id) => {
@@ -509,6 +495,44 @@ function leaveCar(x, y) {
   const yaw = player.cmd.yaw;
   player.a = yaw;
   emit('vehicleChange', player, yaw);
+}
+
+/** Le navigateur prend le volant de la voiture `id` que le serveur lui a confiée. Faux si elle n'est pas reçue. */
+function driveCar(id, at) {
+  const c = takeCar(id);
+  if (!c) return false;
+  const fin = (v, d = 0) => (Number.isFinite(v) ? v : d);
+  Object.assign(c, {
+    x: fin(at.x, c.x),
+    y: fin(at.y, c.y),
+    a: fin(at.a, c.a),
+    vx: fin(at.vx),
+    vy: fin(at.vy),
+    fwd: 0,
+  });
+  c.player = player;
+  c.driver = true;
+  player.car = c;
+  player.x = c.x;
+  player.y = c.y;
+  emit('vehicleChange', player);
+  return true;
+}
+
+/**
+ * La voiture du joueur selon le serveur (me.car, 0 à pied). Il l'en sort (mort, arrestation, éjecté par un
+ * autre joueur) ou l'y fait monter sans qu'il appuie sur F : un boulot (VTC, course) donne un véhicule de service.
+ * Sans ce second cas, le navigateur restait à pied et le serveur finissait par le faire descendre : course annulée.
+ */
+function followServerCar(me) {
+  const id = me?.car;
+  if (!Number.isInteger(id) || (player.car && player.car.id === id)) return;
+  if (player.car) {
+    if (id === 0 && Number.isFinite(me.x) && Number.isFinite(me.y)) return leaveCar(me.x, me.y);
+    leaveCar();
+  }
+  // voiture pas encore reçue : on réessaie au prochain instantané ; elle garde la place que le serveur lui donne
+  if (id) driveCar(id, {});
 }
 
 /** Touche F en ligne : on demande au serveur de monter ou de descendre (il répond par « car »). */
