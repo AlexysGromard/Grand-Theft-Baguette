@@ -257,8 +257,11 @@ function dispatch(pl, dt) {
   if (lvl.block && !pl.search && pl.car) {
     pl.blockT -= dt;
     if (pl.blockT <= 0) {
-      const model = pl.wanted >= 6 ? 'vab' : pl.wanted >= 5 ? 'raid' : pl.wanted >= 4 ? 'crs' : 'police';
-      pl.blockT = roadblock(pl, model) ? lvl.block * 60 : 120;
+      const model = pl.wanted >= 6 ? 'vab' : pl.wanted >= 5 ? 'raid' : pl.wanted >= 4 ? 'crs' : 'police',
+        // deux véhicules par barrage ; un barrage reste dressé tant qu'un joueur est à moins de 1 600 (cleanup)
+        up = S.cars.filter((c) => c.block && c.target === pl && !c.wreck && c.model !== 'beton').length / 2;
+      if (up >= lvl.blocks) pl.blockT = 120;
+      else pl.blockT = roadblock(pl, model) ? lvl.block * 60 : 120;
     }
   }
 }

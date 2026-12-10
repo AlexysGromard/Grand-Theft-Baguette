@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mulberry } from '../src/core/utils.js';
 import {
   DISPATCH,
@@ -54,12 +54,42 @@ describe('6e étoile et fouille', () => {
     expect(starsOf(1e9)).toBe(5);
     expect(DISPATCH[MAX_WANTED].leclerc).toBeGreaterThan(0);
     for (const k of Object.keys(DISPATCH[MAX_WANTED]))
-      if (typeof DISPATCH[MAX_WANTED][k] === 'number' && k !== 'block') expect(UNITS).toContain(k);
+      if (typeof DISPATCH[MAX_WANTED][k] === 'number' && k !== 'block' && k !== 'blocks')
+        expect(UNITS).toContain(k);
   });
 
   it("le rayon de fouille s'élargit tant qu'on reste caché, sans limite infinie", () => {
     expect(searchSpread(0)).toBe(320);
     expect(searchSpread(2000)).toBeGreaterThan(searchSpread(500));
     expect(searchSpread(1e9)).toBe(1420);
+  });
+});
+
+describe('barrages', { timeout: 60_000 }, () => {
+  it('pas de barrage à chaque carrefour : un délai, et un seul dressé à la fois à 3 étoiles', async () => {
+    vi.resetModules();
+    const world = await import('../server/world.js');
+    const { S } = await import('../src/core/state.js');
+    const { update } = await import('../src/game/update.js');
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const { RC, RING, SEG } = await import('../src/world/layout.js');
+    const pl = world.addPlayer();
+    // au milieu d'une rue droite est-ouest, en plein Paris
+    const c = makeCar('clio', RC(RING + 3) + SEG / 2, RC(RING + 4), 0);
+    S.cars.push(c);
+    Object.assign(c, { player: pl, driver: true });
+    Object.assign(pl, { car: c, x: c.x, y: c.y, blockT: 0 });
+    S.running = true;
+    const seen = new Set();
+    let most = 0;
+    for (let f = 0; f < 60 * 120; f++) {
+      Object.assign(pl, { wanted: 3, search: false, over: null, hp: 100, arrest: 0 });
+      update(1);
+      const up = S.cars.filter((o) => o.block && o.target === pl && !o.wreck && o.model !== 'beton');
+      for (const o of up) seen.add(o.id);
+      most = Math.max(most, up.length / 2);
+    }
+    expect(seen.size / 2).toBeLessThanOrEqual(1); // sur place, le barrage dressé suffit
+    expect(most).toBeLessThanOrEqual(DISPATCH[3].blocks);
   });
 });
