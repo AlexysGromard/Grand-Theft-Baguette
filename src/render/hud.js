@@ -4,6 +4,7 @@ import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
 import { BOUL_LABEL, WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
 import { portalOf } from '../systems/cathedral.js';
+import { garageHint, homeHint } from '../systems/homes.js';
 import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
@@ -26,6 +27,8 @@ function bar(x, y, w, h, v, c) {
   rrPath(x, y, Math.max(0, w * clamp(v, 0, 1)), h, 3);
   ctx.fill();
 }
+const BANK_LINE = 18; // hauteur de la ligne du compte courant, sous le liquide
+
 /** En ligne : les dernières éliminations, en haut à droite sous l'arme et le permis. */
 function drawKillFeed(pad) {
   const now = performance.now(),
@@ -37,7 +40,7 @@ function drawKillFeed(pad) {
   list.forEach((k, i) => {
     const age = now - k.t,
       w = ctx.measureText(k.s).width + 20,
-      y = pad + 172 + i * 26;
+      y = pad + BANK_LINE + 172 + i * 26;
     ctx.globalAlpha = Math.min(1, (FEED_MS - age) / 600);
     ctx.fillStyle = 'rgba(60,10,10,.72)';
     rrPath(W - pad - w, y, w, 22, 6);
@@ -115,12 +118,23 @@ function drawHUD() {
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
   otext(fmt(player.money) + ' €', W - pad, pad - 2, `${sm ? 26 : 34}px ${AF}`, '#8ee38f', '#0b2a10', 5);
+  // le compte courant en petit sous le liquide : il paie aussi en boutique (carte, virement)
+  otext(
+    `🏦 ${fmt(player.bank)} €`,
+    W - pad,
+    pad + (sm ? 24 : 32),
+    '600 13px system-ui',
+    '#cfe9d0',
+    '#0b2a10',
+    3,
+  );
+  const top = pad + BANK_LINE;
   const bw = sm ? 140 : 200;
-  bar(W - pad - bw, pad + 44, bw, 11, player.hp / 100, '#e74c3c');
-  if (player.armor > 0) bar(W - pad - bw, pad + 61, bw, 7, player.armor / 100, '#3498db');
+  bar(W - pad - bw, top + 44, bw, 11, player.hp / 100, '#e74c3c');
+  if (player.armor > 0) bar(W - pad - bw, top + 61, bw, 7, player.armor / 100, '#3498db');
   for (let i = 0; i < 5; i++) {
     const x = W - pad - 12 - i * 28,
-      y = pad + (player.armor > 0 ? 88 : 82),
+      y = top + (player.armor > 0 ? 88 : 82),
       on = i < S.wanted;
     ctx.fillStyle = 'rgba(0,0,0,.5)';
     circ(x, y, 12);
@@ -149,7 +163,7 @@ function drawHUD() {
   if (S.wanted > 5) {
     // 6e étoile cachée : l'armée. Icône à part, qui pulse en kaki et rouge
     const x = W - pad - 12 - 5 * 28 - 6,
-      y = pad + (player.armor > 0 ? 88 : 82),
+      y = top + (player.armor > 0 ? 88 : 82),
       k = 0.5 + 0.5 * Math.sin(S.time * 0.15);
     ctx.fillStyle = `rgba(${Math.round(90 + 140 * k)},${Math.round(100 - 40 * k)},40,.9)`;
     circ(x, y, 15);
@@ -164,11 +178,11 @@ function drawHUD() {
     (WDEF[player.weapon].melee ? '' : '  ' + player.ammo[player.weapon]) +
     (player.weapon === 'petanque' ? `  ·  ${BOUL_LABEL[player.boulMode]} (T)` : '');
   ctx.textAlign = 'right';
-  otext(wl, W - pad, pad + 104, `600 15px system-ui`, '#fff', '#000', 4);
+  otext(wl, W - pad, top + 104, `600 15px system-ui`, '#fff', '#000', 4);
   otext(
     `🪪 Permis : ${player.permis} pts`,
     W - pad,
-    pad + 126,
+    top + 126,
     '600 13px system-ui',
     player.permis <= 4 ? '#ff8a80' : '#e6e6e6',
     '#000',
@@ -180,7 +194,7 @@ function drawHUD() {
     otext(
       dl + (dk.fast > 0 ? '  💊 Dégrisol' : ''),
       W - pad,
-      pad + 146,
+      top + 146,
       '600 13px system-ui',
       dk.hang > 0 ? '#ff8a80' : '#e9d3a0',
       '#000',
@@ -313,18 +327,27 @@ function drawHUD() {
         4,
       );
     }
-    const d = nearDoor(player);
+    const d = nearDoor(player),
+      g = !d && garageHint(player);
     if (d) hint = 'E — ' + d.name;
+    else if (g) hint = g;
     else if (c.burn) hint = '🔥 Burn ! Lâche Espace pour un départ canon';
     else if (c.wheelieT > 30) hint = `🏍️ Wheeling ! ${(c.wheelieT / 60).toFixed(1)} s`;
   } else if (!S.over) {
     const d = nearDoor(player),
-      portal = !d && portalOf(player);
+      portal = !d && portalOf(player),
+      home = !d && !portal && homeHint(player);
     if (d)
       hint =
-        (d.kind === 'bonneteau' ? 'E - Jouer : ' : d.kind === 'metro' ? 'E - Prendre le ' : 'E - Entrer : ') +
-        d.name;
+        (d.home
+          ? 'E - '
+          : d.kind === 'bonneteau'
+            ? 'E - Jouer : '
+            : d.kind === 'metro'
+              ? 'E - Prendre le '
+              : 'E - Entrer : ') + d.name;
     else if (portal) hint = portal === 'in' ? 'E - Entrer dans Notre-Dame' : 'E - Sortir sur le parvis';
+    else if (home) hint = home;
     else {
       const c = nearCar(player),
         r = !c && nearRemoteDriver();

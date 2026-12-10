@@ -7,12 +7,13 @@ import { fmt, pick, ri } from '../core/utils.js';
 import { WDEF } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
 import { act } from '../game/act.js';
+import { saveGame } from '../game/save.js';
 import { toast } from '../game/objectives.js';
 import { nextLevy } from '../game/taxes.js';
 import { isOnline, requestBuy } from '../net/client.js';
-import { weekday } from '../systems/daynight.js';
 import { tvaRate } from '../systems/fisc.js';
-import { costOf, isOwned, purchase, resale, shopItems } from '../systems/shops.js';
+import { cashOnly, spendable } from '../systems/payment.js';
+import { closedWhy, costOf, isOwned, purchase, resale, shopItems } from '../systems/shops.js';
 import { KMH } from '../world/layout.js';
 import { openBank } from './bank.js';
 import { openMetro } from './bigmap.js';
@@ -46,16 +47,21 @@ const SHOPDESC = {
     `Moquette épaisse, pas de plaque sur la porte. Ton compte aux Caïmans : ${fmt(player.fisc.offshore)} €. ${player.fisc.declared < 1 ? 'Déclaration « optimisée » en cours.' : ''}`,
   metro: 'Odeur de croissant tiède et de pneu chaud. Un accordéoniste attaque « Les Champs-Élysées ».',
   musee: 'Gardiens fatigués, alarmes approximatives. La Joconde est au premier.',
+  // chez soi (systems/homes.js)
+  lit: 'Draps propres, oreiller moelleux. Le monde peut bien attendre.',
+  frigo: 'La lumière du frigo éclaire trois trucs et un pot de moutarde.',
+  tele: 'La télécommande est dans le canapé. Comme toujours.',
+  armoire: 'Tes tenues, pliées (plus ou moins). Celles de la friperie arrivent ici.',
+  coffre: () =>
+    `Un coffre scellé au mur. Dedans : ${fmt(player.safe)} €. Mourir ne le vide pas, les flics ne le trouvent pas.`,
 };
 const shopEl = document.getElementById('shop'),
   stabs = document.getElementById('stabs'),
   slist = document.getElementById('slist'),
   smsg = document.getElementById('smsg');
 function openShop(sh) {
-  if (S.event?.closed?.includes(sh.kind))
-    return toast(`${S.event.icon} « Fermé pour congés annuels, réouverture le 1er septembre. »`);
-  if (sh.kind === 'boulangerie' && weekday(S.day) === 0)
-    return toast('🥖 Fermé le lundi. Évidemment. Il y en a une autre à deux rues... fermée aussi ?');
+  const closed = closedWhy(sh.kind);
+  if (closed) return toast(closed);
   if (sh.kind === 'fripes' && S.event?.id === 'soldes' && !S.event.queued) {
     S.event.queued = true;
     toast('🏷️ Premier jour des soldes : une heure de file, des coudes et un pull à 70 %.');
@@ -139,9 +145,14 @@ function priceText(it, owned) {
         ? '✔ Sur toi'
         : '✔ Possédé';
   }
-  if (it.price) return player.car ? '+' + fmt(resale(player.car)) + ' €' : '-';
+  if (it.gain) return '+' + fmt(it.gain) + ' €';
+  if (it.price) {
+    const v = player.car ? resale(player.car, player) : 0;
+    return v ? '+' + fmt(v) + ' €' : '-';
+  }
   if (it.job && player.job) return 'en cours';
   if (it.job && !it.p) return it.job;
+  if (S.shop.home) return ''; // chez soi, rien ne se paie
   return it.p ? fmt(costOf(it, S.shop.kind).ttc) + ' €' : 'Gratuit';
 }
 /** Ligne de taxes sous un article (vide si rien n'est taxé). */
@@ -155,12 +166,24 @@ function statsOf(it, kind) {
   if (it.ownCar) return carStats(MODELS[it.ownCar]);
   return kind === 'armurerie' && it.own && WDEF[it.own] ? weaponStats(it.own) : null;
 }
+/** Liquide, et compte courant en petit : il paie aussi, sauf là où l'on ne prend que le liquide. */
+function showMoney() {
+  const m = document.getElementById('smoney');
+  m.replaceChildren(
+    fmt(player.money) + ' €',
+    el(
+      'small',
+      null,
+      `🏦 ${fmt(player.bank)} €${S.shop && cashOnly(S.shop.kind) ? ' (liquide seulement ici)' : ''}`,
+    ),
+  );
+}
 function renderShop() {
   shown = shownState();
   const sh = S.shop,
     { tabs, tab, list } = shelf();
   document.getElementById('sname').textContent = sh.name;
-  document.getElementById('smoney').textContent = fmt(player.money) + ' €';
+  showMoney();
   document.getElementById('sdesc').textContent =
     (typeof SHOPDESC[sh.kind] === 'function' ? SHOPDESC[sh.kind]() : SHOPDESC[sh.kind] || '') +
     (sh.kind === 'garage' && !player.car ? ' (Reviens en voiture, champion.)' : '');
@@ -178,7 +201,7 @@ function renderShop() {
   slist.replaceChildren(
     ...list.map(({ it }, i) => {
       const owned = isOwned(it, player),
-        poor = !owned && player.money < costOf(it, sh.kind).ttc,
+        poor = !owned && spendable(player, sh.kind) < costOf(it, sh.kind).ttc,
         b = el('button', 'item' + (owned ? ' owned' : '') + (poor ? ' poor' : ''));
       b.disabled = owned || poor || (it.car && !player.car);
       const m = it.ownCar && MODELS[it.ownCar];
@@ -240,14 +263,18 @@ function buy(i) {
   }
   // en ligne, l'argent est tenu par le serveur : il fait l'achat et répond (voir net/client.js)
   if (isOnline()) requestBuy(e.at, e.it.l);
-  else answer(purchase(player, S.shop, e.at, e.it.l));
+  else {
+    answer(purchase(player, S.shop, e.at, e.it.l));
+    saveGame(); // voir game/act.js : un ticket à gratter perdant ne se rejoue pas
+  }
 }
 on('shopAnswer', answer);
 // ce que la boutique affiche du joueur : si rien n'a changé, on ne recrée pas les boutons (le survol clignoterait)
 const shownState = () =>
   JSON.stringify([
     player.money,
-    player.car && resale(player.car),
+    player.bank,
+    player.car && resale(player.car, player),
     !!player.job,
     player.owned,
     player.ammo,
@@ -255,6 +282,8 @@ const shownState = () =>
     player.homes,
     player.look,
     player.permis,
+    player.looks,
+    player.safe,
     { ...player.fisc, t: 0 },
     player.drunk.alc > 0,
   ]);
@@ -272,7 +301,7 @@ document.getElementById('sclose').onclick = closeShop;
 // secret du tabac : voir l'action « tip » dans systems/shops.js
 document.getElementById('sdesc').onclick = async () => {
   if (S.shop?.kind !== 'tabac' || !(await act('tip'))) return;
-  document.getElementById('smoney').textContent = fmt(player.money) + ' €';
+  showMoney();
   sfxBeep(2600 + Math.random() * 500, 0.015, 'sine', 0.015);
 };
 

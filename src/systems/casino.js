@@ -3,6 +3,10 @@
 // le bonneteau, lui, est truqué.
 import { rnd } from '../core/utils.js';
 
+// Mise maximale des tables où l'on peut gagner à coup sûr en jouant bien (questions connues, jauge maîtrisée,
+// dame suivie des yeux à la première partie) : sans plafond, quelques coups doubleraient n'importe quelle fortune.
+const TABLE_MAX = { quiz: 200, aim: 200, bonneteau: 500, patron: 1000 };
+
 /* ---------- roulette française ---------- */
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 // ordre des cases sur le cylindre
@@ -323,6 +327,7 @@ export {
   ROULETTE,
   SLOTS,
   SYMBOLS,
+  TABLE_MAX,
   WHEEL,
   jackpot,
   makeRace,

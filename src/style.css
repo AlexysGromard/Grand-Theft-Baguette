@@ -194,6 +194,14 @@ button {
     sans-serif;
   color: #7fe08a;
 }
+#smoney {
+  text-align: right;
+}
+#smoney small {
+  display: block;
+  font: 600 13px system-ui;
+  color: #aab0bf;
+}
 #sdesc {
   color: #aab0bf;
   margin: 6px 0 16px;

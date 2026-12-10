@@ -10,6 +10,7 @@ const known = {
   homes: ['bonne', 'studio'],
   looks: ['mariniere', 'costard'],
   companies: ['baguette', 'coin'],
+  places: { studio: 1 },
 };
 const valid = {
   v: 1,
@@ -25,6 +26,10 @@ const valid = {
   cars: ['chiron'],
   homes: ['studio'],
   look: 'costard',
+  looks: ['mariniere', 'costard'],
+  garage: { studio: ['chiron'] },
+  carSt: { chiron: { hp: 70, tuned: true, color: '#1d3c78' } },
+  safe: 500.5,
   patron: true,
   ammo: { pistol: 24, shotgun: 0 },
   permis: 9,
@@ -53,6 +58,11 @@ const valid = {
   av: { value: 0, paid: 0, risk: 0, age: 0, t: 0 },
   objectives: ['vol', 'grec'],
   jobs: 2,
+  louvreT: 600,
+  vanT: 0,
+  fenceT: 0,
+  patronWon: 0,
+  patronLeft: 0,
   rate: 0.041,
   day: 13,
   clock: 18.5,
@@ -128,6 +138,36 @@ describe('sanitizeSave', () => {
     const s = sanitizeSave({ ...valid, homes: ['studio', 'tourEiffel', 'studio', 3], look: 'slip' }, known);
     expect(s.homes).toEqual(['studio']);
     expect(s.look).toBe('mariniere');
+  });
+
+  it("garage : seulement des voitures possédées, une fois, dans la limite des places d'un bien possédé", () => {
+    const s = sanitizeSave(
+      {
+        ...valid,
+        cars: ['chiron', 'clio'],
+        homes: ['studio', 'bonne'],
+        garage: { studio: ['chiron', 'clio', 'chiron'], bonne: ['clio'], foch: ['clio'], __proto__: ['x'] },
+      },
+      known,
+    );
+    expect(s.garage).toEqual({ studio: ['chiron'] });
+    expect(sanitizeSave({ ...valid, garage: 'tout' }, known).garage).toEqual({});
+  });
+
+  it("état des voitures, tenues et coffre : des valeurs bornées, rien d'injecté", () => {
+    const s = sanitizeSave(
+      {
+        ...valid,
+        carSt: { chiron: { hp: 900, color: 'red;background:url(x)', tuned: 'oui' }, lambo: { hp: 50 } },
+        looks: ['costard', 'slip', 3],
+        safe: -40,
+      },
+      known,
+    );
+    expect(s.carSt).toEqual({ chiron: { hp: 100, tuned: false } });
+    expect(s.looks).toEqual(['costard', 'mariniere']);
+    expect(s.safe).toBe(0);
+    expect(sanitizeSave({ ...valid, safe: 1e15 }, known).safe).toBe(1e9);
   });
 
   it('la table secrète ne se débloque que par un vrai booléen', () => {

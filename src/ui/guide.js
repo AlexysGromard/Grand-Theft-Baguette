@@ -44,7 +44,7 @@ const SECTIONS = {
       );
       return `
 <p>L'avis d'imposition tombe toutes les <b>${settings.taxEvery} min</b> (réglage « Impôts prélevés » dans la pause).
-Il est prélevé sur le compte courant, puis sur le liquide. Ce qui manque devient une <b>dette majorée de 10 %</b>,
+Il est prélevé sur le compte courant, puis sur le liquide, puis sur les livrets. Ce qui manque devient une <b>dette majorée de 10 %</b>,
 à régler au centre des impôts avant la période suivante (sinon elle grossit encore).</p>
 <h3>Ce que contient l'avis</h3>
 <ul>

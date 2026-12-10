@@ -8,7 +8,7 @@ import { ANG, DX, DY, HALF_ROAD, LANE, NB, RC, RING } from '../world/layout.js';
 import { ETOILE, ETOILE_C, RING_R, RO, circleEntry, exitPoint, ringPos } from '../world/etoile.js';
 import { LOOP, PERIPH_RAMPS, RAMP_R } from '../world/periph.js';
 import { roadOpen } from '../world/roads.js';
-import { MODELS, TRAFFIC, carCircles, honkAt, makeCar } from './vehicles.js';
+import { MODELS, TRAFFIC, carCircles, honkAt, makeCar, ringWant } from './vehicles.js';
 
 // Unités par image, images à 60 i/s : 1 unité par image² vaut ~257 m/s².
 const ACC = 0.008, // accélération, ~2 m/s²
@@ -583,7 +583,7 @@ function ringExit(c, s0) {
 /** Voiture de l'avenue qui arrive à hauteur d'une bretelle d'entrée : la prend-elle ? */
 function takeEntry(c, st) {
   const r = ENTRIES.get(`${c.dir},${c.ti},${c.tj}`);
-  if (!r || c.box || c.ghost > 0) return false;
+  if (!r || c.box || c.ghost > 0 || c.m.noRing) return false;
   const fx = DX[c.dir],
     fy = DY[c.dir],
     ahead = (r.start.x - c.x) * fx + (r.start.y - c.y) * fy;
@@ -600,7 +600,7 @@ function joinRing(c, ring) {
   c.path = null;
   c.box = null;
   c.mv = null;
-  c.ring = { s: ring.s, dir: ring.dir, off: ring.off, want: rand(3.4, 4.9) };
+  c.ring = { s: ring.s, dir: ring.dir, off: ring.off, want: ringWant(c.m) };
 }
 
 /** Clignotant du côté du prochain virage, dans le dernier demi-pâté avant le carrefour, et pendant le virage. */

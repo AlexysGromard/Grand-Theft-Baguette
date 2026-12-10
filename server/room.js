@@ -25,6 +25,8 @@ import {
   registrationOptions,
 } from './auth.js';
 import { applyProgress, progressOf, readProgress } from '../src/game/progress.js';
+import { on } from '../src/core/events.js';
+import { leaveHomes } from '../src/systems/homes.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   action,
@@ -35,6 +37,9 @@ import {
   clearFx,
   commandFromClient,
   idle,
+  leaving,
+  marketState,
+  restoreMarket,
   moveFromClient,
   removePlayer,
   resetView,
@@ -299,6 +304,7 @@ class ParisRoom extends Room {
 
   onCreate() {
     this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie
+    restoreMarket(accounts.getWorld('market'));
     this.setSimulationInterval(tick, 1000 / 60);
     this.clock.setInterval(() => this.sendWorld(), 1000 / SNAP_HZ);
     let pings = 0;
@@ -323,6 +329,10 @@ class ParisRoom extends Room {
     }, 60_000);
     this.clock.setInterval(() => this.relayCalls(this.calls.tick(performance.now())), 1000);
     this.clock.setInterval(() => this.saveAll(), SAVE_EVERY);
+    // dormir chez soi enregistre la partie
+    on('slept', (pl) => {
+      for (const [sid, p] of this.sims) if (p === pl) this.saveOne(sid);
+    });
   }
 
   /** Enregistre la progression d'une session (pas pendant une mort ou une arrestation : elle va changer). */
@@ -338,6 +348,12 @@ class ParisRoom extends Room {
   }
   saveAll() {
     for (const sid of this.accountOf.keys()) this.saveOne(sid);
+    try {
+      const mk = marketState();
+      if (mk) accounts.setWorld('market', mk);
+    } catch (err) {
+      console.error('sauvegarde de la Bourse impossible :', err);
+    }
   }
   // arrêt du serveur (déploiement) : tout le monde est enregistré avant de partir
   onBeforeShutdown() {
@@ -407,6 +423,11 @@ class ParisRoom extends Room {
 
   /** Ferme la session `sid` au profit d'une nouvelle du même compte, après avoir enregistré sa progression. */
   replace(sid) {
+    const pl = this.sims.get(sid);
+    if (pl) {
+      leaving(pl);
+      leaveHomes(pl);
+    }
     this.saveOne(sid);
     this.accountOf.delete(sid);
     const waiting = this.waiting.get(sid);
@@ -452,6 +473,12 @@ class ParisRoom extends Room {
     const sid = client.sessionId,
       p = this.state.players.get(sid),
       pl = this.sims.get(sid);
+    // mort ou arrêté : il réapparaît ; voitures du parking rangées avec leur état, voiturier remboursé. Tout ça
+    // avant l'enregistrement
+    if (pl) {
+      leaving(pl);
+      leaveHomes(pl);
+    }
     this.saveOne(sid);
     for (const m of [this.accountOf, this.origins, this.challenges]) m.delete(sid);
     this.state.players.delete(client.sessionId);

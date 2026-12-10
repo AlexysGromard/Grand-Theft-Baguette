@@ -18,10 +18,13 @@ import {
   vtcFare,
 } from './jobPay.js';
 import { spawnPickup } from './pickups.js';
-import { landBlocks, perimPos } from '../world/city.js';
+import { blockAt, insideSolid, landBlocks, perimPos } from '../world/city.js';
 import { findRoute } from '../world/gps.js';
 import { HALF_ROAD, KMH, NB, RC, RING, SEG } from '../world/layout.js';
 import { curbSpot } from '../world/places.js';
+import { pedestrianAt } from '../world/roads.js';
+import { freeCurb } from './curb.js';
+import { forgetCar, takeOut } from './homes.js';
 import { obj, toast } from '../game/objectives.js';
 import { salary } from '../game/taxes.js';
 
@@ -31,16 +34,36 @@ const RACE_WIN = 1250;
 const VAN_COOLDOWN = 5 * MIN;
 
 /** Point de trottoir entre min et max du joueur, éventuellement dans un type de quartier. */
-function spot(P, min, max, type) {
-  for (let t = 0; t < 120; t++) {
+function spot(P, min, max, type, ok = () => true) {
+  // assez d'essais pour qu'un filtre strict (VTC au bord d'une rue) ne fasse pas dire « aucun client » au hasard
+  for (let t = 0; t < 400; t++) {
     const b = landBlocks[ri(0, landBlocks.length - 1)];
     if (type && b.type !== type) continue;
     const q = perimPos(b.pr, rand(0, b.pr.P)),
       d = hyp(q[0] - P.x, q[1] - P.y);
-    if (d >= min && d <= max) return { x: q[0], y: q[1], name: b.name, d };
+    if (d >= min && d <= max && ok(q[0], q[1])) return { x: q[0], y: q[1], name: b.name, d };
   }
   return null;
 }
+const onBlock = (x, y) => {
+  const b = blockAt(x, y);
+  return !!b && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
+};
+/**
+ * Une voiture peut s'arrêter à côté : une chaussée ouverte aux voitures borde ce point du trottoir (ni rue
+ * piétonne ni parvis). Sinon le client du VTC attendait là où aucune voiture ne passe.
+ */
+const byCar = (x, y) =>
+  [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ].some(([dx, dy]) => {
+    const rx = x + dx * 45,
+      ry = y + dy * 45;
+    return !onBlock(rx, ry) && !pedestrianAt(rx, ry) && !insideSolid(rx, ry);
+  });
 const speed = (c) => hyp(c.vx, c.vy);
 /** Images -> « 1:05 » */
 const mmss = (f) => {
@@ -94,10 +117,13 @@ function vehicleFor(pl, sh, fit, loan) {
   let c = S.cars.find((o) => o.owner === pl && !o.wreck && fit(o.m) && hyp(o.x - P.x, o.y - P.y) < 250);
   if (!c) {
     const own = pl.cars.filter((k) => fit(MODELS[k])).sort((a, b) => MODELS[b].price - MODELS[a].price)[0],
-      q = sh ? curbSpot(sh) : { x: P.x, y: P.y, a: pl.a };
+      model = own || loan,
+      q = (sh && (freeCurb(sh, model) || curbSpot(sh))) || { x: P.x, y: P.y, a: pl.a };
     for (const o of S.cars) if (own && o.owner === pl && o.model === own) o.remove = true; // une seule à la fois
-    c = makeCar(own || loan, q.x, q.y, q.a);
+    if (own) takeOut(pl, own); // sortie du garage pour le boulot
+    c = makeCar(model, q.x, q.y, q.a);
     c.owner = pl; // celui de l'agence aussi : on ne le « vole » pas
+    c.loan = !own; // mais on ne le revend pas, et la ville le reprend une fois laissé
     c.parked = true;
     S.cars.push(c);
   }
@@ -141,7 +167,7 @@ function startJob(pl, kind, sh = null) {
     return 'Commande en main ! Suis le GPS. 🛵';
   }
   if (kind === 'vtc') {
-    const q = spot(P, 400, 1100);
+    const q = spot(P, 400, 1100, null, byCar);
     if (!q) return '!Aucun client dans le coin.';
     const c = vehicleFor(pl, sh, isCar, 'sandero');
     pl.job = { kind, icon: '🚕', label: 'VTC : va chercher le client', ...q, car: c, step: 0, t: 2 * MIN };
@@ -418,7 +444,7 @@ const STEP = {
     if (j.t <= 0) return fail(pl, '⌛ Trop long : le client a commandé un autre VTC. Une étoile.');
     if (!near || speed(c) > 1.5) return;
     if (j.step === 0) {
-      const q = spot(P, 900, 2200);
+      const q = spot(P, 900, 2200, null, byCar);
       if (!q) return;
       const len = findRoute(P.x, P.y, q.x, q.y).len;
       Object.assign(j, q, { step: 1, len, hp0: c.hp, t: Math.round(len / 3 + 900) });
@@ -453,7 +479,7 @@ const STEP = {
       const n = convoyPay(c.m.price, c.hp);
       exitCar(pl);
       c.remove = true;
-      if (c.owner === pl) pl.cars = pl.cars.filter((k) => k !== c.model);
+      if (c.owner === pl) forgetCar(pl, c.model);
       pay(pl, n, j.x, j.y, `🏎️ Livrée ! Le receleur paie ${fmt(n)} € (selon l'état).`);
       obj('convoi', pl);
     } else if (!near) j.warned = false;

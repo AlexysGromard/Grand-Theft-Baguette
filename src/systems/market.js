@@ -97,16 +97,19 @@ function stepMarket(mk, rnd) {
   return news;
 }
 
-/** Ordre de bourse : coût (achat) ou recette (vente) d'un nombre d'actions, frais compris. */
 /** Vente de qty actions sur have détenues, au prix de revient total cost : part du coût et plus-value réalisée. */
 function sale(cost, have, qty, total) {
   const basis = r2((cost * qty) / have);
   return { basis, gain: r2(total - basis) };
 }
 
+/**
+ * Ordre de bourse : coût (achat) ou recette (vente) d'un nombre d'actions, frais compris. À la vente, les frais
+ * ne dépassent pas le montant vendu : sinon vendre une action à quelques centimes coûtait de l'argent.
+ */
 function order(price, qty, buying) {
   const gross = r2(price * qty),
-    fee = r2(Math.max(1, gross * FEE));
+    fee = r2(Math.min(Math.max(1, gross * FEE), buying ? Infinity : gross));
   return { gross, fee, total: buying ? r2(gross + fee) : r2(gross - fee) };
 }
 

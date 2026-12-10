@@ -1,7 +1,7 @@
 // Protocole du multijoueur, partagé par le navigateur et le serveur (pur : ni DOM ni three.js).
 import { sanitizeName } from '../game/saveFormat.js';
 import { WORLD } from '../world/layout.js';
-import { inCathedral } from '../world/notredame.js';
+import { offMap } from '../world/interiors.js';
 
 const ROOM = 'paris';
 const MAX_PLAYERS = 10;
@@ -40,8 +40,8 @@ function uniqueName(name, taken) {
 function sanitizeState(m) {
   if (m === null || typeof m !== 'object' || Array.isArray(m)) return null;
   if (!num(m.t) || !num(m.x) || !num(m.y) || !num(m.a)) return null;
-  // dans Notre-Dame, on est hors de la carte (voir world/notredame.js)
-  const inside = inCathedral(m.x, m.y),
+  // dans Notre-Dame ou un appartement, on est hors de la carte (voir world/interiors.js)
+  const inside = offMap(m.x, m.y),
     clamp = (v) => (inside ? v : Math.min(WORLD, Math.max(0, v)));
   const a = Math.atan2(Math.sin(m.a), Math.cos(m.a));
   const car = typeof m.car === 'string' && MODEL_RE.test(m.car) ? m.car : '';

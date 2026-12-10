@@ -13,6 +13,8 @@ import { collideCircle, nearestBlock } from '../world/city.js';
 import { posAt } from '../systems/rewind.js';
 import { FIGHT, alarm } from '../systems/danger.js';
 import { hushed, portalOf } from '../systems/cathedral.js';
+import { homeDoorOf } from '../systems/homes.js';
+import { homeSpotAt } from '../world/homes.js';
 import { SHOPS } from '../world/places.js';
 import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
@@ -410,7 +412,7 @@ function enterCar(pl, c) {
   pl.car = c;
   emit('vehicleChange', pl);
   toast(`🚗 ${c.m.name} - « ${c.m.nick} »`, pl);
-  obj('vol', pl);
+  if (c.stolen) obj('vol', pl);
   sfxFor(pl, 'beep', 300, 0.06, 'square', 0.08);
 }
 function exitCar(pl) {
@@ -420,6 +422,8 @@ function exitCar(pl) {
     ly = -Math.cos(c.a);
   pl.x = c.x + lx * (c.m.w / 2 + 11);
   pl.y = c.y + ly * (c.m.w / 2 + 11);
+  // on descend au niveau de la voiture : sous un pont, pas sur le pont (le joueur gardait son niveau d'avant)
+  pl.low = !!c.low;
   collideCircle(pl, 0, 0, 8);
   c.player = false;
   c.driver = false;
@@ -431,6 +435,9 @@ function exitCar(pl) {
 /** Boutique (ou bouche de métro, à pied) devant laquelle se tient le joueur. */
 function nearDoor(pl) {
   const P = posOf(pl);
+  // chez soi, les meubles se servent comme des boutiques (lit, frigo, ordinateur...)
+  const spot = !pl.car && homeSpotAt(P.x, P.y);
+  if (spot) return spot;
   for (const sh of pl.car ? SHOPS : [...SHOPS, ...STATIONS]) {
     const d = hyp(sh.dx - P.x, sh.dy - P.y);
     if (d < (pl.car ? 80 : 36) && (!pl.car || sh.kind === 'garage')) return sh;
@@ -462,6 +469,7 @@ function interact(pl) {
   const sh = nearDoor(pl);
   if (sh) emit('shop', sh, pl);
   else if (portalOf(pl)) emit('cathedral', pl);
+  else if (homeDoorOf(pl)) emit('home', pl);
 }
 
 /** Touche F : monter dans la voiture la plus proche, ou en descendre. */

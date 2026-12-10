@@ -9,7 +9,11 @@ import { freshFisc } from '../systems/fisc.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { insideSolid } from '../world/city.js';
+import { PLACES } from '../world/homes.js';
+import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { inCathedral } from '../world/notredame.js';
+import { HEAT_STARS } from '../systems/wanted.js';
+import { patronLoad, patronSave } from './casino.js';
 import { OBJ, doneBy } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 
@@ -25,27 +29,36 @@ const KNOWN = {
   homes: Object.keys(HOMES),
   looks: Object.keys(LOOKS),
   companies: COMPANIES.map((c) => c.id),
+  places: PLACES,
 };
 
 /** Progression de `pl`, prête à être enregistrée (JSON). */
 function progressOf(pl) {
+  rememberCars(pl);
   const onFoot = !pl.car,
-    inND = onFoot && inCathedral(pl.x, pl.y);
+    at = onFoot ? pl : pl.car,
+    // dans Notre-Dame, le parvis ; dans un appartement ou son parking, la porte cochère
+    out = onFoot && inCathedral(pl.x, pl.y) ? EXIT : homeExit(at.x, at.y);
   return {
     v: 1,
     map: MAP_VERSION,
     savedAt: Date.now(),
-    // en voiture, la position de la voiture ; dans Notre-Dame, le parvis
-    x: Math.round(inND ? EXIT.x : onFoot ? pl.x : pl.car.x),
-    y: Math.round(inND ? EXIT.y : onFoot ? pl.y : pl.car.y),
+    // en voiture, la position de la voiture
+    x: Math.round(out ? out.x : at.x),
+    y: Math.round(out ? out.y : at.y),
     hp: Math.max(1, Math.round(pl.hp)),
     armor: Math.round(pl.armor),
-    money: pl.money,
+    // un voiturier encore en route : son pourboire n'est pas perdu si la partie s'arrête là
+    money: pl.money + (pl.valet ? VALET_TIP : 0),
     weapon: pl.weapon,
     owned: pl.owned,
     cars: pl.cars,
     homes: pl.homes,
     look: pl.look,
+    looks: pl.looks,
+    garage: pl.garage,
+    carSt: pl.carSt,
+    safe: pl.safe,
     patron: pl.patron,
     ammo: pl.ammo,
     permis: pl.permis,
@@ -61,16 +74,26 @@ function progressOf(pl) {
     av: pl.av,
     objectives: [...doneBy(pl)],
     jobs: pl.jobs || 0,
+    louvreT: Math.round(pl.louvreT || 0),
+    vanT: Math.round(pl.vanT || 0),
+    fenceT: Math.round(pl.fenceT || 0),
     wanted: Math.round(pl.wanted || 0),
+    ...patronSave(pl),
   };
+}
+
+/** Étoiles enregistrées : sans elles, recharger la partie juste après un braquage effaçait la police. */
+const readWanted = (w) => (Number.isInteger(w) ? Math.min(MAX_WANTED, Math.max(0, w)) : 0);
+/** Les étoiles retrouvées : la police repart de l'endroit où le joueur réapparaît. */
+function restoreWanted(pl, w) {
+  Object.assign(pl, { wanted: w, heat: HEAT_STARS[w], calm: 0, search: false, lkx: pl.x, lky: pl.y });
 }
 
 /** Progression relue (base de données, donc à valider comme le reste), ou null si inutilisable. */
 function readProgress(raw) {
   const d = sanitizeSave(raw, KNOWN);
   if (!d) return null;
-  const w = raw.wanted;
-  d.wanted = Number.isInteger(w) ? Math.min(MAX_WANTED, Math.max(0, w)) : 0;
+  d.wanted = readWanted(raw.wanted);
   return d;
 }
 
@@ -85,6 +108,10 @@ function applyProgress(pl, d) {
     cars: [...d.cars],
     homes: [...d.homes],
     look: d.look,
+    looks: [...d.looks],
+    garage: structuredClone(d.garage),
+    carSt: structuredClone(d.carSt),
+    safe: d.safe,
     patron: d.patron,
     drunk: freshDrunk(),
     ammo: structuredClone(d.ammo),
@@ -100,7 +127,9 @@ function applyProgress(pl, d) {
     bonds: structuredClone(d.bonds),
     av: { ...d.av },
     jobs: d.jobs,
-    wanted: d.wanted,
+    louvreT: d.louvreT || 0,
+    vanT: d.vanT || 0,
+    fenceT: d.fenceT || 0,
     objs: new Set(d.objectives),
   });
   // une position dans un mur (carte modifiée depuis) : on garde le point de départ donné par le serveur
@@ -108,6 +137,8 @@ function applyProgress(pl, d) {
     pl.x = d.x;
     pl.y = d.y;
   }
+  restoreWanted(pl, d.wanted || 0);
+  patronLoad(pl, d.patronWon, d.patronLeft);
 }
 
-export { KNOWN, applyProgress, progressOf, readProgress };
+export { KNOWN, applyProgress, progressOf, readProgress, readWanted, restoreWanted };

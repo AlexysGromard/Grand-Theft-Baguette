@@ -184,6 +184,40 @@ describe('le périph et la ville (#99)', () => {
     }
   });
 
+  it('descendre de voiture sous le pont laisse le joueur en bas, pas sur le pont', async () => {
+    const { S, makePlayer } = await import('../src/core/state.js');
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const { exitCar } = await import('../src/entities/player.js');
+    for (const f of DIPS) {
+      const [x, y] = toWorld(f, 0, LANES[1]),
+        c = Object.assign(makeCar('clio', x, y, 0), { low: true }),
+        pl = makePlayer(x, y);
+      S.players = [pl];
+      S.cars = [c];
+      Object.assign(c, { player: pl, driver: true });
+      pl.car = c;
+      pl.low = false; // monté depuis l'avenue, au-dessus
+      exitCar(pl);
+      expect(pl.low, f.p.name).toBe(true);
+    }
+  });
+
+  it('sous le pont, les voitures allument leurs phares comme dans un tunnel', async () => {
+    const { S } = await import('../src/core/state.js');
+    const { lightsOn, makeCar } = await import('../src/entities/vehicles.js');
+    S.clock = 12; // en plein jour
+    for (const f of DIPS) {
+      const [x, y] = toWorld(f, 0, LANES[1]),
+        under = Object.assign(makeCar('clio', x, y, 0), { low: true, driver: true }),
+        above = Object.assign(makeCar('clio', x, y, 0), { driver: true });
+      expect(lightsOn(under), f.p.name).toBe(true);
+      expect(lightsOn(above), f.p.name).toBe(false);
+      // loin du pont, sur la voie du périph à ciel ouvert : éteints
+      const [ox, oy] = toWorld(f, DIP_HALF + 300, LANES[1]);
+      expect(lightsOn(Object.assign(makeCar('clio', ox, oy, 0), { driver: true })), f.p.name).toBe(false);
+    }
+  });
+
   it('les bretelles sont continues, dans le talus, et rejoignent la voie de droite du périph', () => {
     expect(PERIPH_RAMPS.length).toBeGreaterThanOrEqual(PORTES.length * 3);
     for (const r of PERIPH_RAMPS) {
@@ -209,7 +243,8 @@ describe('la circulation prend le périph (#99)', { timeout: 120_000 }, () => {
   it('des voitures de la ville entrent sur le périph par une bretelle, d’autres en sortent', async () => {
     // une entrée à une porte donnée reste rare en 90 s : une seconde graine évite de dépendre d'un tirage
     let enter = 0,
-      exit = 0;
+      exit = 0,
+      slow = 0; // cyclomoteurs, vélos et bus n'ont rien à faire sur le périph
     for (const seed of [7, 8]) {
       vi.resetModules();
       const utils = await import('../src/core/utils.js');
@@ -225,6 +260,7 @@ describe('la circulation prend le périph (#99)', { timeout: 120_000 }, () => {
         const was = new Map(S.cars.map((c) => [c, !!c.ring]));
         sim.update(sim.STEP);
         for (const c of S.cars) {
+          if (c.ring && c.m.noRing) slow++;
           if (!c.ai || !was.has(c)) continue;
           if (!was.get(c) && c.ring) enter++;
           if (was.get(c) && !c.ring && c.path) exit++;
@@ -235,5 +271,6 @@ describe('la circulation prend le périph (#99)', { timeout: 120_000 }, () => {
     }
     expect(enter).toBeGreaterThan(0);
     expect(exit).toBeGreaterThan(0);
+    expect(slow).toBe(0);
   });
 });

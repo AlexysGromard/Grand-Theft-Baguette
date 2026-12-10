@@ -3,10 +3,12 @@ import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
 import { inCathedral } from '../world/notredame.js';
 import { EXIT } from '../systems/cathedral.js';
+import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
-import { KNOWN } from './progress.js';
+import { KNOWN, readWanted, restoreWanted } from './progress.js';
+import { patronLoad, patronSave } from './casino.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { freshFisc } from '../systems/fisc.js';
 import { RATE0 } from '../systems/finance.js';
@@ -28,6 +30,10 @@ const FRESH = structuredClone({
   cars: player.cars,
   homes: player.homes,
   look: player.look,
+  looks: player.looks,
+  garage: player.garage,
+  carSt: player.carSt,
+  safe: player.safe,
   patron: player.patron,
   ammo: player.ammo,
   permis: player.permis,
@@ -47,24 +53,31 @@ let disabled = false;
 let lastSave = performance.now();
 
 function snapshot() {
+  rememberCars(player);
   const onFoot = !player.car,
-    inND = onFoot && inCathedral(player.x, player.y);
+    at = onFoot ? player : player.car,
+    // dans Notre-Dame, le parvis ; dans un appartement ou son parking, la porte cochère
+    out = onFoot && inCathedral(player.x, player.y) ? EXIT : homeExit(at.x, at.y);
   return {
     v: 1,
     map: MAP_VERSION,
     savedAt: Date.now(),
-    // en voiture, on sauvegarde la position de la voiture (le joueur réapparaîtra à pied à côté) ; dans
-    // Notre-Dame, le parvis
-    x: inND ? EXIT.x : onFoot ? player.x : player.car.x,
-    y: inND ? EXIT.y : onFoot ? player.y : player.car.y,
+    // en voiture, on sauvegarde la position de la voiture (le joueur réapparaîtra à pied à côté)
+    x: out ? out.x : at.x,
+    y: out ? out.y : at.y,
     hp: Math.max(1, Math.round(player.hp)),
     armor: Math.round(player.armor),
-    money: player.money,
+    // un voiturier encore en route : son pourboire n'est pas perdu si la partie s'arrête là
+    money: player.money + (player.valet ? VALET_TIP : 0),
     weapon: player.weapon,
     owned: player.owned,
     cars: player.cars,
     homes: player.homes,
     look: player.look,
+    looks: player.looks,
+    garage: player.garage,
+    carSt: player.carSt,
+    safe: player.safe,
     patron: player.patron,
     ammo: player.ammo,
     permis: player.permis,
@@ -84,6 +97,11 @@ function snapshot() {
     clock: S.clock,
     objectives: OBJ.filter((o) => o.done).map((o) => o.id),
     jobs: S.jobs || 0,
+    louvreT: Math.round(player.louvreT || 0),
+    vanT: Math.round(player.vanT || 0),
+    fenceT: Math.round(player.fenceT || 0),
+    wanted: Math.round(player.wanted || 0),
+    ...patronSave(player),
   };
 }
 
@@ -98,8 +116,10 @@ function saveGame() {
 
 function readSave() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
-    return sanitizeSave(raw, KNOWN);
+    const raw = JSON.parse(localStorage.getItem(KEY)),
+      d = sanitizeSave(raw, KNOWN);
+    if (d) d.wanted = readWanted(raw.wanted);
+    return d;
   } catch {
     return null;
   }
@@ -115,6 +135,10 @@ function applyState(d) {
     cars: [...d.cars],
     homes: [...d.homes],
     look: d.look,
+    looks: [...d.looks],
+    garage: structuredClone(d.garage),
+    carSt: structuredClone(d.carSt),
+    safe: d.safe,
     patron: d.patron,
     drunk: freshDrunk(),
     ammo: structuredClone(d.ammo),
@@ -129,6 +153,9 @@ function applyState(d) {
     loans: structuredClone(d.loans),
     bonds: structuredClone(d.bonds),
     av: { ...d.av },
+    louvreT: d.louvreT || 0,
+    vanT: d.vanT || 0,
+    fenceT: d.fenceT || 0,
   });
   // les cours repartent des derniers connus (le marché est recréé à la première cotation)
   S.market = null;
@@ -145,6 +172,8 @@ function applyState(d) {
   player.y = ok ? y : FRESH.y;
   cam.x = player.x;
   cam.y = player.y;
+  restoreWanted(player, d.wanted || 0);
+  patronLoad(player, d.patronWon, d.patronLeft);
   const done = new Set(d.objectives || []);
   for (const o of OBJ) o.done = done.has(o.id);
   S.allDone = OBJ.every((o) => o.done);
@@ -193,4 +222,4 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveGame();
 });
 
-export { disableSave, freshOnline, loadGame, resetGame, updSave };
+export { disableSave, freshOnline, loadGame, resetGame, saveGame, updSave };

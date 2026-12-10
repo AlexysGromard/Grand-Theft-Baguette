@@ -6,6 +6,8 @@ import { BODY } from '../../entities/carPhysics.js';
 import { nearDoor } from '../../entities/player.js';
 import { ENTRANCES, entranceHalos, waterTex } from './city3d.js';
 import { portalOf } from '../../systems/cathedral.js';
+import { homeDoorOf } from '../../systems/homes.js';
+import { PLANS, locate, spotsOf } from '../../world/homes.js';
 import { BOATS, deckY } from '../../systems/boats.js';
 import { WATER_Y, groundY } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
@@ -67,8 +69,11 @@ const LIGHTS = {
   sig: color(0xffa21a),
 };
 /** Clignotants aux quatre coins : allumés seulement quand ils clignotent (rien à dessiner sinon). */
-function indicators(add, xf, xr, y, z, s = 1.3) {
-  for (const x of [xf, xr])
+function indicators(add, xf, xr, yf, yr, z, s = 1.3) {
+  for (const [x, y] of [
+    [xf, yf],
+    [xr, yr],
+  ])
     for (const sz of [-1, 1])
       add('light', null, x, y, sz * z, s * 0.8, s, s * 1.3, 0, 0, { dyn: sz < 0 ? 'sigL' : 'sigR' });
 }
@@ -132,7 +137,7 @@ function motoParts(c, col, parts, add) {
   add('box', '#26282c', L * 0.27, 17, 0, 1.2, 1.2, W * (moby ? 1.6 : 1.4)); // guidon
   add('light', LAMP, L * 0.39, 14, 0, 1, moby ? 2 : 3, moby ? 2 : 3.4);
   add('light', null, -L * 0.43, 14, 0, 0.6, 1.5, 2.5, 0, 0, { dyn: 'tail' });
-  if (!velo) indicators(add, L * 0.38, -L * 0.42, 15.5, W * 0.38, 1);
+  if (!velo) indicators(add, L * 0.38, -L * 0.42, 15.5, 15.5, W * 0.38, 1);
   if (sport) {
     add('box', col, L * 0.3, 14, 0, L * 0.16, 8, W * 0.82, 0, 0.5); // carénage
     add('box', GLASS, L * 0.24, 19, 0, L * 0.06, 4, W * 0.6, 0, 0.7); // bulle
@@ -165,7 +170,7 @@ function scooterParts(c, col, parts, add) {
   add('box', '#2b2b2b', -L * 0.16, 10.5, 0, L * 0.36, 2, W * 0.6); // selle
   add('box', '#26282c', L * 0.33, 17, 0, 1.2, 1.2, W * 1.5); // guidon
   add('light', LAMP, L * 0.37, 13, 0, 0.8, 2, 3);
-  indicators(add, L * 0.36, -L * 0.36, 11, W * 0.38, 1);
+  indicators(add, L * 0.36, -L * 0.36, 11, 11, W * 0.38, 1);
   for (const x of [-L * 0.34, L * 0.36]) {
     add('cyl', '#151515', x, 3.4, 0, 3.4, 2.2, 3.4, PI / 2);
     add('cyl', '#b9bec6', x, 3.4, 0, 1.8, 2.4, 1.8, PI / 2);
@@ -244,10 +249,11 @@ function carParts(c, col) {
   const build = HEAVY[m.body] || carBody;
   const roofY = build({ c, m, L, Wd, base, dead, col, add, slope, axle, plates, tails, heads });
   if (!dead && !m.army && !m.beton) {
-    // à la hauteur des feux arrière que le modèle vient de poser
-    const tail = parts.find((p) => p.dyn === 'tail'),
-      ty = tail ? tail.m.elements[13] : base + 8;
-    indicators(add, L / 2 + 0.4, -L / 2 - 0.5, ty + 1.6, Wd / 2 - 1.2);
+    // à l'arrière, au-dessus des feux ; à l'avant, à la hauteur des phares (sur un nez bas de sportive, la
+    // hauteur des feux arrière les faisait flotter au-dessus du capot)
+    const at = (dyn) => parts.find((p) => p.dyn === dyn)?.m.elements[13],
+      ty = at('tail') ?? base + 8;
+    indicators(add, L / 2 + 0.4, -L / 2 - 0.5, at('head') ?? ty + 1.6, ty + 1.6, Wd / 2 - 1.2);
   }
   if (!dead && m.police) {
     const van = m.body === 'van',
@@ -1653,7 +1659,11 @@ function sync3D() {
   });
   for (let i = S.gas.length; i < gasPool.length; i++) gasPool[i].visible = false;
   // l'entrée devant laquelle on se tient : boutique ou métro, sinon le portail de Notre-Dame ('in' ou 'out')
-  const nd = nearDoor(player) || portalOf(player),
+  const hd = !player.car && homeDoorOf(player),
+    nd =
+      nearDoor(player) ||
+      portalOf(player) ||
+      (hd ? (hd.type === 'enter' ? 'home:' : hd.type + ':') + hd.kind : null),
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
   waterTex.offset.x = S.time * 0.0009; // la Seine coule vers l'ouest
   waterTex.offset.y = Math.sin(S.time * 0.004) * 0.02;
@@ -1664,6 +1674,28 @@ function sync3D() {
       _ring.makeScale(pu, 1, pu).setPosition(e.x, 0.8, e.y),
       WHITE,
     );
+  // chez soi : meubles, porte palière, ascenseur ; au parking : ascenseur et porte piétonne
+  const L = locate(player.x, player.y);
+  if (L) {
+    const p = PLANS[L.kind],
+      g = p.garage,
+      list =
+        L.part === 'flat'
+          ? [
+              ...spotsOf(L).map((s) => [s.dx, s.dy, s]),
+              [L.ox + p.door.u, L.oy + p.door.v, 'leave:' + L.kind],
+              [L.ox + p.lift.u, L.oy + p.lift.v, 'down:' + L.kind],
+            ]
+          : [
+              [L.ox + g.lift.u, L.oy + g.lift.v, 'up:' + L.kind],
+              [L.ox + g.gateFoot.u, L.oy + g.gateFoot.v, 'gate:' + L.kind],
+            ];
+    for (const [x, y, key] of list)
+      (key === nd ? entranceHalos.near : entranceHalos.far).push(
+        _ring.makeScale(pu, 1, pu).setPosition(x, 0.8, y),
+        WHITE,
+      );
+  }
   entranceHalos.near.end();
   entranceHalos.far.end();
   if (S.job) {

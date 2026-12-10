@@ -10,6 +10,7 @@ import {
   QUIZ_PAY,
   ROULETTE,
   SLOTS,
+  TABLE_MAX,
   blackjackGain,
   bonneteauRound,
   carreauGain,
@@ -31,7 +32,9 @@ import {
 } from '../systems/casino.js';
 import { addActions } from './actions.js';
 
-const PATRON = { win: 0.62, pay: 2 }; // table secrète, réglée en faveur du joueur
+// table secrète, réglée en faveur du joueur ; le patron ferme la table quand on lui a pris `cap` € dans le quart
+// d'heure de jeu (`every`, en images)
+const PATRON = { win: 0.62, pay: 2, cap: 10000, every: 15 * 3600 };
 const CODE = 'PASTIS';
 const QUIZ_TIME = 10;
 const LAG = 1; // secondes de marge pour le trajet réseau (coq, carreau, quiz)
@@ -50,7 +53,23 @@ const cas = (pl) =>
     recent: [],
     played: 0,
     patronT: 0,
+    patronWon: 0, // gains nets à la table du patron depuis patronFrom
+    patronFrom: 0,
   });
+
+/** Table du patron, pour la sauvegarde : gains du quart d'heure en cours et temps qu'il lui reste (images). */
+function patronSave(pl) {
+  const c = pl.cas,
+    left = c ? PATRON.every - (S.time - c.patronFrom) : 0;
+  return left > 0 && c.patronWon ? { patronWon: Math.round(c.patronWon), patronLeft: Math.round(left) } : {};
+}
+/** Sauvegarde relue : recharger la partie ne rouvre pas une table que le patron a fermée. */
+function patronLoad(pl, won, left) {
+  if (!won || !(left > 0)) return;
+  const c = cas(pl);
+  c.patronWon = won;
+  c.patronFrom = S.time - (PATRON.every - left);
+}
 
 /** Encaisse : mult = gain total pour 1 € misé (0 = perdu). Renvoie le gain. */
 function pay(pl, stake, mult) {
@@ -58,8 +77,10 @@ function pay(pl, stake, mult) {
   pl.money += gain; // le son vient de l'écran, à la fin de l'animation
   return gain;
 }
-/** Prend la mise, ou renvoie un refus. */
-function bet(pl, stake) {
+/** Prend la mise, ou renvoie un refus. game : la table, pour sa mise maximale (TABLE_MAX). */
+function bet(pl, stake, game) {
+  const max = TABLE_MAX[game];
+  if (max && stake > max) return { refused: `Mise maximale à cette table : ${max} €.` };
   if (stake > pl.money) return { refused: "T'as pas les moyens, mon grand." };
   pl.money -= stake;
   return null;
@@ -87,12 +108,20 @@ const ONE_SHOT = {
     c.race = makeRace(rnd);
     return { order, mult: won ? cote : 0, next: c.race };
   },
-  patron(pl) {
+  patron(pl, a) {
     const c = cas(pl),
       t = now();
     if (!pl.patron || t - c.patronT < 0.066) return { refused: '' }; // 15 parties par seconde au plus
+    if (S.time - c.patronFrom > PATRON.every) {
+      c.patronFrom = S.time;
+      c.patronWon = 0;
+    }
+    if (c.patronWon >= PATRON.cap)
+      return { refused: "Le patron range les jetons : « Ça suffit pour aujourd'hui. Reviens plus tard. »" };
     c.patronT = t;
-    return { mult: rnd() < PATRON.win ? PATRON.pay : 0 };
+    const won = rnd() < PATRON.win;
+    c.patronWon += won ? a.stake * (PATRON.pay - 1) : -a.stake;
+    return { mult: won ? PATRON.pay : 0 };
   },
 };
 const okBet = {
@@ -109,9 +138,12 @@ const okBet = {
 };
 
 function oneShot(pl, a) {
+  // mise vérifiée avant le tirage : un refus ne doit rien jouer (ni compter à la table du patron)
+  const max = TABLE_MAX[a.game];
+  if ((max && a.stake > max) || a.stake > pl.money) return bet(pl, a.stake, a.game);
   const r = ONE_SHOT[a.game](pl, a);
   if (r.refused !== undefined) return r;
-  const no = bet(pl, a.stake);
+  const no = bet(pl, a.stake, a.game);
   if (no) return no;
   return { ...r, gain: pay(pl, a.stake, r.mult) };
 }
@@ -119,7 +151,7 @@ function oneShot(pl, a) {
 /* bonneteau : le joueur voit le départ et les échanges, la place de la dame reste ici jusqu'au choix */
 function bnDeal(pl, a) {
   const c = cas(pl),
-    no = bet(pl, a.stake);
+    no = bet(pl, a.stake, 'bonneteau');
   if (no) return no;
   const R = bonneteauRound(c.played++ === 0, rnd);
   c.bn = { ...R, stake: a.stake };
@@ -213,7 +245,7 @@ function coqCash(pl, { m }) {
 
 /* le carreau : jeu d'adresse, l'écran envoie l'instant où il a arrêté la jauge ; le terrain est bosselé ici */
 function aimStart(pl, a) {
-  const no = bet(pl, a.stake);
+  const no = bet(pl, a.stake, 'aim');
   if (no) return no;
   cas(pl).aim = { t0: now(), stake: a.stake };
   return {};
@@ -233,7 +265,7 @@ function aimShoot(pl, { t }) {
 /* Questions pour un Champignon : la bonne réponse n'est donnée qu'après le choix */
 function quizStart(pl, a) {
   const c = cas(pl),
-    no = bet(pl, a.stake);
+    no = bet(pl, a.stake, 'quiz');
   if (no) return no;
   const pool = QUIZ.filter((q) => !c.recent.includes(q)),
     item = pick(pool.length ? pool : QUIZ);
@@ -306,4 +338,4 @@ addActions({
   },
 });
 
-export { PATRON, QUIZ_TIME };
+export { PATRON, QUIZ_TIME, patronLoad, patronSave };

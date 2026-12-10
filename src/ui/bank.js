@@ -5,7 +5,7 @@ import { S, mouse, player } from '../core/state.js';
 import { fmt } from '../core/utils.js';
 import { act } from '../game/act.js';
 import '../game/bank.js';
-import { debtLeft, market } from '../game/finance.js';
+import { debtLeft, loanRoom, market, netWorth as netWorthOf } from '../game/finance.js';
 import { FLAT_TAX, flatTax } from '../systems/fisc.js';
 import { AV, BOND, LOAN, bondPrice, coupon, earlyRepay, loanCost, newLoan } from '../systems/finance.js';
 import {
@@ -137,17 +137,8 @@ function renderCompte() {
     card('Patrimoine net', euros(netWorth()), 'tout compris, dettes déduites'),
   );
 }
-const netWorth = () =>
-  r2(
-    player.money +
-      player.bank +
-      player.livret +
-      player.ldds +
-      portfolio() +
-      bondsValue() +
-      player.av.value -
-      debtLeft(player),
-  );
+// tout compris : le coffre-fort et les biens immobiliers aussi (au prix d'achat)
+const netWorth = () => netWorthOf(player);
 
 /* livrets réglementés : Livret A et LDDS, même taux, sans impôt */
 function livretBox(key, name, cap) {
@@ -554,13 +545,13 @@ function renderCredit() {
     el(
       'p',
       'fine',
-      `Taux du crédit = taux directeur (${pctRate(S.rate)}, il bouge tout le temps) + ${pctRate(LOAN.spread)} de marge, fixé une fois pour toutes à la signature. Les échéances sont prélevées à chaque avis d'imposition (réglage « Impôts prélevés », toutes les ${min} min) : compte courant, puis liquide. Un impayé s'ajoute au capital avec 10 % de pénalité et te fait ficher (plus de nouveau crédit). Remboursement anticipé : ${LOAN.early * 100} % d'indemnité.`,
+      `Taux du crédit = taux directeur (${pctRate(S.rate)}, il bouge tout le temps) + ${pctRate(LOAN.spread)} de marge, fixé une fois pour toutes à la signature. Les échéances sont prélevées à chaque avis d'imposition (réglage « Impôts prélevés », toutes les ${min} min) : compte courant, liquide, puis livrets. Un impayé s'ajoute au capital avec 10 % de pénalité et te fait ficher (plus de nouveau crédit). La banque prête jusqu'à ${LOAN.ratio} fois ton patrimoine net (au moins ${euros(LOAN.floor)}, ${euros(LOAN.max)} au plus). Remboursement anticipé : ${LOAN.early * 100} % d'indemnité.`,
     ),
   );
   body.firstChild.append(
     card('Taux du jour', pctRate(rate), 'fixe à la signature'),
     card('Capital restant dû', euros(debtLeft(player))),
-    card('Encore empruntable', euros(Math.max(0, LOAN.max - debtLeft(player)))),
+    card('Encore empruntable', euros(loanRoom(player))),
     card('Compte courant', euros(player.bank)),
   );
 }

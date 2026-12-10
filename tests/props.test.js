@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { METROS, PROPS, canBreak } from '../src/world/props.js';
-import { insideSolid } from '../src/world/city.js';
+import { METROS, PROPS, STATIONS, canBreak, propRadius } from '../src/world/props.js';
+import { blocks, insideSolid } from '../src/world/city.js';
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../src/world/places.js';
 import { ORIGIN, SIDEWALK } from '../src/world/layout.js';
 
@@ -70,11 +70,32 @@ describe('mobilier urbain', () => {
     }
   });
 
+  it('aucun arbre ne bouche une porte de boutique, du commissariat ou une bouche de métro', () => {
+    const trees = blocks.flatMap((row) => row.flatMap((b) => b.trees)),
+      doors = [...SHOPS.map((s) => [s.dx, s.dy, s.name]), ...STATIONS.map((s) => [s.dx, s.dy, s.name])];
+    doors.push([POLICE_DOOR.x, POLICE_DOOR.y, 'commissariat']);
+    for (const [x, y, name] of doors)
+      expect(trees.filter(([tx, ty]) => Math.hypot(tx - x, ty - y) < 30).length, name).toBe(0);
+  });
+
   it('des terrasses devant chaque café', () => {
     for (const s of SHOPS.filter((s) => ['boulangerie', 'tabac', 'grec'].includes(s.kind))) {
       const near = PROPS.filter((p) => p.type === 'terrasse' && Math.hypot(p.x - s.dx, p.y - s.dy) < 110);
       expect(near.length, s.name).toBeGreaterThan(0);
     }
+  });
+
+  it("aucun objet n'est posé dans un autre (banc dans une terrasse...)", () => {
+    const r = (p) => (p.type === 'terrasse' ? 10 : propRadius(p));
+    const hits = [];
+    for (let i = 0; i < PROPS.length; i++)
+      for (let j = i + 1; j < PROPS.length; j++) {
+        const a = PROPS[i],
+          b = PROPS[j];
+        if (Math.hypot(a.x - b.x, a.y - b.y) < r(a) + r(b) - 2)
+          hits.push(`${a.type}/${b.type} ${a.x},${a.y}`);
+      }
+    expect(hits).toEqual([]);
   });
 });
 

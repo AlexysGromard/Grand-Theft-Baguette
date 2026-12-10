@@ -11,15 +11,16 @@ import { KMH, ORIGIN } from '../world/layout.js';
 import { RADAR_WARN, radarAhead } from '../world/places.js';
 import { act } from './act.js';
 import { updGps } from './gps.js';
-import { updSave } from './save.js';
+import { saveGame, updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
 import { predictFire, walk } from '../entities/player.js';
 import { carPairs, pushOutOfCars, updCar } from '../entities/vehicles.js';
 import { updEffects } from '../net/mirror.js';
-import { remoteBodies, remoteCars } from '../net/client.js';
+import { leaveCar, remoteBodies, remoteCars } from '../net/client.js';
 import { updBoats } from '../systems/boats.js';
 import { updDebris, updParts } from '../systems/effects.js';
 import { updPigeons } from '../systems/pigeons.js';
+import { carGateOf } from '../systems/homes.js';
 import { updPersonal, updZone } from './update.js';
 
 /** Remplit player.cmd une fois par image, avant la simulation. */
@@ -164,6 +165,7 @@ function updRadarBeep(dt) {
 function updLocal(dt) {
   syncTaxEvery();
   updRadarBeep(dt);
+  if (S.running && !S.over) updGarageGate();
   updCamera(dt);
   updView(dt);
   updAudio(dt);
@@ -188,6 +190,43 @@ on('cathedral', async (pl) => {
   player.y = cam.y = r.y;
   if (Number.isFinite(r.a)) player.a = view.yaw = r.a;
   S.fadeT = 1;
+});
+// appartements : portes et ascenseurs à pied (touche E), rampe et porte du garage en voiture (on y roule)
+function applyMove(r, fade) {
+  if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.y)) return;
+  // garée au parking par le serveur (en ligne) : on en descend ici aussi, sans attendre l'instantané
+  if (r.foot && player.car) leaveCar(r.x, r.y);
+  const c = player.car;
+  if (r.car && c && c.id === r.car.id) {
+    Object.assign(c, { x: r.car.x, y: r.car.y, a: r.car.a, vx: r.car.vx, vy: r.car.vy });
+    c.fwd = c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a);
+    c.lat = 0;
+  }
+  player.x = cam.x = r.x;
+  player.y = cam.y = r.y;
+  if (Number.isFinite(r.a)) player.a = view.yaw = r.a;
+  S.fadeT = fade;
+}
+let homeBusy = false;
+async function goHome(fade) {
+  if (homeBusy) return;
+  homeBusy = true;
+  try {
+    applyMove(await act('home'), fade);
+  } finally {
+    homeBusy = false;
+  }
+}
+on('home', (pl) => {
+  if (pl === player && !(S.fadeT > 0)) goHome(1);
+});
+/** En voiture, à chaque image : on passe la rampe ou la porte du garage sans s'arrêter (court fondu). */
+function updGarageGate() {
+  if (player.car && !homeBusy && carGateOf(player)) goHome(0.45);
+}
+// le lit enregistre la partie (en ligne, c'est le serveur qui garde la progression)
+on('slept', (pl) => {
+  if (pl === player) saveGame();
 });
 // mort ou arrestation : il faudra recliquer pour tirer
 on('playerDown', (pl) => {
