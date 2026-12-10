@@ -12,6 +12,7 @@ import { toast } from '../game/objectives.js';
 import { nextLevy } from '../game/taxes.js';
 import { isOnline, requestBuy } from '../net/client.js';
 import { tvaRate } from '../systems/fisc.js';
+import { cashOnly, spendable } from '../systems/payment.js';
 import { closedWhy, costOf, isOwned, purchase, resale, shopItems } from '../systems/shops.js';
 import { KMH } from '../world/layout.js';
 import { openBank } from './bank.js';
@@ -165,12 +166,24 @@ function statsOf(it, kind) {
   if (it.ownCar) return carStats(MODELS[it.ownCar]);
   return kind === 'armurerie' && it.own && WDEF[it.own] ? weaponStats(it.own) : null;
 }
+/** Liquide, et compte courant en petit : il paie aussi, sauf là où l'on ne prend que le liquide. */
+function showMoney() {
+  const m = document.getElementById('smoney');
+  m.replaceChildren(
+    fmt(player.money) + ' €',
+    el(
+      'small',
+      null,
+      `🏦 ${fmt(player.bank)} €${S.shop && cashOnly(S.shop.kind) ? ' (liquide seulement ici)' : ''}`,
+    ),
+  );
+}
 function renderShop() {
   shown = shownState();
   const sh = S.shop,
     { tabs, tab, list } = shelf();
   document.getElementById('sname').textContent = sh.name;
-  document.getElementById('smoney').textContent = fmt(player.money) + ' €';
+  showMoney();
   document.getElementById('sdesc').textContent =
     (typeof SHOPDESC[sh.kind] === 'function' ? SHOPDESC[sh.kind]() : SHOPDESC[sh.kind] || '') +
     (sh.kind === 'garage' && !player.car ? ' (Reviens en voiture, champion.)' : '');
@@ -188,7 +201,7 @@ function renderShop() {
   slist.replaceChildren(
     ...list.map(({ it }, i) => {
       const owned = isOwned(it, player),
-        poor = !owned && player.money < costOf(it, sh.kind).ttc,
+        poor = !owned && spendable(player, sh.kind) < costOf(it, sh.kind).ttc,
         b = el('button', 'item' + (owned ? ' owned' : '') + (poor ? ' poor' : ''));
       b.disabled = owned || poor || (it.car && !player.car);
       const m = it.ownCar && MODELS[it.ownCar];
@@ -260,6 +273,7 @@ on('shopAnswer', answer);
 const shownState = () =>
   JSON.stringify([
     player.money,
+    player.bank,
     player.car && resale(player.car, player),
     !!player.job,
     player.owned,
@@ -287,7 +301,7 @@ document.getElementById('sclose').onclick = closeShop;
 // secret du tabac : voir l'action « tip » dans systems/shops.js
 document.getElementById('sdesc').onclick = async () => {
   if (S.shop?.kind !== 'tabac' || !(await act('tip'))) return;
-  document.getElementById('smoney').textContent = fmt(player.money) + ' €';
+  showMoney();
   sfxBeep(2600 + Math.random() * 500, 0.015, 'sine', 0.015);
 };
 

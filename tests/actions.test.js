@@ -166,9 +166,9 @@ describe('actions des joueurs', { timeout: 30_000 }, () => {
     const list = shopItems(pl, 'concession'),
       i = list.findIndex((it) => it.ownCar),
       it = list[i];
-    pl.money = 0;
-    expect(world.action(pl, 'phoneCar', { i, l: it.l }).ok).toBe(false); // pas les sous
-    pl.money = 1e7;
+    Object.assign(pl, { money: 1e7, bank: 0 });
+    expect(world.action(pl, 'phoneCar', { i, l: it.l }).ok).toBe(false); // par virement : le liquide ne sert pas
+    pl.bank = 1e7;
     const before = S.cars.length,
       r = world.action(pl, 'phoneCar', { i, l: it.l });
     expect(r.ok).toBe(true);

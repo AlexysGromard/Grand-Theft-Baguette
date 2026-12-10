@@ -17,6 +17,7 @@ import { weekday } from './daynight.js';
 import { cure, drink, stageOf } from './drunk.js';
 import { priceMult } from './events.js';
 import { malus, priceTTC, r2, tvaRate } from './fisc.js';
+import { cashOnly, pay, payWay, spendable } from './payment.js';
 import { RACE_STAKE, RACE_WIN, startJob } from './jobs.js';
 import {
   AREA,
@@ -309,7 +310,7 @@ const ITEMS = {
       {
         l: '💶 Régler ma dette fiscale',
         d: f.debt
-          ? 'Majorations comprises. Le guichet accepte le liquide, à contrecoeur.'
+          ? 'Majorations comprises. Carte ou liquide, le Trésor ne fait pas le difficile.'
           : 'Tu es à jour. Bravo, citoyen modèle.',
         p: f.debt,
         f: (pl, sh) => {
@@ -1129,7 +1130,7 @@ function closedWhy(kind) {
  * de la radio à piocher par l'interface, leave : la boutique se ferme (le boulot attend dehors).
  * `label`, s'il est donné, doit être celui de l'article : la liste a pu changer depuis l'affichage.
  */
-function purchase(pl, sh, i, label) {
+function purchase(pl, sh, i, label, phone = false) {
   const it = shopItems(pl, sh.kind)[i];
   if (!it || it.guide || (label !== undefined && label !== it.l)) return { ok: false };
   // l'écran ne s'ouvre pas, mais en ligne le serveur ne le croit pas sur parole
@@ -1142,15 +1143,35 @@ function purchase(pl, sh, i, label) {
     };
   if (it.car && !pl.car) return { ok: false, msg: 'Viens avec une voiture, champion.' };
   const c = costOf(it, sh.kind);
-  if (pl.money < c.ttc) return { ok: false, msg: "T'as pas les sous, mon grand." };
+  if (spendable(pl, sh.kind, phone) < c.ttc)
+    return {
+      ok: false,
+      msg: phone
+        ? 'Solde insuffisant sur le compte courant. La banque refuse le virement.'
+        : cashOnly(sh.kind) && pl.money + pl.bank >= c.ttc
+          ? 'Ici, on prend que le liquide. Le distributeur est à la banque.'
+          : "T'as pas les sous, mon grand.",
+    };
   let r = it.f(pl, sh);
   if (typeof r === 'string' && r[0] === '!') return { ok: false, msg: r.slice(1) };
-  pl.money = r2(pl.money - c.ttc);
+  const card = pay(pl, sh.kind, c.ttc, phone);
   pl.fisc.tva = r2(pl.fisc.tva + c.tva);
-  if (c.tva || c.extra)
+  const how = !card
+    ? ''
+    : card >= c.ttc
+      ? `payé par ${payWay(sh.kind, phone) === 'card' ? 'carte' : 'virement'}`
+      : `dont ${fmt(card)} € par carte`;
+  if (c.tva || c.extra || how)
     r =
       (r || pick(['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !'])) +
-      ` (dont ${fmt(c.tva)} € de ${sh.kind === 'immo' ? 'frais de notaire' : 'TVA'}${c.extra ? ` et ${fmt(c.extra)} € de malus écologique` : ''})`;
+      ` (${[
+        c.tva || c.extra
+          ? `dont ${fmt(c.tva)} € de ${sh.kind === 'immo' ? 'frais de notaire' : 'TVA'}${c.extra ? ` et ${fmt(c.extra)} € de malus écologique` : ''}`
+          : '',
+        how,
+      ]
+        .filter(Boolean)
+        .join(', ')})`;
   sfxFor(pl, 'coin');
   return { ok: true, msg: typeof r === 'string' ? r : undefined, say: it.say, leave: !!it.leave };
 }
@@ -1159,7 +1180,7 @@ function purchase(pl, sh, i, label) {
 const CONCESSION = SHOPS.find((s) => s.kind === 'concession');
 function phoneCar(pl, { i, l }) {
   if (pl.over || !shopItems(pl, 'concession')[i]?.ownCar) return { ok: false };
-  const r = purchase(pl, CONCESSION, i, l);
+  const r = purchase(pl, CONCESSION, i, l, true);
   if (r.ok && !/garage|dépôt/.test(r.msg || ''))
     r.msg = "Elle t'attend garée devant la concession, à Neuilly. Les clés sont sous le tapis.";
   return r;

@@ -4,6 +4,7 @@ import { S } from '../core/state.js';
 import { fmt, pick } from '../core/utils.js';
 import { nearDoor } from '../entities/player.js';
 import { priceTTC, r2, tvaRate } from '../systems/fisc.js';
+import { pay, spendable } from '../systems/payment.js';
 import { metroRoute } from '../world/metro.js';
 import { STATIONS } from '../world/props.js';
 import { addActions } from './actions.js';
@@ -35,11 +36,11 @@ function ride(pl, to) {
   if (S.event?.metro === false) return null;
   const r = metroRoute(from.station, dest.station),
     c = ticket();
-  if (pl.money < c.ttc) {
+  if (spendable(pl, 'metro') < c.ttc) {
     toast('🚇 Pas de quoi payer un ticket. Et sauter le tourniquet devant les contrôleurs, non.', pl);
     return null;
   }
-  pl.money = r2(pl.money - c.ttc);
+  pay(pl, 'metro', c.ttc);
   pl.fisc.tva = r2(pl.fisc.tva + c.tva);
   pl.x = dest.dx;
   pl.y = dest.dy;
