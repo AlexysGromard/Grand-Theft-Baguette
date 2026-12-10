@@ -13,6 +13,7 @@ import { WINDOW_MATS, ndVaults } from './city3d.js';
 import { mClear, mLancet, mRose, mSpots } from './notredame3d.js';
 import { H, inCathedral } from '../../world/notredame.js';
 import { setSky } from './sky.js';
+import { lightLamps } from './props3d.js';
 
 // [jour, crépuscule, nuit]
 const PAL = Object.fromEntries(
@@ -108,6 +109,7 @@ function updateDayNight() {
   hemi.groundColor.copy(tint('hemiGround', day, dusk));
   hemi.intensity = (0.42 + 0.18 * day) * LEGACY_LIGHT; // la nuit reste jouable : on distingue les passants
   for (const m of WINDOW_MATS) m.emissive.setScalar(night * 0.95);
+  lightLamps(Math.min(1, night * 1.6)); // allumés dès le crépuscule
   interior(day);
   // la nuit, l'ombre de la lune ne se voit presque pas : on économise tout le rendu des ombres
   sun.shadow.intensity = Math.min(1, day * 1.5);

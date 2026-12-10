@@ -60,6 +60,14 @@ const metroSign = new T.MeshBasicMaterial({
 });
 const lampGlass = new T.MeshBasicMaterial({ color: 0xfff1c4 });
 const metroLamp = new T.MeshBasicMaterial({ color: 0xff9a3c });
+// éteintes le jour : un matériau qui ignore l'éclairage, allumé en plein midi, brillait en blanc fluo
+const LIT = { glass: new T.Color(0xfff1c4), metro: new T.Color(0xff9a3c) },
+  OFF = { glass: new T.Color(0x9da29c), metro: new T.Color(0x8a5a36) };
+/** Lanternes des réverbères et globes du métro : k = 0 éteints (jour), 1 allumés (nuit). */
+function lightLamps(k) {
+  lampGlass.color.copy(OFF.glass).lerp(LIT.glass, k);
+  metroLamp.color.copy(OFF.metro).lerp(LIT.metro, k);
+}
 
 /** Ajoute un morceau à un groupe : forme, matériau (couleur ou matériau), position, échelle, rotation y. */
 function part(g, geo, m, x, y, z, sx, sy, sz, ry = 0) {
@@ -155,4 +163,4 @@ function buildProps(scene) {
   return PROPS.length;
 }
 
-export { buildProps };
+export { buildProps, lightLamps };
