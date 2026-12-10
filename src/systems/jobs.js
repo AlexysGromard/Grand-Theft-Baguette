@@ -35,7 +35,8 @@ const VAN_COOLDOWN = 5 * MIN;
 
 /** Point de trottoir entre min et max du joueur, éventuellement dans un type de quartier. */
 function spot(P, min, max, type, ok = () => true) {
-  for (let t = 0; t < 120; t++) {
+  // assez d'essais pour qu'un filtre strict (VTC au bord d'une rue) ne fasse pas dire « aucun client » au hasard
+  for (let t = 0; t < 400; t++) {
     const b = landBlocks[ri(0, landBlocks.length - 1)];
     if (type && b.type !== type) continue;
     const q = perimPos(b.pr, rand(0, b.pr.P)),
