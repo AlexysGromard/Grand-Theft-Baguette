@@ -703,6 +703,7 @@ export {
   isOnline,
   joinOnline,
   killFeed,
+  leaveCar,
   nearRemoteDriver,
   onVoice,
   onlineName,

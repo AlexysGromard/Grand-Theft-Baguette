@@ -16,7 +16,7 @@ import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from 
 import { predictFire, walk } from '../entities/player.js';
 import { carPairs, pushOutOfCars, updCar } from '../entities/vehicles.js';
 import { updEffects } from '../net/mirror.js';
-import { remoteBodies, remoteCars } from '../net/client.js';
+import { leaveCar, remoteBodies, remoteCars } from '../net/client.js';
 import { updBoats } from '../systems/boats.js';
 import { updDebris, updParts } from '../systems/effects.js';
 import { updPigeons } from '../systems/pigeons.js';
@@ -194,6 +194,8 @@ on('cathedral', async (pl) => {
 // appartements : portes et ascenseurs à pied (touche E), rampe et porte du garage en voiture (on y roule)
 function applyMove(r, fade) {
   if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.y)) return;
+  // garée au parking par le serveur (en ligne) : on en descend ici aussi, sans attendre l'instantané
+  if (r.foot && player.car) leaveCar(r.x, r.y);
   const c = player.car;
   if (r.car && c && c.id === r.car.id) {
     Object.assign(c, { x: r.car.x, y: r.car.y, a: r.car.a, vx: r.car.vx, vy: r.car.vy });

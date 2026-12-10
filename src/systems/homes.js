@@ -12,6 +12,7 @@ import { emit } from '../core/events.js';
 import { sfxFor } from '../core/sfx.js';
 import { S, posOf } from '../core/state.js';
 import { clamp, fmt, hyp } from '../core/utils.js';
+import { exitCar } from '../entities/player.js';
 import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { toast } from '../game/objectives.js';
@@ -30,6 +31,7 @@ const REACH = 30, // portes et ascenseurs, à pied
   MAX_WANTED_IN = 2, // au-delà, on ne rentre pas : les flics verraient où l'on habite
   DRIVE_IN_SPEED = 45 / KMH, // il faut ralentir devant la porte du garage
   GATE_COOLDOWN = 150, // après une sortie, la porte ne vous ravale pas aussitôt
+  LEAVE_SPEED = 0.2, // au parking, dès que la voiture bouge (~4 km/h), elle ressort dans la rue
   VALET_TIP = 20,
   VALET_DELAY = 5 * 60,
   VALET_NEAR = 400; // plus près, on va la chercher soi-même
@@ -242,14 +244,9 @@ function carGateOf(pl) {
   const c = pl.car;
   if (!c || pl.over) return null;
   const L = locate(c.x, c.y);
-  if (L) {
-    const g = PLANS[L.kind].garage;
-    // le pare-chocs passe la ligne : le centre de la voiture, lui, bute contre le haut de la rampe
-    const nose = L.u + (Math.abs(Math.cos(c.a)) * c.m.l) / 2;
-    return L.part === 'garage' && nose > g.gate.u0 && L.v > g.gate.v0
-      ? { type: 'out', kind: L.kind, L }
-      : null;
-  }
+  // au parking, comme dans GTA : pas besoin de rouler jusqu'à la rampe, il suffit d'avancer (ou de reculer)
+  if (L)
+    return L.part === 'garage' && hyp(c.vx, c.vy) > LEAVE_SPEED ? { type: 'out', kind: L.kind, L } : null;
   if ((pl.gateT || 0) > S.time) return null;
   for (const k of livable(pl)) {
     const h = HOME_SITES[k];
@@ -330,6 +327,28 @@ function crossHome(pl) {
   return { x: to.x, y: to.y, a: to.a };
 }
 
+/**
+ * Entrée en voiture au parking, comme dans GTA : la voiture est réparée et garée sur sa place, le joueur en
+ * descend à côté de la rampe. Renvoie sa position, à pied (foot : le navigateur doit quitter la voiture).
+ */
+function parkInGarage(pl, c, kind) {
+  const g = PLANS[kind].garage,
+    slot = slotOf(pl),
+    // la place de son rang dans la liste, comme celles que fillGarage remplit
+    i = Math.max(0, garageOf(pl, kind).indexOf(c.model)),
+    at = garageSpot(kind, slot, g.places[Math.min(i, g.places.length - 1)]);
+  exitCar(pl);
+  Object.assign(c, { x: at.x, y: at.y, a: at.a, vx: 0, vy: 0, fwd: 0, lat: 0, low: false, sig: 0 });
+  Object.assign(c, { hp: 100, burning: 0, parked: true, home: kind });
+  c.accepted = null;
+  remember(pl, c);
+  const to = garageSpot(kind, slot, g.footIn);
+  Object.assign(pl, { x: to.x, y: to.y, a: to.a, low: false });
+  sfxFor(pl, 'thud', 0.4);
+  toast('🅿️ Garée et réparée. Remonte dedans (F) et avance : tu ressors dans la rue.', pl);
+  return { x: to.x, y: to.y, a: to.a, foot: true };
+}
+
 /** En voiture : sortie par la rampe, ou entrée par la porte du garage. */
 function driveThrough(pl) {
   const w = carGateOf(pl),
@@ -372,10 +391,9 @@ function driveThrough(pl) {
       if (pl.parkedIn) emptyGarage(pl);
       fillGarage(pl, w.kind);
     }
-    c.home = w.kind;
-    to = garageSpot(w.kind, slotOf(pl), PLANS[w.kind].garage.carIn);
+    return parkInGarage(pl, c, w.kind);
   }
-  const v = w.type === 'out' ? Math.max(speed, 1.5) : Math.min(speed, 1.5);
+  const v = Math.max(speed, 1.5); // elle débouche en roulant
   Object.assign(c, {
     x: to.x,
     y: to.y,
