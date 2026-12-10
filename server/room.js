@@ -38,6 +38,8 @@ import {
   commandFromClient,
   idle,
   leaving,
+  marketState,
+  restoreMarket,
   moveFromClient,
   removePlayer,
   resetView,
@@ -302,6 +304,7 @@ class ParisRoom extends Room {
 
   onCreate() {
     this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie
+    restoreMarket(accounts.getWorld('market'));
     this.setSimulationInterval(tick, 1000 / 60);
     this.clock.setInterval(() => this.sendWorld(), 1000 / SNAP_HZ);
     let pings = 0;
@@ -345,6 +348,12 @@ class ParisRoom extends Room {
   }
   saveAll() {
     for (const sid of this.accountOf.keys()) this.saveOne(sid);
+    try {
+      const mk = marketState();
+      if (mk) accounts.setWorld('market', mk);
+    } catch (err) {
+      console.error('sauvegarde de la Bourse impossible :', err);
+    }
   }
   // arrêt du serveur (déploiement) : tout le monde est enregistré avant de partir
   onBeforeShutdown() {

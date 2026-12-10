@@ -11,6 +11,8 @@ import { BOATS } from '../src/systems/boats.js';
 import { purchase } from '../src/systems/shops.js';
 import { runAction } from '../src/game/actions.js';
 import { addShared } from '../src/net/shared.js';
+import { RATE0 } from '../src/systems/finance.js';
+import { COMPANIES } from '../src/systems/market.js';
 // écrans du jeu dont les opérations sont jugées ici (chacun ajoute ses actions)
 import '../src/game/bank.js';
 import '../src/game/casino.js';
@@ -305,8 +307,27 @@ function resetView(pl) {
   pl.assetsSent = null;
 }
 
+/**
+ * Bourse et taux directeur, gardés entre deux redémarrages du serveur : sans eux, chaque déploiement remettait
+ * les cours à leur prix de référence et les actions achetées plus haut perdaient d'un coup.
+ */
+const marketState = () => (S.market ? { price: S.market.price, rate: S.rate } : null);
+function restoreMarket(o) {
+  if (!o || typeof o !== 'object') return;
+  const price = o.price && typeof o.price === 'object' ? o.price : {};
+  S.marketSaved = Object.fromEntries(
+    COMPANIES.filter((c) => Number.isFinite(price[c.id]) && price[c.id] >= 0.01 && price[c.id] <= 1e7).map(
+      (c) => [c.id, price[c.id]],
+    ),
+  );
+  S.market = null;
+  S.rate = Number.isFinite(o.rate) && o.rate >= 0.005 && o.rate <= 0.09 ? o.rate : RATE0;
+}
+
 export {
   FOOT_MAX,
+  marketState,
+  restoreMarket,
   action,
   addPlayer,
   buy,

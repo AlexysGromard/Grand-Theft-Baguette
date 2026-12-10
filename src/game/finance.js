@@ -27,6 +27,13 @@ let tickT = 0;
 /** La Bourse de Paname, commune à toute la ville, créée à la première cotation. */
 const market = () => (S.market ??= newMarket(rnd, S.marketSaved || {}));
 
+/**
+ * Indice de la Bourse : chaque action pèse selon son cours rapporté à son prix de référence. La part Bourse de
+ * l'assurance vie le suit. Avant, elle suivait la moyenne des variations de chaque seconde, ce qui revenait à
+ * rééquilibrer sans cesse sur des cours qui reviennent vers leur prix de référence : x2,5 par heure, sans risque.
+ */
+const marketIndex = (mk) => COMPANIES.reduce((s, c) => s + mk.price[c.id] / c.p, 0) / COMPANIES.length;
+
 /** Cotation chaque seconde : cours, taux directeur, et nouvelles pour ceux qui détiennent l'action. */
 function updMarket(dt) {
   tickT += dt;
@@ -34,11 +41,10 @@ function updMarket(dt) {
     tickT -= TICK;
     const mk = market();
     mk.t = (mk.t || 0) + 1; // numéro de cotation : les écrans ouverts s'en servent pour se rafraîchir
-    const before = COMPANIES.map((c) => mk.price[c.id]),
+    const before = marketIndex(mk),
       news = stepMarket(mk, rnd),
-      avg = COMPANIES.reduce((s, c, i) => s + mk.price[c.id] / before[i] - 1, 0) / COMPANIES.length;
-    // la part Bourse de l'assurance vie suit la moyenne du marché
-    for (const pl of S.players) avMarket(pl.av, avg);
+      ret = marketIndex(mk) / before - 1;
+    for (const pl of S.players) avMarket(pl.av, ret);
     S.rate = stepRate(S.rate, rnd);
     if (!news) continue;
     S.news = news;
@@ -167,6 +173,7 @@ export {
   debtLeft,
   loanRoom,
   market,
+  marketIndex,
   netWorth,
   payLoans,
   take,
