@@ -96,6 +96,31 @@ describe("failles d'argent", { timeout: 30_000 }, () => {
     expect(other.money).toBe(300);
   });
 
+  it('le garage ne rachète pas une voiture volée après l’autre', async () => {
+    const pl = world.addPlayer(),
+      sh = at(pl, 'garage'),
+      i = shops.shopItems(pl, 'garage').findIndex((it) => it.price);
+    pl.money = 0;
+    await drive(pl, 'clio');
+    expect(shops.purchase(pl, sh, i).ok).toBe(true);
+    const once = pl.money;
+    await drive(pl, 'clio');
+    expect(shops.purchase(pl, sh, i).ok).toBe(false);
+    expect(pl.money).toBe(once);
+    // ses propres voitures, elles, se revendent quand on veut
+    pl.cars.push('p911');
+    await drive(pl, 'p911', { owner: pl });
+    expect(shops.purchase(pl, sh, i).ok).toBe(true);
+    // le délai passe avec le temps de jeu, et survit à un rechargement
+    const { readProgress, progressOf, applyProgress } = await import('../src/game/progress.js');
+    const back = world.addPlayer();
+    applyProgress(back, readProgress(JSON.parse(JSON.stringify(progressOf(pl)))));
+    expect(back.fenceT).toBeGreaterThan(0);
+    pl.fenceT = 0;
+    await drive(pl, 'clio');
+    expect(shops.purchase(pl, sh, i).ok).toBe(true);
+  });
+
   it("un Vélib' loué ne s'empile pas sur un autre à la borne", () => {
     const pl = world.addPlayer(),
       sh = at(pl, 'velib'),

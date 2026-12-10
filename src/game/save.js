@@ -99,6 +99,7 @@ function snapshot() {
     jobs: S.jobs || 0,
     louvreT: Math.round(player.louvreT || 0),
     vanT: Math.round(player.vanT || 0),
+    fenceT: Math.round(player.fenceT || 0),
     wanted: Math.round(player.wanted || 0),
     ...patronSave(player),
   };
@@ -154,6 +155,7 @@ function applyState(d) {
     av: { ...d.av },
     louvreT: d.louvreT || 0,
     vanT: d.vanT || 0,
+    fenceT: d.fenceT || 0,
   });
   // les cours repartent des derniers connus (le marché est recréé à la première cotation)
   S.market = null;

@@ -611,6 +611,7 @@ function update(dt) {
       updCliches(pl, dt);
       permisVoided(pl, dt);
       if (pl.louvreT > 0) pl.louvreT -= dt;
+      if (pl.fenceT > 0) pl.fenceT -= dt;
     }
   }
   population(dt);

@@ -76,6 +76,7 @@ function progressOf(pl) {
     jobs: pl.jobs || 0,
     louvreT: Math.round(pl.louvreT || 0),
     vanT: Math.round(pl.vanT || 0),
+    fenceT: Math.round(pl.fenceT || 0),
     wanted: Math.round(pl.wanted || 0),
     ...patronSave(pl),
   };
@@ -128,6 +129,7 @@ function applyProgress(pl, d) {
     jobs: d.jobs,
     louvreT: d.louvreT || 0,
     vanT: d.vanT || 0,
+    fenceT: d.fenceT || 0,
     objs: new Set(d.objectives),
   });
   // une position dans un mur (carte modifiée depuis) : on garde le point de départ donné par le serveur

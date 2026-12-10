@@ -94,6 +94,7 @@ const PERSONAL = {
   call: null, // témoin en train d'appeler la police (entities/peds.js)
   louvreT: 0, // casse du Louvre : délai avant que le musée rouvre
   vanT: 0, // fourgon blindé : délai avant le prochain
+  fenceT: 0, // garage : délai avant qu'il rachète une autre voiture volée
   prefTries: 0, // guichets de préfecture visités pour le même papier
   rentT: 0, // loyers : temps depuis le dernier encaissement
   taxT: 0, // impôts : temps depuis le dernier prélèvement

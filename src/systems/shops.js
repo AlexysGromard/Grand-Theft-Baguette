@@ -866,7 +866,7 @@ const ITEMS = {
     },
     {
       l: '💸 Revendre la caisse',
-      d: "Le garagiste rachète sans poser de questions. Prix selon le modèle et l'état.",
+      d: "Le garagiste rachète sans poser de questions. Prix selon le modèle et l'état. Une volée toutes les 3 min au plus.",
       p: 0,
       car: true,
       price: true,
@@ -875,6 +875,10 @@ const ITEMS = {
         if (c.loan) return "!C'est un véhicule de location : le garagiste connaît le loueur, pas question.";
         const v = resale(c, pl);
         if (!v) return '!Le garagiste ne touche pas à ça. Même lui a des limites.';
+        const stolen = c.owner !== pl;
+        if (stolen && pl.fenceT > 0)
+          return `!« J'ai déjà une caisse chaude sur les bras. Repasse dans ${Math.ceil(pl.fenceT / 3600)} min. »`;
+        if (stolen) pl.fenceT = FENCE_EVERY;
         if (c.owner === pl) forgetCar(pl, c.model);
         exitCar(pl);
         c.remove = true;
@@ -1016,6 +1020,8 @@ const ITEMS = {
 // receleur prend des risques, et le convoyage sur commande doit rester mieux payé). Bonus de tuning fixe, pour
 // qu'acheter, tuner et revendre ne rapporte rien. Sans prix (Vélib', engins de l'armée, fourgon) : invendable.
 const RESALE = { own: 0.5, stolen: 0.2 };
+// une voiture volée rachetée toutes les 3 minutes au plus : voler, revendre, recommencer tournait en boucle
+const FENCE_EVERY = 60 * 60 * 3;
 const resale = (c, pl) =>
   c.loan || !c.m.price
     ? 0
