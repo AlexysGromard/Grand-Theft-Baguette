@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mulberry } from '../src/core/utils.js';
 import { convoyPay, raceRoute, vtcFare } from '../src/systems/jobPay.js';
 
@@ -28,6 +28,49 @@ describe('boulots', () => {
         const step = Math.abs(a - r[k - 1][0]) + Math.abs(b - r[k - 1][1]);
         expect([2, 3]).toContain(step);
       }
+    }
+  });
+});
+
+describe('course VTC de bout en bout', { timeout: 30_000 }, () => {
+  it('le client attend au bord d’une rue ouverte aux voitures, monte, descend et paie', async () => {
+    vi.resetModules();
+    const world = await import('../server/world.js');
+    const { S } = await import('../src/core/state.js');
+    const { SHOPS } = await import('../src/world/places.js');
+    const { pedestrianAt } = await import('../src/world/roads.js');
+    const { startJob, updJob } = await import('../src/systems/jobs.js');
+    const { exitCar } = await import('../src/entities/player.js');
+    const sh = SHOPS.find((s) => s.kind === 'interim');
+    // la rue doit border le trottoir où il attend : jamais une rue piétonne
+    const curbOk = (j) =>
+      [
+        [45, 0],
+        [-45, 0],
+        [0, 45],
+        [0, -45],
+      ].some(([dx, dy]) => !pedestrianAt(j.x + dx, j.y + dy));
+    for (let k = 0; k < 20; k++) {
+      const pl = world.addPlayer();
+      Object.assign(pl, { x: sh.dx, y: sh.dy });
+      expect(startJob(pl, 'vtc', sh)[0]).not.toBe('!');
+      const j = pl.job,
+        c = pl.car;
+      expect(c).toBeTruthy();
+      expect(curbOk(j)).toBe(true);
+      // arrivée au client, à l'arrêt : il monte
+      Object.assign(c, { x: j.x, y: j.y, vx: 0, vy: 0 });
+      updJob(pl, 1);
+      expect(pl.job?.step).toBe(1);
+      expect(curbOk(pl.job)).toBe(true);
+      // à destination : payé, boulot terminé
+      const before = pl.money + pl.bank;
+      Object.assign(c, { x: pl.job.x, y: pl.job.y });
+      updJob(pl, 1);
+      expect(pl.job).toBe(null);
+      expect(pl.money + pl.bank).toBeGreaterThan(before);
+      exitCar(pl);
+      S.players = S.players.filter((o) => o !== pl);
     }
   });
 });

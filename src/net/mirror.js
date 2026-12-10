@@ -67,7 +67,13 @@ function applyRows(rows, map, isCar, t) {
       e.hp = o.hp;
       e.wreck = o.wreck;
       e.burning = o.burning ? 1 : 0;
-      Object.assign(e, { sig: o.sig, lights: o.lights, beam: o.beam, owner: o.mine ? player : null });
+      Object.assign(e, {
+        sig: o.sig,
+        lights: o.lights,
+        beam: o.beam,
+        loan: o.loan,
+        owner: o.mine ? player : null,
+      });
       remember(e, t, { x, y, a });
       continue;
     }

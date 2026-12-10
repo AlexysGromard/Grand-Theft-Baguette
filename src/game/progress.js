@@ -12,6 +12,8 @@ import { insideSolid } from '../world/city.js';
 import { PLACES } from '../world/homes.js';
 import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { inCathedral } from '../world/notredame.js';
+import { HEAT_STARS } from '../systems/wanted.js';
+import { patronLoad, patronSave } from './casino.js';
 import { OBJ, doneBy } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 
@@ -72,16 +74,26 @@ function progressOf(pl) {
     av: pl.av,
     objectives: [...doneBy(pl)],
     jobs: pl.jobs || 0,
+    louvreT: Math.round(pl.louvreT || 0),
+    vanT: Math.round(pl.vanT || 0),
+    fenceT: Math.round(pl.fenceT || 0),
     wanted: Math.round(pl.wanted || 0),
+    ...patronSave(pl),
   };
+}
+
+/** Étoiles enregistrées : sans elles, recharger la partie juste après un braquage effaçait la police. */
+const readWanted = (w) => (Number.isInteger(w) ? Math.min(MAX_WANTED, Math.max(0, w)) : 0);
+/** Les étoiles retrouvées : la police repart de l'endroit où le joueur réapparaît. */
+function restoreWanted(pl, w) {
+  Object.assign(pl, { wanted: w, heat: HEAT_STARS[w], calm: 0, search: false, lkx: pl.x, lky: pl.y });
 }
 
 /** Progression relue (base de données, donc à valider comme le reste), ou null si inutilisable. */
 function readProgress(raw) {
   const d = sanitizeSave(raw, KNOWN);
   if (!d) return null;
-  const w = raw.wanted;
-  d.wanted = Number.isInteger(w) ? Math.min(MAX_WANTED, Math.max(0, w)) : 0;
+  d.wanted = readWanted(raw.wanted);
   return d;
 }
 
@@ -115,7 +127,9 @@ function applyProgress(pl, d) {
     bonds: structuredClone(d.bonds),
     av: { ...d.av },
     jobs: d.jobs,
-    wanted: d.wanted,
+    louvreT: d.louvreT || 0,
+    vanT: d.vanT || 0,
+    fenceT: d.fenceT || 0,
     objs: new Set(d.objectives),
   });
   // une position dans un mur (carte modifiée depuis) : on garde le point de départ donné par le serveur
@@ -123,6 +137,8 @@ function applyProgress(pl, d) {
     pl.x = d.x;
     pl.y = d.y;
   }
+  restoreWanted(pl, d.wanted || 0);
+  patronLoad(pl, d.patronWon, d.patronLeft);
 }
 
-export { KNOWN, applyProgress, progressOf, readProgress };
+export { KNOWN, applyProgress, progressOf, readProgress, readWanted, restoreWanted };

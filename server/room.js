@@ -37,6 +37,9 @@ import {
   clearFx,
   commandFromClient,
   idle,
+  leaving,
+  marketState,
+  restoreMarket,
   moveFromClient,
   removePlayer,
   resetView,
@@ -301,6 +304,7 @@ class ParisRoom extends Room {
 
   onCreate() {
     this.roomId = ROOM; // adresse fixe : on rejoint toujours la même partie
+    restoreMarket(accounts.getWorld('market'));
     this.setSimulationInterval(tick, 1000 / 60);
     this.clock.setInterval(() => this.sendWorld(), 1000 / SNAP_HZ);
     let pings = 0;
@@ -344,6 +348,12 @@ class ParisRoom extends Room {
   }
   saveAll() {
     for (const sid of this.accountOf.keys()) this.saveOne(sid);
+    try {
+      const mk = marketState();
+      if (mk) accounts.setWorld('market', mk);
+    } catch (err) {
+      console.error('sauvegarde de la Bourse impossible :', err);
+    }
   }
   // arrêt du serveur (déploiement) : tout le monde est enregistré avant de partir
   onBeforeShutdown() {
@@ -414,7 +424,10 @@ class ParisRoom extends Room {
   /** Ferme la session `sid` au profit d'une nouvelle du même compte, après avoir enregistré sa progression. */
   replace(sid) {
     const pl = this.sims.get(sid);
-    if (pl) leaveHomes(pl);
+    if (pl) {
+      leaving(pl);
+      leaveHomes(pl);
+    }
     this.saveOne(sid);
     this.accountOf.delete(sid);
     const waiting = this.waiting.get(sid);
@@ -460,8 +473,12 @@ class ParisRoom extends Room {
     const sid = client.sessionId,
       p = this.state.players.get(sid),
       pl = this.sims.get(sid);
-    // voitures du parking rangées avec leur état, voiturier remboursé : avant l'enregistrement
-    if (pl) leaveHomes(pl);
+    // mort ou arrêté : il réapparaît ; voitures du parking rangées avec leur état, voiturier remboursé. Tout ça
+    // avant l'enregistrement
+    if (pl) {
+      leaving(pl);
+      leaveHomes(pl);
+    }
     this.saveOne(sid);
     for (const m of [this.accountOf, this.origins, this.challenges]) m.delete(sid);
     this.state.players.delete(client.sessionId);

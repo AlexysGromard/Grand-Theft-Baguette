@@ -85,7 +85,27 @@ function sideCoords(b, side, x, y) {
   return { t: y - b.y0, o: b.x1 - x };
 }
 
+// rayon dégagé devant chaque porte : un arbre du trottoir planté là cacherait la vitrine et gênerait l'entrée
+const DOOR_CLEAR = 32;
+/**
+ * Les arbres des trottoirs sont plantés avec les blocs (world/city.js), avant que les boutiques et les bouches
+ * de métro soient connues : on retire ceux qui tombent devant une porte.
+ */
+function clearDoors() {
+  const doors = [...SHOPS.map((s) => [s.dx, s.dy]), [POLICE_DOOR.x, POLICE_DOOR.y]];
+  for (const m of METROS) {
+    const q = onSide(blocks[m.by][m.bx], m.side, m.t, 12);
+    doors.push([q.x, q.y]);
+  }
+  for (const b of blocks.flat())
+    if (b.trees.length)
+      b.trees = b.trees.filter(([x, y]) =>
+        doors.every(([dx, dy]) => Math.hypot(x - dx, y - dy) > DOOR_CLEAR),
+      );
+}
+
 function generateProps() {
+  clearDoors();
   const props = [];
   for (const b of blocks.flat()) {
     // graine dédiée par bloc : ne change pas le reste de la carte
@@ -128,13 +148,16 @@ function generateProps() {
       // contre les façades : les passants passent devant
       if (metro) place('metro', metro.t, FACADE, { name: metro.name });
       // terrasses de café devant les boulangeries, le tabac et le grec
+      const terr = [];
       for (const s of SHOPS)
         if (s.b === b && CAFES.has(s.kind)) {
           const c = sideCoords(b, side, s.dx, s.dy);
           if (c.o < 0 || c.o > 45) continue;
           for (const dt of [-85, -48, 48, 85])
-            if (b.trees.every(([x, y]) => Math.abs(sideCoords(b, side, x, y).t - (c.t + dt)) > 22))
+            if (b.trees.every(([x, y]) => Math.abs(sideCoords(b, side, x, y).t - (c.t + dt)) > 22)) {
               props.push({ type: 'terrasse', side, block: b, ...onSide(b, side, c.t + dt, FACADE) });
+              terr.push(c.t + dt);
+            }
         }
       // lampadaires réguliers, en bord de trottoir
       for (let t = 75; t < len - 50; t += LAMP_STEP) {
@@ -149,6 +172,8 @@ function generateProps() {
         const r = FOOTPRINT[type]?.[0] ?? 14;
         // les passants marchent au milieu du trottoir (à 20) sans contourner : on reste côté rue
         const o = type === 'banc' ? 30 : CURB;
+        // un banc se pose côté façade, comme les tables des terrasses : pas l'un dans l'autre
+        if (type === 'banc' && terr.some((tt) => Math.abs(t - tt) < r + 14)) continue;
         if (free(t, r)) place(type, t, o);
       }
     }

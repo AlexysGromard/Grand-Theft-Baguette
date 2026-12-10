@@ -14,6 +14,7 @@ import { debris, fireball, popText, sparks } from '../systems/effects.js';
 import { PROPS, TOUGH, breakProp, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { KMH } from '../world/layout.js';
+import { covered } from '../world/quais.js';
 import { BLAST, alarm } from '../systems/danger.js';
 import { LANES, dipAt, ringNearest, ringPoint } from '../world/periph.js';
 import { aiSignal, ringExit, updTraffic } from './traffic.js';
@@ -510,6 +511,7 @@ const MODELS = {
   bus: {
     cat: 'lourd',
     price: 9000,
+    noRing: true, // les bus RATP ne prennent pas le périph
     name: 'Heuliez GX 337 RATP',
     nick: 'ligne 38, terminus tout le monde descend',
     l: 120,
@@ -654,6 +656,7 @@ const MODELS = {
     sound: 'bike',
     scooter: true,
     moto: 'velo',
+    noRing: true,
     colors: ['#3b7dd8'],
   },
   // deux-roues français : du cyclomoteur de grand-père à la moto à moteur V8
@@ -672,6 +675,7 @@ const MODELS = {
     sound: 'moby',
     scooter: true,
     moto: 'moby',
+    noRing: true, // cyclomoteur : interdit sur le périph (et bien trop lent)
     colors: ['#1f6fb2', '#c0392b', '#e3a21a'],
   },
   pm01: {
@@ -752,6 +756,7 @@ for (const k in MODELS) {
   m.acc *= 0.8;
   m.turn *= 1.08;
 }
+// circulation des rues ; le périph n'en garde que les véhicules qui y ont leur place (RING_TRAFFIC)
 const TRAFFIC = [
   'clio',
   'clio',
@@ -784,6 +789,10 @@ const TRAFFIC = [
   'benne',
   'bus',
 ];
+
+const RING_TRAFFIC = TRAFFIC.filter((k) => !MODELS[k].noRing);
+/** Vitesse de croisière d'une voiture du périph (~60 à 90 km/h), sans dépasser ce que peut son modèle. */
+const ringWant = (m) => Math.min(rand(3.4, 4.9), m.max * 0.95);
 
 /** Kit tuning : plus rapide et plus nerveuse, aileron et néons. */
 function tune(c) {
@@ -1236,10 +1245,10 @@ function spawnRingCar(P, init) {
       dd = hyp(q.x - P.x, q.y - P.y);
     if ((!init && dd < viewR() + 60) || dd > 1500) continue;
     if (S.cars.some((c) => Math.abs(c.x - q.x) < 90 && Math.abs(c.y - q.y) < 90)) continue;
-    const c = makeCar(pick(TRAFFIC), q.x, q.y, q.a + (dir > 0 ? 0 : PI));
+    const c = makeCar(pick(RING_TRAFFIC), q.x, q.y, q.a + (dir > 0 ? 0 : PI));
     c.ai = true;
     c.driver = true;
-    c.ring = { s, dir, off, want: rand(3.4, 4.9) }; // ~60 à 90 km/h
+    c.ring = { s, dir, off, want: ringWant(c.m) };
     c.cur = c.ring.want;
     S.cars.push(c);
     return;
@@ -1475,15 +1484,20 @@ function addSkid(c) {
 
 const isNight = () => daylight(S.clock).day < 0.45;
 /** Phares : réglés à la main par le joueur (touche X), sinon allumés la nuit dès qu'il y a quelqu'un au volant. */
-const lightsOn = (c) => !c.wreck && (!!c.beam || (c.lights ?? (!!(c.driver || c.player) && isNight())));
+/** Phares allumés : à la main, sinon la nuit, et sous un pont comme dans un tunnel. */
+const lightsOn = (c) =>
+  !c.wreck &&
+  (!!c.beam || (c.lights ?? (!!(c.driver || c.player) && (isNight() || (!!c.low && covered(c.x, c.y))))));
 /** Clignotant allumé à cet instant (environ 1,5 clignotement par seconde, comme une vraie voiture). */
 const signalLit = (c) => !!c.sig && Math.floor(S.time / 20) % 2 === 0;
 
 export {
   tune,
   MODELS,
+  RING_TRAFFIC,
   TRAFFIC,
   isNight,
+  ringWant,
   lightsOn,
   signalLit,
   blast,

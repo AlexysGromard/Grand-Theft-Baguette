@@ -56,6 +56,10 @@ class Accounts {
         synced INTEGER,
         used INTEGER
       );
+      CREATE TABLE IF NOT EXISTS world (
+        k TEXT PRIMARY KEY,
+        v TEXT NOT NULL
+      );
       CREATE INDEX IF NOT EXISTS keys_account ON keys(account);
       CREATE INDEX IF NOT EXISTS passkeys_account ON passkeys(account);
     `);
@@ -87,6 +91,8 @@ class Accounts {
       ),
       seen: q('UPDATE accounts SET seen = ? WHERE id = ?'),
       save: q('UPDATE accounts SET progress = ?, seen = ? WHERE id = ?'),
+      worldGet: q('SELECT v FROM world WHERE k = ?'),
+      worldSet: q('INSERT INTO world (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
       setCode: q('UPDATE accounts SET recovery = ? WHERE id = ?'),
       hasCode: q('SELECT recovery IS NOT NULL AS has FROM accounts WHERE id = ?'),
       remove: q('DELETE FROM accounts WHERE id = ?'),
@@ -145,6 +151,19 @@ class Accounts {
     } catch {
       return null;
     }
+  }
+
+  /** État de la ville gardé entre deux redémarrages (cours de la Bourse...), ou null. */
+  getWorld(k) {
+    const v = this.q.worldGet.get(k)?.v;
+    try {
+      return v ? JSON.parse(v) : null;
+    } catch {
+      return null;
+    }
+  }
+  setWorld(k, v) {
+    this.q.worldSet.run(k, JSON.stringify(v));
   }
 
   save(id, progress, now = Date.now()) {

@@ -13,7 +13,12 @@ function stepRate(rate, rnd) {
 }
 
 /* crédit amortissable : échéances constantes, taux fixé à la signature */
-const LOAN = { spread: 0.015, max: 200000, early: 0.03, late: 0.1, terms: [4, 8, 12] };
+// La banque prête au plus `ratio` fois le patrimoine net (sans descendre sous `floor`), et pas plus de `max` en
+// tout : sans ce garde-fou, on empruntait le maximum dès le départ pour ne jamais rembourser.
+const LOAN = { spread: 0.015, max: 200000, floor: 5000, ratio: 2, early: 0.03, late: 0.1, terms: [4, 8, 12] };
+// crédits et lots d'OAT en cours au plus : la sauvegarde n'en garde pas davantage
+const MAX_LOANS = 20,
+  MAX_BONDS = 100;
 /** Échéance constante d'un prêt de principal à r par échéance, sur n échéances. */
 const annuity = (principal, r, n) => r2(r ? (principal * r) / (1 - (1 + r) ** -n) : principal / n);
 /** Nouveau prêt : rate annuel, minutes entre deux échéances. */
@@ -105,6 +110,8 @@ export {
   AV,
   BOND,
   LOAN,
+  MAX_BONDS,
+  MAX_LOANS,
   RATE0,
   YEAR,
   annuity,

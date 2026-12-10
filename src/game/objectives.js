@@ -61,6 +61,7 @@ function flashed(pl, kmh, lim) {
     fine = ex < 50 ? 135 : 1500;
   const paid = Math.min(pl.money, fine);
   pl.money -= paid;
+  if (paid > 0) pl.fine = paid; // la dernière amende, qu'on peut contester à la préfecture
   pl.permis = Math.max(0, pl.permis - pts);
   pl.flash = 1;
   sfxFor(pl, 'flash');
@@ -74,17 +75,20 @@ function flashed(pl, kmh, lim) {
   obj('flash', pl);
   if (pl.permis <= 0) {
     pl.permis = 12;
-    setTimeout(() => {
-      bigMsg(
-        'PERMIS ANNULÉ',
-        'Conduite sans permis : les flics arrivent. (Tu repasseras le code en ligne.)',
-        '#ef4135',
-        200,
-        pl,
-      );
-      addWanted(pl, 1, 'Conduite sans permis !', 2);
-    }, 1300);
+    pl.voidT = 78; // l'annonce suit le flash, ~1,3 s plus tard (temps de jeu : voir permisVoided)
   }
 }
+/** Permis annulé par le dernier flash : annonce et police, une fois le message du radar lu. */
+function permisVoided(pl, dt) {
+  if (!(pl.voidT > 0) || (pl.voidT -= dt) > 0) return;
+  bigMsg(
+    'PERMIS ANNULÉ',
+    'Conduite sans permis : les flics arrivent. (Tu repasseras le code en ligne.)',
+    '#ef4135',
+    200,
+    pl,
+  );
+  addWanted(pl, 1, 'Conduite sans permis !', 2);
+}
 
-export { doneBy, OBJ, flashed, obj, toast };
+export { doneBy, OBJ, flashed, obj, permisVoided, toast };

@@ -1,10 +1,13 @@
 // Validation d'une sauvegarde relue depuis le localStorage (pur : pas de DOM, testable).
 // Le localStorage est modifiable par le joueur ou peut être corrompu : on ne garde que des valeurs
 // du bon type, dans des bornes raisonnables, et on ignore tout le reste.
+import { MAX_BONDS, MAX_LOANS } from '../systems/finance.js';
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const num = (v, min, max, def) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def);
 const int = (v, min, max, def) => Math.round(num(v, min, max, def));
+const COOLDOWN_MAX = 60 * 60 * 10; // le plus long délai de jeu enregistré : 10 minutes, en images
+const AMMO_MAX = 9999; // munitions d'une arme : la boutique n'en vend pas au-delà, la sauvegarde non plus
 
 /**
  * @param {unknown} raw  objet issu de JSON.parse
@@ -22,7 +25,7 @@ function sanitizeSave(raw, known) {
     if (w !== 'fists' && Object.hasOwn(rawOwned, w)) owned[w] = rawOwned[w] === true;
 
   const rawAmmo = isPlainObject(raw.ammo) ? raw.ammo : {};
-  const ammo = Object.fromEntries(known.ammo.map((w) => [w, int(rawAmmo[w], 0, 9999, 0)]));
+  const ammo = Object.fromEntries(known.ammo.map((w) => [w, int(rawAmmo[w], 0, AMMO_MAX, 0)]));
 
   const weapon = known.weapons.includes(raw.weapon) && owned[raw.weapon] ? raw.weapon : 'fists';
   const objectives = Array.isArray(raw.objectives)
@@ -97,7 +100,7 @@ function sanitizeSave(raw, known) {
 
   // crédits, OAT, assurance vie : listes bornées, chaque champ borné
   const list = (v, max) => (Array.isArray(v) ? v.filter(isPlainObject).slice(0, max) : []);
-  const loans = list(raw.loans, 20)
+  const loans = list(raw.loans, MAX_LOANS)
     .map((l) => ({
       amount: num(l.amount, 0, 1e9, 0),
       rate: num(l.rate, 0, 1, 0),
@@ -109,7 +112,7 @@ function sanitizeSave(raw, known) {
       late: l.late === true,
     }))
     .filter((l) => l.left > 0 && l.due > 0);
-  const bonds = list(raw.bonds, 100)
+  const bonds = list(raw.bonds, MAX_BONDS)
     .map((b) => ({
       qty: int(b.qty, 0, 1e5, 0),
       rate: num(b.rate, 0, 1, 0),
@@ -160,6 +163,14 @@ function sanitizeSave(raw, known) {
     fisc,
     objectives,
     jobs: int(raw.jobs, 0, 1e6, 0),
+    // délais avant de pouvoir revoler la Joconde ou braquer un autre fourgon (images) : recharger la partie
+    // ne doit pas les remettre à zéro
+    louvreT: num(raw.louvreT, 0, COOLDOWN_MAX, 0),
+    vanT: num(raw.vanT, 0, COOLDOWN_MAX, 0),
+    fenceT: num(raw.fenceT, 0, COOLDOWN_MAX, 0),
+    // table du patron (game/casino.js) : gains du quart d'heure en cours et temps qu'il lui reste
+    patronWon: num(raw.patronWon, -1e7, 1e7, 0),
+    patronLeft: num(raw.patronLeft, 0, 60 * 60 * 15, 0),
     // taux directeur et calendrier : sans eux, recharger remettrait le marché des OAT à zéro
     rate: num(raw.rate, 0.005, 0.09, 0.035),
     day: int(raw.day, 0, 1e6, 2),
@@ -185,4 +196,4 @@ function sanitizeAccount(raw) {
   return name ? { key: raw.key, name } : null;
 }
 
-export { sanitizeAccount, sanitizeName, sanitizeSave };
+export { AMMO_MAX, sanitizeAccount, sanitizeName, sanitizeSave };

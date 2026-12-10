@@ -6,14 +6,18 @@ import { WDEF, addWanted, exitCar, heal, nearDoor } from '../entities/player.js'
 import { copsNear } from '../entities/peds.js';
 import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
+import { AMMO_MAX } from '../game/saveFormat.js';
 import { passTime } from '../game/metro.js';
 import { obj } from '../game/objectives.js';
-import { SHOPS, curbSpot } from '../world/places.js';
+import { SHOPS } from '../world/places.js';
 import { PLACES, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
+import { freeCurb } from './curb.js';
+import { weekday } from './daynight.js';
 import { cure, drink, stageOf } from './drunk.js';
 import { priceMult } from './events.js';
 import { malus, priceTTC, r2, tvaRate } from './fisc.js';
+import { cashOnly, pay, payWay, spendable } from './payment.js';
 import { RACE_STAKE, RACE_WIN, startJob } from './jobs.js';
 import {
   AREA,
@@ -55,7 +59,7 @@ function wear(pl, k) {
   return 'Ça te va très bien.';
 }
 function scratch(pl) {
-  const w = drawScratch();
+  const w = drawScratch(rnd());
   if (!w) return 'Perdu ! Retente ta chance... ou pas.';
   pl.money += w;
   return w >= 500
@@ -63,6 +67,13 @@ function scratch(pl) {
     : w === SCRATCH_PRICE
       ? 'Remboursé : 5 € !'
       : `Gagné : ${w} € !`;
+}
+// lot de la fève : en moyenne, une galette rapporte moins qu'elle ne coûte (sinon on les achèterait à la chaîne)
+const GALETTE_WIN = 60;
+/** Ajoute n munitions de l'arme w, sans dépasser ce que garde la sauvegarde ; renvoie un refus sinon. */
+function addAmmo(pl, w, n) {
+  if (pl.ammo[w] + n > AMMO_MAX) return '!Ton sac est plein. Tire un peu avant de racheter.';
+  pl.ammo[w] += n;
 }
 /** Une arme et, si elle tire, sa recharge. */
 function gun(w, l, d, p, n, ammoL, ammoP) {
@@ -89,7 +100,7 @@ function gun(w, l, d, p, n, ammoL, ammoP) {
       ammoOf: w,
       f: (pl, sh) => {
         if (!pl.owned[w]) return "!Il te faut l'arme d'abord.";
-        pl.ammo[w] += n;
+        return addAmmo(pl, w, n);
       },
     });
   return it;
@@ -242,13 +253,20 @@ const ITEMS = {
       },
     },
   ],
-  fripes: Object.entries(LOOKS).map(([k, o]) => ({
-    l: '👕 ' + o.l,
-    d: 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
-    p: o.p,
-    look: k,
-    f: (pl) => wear(pl, k),
-  })),
+  // une tenue déjà achetée se remet gratuitement : sans appartement (et son armoire), on la paierait encore
+  fripes: (pl) =>
+    Object.entries(LOOKS).map(([k, o]) => {
+      const mine = pl.looks.includes(k);
+      return {
+        l: '👕 ' + o.l,
+        d: mine
+          ? 'Déjà à toi : la vendeuse te la ressort. Sans flic en vue, changer de tenue fait perdre 2 étoiles.'
+          : 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
+        p: mine ? 0 : o.p,
+        look: k,
+        f: (pl) => wear(pl, k),
+      };
+    }),
   // habitables d'abord, puis les biens à louer, puis ce qu'on peut revendre
   immo: (pl) => [
     ...Object.entries(HOMES)
@@ -292,7 +310,7 @@ const ITEMS = {
       {
         l: '💶 Régler ma dette fiscale',
         d: f.debt
-          ? 'Majorations comprises. Le guichet accepte le liquide, à contrecoeur.'
+          ? 'Majorations comprises. Carte ou liquide, le Trésor ne fait pas le difficile.'
           : 'Tu es à jour. Bravo, citoyen modèle.',
         p: f.debt,
         f: (pl, sh) => {
@@ -521,12 +539,15 @@ const ITEMS = {
     },
     {
       l: '📋 Contester une amende',
-      d: 'Un recours en bonne et due forme. Une chance sur trois que ça passe.',
+      d: 'Un recours contre ta dernière amende. Une chance sur trois que ça passe.',
       p: 20,
       f: (pl, sh) => {
+        const fine = pl.fine || 0;
+        if (!fine) return "!Aucune amende à contester. Le guichetier te regarde d'un drôle d'air.";
+        pl.fine = 0; // un seul recours par amende
         if (rnd() < 1 / 3) {
-          pl.money += 135;
-          return 'Recours accepté ! On te rembourse 135 €. Un miracle administratif.';
+          pl.money = r2(pl.money + fine);
+          return `Recours accepté ! On te rembourse ${fmt(fine)} €. Un miracle administratif.`;
         }
         return "Recours rejeté : « formulaire Cerfa non conforme ». Comme d'hab.";
       },
@@ -577,9 +598,12 @@ const ITEMS = {
       d: 'Location 3 €. Silencieux, discret, parfait pour semer les flics dans les petites rues.',
       p: 3,
       f: (pl, sh) => {
-        const q = curbSpot(sh),
-          c = makeCar('velib', q.x, q.y, q.a);
-        c.parked = true;
+        if (S.cars.some((c) => c.rentedBy === pl && c.parked && !c.player && !c.remove))
+          return "!Ton Vélib' t'attend déjà à la borne.";
+        const q = freeCurb(sh, 'velib');
+        if (!q) return '!Plus un vélo à la borne. Reviens plus tard.';
+        const c = makeCar('velib', q.x, q.y, q.a);
+        Object.assign(c, { parked: true, loan: true, rentedBy: pl });
         S.cars.push(c);
         return "Il t'attend à la borne. La batterie est à 12 %, comme d'hab.";
       },
@@ -628,8 +652,8 @@ const ITEMS = {
       p: 16,
       f: (pl, sh) => {
         if (rnd() < 1 / 6) {
-          pl.money += 500;
-          return 'La fève ! Couronne en carton sur la tête, et 500 € de la tombola du quartier.';
+          pl.money += GALETTE_WIN;
+          return `La fève ! Couronne en carton sur la tête, et ${GALETTE_WIN} € de la tombola du quartier.`;
         }
         return pick(["Pas de fève. Quelqu'un a triché, c'est sûr.", 'Pas de fève, mais une dent en moins.']);
       },
@@ -702,7 +726,7 @@ const ITEMS = {
       ammoOf: 'pistol',
       f: (pl, sh) => {
         if (!pl.owned.pistol) return "!Il te faut un pistolet d'abord.";
-        pl.ammo.pistol += 24;
+        return addAmmo(pl, 'pistol', 24);
       },
     },
     {
@@ -725,7 +749,7 @@ const ITEMS = {
       ammoOf: 'shotgun',
       f: (pl, sh) => {
         if (!pl.owned.shotgun) return "!Il te faut un fusil d'abord.";
-        pl.ammo.shotgun += 12;
+        return addAmmo(pl, 'shotgun', 12);
       },
     },
     ...gun('opinel', '🔪 Opinel n°8', 'Le couteau de pique-nique. Rapide et silencieux.', 120, 0),
@@ -843,13 +867,19 @@ const ITEMS = {
     },
     {
       l: '💸 Revendre la caisse',
-      d: "Le garagiste rachète sans poser de questions. Prix selon le modèle et l'état.",
+      d: "Le garagiste rachète sans poser de questions. Prix selon le modèle et l'état. Une volée toutes les 3 min au plus.",
       p: 0,
       car: true,
       price: true,
       f: (pl, sh) => {
         const c = pl.car;
-        const v = resale(c);
+        if (c.loan) return "!C'est un véhicule de location : le garagiste connaît le loueur, pas question.";
+        const v = resale(c, pl);
+        if (!v) return '!Le garagiste ne touche pas à ça. Même lui a des limites.';
+        const stolen = c.owner !== pl;
+        if (stolen && pl.fenceT > 0)
+          return `!« J'ai déjà une caisse chaude sur les bras. Repasse dans ${Math.ceil(pl.fenceT / 3600)} min. »`;
+        if (stolen) pl.fenceT = FENCE_EVERY;
         if (c.owner === pl) forgetCar(pl, c.model);
         exitCar(pl);
         c.remove = true;
@@ -921,7 +951,8 @@ const ITEMS = {
       d: 'Santé au max, la police perd ta trace et la partie est enregistrée.',
       p: 0,
       leave: true,
-      f: (pl) => sleep(pl),
+      // en visite, on ne dort pas chez les autres : ce serait un abri contre la police
+      f: (pl) => (ownsHere(pl) ? sleep(pl) : "!Ce n'est pas ton lit. Ton hôte apprécierait moyennement."),
     },
   ],
   frigo: [
@@ -986,16 +1017,30 @@ const ITEMS = {
     },
   ],
 };
-// rachat : moitié du prix neuf selon l'état ; bonus de tuning fixe pour qu'acheter, tuner et revendre ne rapporte rien
-const resale = (c) => Math.round((c.m.price || 600) * 0.5 * (0.4 + (0.6 * c.hp) / 100)) + (c.tuned ? 200 : 0);
-/** Voiture achetée : une seule à la fois par modèle et par joueur, garée devant la boutique. */
+// Rachat selon l'état : la moitié du prix neuf pour sa propre voiture, bien moins pour une voiture volée (le
+// receleur prend des risques, et le convoyage sur commande doit rester mieux payé). Bonus de tuning fixe, pour
+// qu'acheter, tuner et revendre ne rapporte rien. Sans prix (Vélib', engins de l'armée, fourgon) : invendable.
+const RESALE = { own: 0.5, stolen: 0.2 };
+// une voiture volée rachetée toutes les 3 minutes au plus : voler, revendre, recommencer tournait en boucle
+const FENCE_EVERY = 60 * 60 * 3;
+const resale = (c, pl) =>
+  c.loan || !c.m.price
+    ? 0
+    : Math.round(c.m.price * (c.owner === pl ? RESALE.own : RESALE.stolen) * (0.4 + (0.6 * c.hp) / 100)) +
+      (c.tuned ? 200 : 0);
+/**
+ * Voiture achetée : une seule à la fois par modèle et par joueur, garée devant la boutique. Si le trottoir est
+ * plein, elle part au dépôt (le voiturier l'amène). Renvoie vrai si elle est devant.
+ */
 function spawnOwned(pl, model, sh) {
   for (const c of S.cars) if (c.owner === pl && c.model === model && c !== pl.car) c.remove = true;
-  const q = curbSpot(sh),
-    c = makeCar(model, q.x, q.y, q.a);
+  const q = freeCurb(sh, model);
+  if (!q) return false;
+  const c = makeCar(model, q.x, q.y, q.a);
   c.owner = pl;
   c.parked = true;
   S.cars.push(c);
+  return true;
 }
 const TIER = ['', 'Populaire', 'Familiale', 'Sportive', 'Premium', 'Hypercar'];
 const CATS = { moto: '🏍️ Deux-roues', util: '🚐 Utilitaires', lourd: '🚛 Poids lourds' };
@@ -1017,7 +1062,8 @@ const carItems = () =>
           const home = storeNew(pl, k);
           if (home)
             return `Livrée dans ton garage (${AREA[home]}). Appelle le voiturier depuis ton téléphone.`;
-          spawnOwned(pl, k, sh);
+          if (!spawnOwned(pl, k, sh))
+            return 'Plus de place devant : elle attend au dépôt. Appelle le voiturier depuis ton téléphone.';
           return "Elle t'attend devant. Perdue ou cramée ? L'appli Voiturier du téléphone te la ramène.";
         },
       };
@@ -1069,15 +1115,27 @@ function costOf(it, kind, ev = S.event) {
   return priceTTC(r2(it.p * m), rate, it.ownCar ? malus(MODELS[it.ownCar]) : 0);
 }
 
+/** Pourquoi la boutique `kind` est fermée en ce moment (texte), ou '' si elle est ouverte. */
+function closedWhy(kind) {
+  if (S.event?.closed?.includes(kind))
+    return `${S.event.icon} « Fermé pour congés annuels, réouverture le 1er septembre. »`;
+  if (kind === 'boulangerie' && weekday(S.day) === 0)
+    return '🥖 Fermé le lundi. Évidemment. Il y en a une autre à deux rues... fermée aussi ?';
+  return '';
+}
+
 /**
  * Achat de l'article `i` (place dans shopItems) de la boutique `sh` par le joueur `pl`. Renvoie
  * { ok, msg, say, leave } : msg est la réponse du vendeur (absente : formule de politesse), say un texte
  * de la radio à piocher par l'interface, leave : la boutique se ferme (le boulot attend dehors).
  * `label`, s'il est donné, doit être celui de l'article : la liste a pu changer depuis l'affichage.
  */
-function purchase(pl, sh, i, label) {
+function purchase(pl, sh, i, label, phone = false) {
   const it = shopItems(pl, sh.kind)[i];
   if (!it || it.guide || (label !== undefined && label !== it.l)) return { ok: false };
+  // l'écran ne s'ouvre pas, mais en ligne le serveur ne le croit pas sur parole
+  const closed = closedWhy(sh.kind);
+  if (closed) return { ok: false, msg: closed };
   if (isOwned(it, pl))
     return {
       ok: false,
@@ -1085,15 +1143,35 @@ function purchase(pl, sh, i, label) {
     };
   if (it.car && !pl.car) return { ok: false, msg: 'Viens avec une voiture, champion.' };
   const c = costOf(it, sh.kind);
-  if (pl.money < c.ttc) return { ok: false, msg: "T'as pas les sous, mon grand." };
+  if (spendable(pl, sh.kind, phone) < c.ttc)
+    return {
+      ok: false,
+      msg: phone
+        ? 'Solde insuffisant sur le compte courant. La banque refuse le virement.'
+        : cashOnly(sh.kind) && pl.money + pl.bank >= c.ttc
+          ? 'Ici, on prend que le liquide. Le distributeur est à la banque.'
+          : "T'as pas les sous, mon grand.",
+    };
   let r = it.f(pl, sh);
   if (typeof r === 'string' && r[0] === '!') return { ok: false, msg: r.slice(1) };
-  pl.money = r2(pl.money - c.ttc);
+  const card = pay(pl, sh.kind, c.ttc, phone);
   pl.fisc.tva = r2(pl.fisc.tva + c.tva);
-  if (c.tva || c.extra)
+  const how = !card
+    ? ''
+    : card >= c.ttc
+      ? `payé par ${payWay(sh.kind, phone) === 'card' ? 'carte' : 'virement'}`
+      : `dont ${fmt(card)} € par carte`;
+  if (c.tva || c.extra || how)
     r =
       (r || pick(['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !'])) +
-      ` (dont ${fmt(c.tva)} € de ${sh.kind === 'immo' ? 'frais de notaire' : 'TVA'}${c.extra ? ` et ${fmt(c.extra)} € de malus écologique` : ''})`;
+      ` (${[
+        c.tva || c.extra
+          ? `dont ${fmt(c.tva)} € de ${sh.kind === 'immo' ? 'frais de notaire' : 'TVA'}${c.extra ? ` et ${fmt(c.extra)} € de malus écologique` : ''}`
+          : '',
+        how,
+      ]
+        .filter(Boolean)
+        .join(', ')})`;
   sfxFor(pl, 'coin');
   return { ok: true, msg: typeof r === 'string' ? r : undefined, say: it.say, leave: !!it.leave };
 }
@@ -1102,8 +1180,8 @@ function purchase(pl, sh, i, label) {
 const CONCESSION = SHOPS.find((s) => s.kind === 'concession');
 function phoneCar(pl, { i, l }) {
   if (pl.over || !shopItems(pl, 'concession')[i]?.ownCar) return { ok: false };
-  const r = purchase(pl, CONCESSION, i, l);
-  if (r.ok && !/garage/.test(r.msg || ''))
+  const r = purchase(pl, CONCESSION, i, l, true);
+  if (r.ok && !/garage|dépôt/.test(r.msg || ''))
     r.msg = "Elle t'attend garée devant la concession, à Neuilly. Les clés sont sous le tapis.";
   return r;
 }
@@ -1114,7 +1192,7 @@ addActions({
       !!a && Number.isInteger(a.i) && a.i >= 0 && a.i < 1000 && typeof a.l === 'string' && a.l.length <= 80,
     run: phoneCar,
   },
-  // secret : au tabac, la monnaie tombée derrière le comptoir (aucun indice en jeu), ~12 pièces par seconde au plus
+  // secret : au tabac, la monnaie tombée derrière le comptoir (aucun indice en jeu), une pièce toutes les 5 s au plus
   tip: {
     run: (pl) => {
       if (nearDoor(pl)?.kind !== 'tabac' || S.time - (pl.tipT ?? -Infinity) < 5) return false;
@@ -1125,4 +1203,4 @@ addActions({
   },
 });
 
-export { CONCESSION, ITEMS, costOf, isOwned, purchase, resale, shopItems };
+export { CONCESSION, ITEMS, closedWhy, costOf, isOwned, purchase, resale, shopItems };

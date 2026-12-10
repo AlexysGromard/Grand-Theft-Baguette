@@ -2,8 +2,20 @@
 import { sfxFor } from '../core/sfx.js';
 import { S } from '../core/state.js';
 import { fmt, rnd } from '../core/utils.js';
-import { AV, BOND, LOAN, avMarket, avTick, coupon, loanStep, reprice, stepRate } from '../systems/finance.js';
+import {
+  AV,
+  BOND,
+  LOAN,
+  avMarket,
+  avTick,
+  bondPrice,
+  coupon,
+  loanStep,
+  reprice,
+  stepRate,
+} from '../systems/finance.js';
 import { r2 } from '../systems/fisc.js';
+import { HOMES } from '../systems/poi.js';
 import { COMPANIES, livretInterest, newMarket, stepMarket } from '../systems/market.js';
 import { toast } from './objectives.js';
 
@@ -15,6 +27,13 @@ let tickT = 0;
 /** La Bourse de Paname, commune à toute la ville, créée à la première cotation. */
 const market = () => (S.market ??= newMarket(rnd, S.marketSaved || {}));
 
+/**
+ * Indice de la Bourse : chaque action pèse selon son cours rapporté à son prix de référence. La part Bourse de
+ * l'assurance vie le suit. Avant, elle suivait la moyenne des variations de chaque seconde, ce qui revenait à
+ * rééquilibrer sans cesse sur des cours qui reviennent vers leur prix de référence : x2,5 par heure, sans risque.
+ */
+const marketIndex = (mk) => COMPANIES.reduce((s, c) => s + mk.price[c.id] / c.p, 0) / COMPANIES.length;
+
 /** Cotation chaque seconde : cours, taux directeur, et nouvelles pour ceux qui détiennent l'action. */
 function updMarket(dt) {
   tickT += dt;
@@ -22,11 +41,10 @@ function updMarket(dt) {
     tickT -= TICK;
     const mk = market();
     mk.t = (mk.t || 0) + 1; // numéro de cotation : les écrans ouverts s'en servent pour se rafraîchir
-    const before = COMPANIES.map((c) => mk.price[c.id]),
+    const before = marketIndex(mk),
       news = stepMarket(mk, rnd),
-      avg = COMPANIES.reduce((s, c, i) => s + mk.price[c.id] / before[i] - 1, 0) / COMPANIES.length;
-    // la part Bourse de l'assurance vie suit la moyenne du marché
-    for (const pl of S.players) avMarket(pl.av, avg);
+      ret = marketIndex(mk) / before - 1;
+    for (const pl of S.players) avMarket(pl.av, ret);
     S.rate = stepRate(S.rate, rnd);
     if (!news) continue;
     S.news = news;
@@ -51,10 +69,13 @@ function updAccounts(pl, dt) {
   if (i + j > 0) toast(`🇫🇷 Livrets : +${fmt(i + j)} € d'intérêts`, pl);
 }
 
-/** Débite le compte courant puis le liquide ; renvoie ce qui n'a pas pu être payé. */
+/**
+ * Débite le compte courant, puis le liquide, puis les livrets (saisis par la banque) ; renvoie ce qui n'a pas
+ * pu être payé.
+ */
 function take(pl, amount) {
   let left = amount;
-  for (const k of ['bank', 'money']) {
+  for (const k of ['bank', 'money', 'livret', 'ldds']) {
     const t = Math.min(left, Math.max(0, pl[k]));
     pl[k] = r2(pl[k] - t);
     left = r2(left - t);
@@ -133,4 +154,30 @@ function updFinance(pl, dt) {
 const debtLeft = (pl) => pl.loans.reduce((s, l) => s + l.due, 0);
 const blacklisted = (pl) => pl.loans.some((l) => l.late);
 
-export { blacklisted, debtLeft, market, payLoans, take, updAccounts, updFinance, updMarket };
+/** Patrimoine net : liquide, comptes, coffre, placements et biens immobiliers, crédits déduits. */
+function netWorth(pl) {
+  const price = market().price,
+    shares = Object.entries(pl.shares).reduce((s, [id, n]) => s + (price[id] || 0) * n, 0),
+    bonds = pl.bonds.reduce((s, b) => s + bondPrice(b, S.rate) * b.qty, 0),
+    homes = pl.homes.reduce((s, k) => s + (HOMES[k]?.p || 0), 0);
+  return r2(
+    pl.money + pl.bank + pl.livret + pl.ldds + pl.safe + pl.av.value + shares + bonds + homes - debtLeft(pl),
+  );
+}
+/** Ce que la banque prête encore à `pl` (voir LOAN). */
+const loanRoom = (pl) =>
+  Math.max(0, Math.floor(Math.min(LOAN.max, Math.max(LOAN.floor, LOAN.ratio * netWorth(pl))) - debtLeft(pl)));
+
+export {
+  blacklisted,
+  debtLeft,
+  loanRoom,
+  market,
+  marketIndex,
+  netWorth,
+  payLoans,
+  take,
+  updAccounts,
+  updFinance,
+  updMarket,
+};

@@ -149,42 +149,46 @@ describe('appartements : la simulation', () => {
     const c = S.cars.find((o) => o.owner === pl && o.model === 'clio');
     expect(c).toBeTruthy();
     expect(c.home).toBe('studio');
-    // dedans, puis sur la rampe : on sort dans la rue à la même vitesse
+    // comme dans GTA : on remonte dedans sur sa place, et dès qu'on avance, on ressort dans la rue
     pl.car = c;
     c.player = pl;
     const g = p.garage,
-      start = toWorld('studio', pl.slot, 'garage', g.carIn.u, g.carIn.v);
-    Object.assign(c, { x: start.x, y: start.y, a: 0, vx: 0, vy: 0, fwd: 0 });
+      place = toWorld('studio', pl.slot, 'garage', g.places[0].u, g.places[0].v);
+    expect(Math.hypot(c.x - place.x, c.y - place.y)).toBeLessThan(1);
     pl.cmd.fwd = 1;
-    let gate = null;
-    for (let i = 0; i < 400 && !gate; i++) {
+    let gate = null,
+      frames = 0;
+    for (; frames < 400 && !gate; frames++) {
       updCar(c, 1);
       gate = homes.carGateOf(pl);
     }
     pl.cmd.fwd = 0;
     expect(gate?.type).toBe('out');
-    const speed = Math.max(Math.abs(c.fwd), 1.5); // au pas, on sort quand même franchement
+    expect(frames).toBeLessThan(30); // pas besoin de rouler jusqu'à la rampe
     const r = homes.crossHome(pl);
     expect(r.car.id).toBe(c.id);
     expect(locate(c.x, c.y)).toBe(null);
-    expect(Math.hypot(c.vx, c.vy)).toBeCloseTo(speed);
+    expect(Math.hypot(c.vx, c.vy)).toBeCloseTo(1.5); // elle débouche en roulant
     expect(pl.garage.studio).toEqual([]);
     expect(homes.carsOut(pl)).toEqual(['clio']);
-    // retour : on s'arrête devant la porte du garage
+    // retour cabossé : on s'arrête devant la porte du garage, elle est réparée et garée, on en descend
     S.time += 1000;
     const h = HOME_SITES.studio;
-    Object.assign(c, { x: h.gate.x, y: h.gate.y, vx: 0, vy: 0, fwd: 0.5, hp: 63 });
-    expect(homes.crossHome(pl)).not.toBe(null);
-    expect(locate(c.x, c.y).part).toBe('garage');
+    Object.assign(c, { x: h.gate.x, y: h.gate.y, vx: 0, vy: 0, fwd: 0.5, hp: 63, burning: 30 });
+    const back = homes.crossHome(pl);
+    expect(back.foot).toBe(true);
+    expect(pl.car).toBe(null);
+    expect(c.player).toBeFalsy();
+    expect([c.hp, c.burning, c.parked, c.home]).toEqual([100, 0, true, 'studio']);
+    expect(Math.hypot(c.x - place.x, c.y - place.y)).toBeLessThan(1);
+    expect(locate(pl.x, pl.y).part).toBe('garage');
     expect(pl.garage.studio).toEqual(['clio']);
-    // on la laisse et on remonte : elle est rangée avec son état
-    pl.car = null;
-    c.player = false;
+    // on remonte à l'appartement : elle est rangée, réparée
     Object.assign(pl, toWorld('studio', pl.slot, 'garage', g.lift.u, g.lift.v));
     homes.crossHome(pl);
     update.update(1);
     expect(c.remove).toBe(true);
-    expect(pl.carSt.clio.hp).toBe(63);
+    expect(pl.carSt.clio.hp).toBe(100);
   });
 
   it('garage plein : la voiture attend devant la concession, le voiturier la ramène', () => {

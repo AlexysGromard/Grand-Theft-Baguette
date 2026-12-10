@@ -16,22 +16,39 @@ const searchTime = (stars) => 60 * (5 + stars * 2);
 const SEARCH_AFTER = 90; // 1,5 s sans contact visuel : les étoiles clignotent, les flics fouillent
 
 /**
- * Renforts visés à chaque niveau (véhicules en service), tir autorisé, délai entre deux barrages (s)
- * et annonce au passage du niveau.
+ * Renforts visés à chaque niveau (véhicules en service), tir autorisé, délai entre deux barrages (s), barrages
+ * dressés en même temps au plus (blocks) et annonce au passage du niveau. Un barrage toutes les 10 à 18 s, sans
+ * limite, en mettait un à chaque carrefour : ça devenait pénible plus qu'une poursuite.
  */
 const DISPATCH = [
   { police: 0 },
   { police: 1, label: '🚓 Une patrouille te recherche.' },
   { police: 2, shoot: true, label: '🚓 Renforts : les agents sortent leurs armes.' },
-  { police: 3, bac: 1, shoot: true, block: 18, label: '🚧 La BAC est sur le coup, barrages en place.' },
-  { police: 2, bac: 1, crs: 2, shoot: true, block: 15, label: '🛡️ Les CRS arrivent avec leurs fourgons !' },
+  {
+    police: 3,
+    bac: 1,
+    shoot: true,
+    block: 40,
+    blocks: 1,
+    label: '🚧 La BAC est sur le coup, barrages en place.',
+  },
+  {
+    police: 2,
+    bac: 1,
+    crs: 2,
+    shoot: true,
+    block: 32,
+    blocks: 1,
+    label: '🛡️ Les CRS arrivent avec leurs fourgons !',
+  },
   {
     police: 1,
     bac: 1,
     crs: 1,
     raid: 2,
     shoot: true,
-    block: 12,
+    block: 25,
+    blocks: 2,
     label: '💀 Le RAID est lancé. Bonne chance.',
   },
   // 6e étoile, cachée : on ne la voit qu'en y arrivant (quête du bouton rouge, ou tenir longtemps à 5)
@@ -40,7 +57,8 @@ const DISPATCH = [
     vab: 2,
     leclerc: 1,
     shoot: true,
-    block: 10,
+    block: 20,
+    blocks: 2,
     label: "☢️ ALERTE NATIONALE : l'armée est déployée. Chars, VAB, barrages de béton.",
   },
 ];

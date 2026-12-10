@@ -12,6 +12,7 @@ import {
   ROULETTE,
   SLOTS,
   SYMBOLS,
+  TABLE_MAX,
   WHEEL,
   coqMult,
   gaugePos,
@@ -502,7 +503,7 @@ const bonneteau = {
       el(
         'p',
         'fine',
-        'Trois cartes sur un carton, à Pigalle. Le bonneteur a des doigts de fée. Et des copains qui guettent.',
+        `Trois cartes sur un carton, à Pigalle. Le bonneteur a des doigts de fée. Et des copains qui guettent. Mise maximale : ${TABLE_MAX.bonneteau} €.`,
       ),
     );
   },
@@ -839,7 +840,11 @@ const carreau = {
     }
     side.append(
       tb,
-      el('p', 'fine', 'La jauge accélère : ne réfléchis pas trop. Le terrain est un peu bosselé.'),
+      el(
+        'p',
+        'fine',
+        `La jauge accélère : ne réfléchis pas trop. Le terrain est un peu bosselé. Mise maximale : ${TABLE_MAX.aim} €.`,
+      ),
     );
   },
   async play(stake) {
@@ -964,7 +969,11 @@ const quiz = {
         '',
         `Une question de culture française, quatre réponses, ${QUIZ_TIME} secondes. Bonne réponse : x${mx(QUIZ_PAY)}.`,
       ),
-      el('p', 'fine', 'Réponds avec 1, 2, 3, 4 ou un clic. Pas de téléphone.'),
+      el(
+        'p',
+        'fine',
+        `Réponds avec 1, 2, 3, 4 ou un clic. Pas de téléphone. Mise maximale : ${TABLE_MAX.quiz} €.`,
+      ),
     );
   },
   async play(stake) {
@@ -1031,7 +1040,11 @@ const patron = {
     side.append(
       el('h3', '', 'La machine du patron'),
       el('p', '', "Derrière le rideau. Le patron l'a réglée pour ses amis. Clique, clique, clique."),
-      el('p', 'fine', `Chaque clic joue ta mise : x${PATRON.pay} si ça tombe bien.`),
+      el(
+        'p',
+        'fine',
+        `Chaque clic joue ta mise : x${PATRON.pay} si ça tombe bien. Mise maximale : ${TABLE_MAX.patron} €, et le patron sait quand dire stop.`,
+      ),
     );
   },
   async play(stake) {

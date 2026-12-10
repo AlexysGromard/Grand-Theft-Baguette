@@ -7,7 +7,8 @@ import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
-import { KNOWN } from './progress.js';
+import { KNOWN, readWanted, restoreWanted } from './progress.js';
+import { patronLoad, patronSave } from './casino.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { freshFisc } from '../systems/fisc.js';
 import { RATE0 } from '../systems/finance.js';
@@ -96,6 +97,11 @@ function snapshot() {
     clock: S.clock,
     objectives: OBJ.filter((o) => o.done).map((o) => o.id),
     jobs: S.jobs || 0,
+    louvreT: Math.round(player.louvreT || 0),
+    vanT: Math.round(player.vanT || 0),
+    fenceT: Math.round(player.fenceT || 0),
+    wanted: Math.round(player.wanted || 0),
+    ...patronSave(player),
   };
 }
 
@@ -110,8 +116,10 @@ function saveGame() {
 
 function readSave() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
-    return sanitizeSave(raw, KNOWN);
+    const raw = JSON.parse(localStorage.getItem(KEY)),
+      d = sanitizeSave(raw, KNOWN);
+    if (d) d.wanted = readWanted(raw.wanted);
+    return d;
   } catch {
     return null;
   }
@@ -145,6 +153,9 @@ function applyState(d) {
     loans: structuredClone(d.loans),
     bonds: structuredClone(d.bonds),
     av: { ...d.av },
+    louvreT: d.louvreT || 0,
+    vanT: d.vanT || 0,
+    fenceT: d.fenceT || 0,
   });
   // les cours repartent des derniers connus (le marché est recréé à la première cotation)
   S.market = null;
@@ -161,6 +172,8 @@ function applyState(d) {
   player.y = ok ? y : FRESH.y;
   cam.x = player.x;
   cam.y = player.y;
+  restoreWanted(player, d.wanted || 0);
+  patronLoad(player, d.patronWon, d.patronLeft);
   const done = new Set(d.objectives || []);
   for (const o of OBJ) o.done = done.has(o.id);
   S.allDone = OBJ.every((o) => o.done);

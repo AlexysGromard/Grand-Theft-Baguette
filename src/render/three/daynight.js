@@ -5,6 +5,7 @@ import { S, cam } from '../../core/state.js';
 import { inHome } from '../../world/homes.js';
 import { FLASHES } from '../../systems/effects.js';
 import { lightsOn } from '../../entities/vehicles.js';
+import { groundY } from '../../world/quais.js';
 import { daylight } from '../../systems/daynight.js';
 import { PROPS, STREET_PROPS } from '../../world/props.js';
 import { LEGACY_LIGHT, SUN_DIR, camera, ctex, hemi, scene, sun } from './engine.js';
@@ -12,6 +13,7 @@ import { WINDOW_MATS, ndVaults } from './city3d.js';
 import { mClear, mLancet, mRose, mSpots } from './notredame3d.js';
 import { H, inCathedral } from '../../world/notredame.js';
 import { setSky } from './sky.js';
+import { lightLamps } from './props3d.js';
 
 // [jour, crépuscule, nuit]
 const PAL = Object.fromEntries(
@@ -77,9 +79,9 @@ let near = [],
   nearZ = 1e9,
   n = 0,
   lastT = 0;
-const put = (x, z, sx, sz, a, col, k) => {
+const put = (x, z, sx, sz, a, col, k, y = 0) => {
   if (n >= MAX_GLOW) return;
-  GP.set(x, 1.6, z);
+  GP.set(x, y + 1.6, z);
   GQ.setFromAxisAngle(GY, a);
   glow.setMatrixAt(n, GM.compose(GP, GQ, GS.set(sx, 1, sz)));
   glow.setColorAt(n++, GC.copy(col).multiplyScalar(k));
@@ -90,7 +92,10 @@ function beam(c, k) {
     ahead = hi ? 270 : 150,
     fx = Math.cos(c.a),
     fy = Math.sin(c.a);
-  put(c.x + fx * ahead, c.y + fy * ahead, hi ? 190 : 150, hi ? 480 : 260, Math.PI / 2 - c.a, HEAD_COL, k);
+  const x = c.x + fx * ahead,
+    y = c.y + fy * ahead;
+  // en bas (tranchée du périph, quai bas), la tache éclaire la chaussée du dessous, pas le pont
+  put(x, y, hi ? 190 : 150, hi ? 480 : 260, Math.PI / 2 - c.a, HEAD_COL, k, c.low ? groundY(x, y, true) : 0);
 }
 
 function updateDayNight() {
@@ -104,6 +109,7 @@ function updateDayNight() {
   hemi.groundColor.copy(tint('hemiGround', day, dusk));
   hemi.intensity = (0.42 + 0.18 * day) * LEGACY_LIGHT; // la nuit reste jouable : on distingue les passants
   for (const m of WINDOW_MATS) m.emissive.setScalar(night * 0.95);
+  lightLamps(Math.min(1, night * 1.6)); // allumés dès le crépuscule
   interior(day);
   // la nuit, l'ombre de la lune ne se voit presque pas : on économise tout le rendu des ombres
   sun.shadow.intensity = Math.min(1, day * 1.5);

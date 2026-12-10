@@ -610,7 +610,13 @@ function renderDoor(box) {
 }
 
 function renderCars(box) {
-  box.append(el('div', 'ph-sub', "Livrée dans ton garage s'il reste une place, sinon devant la concession"));
+  box.append(
+    el(
+      'div',
+      'ph-sub',
+      `Payée par virement (compte courant : ${euros(player.bank)}). Livrée dans ton garage s'il reste une place, sinon devant la concession`,
+    ),
+  );
   note(box);
   shopItems(player, 'concession').forEach((it, i) => {
     if (!it.ownCar) return;

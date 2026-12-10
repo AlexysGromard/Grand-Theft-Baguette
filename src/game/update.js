@@ -21,7 +21,7 @@ import { roadblock, spawnCopCar } from '../entities/police.js';
 import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnRingCar, updCar } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { spawnTraffic } from '../entities/traffic.js';
-import { flashed, obj, toast } from './objectives.js';
+import { flashed, obj, permisVoided, toast } from './objectives.js';
 import {
   popText,
   throwNade,
@@ -92,8 +92,12 @@ function advance(dt, scale = 1, step = update) {
   return n;
 }
 
+/** Place de stationnement impossible : rue piétonne, pont, ou devant la porte d'un garage. */
+const noParking = (x, y) => !!pedestrianAt(x, y) || !!bridgeAt(x, y) || beforeGarage(x, y);
 function respawnWorld() {
-  const Rp = mulberry(77);
+  const Rp = mulberry(77),
+    // parkings du centre commercial : des places pour voitures et deux-roues, pas pour un bus ou un camion
+    LOT = TRAFFIC.filter((k) => MODELS[k].tier || MODELS[k].cat === 'moto');
   // vitrine de la concession : premium à voler (alarme), hypercars verrouillées
   const cs = SHOPS.find((s) => s.kind === 'concession');
   [
@@ -129,7 +133,7 @@ function respawnWorld() {
                   ? [b.x1 + gapC, along(b.y0, b.y1), PI / 2]
                   : [b.x0 - gapC, along(b.y0, b.y1), -PI / 2];
         const model = lux[Math.floor(Rl() * lux.length)];
-        if (S.cars.some((c) => hyp(c.x - q[0], c.y - q[1]) < 80) || beforeGarage(q[0], q[1])) continue;
+        if (S.cars.some((c) => hyp(c.x - q[0], c.y - q[1]) < 80) || noParking(q[0], q[1])) continue;
         S.cars.push(Object.assign(makeCar(model, q[0], q[1], q[2]), { parked: true }));
       }
     }
@@ -145,7 +149,7 @@ function respawnWorld() {
     const x = h ? al : RC(k) + off,
       y = h ? RC(k) + off : al,
       a = h ? (side > 0 ? 0 : PI) : side > 0 ? -PI / 2 : PI / 2;
-    if (insideSolid(x, y) || S.cars.some((c) => hyp(c.x - x, c.y - y) < 80) || beforeGarage(x, y)) continue;
+    if (insideSolid(x, y) || S.cars.some((c) => hyp(c.x - x, c.y - y) < 80) || noParking(x, y)) continue;
     const c = makeCar(TRAFFIC[Math.floor(Rp() * TRAFFIC.length)], x, y, a);
     c.parked = true;
     S.cars.push(c);
@@ -153,7 +157,7 @@ function respawnWorld() {
   // parkings de la banlieue : utilitaires devant les entrepôts, voitures au centre commercial
   for (const b of blocks.flat())
     for (const [x, y, a] of b.parking || []) {
-      const model = b.type === 'entrepot' ? 'kangoo' : TRAFFIC[Math.floor(Rp() * TRAFFIC.length)];
+      const model = b.type === 'entrepot' ? 'kangoo' : LOT[Math.floor(Rp() * LOT.length)];
       S.cars.push(Object.assign(makeCar(model, x, y, a), { parked: true }));
     }
   for (const x of [2580, 2660, 2900].map((v) => v + ORIGIN))
@@ -253,19 +257,24 @@ function dispatch(pl, dt) {
   if (lvl.block && !pl.search && pl.car) {
     pl.blockT -= dt;
     if (pl.blockT <= 0) {
-      const model = pl.wanted >= 6 ? 'vab' : pl.wanted >= 5 ? 'raid' : pl.wanted >= 4 ? 'crs' : 'police';
-      pl.blockT = roadblock(pl, model) ? lvl.block * 60 : 120;
+      const model = pl.wanted >= 6 ? 'vab' : pl.wanted >= 5 ? 'raid' : pl.wanted >= 4 ? 'crs' : 'police',
+        // deux véhicules par barrage ; un barrage reste dressé tant qu'un joueur est à moins de 1 600 (cleanup)
+        up = S.cars.filter((c) => c.block && c.target === pl && !c.wreck && c.model !== 'beton').length / 2;
+      if (up >= lvl.blocks) pl.blockT = 120;
+      else pl.blockT = roadblock(pl, model) ? lvl.block * 60 : 120;
     }
   }
 }
 /**
  * Voiture que plus rien ne retient : ni conducteur, ni place d'origine (une voiture garée volée la perd), ni
- * propriétaire en jeu. Sans ce nettoyage, les voitures abandonnées s'accumulent et ralentissent le serveur.
+ * propriétaire en jeu (un véhicule prêté par l'agence ne compte pas : on ne le garde pas une fois laissé).
+ * Sans ce nettoyage, les voitures abandonnées s'accumulent et ralentissent le serveur.
  */
-const abandoned = (c) => !c.ai && !c.driver && !c.parked && !(c.owner && S.players.includes(c.owner));
+const abandoned = (c) =>
+  !c.ai && !c.driver && !c.parked && !(c.owner && !c.loan && S.players.includes(c.owner));
 function cleanup() {
   S.cars = S.cars.filter((c) => {
-    if (c.player || S.players.some((pl) => pl.job?.van === c)) return true;
+    if (c.player || S.players.some((pl) => pl.job?.van === c || pl.job?.car === c)) return true;
     if (c.remove) return false;
     const d = nearestDist(c.x, c.y);
     if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;
@@ -515,7 +524,9 @@ function respawn(pl) {
   } else {
     pl.x = POLICE_DOOR.x;
     pl.y = POLICE_DOOR.y;
-    pl.money = Math.max(0, pl.money - 100);
+    const fine = Math.min(100, Math.max(0, pl.money));
+    pl.money -= fine;
+    if (fine > 0) pl.fine = fine;
     toast('🚔 Sorti de garde à vue. Munitions confisquées, amende : 100 €.', pl);
   }
   // on garde ses armes et, à l'hôpital, ses munitions ; la police, elle, les confisque
@@ -598,7 +609,9 @@ function update(dt) {
       updTaxes(pl, dt);
       updAccounts(pl, dt);
       updCliches(pl, dt);
+      permisVoided(pl, dt);
       if (pl.louvreT > 0) pl.louvreT -= dt;
+      if (pl.fenceT > 0) pl.fenceT -= dt;
     }
   }
   population(dt);
@@ -610,4 +623,4 @@ function update(dt) {
   for (const pl of S.players) updPersonal(pl, dt);
 }
 
-export { STEP, advance, busted, callOffPursuit, respawnWorld, update, updPersonal, updZone, wasted };
+export { STEP, advance, busted, callOffPursuit, respawn, respawnWorld, update, updPersonal, updZone, wasted };

@@ -33,7 +33,7 @@ function salary(pl, gross) {
   return s;
 }
 
-/** Prélève : compte courant d'abord, liquide ensuite ; l'impayé devient une dette majorée de 10 %. Renvoie l'impayé. */
+/** Prélève (compte courant, liquide, puis livrets) ; l'impayé devient une dette majorée de 10 %. Renvoie l'impayé. */
 function levy(pl, amount) {
   const f = pl.fisc,
     left = take(pl, amount);
