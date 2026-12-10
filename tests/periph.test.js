@@ -184,6 +184,24 @@ describe('le périph et la ville (#99)', () => {
     }
   });
 
+  it('descendre de voiture sous le pont laisse le joueur en bas, pas sur le pont', async () => {
+    const { S, makePlayer } = await import('../src/core/state.js');
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const { exitCar } = await import('../src/entities/player.js');
+    for (const f of DIPS) {
+      const [x, y] = toWorld(f, 0, LANES[1]),
+        c = Object.assign(makeCar('clio', x, y, 0), { low: true }),
+        pl = makePlayer(x, y);
+      S.players = [pl];
+      S.cars = [c];
+      Object.assign(c, { player: pl, driver: true });
+      pl.car = c;
+      pl.low = false; // monté depuis l'avenue, au-dessus
+      exitCar(pl);
+      expect(pl.low, f.p.name).toBe(true);
+    }
+  });
+
   it('les bretelles sont continues, dans le talus, et rejoignent la voie de droite du périph', () => {
     expect(PERIPH_RAMPS.length).toBeGreaterThanOrEqual(PORTES.length * 3);
     for (const r of PERIPH_RAMPS) {

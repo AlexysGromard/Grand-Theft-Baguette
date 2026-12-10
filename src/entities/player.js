@@ -422,6 +422,8 @@ function exitCar(pl) {
     ly = -Math.cos(c.a);
   pl.x = c.x + lx * (c.m.w / 2 + 11);
   pl.y = c.y + ly * (c.m.w / 2 + 11);
+  // on descend au niveau de la voiture : sous un pont, pas sur le pont (le joueur gardait son niveau d'avant)
+  pl.low = !!c.low;
   collideCircle(pl, 0, 0, 8);
   c.player = false;
   c.driver = false;

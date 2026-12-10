@@ -498,6 +498,7 @@ function leaveCar(x, y) {
   c.skid = null;
   releaseCar(c);
   player.car = null;
+  player.low = !!c.low; // sous un pont, on descend en bas (voir exitCar)
   if (x !== undefined) {
     player.x = x;
     player.y = y;
