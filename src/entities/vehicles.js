@@ -14,6 +14,7 @@ import { debris, fireball, popText, sparks } from '../systems/effects.js';
 import { PROPS, TOUGH, breakProp, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { KMH } from '../world/layout.js';
+import { covered } from '../world/quais.js';
 import { BLAST, alarm } from '../systems/danger.js';
 import { LANES, dipAt, ringNearest, ringPoint } from '../world/periph.js';
 import { aiSignal, ringExit, updTraffic } from './traffic.js';
@@ -1483,7 +1484,10 @@ function addSkid(c) {
 
 const isNight = () => daylight(S.clock).day < 0.45;
 /** Phares : réglés à la main par le joueur (touche X), sinon allumés la nuit dès qu'il y a quelqu'un au volant. */
-const lightsOn = (c) => !c.wreck && (!!c.beam || (c.lights ?? (!!(c.driver || c.player) && isNight())));
+/** Phares allumés : à la main, sinon la nuit, et sous un pont comme dans un tunnel. */
+const lightsOn = (c) =>
+  !c.wreck &&
+  (!!c.beam || (c.lights ?? (!!(c.driver || c.player) && (isNight() || (!!c.low && covered(c.x, c.y))))));
 /** Clignotant allumé à cet instant (environ 1,5 clignotement par seconde, comme une vraie voiture). */
 const signalLit = (c) => !!c.sig && Math.floor(S.time / 20) % 2 === 0;
 

@@ -3,8 +3,8 @@
 // La physique reste en 2D : chaque personnage ou voiture porte un drapeau `low` (en bas ou non), et les
 // obstacles marqués `high` ne gênent que ceux d'en haut. Sous les ponts, le niveau ne change pas : on y
 // passe en bas pendant qu'on roule sur le pont en haut.
-import { ORIGIN, WORLD } from './layout.js';
-import { dipDepth, dipLevel } from './periph.js';
+import { HALF_ROAD, ORIGIN, WORLD } from './layout.js';
+import { dipAt, dipDepth, dipLevel } from './periph.js';
 import { BRIDGES, QUAI_BAS, RIVER } from './seine.js';
 import { rectWalk } from './roads.js';
 
@@ -54,6 +54,13 @@ function levelAt(x, y, wasLow) {
   if (dip !== null) return dip;
   if (!stripAt(x, y)) return false;
   return underDeck(x) ? !!wasLow : true;
+}
+
+/** Sous un pont, pour qui est en bas : sous l'avenue au-dessus du périph, ou sur un quai bas sous un pont. */
+function covered(x, y) {
+  const d = dipAt(x, y);
+  if (d) return Math.abs(d.along) < HALF_ROAD + 40;
+  return !!stripAt(x, y) && underDeck(x);
 }
 
 /** Hauteur du sol sous une entité (pour le rendu). */
@@ -123,6 +130,7 @@ export {
   STRIPS,
   WATER_Y,
   clampLow,
+  covered,
   groundY,
   levelAt,
   openingAt,

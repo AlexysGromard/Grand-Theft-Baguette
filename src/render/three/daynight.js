@@ -5,6 +5,7 @@ import { S, cam } from '../../core/state.js';
 import { inHome } from '../../world/homes.js';
 import { FLASHES } from '../../systems/effects.js';
 import { lightsOn } from '../../entities/vehicles.js';
+import { groundY } from '../../world/quais.js';
 import { daylight } from '../../systems/daynight.js';
 import { PROPS, STREET_PROPS } from '../../world/props.js';
 import { LEGACY_LIGHT, SUN_DIR, camera, ctex, hemi, scene, sun } from './engine.js';
@@ -77,9 +78,9 @@ let near = [],
   nearZ = 1e9,
   n = 0,
   lastT = 0;
-const put = (x, z, sx, sz, a, col, k) => {
+const put = (x, z, sx, sz, a, col, k, y = 0) => {
   if (n >= MAX_GLOW) return;
-  GP.set(x, 1.6, z);
+  GP.set(x, y + 1.6, z);
   GQ.setFromAxisAngle(GY, a);
   glow.setMatrixAt(n, GM.compose(GP, GQ, GS.set(sx, 1, sz)));
   glow.setColorAt(n++, GC.copy(col).multiplyScalar(k));
@@ -90,7 +91,10 @@ function beam(c, k) {
     ahead = hi ? 270 : 150,
     fx = Math.cos(c.a),
     fy = Math.sin(c.a);
-  put(c.x + fx * ahead, c.y + fy * ahead, hi ? 190 : 150, hi ? 480 : 260, Math.PI / 2 - c.a, HEAD_COL, k);
+  const x = c.x + fx * ahead,
+    y = c.y + fy * ahead;
+  // en bas (tranchée du périph, quai bas), la tache éclaire la chaussée du dessous, pas le pont
+  put(x, y, hi ? 190 : 150, hi ? 480 : 260, Math.PI / 2 - c.a, HEAD_COL, k, c.low ? groundY(x, y, true) : 0);
 }
 
 function updateDayNight() {

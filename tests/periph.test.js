@@ -202,6 +202,22 @@ describe('le périph et la ville (#99)', () => {
     }
   });
 
+  it('sous le pont, les voitures allument leurs phares comme dans un tunnel', async () => {
+    const { S } = await import('../src/core/state.js');
+    const { lightsOn, makeCar } = await import('../src/entities/vehicles.js');
+    S.clock = 12; // en plein jour
+    for (const f of DIPS) {
+      const [x, y] = toWorld(f, 0, LANES[1]),
+        under = Object.assign(makeCar('clio', x, y, 0), { low: true, driver: true }),
+        above = Object.assign(makeCar('clio', x, y, 0), { driver: true });
+      expect(lightsOn(under), f.p.name).toBe(true);
+      expect(lightsOn(above), f.p.name).toBe(false);
+      // loin du pont, sur la voie du périph à ciel ouvert : éteints
+      const [ox, oy] = toWorld(f, DIP_HALF + 300, LANES[1]);
+      expect(lightsOn(Object.assign(makeCar('clio', ox, oy, 0), { driver: true })), f.p.name).toBe(false);
+    }
+  });
+
   it('les bretelles sont continues, dans le talus, et rejoignent la voie de droite du périph', () => {
     expect(PERIPH_RAMPS.length).toBeGreaterThanOrEqual(PORTES.length * 3);
     for (const r of PERIPH_RAMPS) {
