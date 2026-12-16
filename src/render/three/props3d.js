@@ -163,4 +163,4 @@ function buildProps(scene) {
   return PROPS.length;
 }
 
-export { buildProps, lightLamps };
+export { buildProps, lampGlass, lightLamps };

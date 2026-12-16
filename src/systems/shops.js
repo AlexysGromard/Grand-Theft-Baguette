@@ -203,6 +203,45 @@ const ITEMS = {
       },
     },
   ],
+  guinguette: [
+    {
+      l: '🐟 Friture de la Seine',
+      d: '+35 PV. Des éperlans. Pêchés ailleurs, rassure-toi.',
+      p: 9,
+      f: (pl) => heal(pl, 35),
+    },
+    {
+      l: '🦪 Moules-frites',
+      d: '+60 PV. La seule chose qui sort vite de la cuisine.',
+      p: 15,
+      f: (pl) => heal(pl, 60),
+    },
+    { l: '🍦 Glace deux boules', d: '+15 PV. La deuxième tombe toujours.', p: 4, f: (pl) => heal(pl, 15) },
+    {
+      l: '🍷 Ballon de rosé',
+      d: 'Un verre, avec un glaçon. Ne dis rien au caviste.',
+      p: 5,
+      f: (pl) => booze(pl, 1, "Les pieds au bord de l'eau, le monde va mieux."),
+    },
+    {
+      l: '🍹 Pichet de sangria',
+      d: 'Trois verres. « Pour partager », dit la carte.',
+      p: 14,
+      f: (pl) => booze(pl, 3, 'Partagé entre toi et toi.'),
+    },
+    {
+      l: '🪗 Une java avec Ginette',
+      d: '+10 PV. Elle mène. Elle a toujours mené.',
+      p: 2,
+      f: (pl) => {
+        heal(pl, 10);
+        return pick([
+          "Ginette t'a marché sur les pieds. Deux fois.",
+          '« Tu danses comme un pied, mais un pied qui a du cœur. »',
+        ]);
+      },
+    },
+  ],
   pharmacie: [
     { l: '💊 Doliprane 1000', d: '+25 PV. Le remède à tout.', p: 4, f: (pl) => heal(pl, 25) },
     {

@@ -3,6 +3,8 @@ import { sfxNear } from '../core/sfx.js';
 import { S, nearestPlayer, posOf, viewR } from '../core/state.js';
 import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd } from '../core/utils.js';
 import { COP_SAY, CRS_SAY, MIL_SAY, makePed, say } from './peds.js';
+import { feetOf } from './jump.js';
+import { climb } from '../systems/ballistics.js';
 import { FLASH_COL, lightFlash, spawnBullet } from '../systems/effects.js';
 import { carPhysics } from './carPhysics.js';
 import { MODELS, makeCar } from './vehicles.js';
@@ -142,9 +144,10 @@ function tankFire(c, pl, P, dt) {
   c.gunCd = rand(200, 260);
   const mx = c.x + Math.cos(c.a) * c.m.l * 0.75,
     my = c.y + Math.sin(c.a) * c.m.l * 0.75;
-  spawnBullet(mx, my, aim + rand(-0.03, 0.03), 13, 'cop', 80, 80);
-  S.bullets[S.bullets.length - 1].boom = 150;
-  lightFlash(mx, my, 160, 12, FLASH_COL.fire);
+  const gun = { x: mx, y: my, z: feetOf(c) + 20 }, // canon du char
+    up = climb(gun.z, feetOf(pl.car || pl) + 8, d - c.m.l * 0.75);
+  spawnBullet(gun, aim + rand(-0.03, 0.03), up, 13, { owner: 'cop', dmg: 80, life: 80, boom: 150 });
+  lightFlash(mx, my, 160, 12, FLASH_COL.fire, 1, gun.z);
   sfxNear(mx, my, 1200, 'boom', Math.max(0.3, 1 - d / 1200));
   alarm(mx, my, BLAST);
   pl.shake = Math.max(pl.shake || 0, 6);

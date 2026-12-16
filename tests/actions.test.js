@@ -114,7 +114,7 @@ describe('actions des joueurs', { timeout: 30_000 }, () => {
     for (const p of [a, b, c]) expect(insideSolid(p.x, p.y)).toBe(false);
     // le navigateur part du point habituel : sa première position est refusée, le serveur lui donne la sienne
     const fix = world.moveFromClient(b, { x: a.x, y: a.y, a: 0, moving: false, low: false, vx: 0, vy: 0 });
-    expect(fix).toEqual({ x: b.x, y: b.y });
+    expect(fix).toMatchObject({ x: b.x, y: b.y });
   });
 
   it('le métro fait payer le ticket et emmène le joueur à la station choisie', () => {

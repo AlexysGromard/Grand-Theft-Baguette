@@ -23,7 +23,7 @@ const table = (head, rows) =>
     .join('')}</table>`;
 const SHOP_NAME = {
   boulangerie: 'Boulangerie, fromagerie, musée',
-  grec: 'Grec, café, Vélib, métro',
+  grec: 'Grec, café, guinguette, Vélib, métro',
   pharmacie: 'Pharmacie',
   immo: 'Agence immobilière (frais de notaire)',
 };

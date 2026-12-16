@@ -203,7 +203,7 @@ describe('feux d artifice', () => {
     for (let i = 0; i < n / STEP; i++) updParts(STEP);
   };
   it.each(SHELLS.map((s, i) => [s, i]))('%s monte, éclate et s éteint', (name, si) => {
-    addRocket(player.x, player.y, 2, 0, 45, 0, si);
+    addRocket({ x: player.x, y: player.y, vx: 2, vy: 0, fuse: 45, ci: 0, si });
     fly(46);
     expect(S.fw.length).toBeGreaterThan(60);
     expect(S.fw.every((s) => Number.isFinite(s.x + s.y + s.z) && s.col)).toBe(true);
@@ -212,9 +212,10 @@ describe('feux d artifice', () => {
     expect(S.fw.length).toBe(0);
   });
 
+  const rocket = (fuse, si) => addRocket({ x: player.x, y: player.y, vx: 0, vy: 0, fuse, ci: 0, si });
   it('un bouquet final reste borné, sans perdre de fusée en vol', () => {
-    for (let i = 0; i < 40; i++) addRocket(player.x, player.y, 0, 0, 20, 0, i % SHELLS.length);
-    for (let i = 0; i < 5; i++) addRocket(player.x, player.y, 0, 0, 100, 0, 0);
+    for (let i = 0; i < 40; i++) rocket(20, i % SHELLS.length);
+    for (let i = 0; i < 5; i++) rocket(100, 0);
     fly(30);
     expect(S.fw.length).toBeLessThanOrEqual(MAX_STARS);
     expect(S.fw.filter((s) => s.fuse !== undefined).length).toBe(5);
@@ -222,7 +223,7 @@ describe('feux d artifice', () => {
 
   it('le serveur ne calcule pas les étoiles et n envoie pas leur son en double', () => {
     player.remote = true;
-    launchFirework(player.x, player.y, 1, 0);
+    launchFirework(player.x, player.y, 0);
     fly(60);
     player.remote = false;
     expect(S.fw.length).toBe(0);
@@ -234,9 +235,15 @@ describe('poses', () => {
   it.each(Object.keys(GUNS))(
     '%s : les mains restent à portée, au repos, en visée et pendant le geste',
     (w) => {
-      for (const aim of [0, 0.5, 1])
+      for (const [aim, up] of [
+        [0, 0],
+        [0.5, 0],
+        [1, 0],
+        [1, 0.9],
+        [1, -0.9],
+      ])
         for (let f = 0; f < 80; f++) {
-          const g = weaponPose(w, aim, f, f);
+          const g = weaponPose(w, aim, f, f, up);
           for (const [hand, from] of [
             [g.right, [0, SHOULDER_Y, SHOULDER_Z]],
             [g.left, g.from || [0, SHOULDER_Y, -SHOULDER_Z]],

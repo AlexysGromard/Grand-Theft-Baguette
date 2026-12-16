@@ -162,6 +162,7 @@ const SHOPSTYLE = {
   immo: { c: '#1b1b1b', c2: '#c9a227', t: 'IMMOBILIER', ic: '🏠' },
   musee: { c: '#3b3b3b', c2: '#d4af37', t: 'MUSÉE', ic: '🖼️' },
   interim: { c: '#e67e22', c2: '#fff', t: 'PÔLE BOULOT', ic: '💼' },
+  guinguette: { c: '#c0392b', c2: '#f7e3a8', t: 'GUINGUETTE', ic: '🍤' },
   fromagerie: { c: '#e3c16f', c2: '#3b2a1a', t: 'FROMAGERIE', ic: '🧀' },
   prefecture: { c: '#1d3f8f', c2: '#fff', t: 'PRÉFECTURE', ic: '🏛️' },
   caviste: { c: '#6b1d2a', c2: '#e9d3a0', t: 'CAVISTE', ic: '🍷' },

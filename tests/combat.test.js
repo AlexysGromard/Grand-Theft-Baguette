@@ -6,12 +6,12 @@ import { posAt, recordTrail, rewindOf, MAX_REWIND } from '../src/systems/rewind.
 describe('compensation de latence', () => {
   it('retrouve la position passée d un joueur, interpolée entre deux états reçus', () => {
     const pl = { x: 200, y: 0 };
-    recordTrail(pl, 0, 0, 0);
-    recordTrail(pl, 10, 100, 0);
-    recordTrail(pl, 20, 200, 0);
+    recordTrail(pl, 0, 0, 0, 0);
+    recordTrail(pl, 10, 100, 0, 0);
+    recordTrail(pl, 20, 200, 0, 20); // il saute
     expect(posAt(pl, 0, 20)).toBe(pl);
-    expect(posAt(pl, 5, 20)).toEqual({ x: 150, y: 0 });
-    expect(posAt(pl, 15, 20)).toEqual({ x: 50, y: 0 });
+    expect(posAt(pl, 5, 20)).toEqual({ x: 150, y: 0, h: 10 });
+    expect(posAt(pl, 15, 20)).toEqual({ x: 50, y: 0, h: 0 });
     // sans historique (solo) : la position actuelle
     expect(posAt({ x: 1, y: 2 }, 10, 20)).toEqual({ x: 1, y: 2 });
   });

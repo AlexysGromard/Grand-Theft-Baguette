@@ -2,6 +2,7 @@
 // Chaque navigateur calcule les déplacements de son joueur ; le serveur les vérifie et décide de tout le reste.
 import { on } from '../src/core/events.js';
 import { S, makePlayer, posOf } from '../src/core/state.js';
+import { canReach, feetOf } from '../src/entities/jump.js';
 import { nearDoor, vehicleAction } from '../src/entities/player.js';
 import { advance, callOffPursuit, respawn, respawnWorld } from '../src/game/update.js';
 import { collectFx, fxFor, soundFx } from '../src/net/fx.js';
@@ -52,7 +53,7 @@ on('sfx', (name, args, at) => {
   const e = soundFx(name, args, at);
   if (e) fx.push(e);
 });
-on('explosion', (x, y) => fx.push(['b', Math.round(x * 4), Math.round(y * 4)]));
+on('explosion', (x, y, z) => fx.push(['b', Math.round(x * 4), Math.round(y * 4), Math.round(z * 4)]));
 // éliminations entre joueurs, annoncées à toute la partie : [tueur, victime, arme]
 let kills = [];
 on('kill', (killer, victim, how) => kills.push([killer.name, victim.name, how]));
@@ -196,14 +197,23 @@ function moveFromClient(pl, v) {
   }
   const d = Math.hypot(v.x - pl.x, v.y - pl.y);
   // l'eau est permise : sur un bateau, on est au-dessus de la Seine (au pire, un tricheur marche sur l'eau)
-  if (d > pl.budget || insideSolid(v.x, v.y, true, v.low)) return { x: pl.x, y: pl.y };
+  if (d > pl.budget || insideSolid(v.x, v.y, true, v.low, v.z > 0 ? feetOf(v) : undefined))
+    return { x: pl.x, y: pl.y, z: pl.z, low: !!pl.low };
+  if (!canReach(pl, v, frames)) {
+    // trop haut ou trop longtemps en l'air : il revient à son dernier appui
+    const { x, y, z, low } = pl.foot;
+    pl.foot.t = 0;
+    Object.assign(pl, { x, y, z, low });
+    return { x, y, z, low: !!low };
+  }
   pl.budget -= d;
   pl.x = v.x;
   pl.y = v.y;
   pl.a = v.a;
   pl.moving = v.moving;
   pl.low = v.low;
-  recordTrail(pl, S.time, v.x, v.y);
+  pl.z = v.z || 0;
+  recordTrail(pl, S.time, v.x, v.y, feetOf(pl));
   return null;
 }
 
@@ -271,6 +281,7 @@ function commandFromClient(pl, v) {
   const cmd = pl.cmd;
   cmd.fire = v.fire;
   cmd.look = v.aim > 0;
+  cmd.up = v.up;
   cmd.lookX = pl.x + Math.cos(pl.a) * v.aim;
   cmd.lookY = pl.y + Math.sin(pl.a) * v.aim;
   if (Object.hasOwn(pl.owned, v.weapon) && pl.owned[v.weapon]) pl.weapon = v.weapon;

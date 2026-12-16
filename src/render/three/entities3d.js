@@ -2,13 +2,16 @@
 import * as T from 'three';
 import { M, S, player } from '../../core/state.js';
 import { PI, clamp, hyp, shade } from '../../core/utils.js';
+import { CAR_LOOKS, SHAPES } from '../../entities/carLooks.js';
 import { BODY } from '../../entities/carPhysics.js';
 import { nearDoor } from '../../entities/player.js';
 import { ENTRANCES, entranceHalos, waterTex } from './city3d.js';
 import { portalOf } from '../../systems/cathedral.js';
 import { homeDoorOf } from '../../systems/homes.js';
 import { PLANS, locate, spotsOf } from '../../world/homes.js';
-import { BOATS, deckY } from '../../systems/boats.js';
+import { feetOf } from '../../entities/jump.js';
+import { nadeAt } from '../../systems/ballistics.js';
+import { BOATS } from '../../systems/boats.js';
 import { WATER_Y, groundY } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
 import { BillboardPool, color, InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE } from './instancing.js';
@@ -269,177 +272,6 @@ function carParts(c, col) {
   if (!dead && c.tuned) add('neon', '#00ffd0', 0, 0.5, 0, L + 6, 0.3, Wd + 6);
   return parts;
 }
-
-/**
- * Silhouettes vues de profil. Abscisses en fraction de la longueur, de l'arrière (0) au nez (1) : wr pied de la
- * lunette (ou du capot moteur), rr fin du toit, rf début du toit, wf pied du pare-brise. Hauteurs au-dessus du bas
- * de caisse : belt ligne de caisse, nose haut du nez (le capot descend de belt à nose), tail haut du coffre ou du
- * hayon, roof toit. glass : part vitrée de la pente arrière (le reste est carrosserie : capot moteur, fastback).
- */
-const SHAPES = {
-  hatch: { wr: 0.05, rr: 0.16, rf: 0.56, wf: 0.71, belt: 10, nose: 7.5, tail: 11, roof: 17.5 },
-  sedan: { wr: 0.17, rr: 0.31, rf: 0.6, wf: 0.72, belt: 10, nose: 7.5, tail: 11, roof: 16.5 },
-  wagon: { wr: 0.02, rr: 0.05, rf: 0.58, wf: 0.7, belt: 10, nose: 7.5, tail: 15, roof: 16.5 },
-  suv: { wr: 0.04, rr: 0.1, rf: 0.58, wf: 0.73, belt: 12.5, nose: 10, tail: 14, roof: 20.5 },
-  mpv: { wr: 0.02, rr: 0.05, rf: 0.68, wf: 0.93, belt: 10, nose: 8, tail: 17, roof: 21 },
-  coupe: { wr: 0.06, rr: 0.3, rf: 0.56, wf: 0.68, belt: 7, nose: 5.5, tail: 7.5, roof: 13 },
-  mid: { wr: 0.05, rr: 0.4, rf: 0.6, wf: 0.77, belt: 7, nose: 4.5, tail: 8, roof: 12.5, glass: 0.2 }, // moteur central
-};
-/**
- * Allure de chaque modèle : silhouette (et retouches), phares (slim, square, round, frog, quad), calandre,
- * pare-chocs en plastique noir (plastic), toit d'une autre couleur (roofCol), ailes élargies (flares) et détails
- * qui font reconnaître la voiture (extra).
- */
-const CAR_LOOKS = {
-  clio: { shape: 'hatch', heads: 'slim', grille: 'wide' },
-  twingo: {
-    shape: 'hatch',
-    wr: 0.03,
-    rr: 0.1,
-    rf: 0.62,
-    wf: 0.82,
-    belt: 8.5,
-    nose: 7.5,
-    tail: 11,
-    roof: 18.5,
-    heads: 'frog',
-    grille: 'none',
-    plastic: '#8d9399',
-  },
-  r5: {
-    shape: 'hatch',
-    wr: 0.04,
-    rr: 0.12,
-    rf: 0.58,
-    wf: 0.73,
-    belt: 9.5,
-    nose: 8.5,
-    tail: 11,
-    heads: 'square',
-    grille: 'none',
-    roofCol: '#151515',
-    flares: '#151515',
-    extra: 'r5',
-  },
-  p206: { shape: 'hatch', wr: 0.07, rr: 0.2, rf: 0.56, wf: 0.72, nose: 6, heads: 'swept', grille: 'mouth' },
-  p308: { shape: 'hatch', wr: 0.06, rr: 0.18, nose: 7, heads: 'swept', grille: 'wide', extra: 'claws' },
-  bac: { shape: 'hatch', wr: 0.06, rr: 0.18, nose: 7, heads: 'swept', grille: 'wide', extra: 'claws' },
-  sandero: { shape: 'hatch', roof: 18, heads: 'slim', grille: 'chrome', plastic: '#26282c' },
-  espace: { shape: 'mpv', heads: 'slim', grille: 'wide', plastic: '#3b3d40' },
-  deuxcv: { custom: 'deuxcv' },
-  police: {
-    shape: 'suv',
-    wr: 0.03,
-    rr: 0.08,
-    rf: 0.6,
-    roof: 20.5,
-    heads: 'swept',
-    grille: 'wide',
-    cladding: true,
-  },
-  p3008: { shape: 'suv', heads: 'swept', grille: 'wide', cladding: true, roofCol: '#151515', extra: 'claws' },
-  c5: { shape: 'sedan', heads: 'slim', grille: 'chevrons' },
-  gti205: {
-    shape: 'hatch',
-    wr: 0.03,
-    rr: 0.11,
-    rf: 0.57,
-    wf: 0.71,
-    nose: 8,
-    tail: 10.5,
-    heads: 'square',
-    grille: 'slot',
-    plastic: '#151515',
-    extra: 'gti205',
-  },
-  cliors: {
-    shape: 'hatch',
-    roof: 16.5,
-    nose: 6.5,
-    heads: 'swept',
-    grille: 'mouth',
-    flares: true,
-    extra: 'blade',
-  },
-  golfgti: {
-    shape: 'hatch',
-    wr: 0.03,
-    rr: 0.14,
-    rf: 0.56,
-    tail: 11,
-    heads: 'slim',
-    grille: 'golf',
-    extra: 'cpillar',
-  },
-  meganers: {
-    shape: 'hatch',
-    roof: 16.5,
-    nose: 6,
-    heads: 'swept',
-    grille: 'mouth',
-    flares: true,
-    extra: 'blade',
-  },
-  a110: { shape: 'coupe', heads: 'quad', grille: 'slot', extra: 'flag' },
-  m3: {
-    shape: 'sedan',
-    wr: 0.15,
-    rr: 0.28,
-    rf: 0.58,
-    wf: 0.7,
-    belt: 9,
-    nose: 7,
-    tail: 10,
-    roof: 16,
-    heads: 'slim',
-    grille: 'kidney',
-    flares: true,
-    extra: 'quad',
-  },
-  rs6: { shape: 'wagon', heads: 'slim', grille: 'hex', flares: true, tailbar: true },
-  p911: {
-    shape: 'coupe',
-    wr: 0.02,
-    rr: 0.36,
-    rf: 0.57,
-    wf: 0.68,
-    belt: 7.5,
-    tail: 8.5,
-    roof: 13.5,
-    glass: 0.45,
-    heads: 'frog',
-    grille: 'none',
-    tailbar: true,
-    extra: 'p911',
-  },
-  ferrari: { shape: 'mid', heads: 'swept', grille: 'mouth', extra: 'intakes' },
-  lambo: {
-    shape: 'mid',
-    wr: 0.04,
-    rr: 0.42,
-    rf: 0.6,
-    wf: 0.86,
-    belt: 6.5,
-    nose: 4,
-    roof: 11.5,
-    glass: 0.15,
-    heads: 'swept',
-    grille: 'mouth',
-    plastic: '#151515',
-    extra: 'intakes',
-  },
-  chiron: {
-    shape: 'mid',
-    wr: 0.04,
-    rr: 0.42,
-    belt: 7.5,
-    nose: 5,
-    tail: 9,
-    heads: 'quad',
-    grille: 'horseshoe',
-    extra: 'chiron',
-  },
-};
 
 /** Voiture : silhouette de profil (SHAPES) et signes distinctifs du modèle (CAR_LOOKS). Renvoie la hauteur du toit. */
 function carBody(o) {
@@ -910,6 +742,12 @@ function pedParts(p) {
     ])
       add('box', ac, x, 2, z, 1.2, 4, 1.2);
   }
+  if (p.rod) {
+    // canne à pêche, sa ligne dans l'eau
+    add('cyl', '#7a4a1f', 17, 22, 5, 0.5, 30, 0.5, 0, -1.05);
+    add('box', '#dfe4e8', 30, -1, 5, 0.25, 62, 0.25);
+    add('sphere', '#e74c3c', 30, -19, 5, 1.1, 1.1, 1.1);
+  }
   if (p.baguette) add('cyl', '#d39b4a', 4, 11, 6.6, 1.1, 18, 1.1, 0, PI / 2);
   if (p.sign) add('cyl', '#6b4a2a', 1, 27, 0, 0.6, 16, 0.6);
   return parts;
@@ -1112,7 +950,8 @@ function gesture(h, pose) {
   const G = GUNS[pose.gun],
     fired = h.__f < HOLD_AIM && (G?.tip || G?.hold === 'sky');
   h.__aim = clamp((h.__aim || 0) + (pose.aim || fired ? 0.2 : -0.1) * frameK, fired ? 0.6 : 0, 1);
-  if (G) return weaponPose(pose.gun, h.__aim, h.__f, n);
+  h.__up = (h.__up || 0) + ((pose.up || 0) - (h.__up || 0)) * Math.min(1, 0.35 * frameK);
+  if (G) return weaponPose(pose.gun, h.__aim, h.__f, n, h.__up);
   return pose.aim ? { right: AIM_HAND, left: null } : null;
 }
 /** Bras tendu de l'épaule (side : -1 gauche, 1 droite) vers la main : matrice locale dans _pivot, bout du bras dans _p. */
@@ -1164,7 +1003,8 @@ function drawPed(o, parts, t, moving, down, pose = NO_POSE) {
     flinch = pose.flinch || 0;
   _q.setFromEuler(_e.set(0, -o.a, -(PI / 2) * fall - flinch * 0.35));
   const k = o.size || 1;
-  const gy = o.boat ? deckY(o.boat) : groundY(o.x, o.y, o.low); // quais bas, pont d'un bateau
+  // quais bas, pont d'un bateau, et saut
+  const gy = feetOf(o);
   _base.compose(
     _p.set(o.x, 2.6 * fall + gy - (pose.sit ? 1.5 * k : 0), o.y),
     _q,
@@ -1172,13 +1012,24 @@ function drawPed(o, parts, t, moving, down, pose = NO_POSE) {
   );
   const sw = moving && fall < 0.5 ? Math.sin(t * 0.35) * 0.6 : 0,
     sit = pose.sit && fall < 0.5,
+    air = pose.air && fall < 0.5,
     act = gesture(h, pose),
     g = fall < 0.5 ? act : null;
   for (const part of parts) {
     const hand = part.arm && g && (part.arm > 0 ? g.right : g.left);
     if (part.leg) {
       // pivot de la hanche, puis la jambe
-      local(0, 8, part.leg * 2.4, 1, 1, 1, 0, sit ? 1.45 : part.leg < 0 ? sw : -sw, _pivot);
+      local(
+        0,
+        8,
+        part.leg * 2.4,
+        1,
+        1,
+        1,
+        0,
+        sit ? 1.45 : air ? (part.leg < 0 ? 0.85 : -0.45) : part.leg < 0 ? sw : -sw,
+        _pivot,
+      );
       _world.multiplyMatrices(_base, _pivot).multiply(part.m);
     } else if (hand) {
       reach(part.arm, hand, part.arm < 0 ? g.from : null);
@@ -1351,10 +1202,10 @@ function drawShell(s) {
   aimAt(s.x, s.z, s.y, Math.atan2(s.vy, s.vx), Math.atan2(s.vz, hyp(s.vx, s.vy)));
   rocketBody();
 }
-const SHOT_Y = 13;
 function drawBullets() {
   for (const b of S.bullets) {
-    aimAt(b.x, b.boom ? SHOT_Y + 2 : SHOT_Y, b.y, Math.atan2(b.vy, b.vx), 0, b.boom ? S.time * 0.3 : 0);
+    const up = Math.atan2(b.vz, hyp(b.vx, b.vy));
+    aimAt(b.x, b.boom ? b.z + 2 : b.z, b.y, Math.atan2(b.vy, b.vx), up, b.boom ? S.time * 0.3 : 0);
     if (!b.boom) {
       shot('light', SHOT.tracer, -5, 0, 0, 12, 0.6, 0.6);
       continue;
@@ -1368,16 +1219,11 @@ function drawBullets() {
 }
 function drawNades() {
   for (const n of S.nades) {
-    const t = Math.min(1, n.t / n.dur),
-      h = n.h || 60,
-      dx = n.x1 - n.x0,
-      dy = n.y1 - n.y0,
-      x = n.x0 + dx * t,
-      y = n.y0 + dy * t,
-      z = 14 * (1 - t) + 2 + Math.sin(t * PI) * h,
-      a = Math.atan2(dy, dx);
+    const { x, y, z } = nadeAt(n),
+      to = nadeAt(n, n.t + 1),
+      a = Math.atan2(n.y1 - n.y0, n.x1 - n.x0);
     if (n.kind === 'mortier') {
-      aimAt(x, z, y, a, Math.atan2(Math.cos(t * PI) * PI * h - 14, hyp(dx, dy)));
+      aimAt(x, z, y, a, Math.atan2(to.z - z, hyp(to.x - x, to.y - y)));
       rocketBody();
     } else {
       aimAt(x, z, y, a, -n.t * 0.25); // tourne sur elle-même en vol
@@ -1528,7 +1374,9 @@ function drawRemotes(blink) {
       hold: r,
       gun: s.weapon,
       n: s.act,
+      up: s.up,
       flinch: (r.hitT || 0) / 14,
+      air: r.air,
     });
   }
 }
@@ -1576,7 +1424,9 @@ function sync3D() {
       gun: player.weapon,
       aim: player.cmd.aiming,
       n: player.actN,
+      up: player.cmd.up,
       flinch: S.hurtT > 0 ? Math.min(1, S.hurtT / 20) : 0,
+      air: player.air,
     });
   }
   drawRemotes(blink);
@@ -1606,7 +1456,7 @@ function sync3D() {
   }
   fillPts(PT.fire, bk.fire, (p, a, i) => {
     a[i] = p.x;
-    a[i + 1] = p.type === 'muzzle' ? SHOT_Y + 1 : (p.z ?? 6) + (p.max - p.life) * 0.5;
+    a[i + 1] = (p.z ?? 6) + (p.type === 'muzzle' ? 0 : (p.max - p.life) * 0.5);
     a[i + 2] = p.y;
   });
   fillPts(PT.smoke, bk.smoke, (p, a, i) => {
@@ -1616,7 +1466,7 @@ function sync3D() {
   });
   fillPts(PT.spark, bk.spark, (p, a, i) => {
     a[i] = p.x;
-    a[i + 1] = 7;
+    a[i + 1] = p.z ?? 7;
     a[i + 2] = p.y;
   });
   // gaz lacrymogène et fumée de pneus partagent la même réserve de points (même teinte claire)
@@ -1653,7 +1503,7 @@ function sync3D() {
         return x;
       })());
     m.visible = true;
-    m.position.set(g.x, 6, g.y);
+    m.position.set(g.x, 6 + (g.z || 0), g.y);
     m.scale.set(g.r, g.r * 0.5, g.r);
     m.material.opacity = Math.min(1, g.life / 120) * 0.4;
   });
@@ -1671,7 +1521,7 @@ function sync3D() {
   entranceHalos.far.begin();
   for (const e of ENTRANCES)
     (e.door === nd ? entranceHalos.near : entranceHalos.far).push(
-      _ring.makeScale(pu, 1, pu).setPosition(e.x, 0.8, e.y),
+      _ring.makeScale(pu, 1, pu).setPosition(e.x, (e.h || 0) + 0.8, e.y),
       WHITE,
     );
   // chez soi : meubles, porte palière, ascenseur ; au parking : ascenseur et porte piétonne

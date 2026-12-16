@@ -219,6 +219,8 @@ const SHOULDER_Y = 16.5,
 const FORWARD = [2.5, 15, -4.5],
   MAX_ARM = 11;
 const REST_LEFT = [0, 8.5, -SHOULDER_Z];
+const SKY_TILT = 1.4; // une fusée de feu d'artifice, bras levé
+const FOLLOW_AIM = new Set(['pistol', 'long', 'shoulder', 'sky']); // armes qui montent avec le viseur
 // Main droite [x, y, z] et inclinaison de l'arme : idle au repos, aim en visée.
 // Coups et lancers : wind (élan), end (fin du geste) et time (durée en images).
 const HOLDS = {
@@ -243,7 +245,7 @@ const HOLDS = {
     end: [7, 16.4, 5.6, 0],
     time: 20,
   },
-  sky: { idle: [4, 11, 6.2, 1.25], aim: [3.6, 23, 6.4, 1.4] },
+  sky: { idle: [4, 11, 6.2, 1.25], aim: [3.6, 23, 6.4, SKY_TILT] },
 };
 
 const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
@@ -258,11 +260,11 @@ function stroke(H, from, f) {
 
 /**
  * Pose d'un personnage qui tient l'arme w. aim : 0 au repos, 1 en visée ; f : images depuis le dernier tir ou
- * coup (grand s'il n'y en a pas) ; n : compteur de gestes (les poings alternent).
+ * coup (grand s'il n'y en a pas) ; n : compteur de gestes (les poings alternent) ; up : montée de la visée.
  * Renvoie right et left, les mains [x, y, z] (null : bras ballant), from (épaule gauche avancée), tilt (inclinaison de l'arme), shown (l'arme
  * est dans la main) et flash (taille de la flamme de bouche, 0 à 1).
  */
-function weaponPose(w, aim, f, n = 0) {
+function weaponPose(w, aim, f, n = 0, up = 0) {
   const G = GUNS[w] || GUNS.fists,
     H = HOLDS[G.hold];
   if (G.hold === 'fists') {
@@ -275,6 +277,13 @@ function weaponPose(w, aim, f, n = 0) {
   let p = H.aim ? mix(H.idle, H.aim, ease(aim)) : H.idle;
   if (H.time && f < H.time) p = stroke(H, p, f);
   let [x, y, z, tilt] = p;
+  if (FOLLOW_AIM.has(G.hold)) {
+    // l'arme pivote autour de l'épaule pour suivre le viseur ; une fusée se tient déjà presque droite
+    const r = (up - (G.hold === 'sky' && up ? SKY_TILT : 0)) * aim,
+      dy = y - SHOULDER_Y;
+    [x, y] = [x * Math.cos(r) - dy * Math.sin(r), SHOULDER_Y + x * Math.sin(r) + dy * Math.cos(r)];
+    tilt += r;
+  }
   if (G.kick) {
     const k = clamp(1 - f / 9, 0, 1) ** 2;
     x -= G.kick * k * Math.cos(tilt);
@@ -284,8 +293,12 @@ function weaponPose(w, aim, f, n = 0) {
   let left = null;
   if (H.both) {
     // main gauche sous l'arme ; avec un pistolet, elle ne vient qu'en visée
-    const d = G.fore || 0.4,
-      on = [x + Math.cos(tilt) * d, y + Math.sin(tilt) * d, z - 0.9];
+    const at = (d) => [x + Math.cos(tilt) * d, y + Math.sin(tilt) * d, z - 0.9];
+    let d = G.fore || 0.4,
+      on = at(d);
+    // visé très haut ou très bas, elle glisse le long du fût pour rester à portée de bras
+    while (up && H.carry && d > 0.5 && Math.hypot(...on.map((v, i) => v - FORWARD[i])) > MAX_ARM)
+      on = at((d -= 0.5));
     left = H.carry ? on : aim > 0 ? mix(REST_LEFT, on, ease(aim)) : null;
   }
   return {

@@ -26,7 +26,7 @@ function controlsHTML() {
   const rows = [
     [
       'À pied',
-      `${kbd(`${m.up} ${m.left} ${m.down} ${m.right}`)} bouger · ${kbd('Maj')} courir · souris caméra · clic droit viser · clic gauche frapper / tirer`,
+      `${kbd(`${m.up} ${m.left} ${m.down} ${m.right}`)} bouger · ${kbd('Maj')} courir · ${kbd('Espace')} sauter (appui bref : petit saut) · souris caméra · clic droit viser · clic gauche frapper / tirer`,
     ],
     [
       'Au volant',

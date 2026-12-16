@@ -3,7 +3,18 @@ import { PI, clamp, hyp, mulberry } from '../core/utils.js';
 import { BT, CELL, CHIC, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
 import { dipAt, isRing, onRamp, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
-import { clampLow, levelAt, openingAt, stripAt, stripSolids } from './quais.js';
+import {
+  accessSolids,
+  aroundBarges,
+  clampLow,
+  levelAt,
+  onBarge,
+  openingAt,
+  stripAt,
+  stripSolids,
+} from './quais.js';
+import { bergesSolids } from './berges.js';
+import { FLOOR, parcelsOf } from './buildings.js';
 import { PEDESTRIAN, pedestrianRect, rectWalk } from './roads.js';
 import { interiorSolids, offMap } from './interiors.js';
 import { homeFront } from './homes.js';
@@ -44,6 +55,9 @@ function nearestS(pr, x, y) {
 const inR = (x, y, r, m) => x > r[0] - m && x < r[2] + m && y > r[1] - m && y < r[3] + m;
 const pointInList = (x, y, l, m) =>
   l.some((s) => x > s.x0 - m && x < s.x1 + m && y > s.y0 - m && y < s.y1 + m);
+// hauteur des bâtiments, comme dessinés par city3d.js ; barre : celles des cités
+const ROOFS = { hopital: 150, police: 140, garage: 75, barre: 270 };
+const roofOf = (b) => (b.type === 'haus' ? 20 + Math.max(...parcelsOf(b).map((p) => p.h)) : ROOFS[b.type]);
 function buildBlocks() {
   for (let by = 0; by < NB; by++) blocks.push([]);
   for (let by = 0; by < NB; by++)
@@ -77,7 +91,7 @@ function buildBlocks() {
       b.pr = pr;
       const t = b.type;
       if (t === 'haus' || t === 'hopital' || t === 'police' || t === 'garage') {
-        b.solids.push({ x0: I.x0, y0: I.y0, x1: I.x1, y1: I.y1 });
+        b.solids.push({ x0: I.x0, y0: I.y0, x1: I.x1, y1: I.y1, top: roofOf(b) });
         b.roof = rpick(['#7d8794', '#87909c', '#747e8c', '#8f97a3']);
         b.cuts = [];
         for (let k = 0; k < 3; k++) b.cuts.push([rr(I.x0 + 70, I.x1 - 70), rr(I.y0 + 70, I.y1 - 70)]);
@@ -114,8 +128,8 @@ function buildBlocks() {
       } else if (t === 'cite') {
         const L = CITE[CITE_AT[bx + ',' + by]](I.x0, I.y0, I.x1, I.y1);
         b.cite = L;
-        for (const r of L.bars) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
-        if (L.shop) b.solids.push({ x0: L.shop[0], y0: L.shop[1], x1: L.shop[2], y1: L.shop[3] });
+        for (const r of L.bars) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3], top: ROOFS.barre });
+        if (L.shop) b.solids.push({ x0: L.shop[0], y0: L.shop[1], x1: L.shop[2], y1: L.shop[3], top: 50 });
         b.dishes = [];
         for (const r of L.bars) {
           const n = Math.floor(((r[2] - r[0]) * (r[3] - r[1])) / 1500);
@@ -196,7 +210,8 @@ function buildBlocks() {
             c: Math.floor(R() * 4),
           });
         }
-        for (const s of b.sheds.concat(b.boxes)) b.solids.push({ x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1 });
+        for (const s of b.sheds.concat(b.boxes))
+          b.solids.push({ x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1, top: s.h });
       } else if (t === 'parc') {
         const cx = (I.x0 + I.x1) / 2,
           cy = (I.y0 + I.y1) / 2;
@@ -227,11 +242,19 @@ function buildBlocks() {
           if (Math.abs(x - cx) < 28 || Math.abs(y - cy) < 28) continue;
           b.ptrees.push([x, y, rr(14, 22)]);
         }
-        b.solids.push({ x0: cx - FOUNTAIN, y0: cy - FOUNTAIN, x1: cx + FOUNTAIN, y1: cy + FOUNTAIN });
+        b.solids.push({
+          x0: cx - FOUNTAIN,
+          y0: cy - FOUNTAIN,
+          x1: cx + FOUNTAIN,
+          y1: cy + FOUNTAIN,
+          top: 9,
+          basin: true,
+        });
       } else if (t === 'seine') {
-        for (const r of waterRects(bx)) b.solids.push(r);
-        // quais bas : la chute depuis le quai haut, rangée dans chaque colonne qu'elle traverse
-        for (const r of stripSolids())
+        for (const r of waterRects(bx)) b.solids.push(...aroundBarges(r));
+        // quais bas : la chute depuis le quai haut, les rampes et le mobilier, rangés dans chaque colonne
+        // qu'ils traversent
+        for (const r of [...stripSolids(), ...accessSolids(), ...bergesSolids()])
           if (r.x1 > bx * SEG - 1 && r.x0 < (bx + 1) * SEG + (bx === NB - 1 ? CELL : 1)) b.solids.push(r);
         if (isRing(bx, by)) for (const r of periphSolids(bx, by, true)) b.solids.push(r);
       } else if (t === 'periph') {
@@ -259,7 +282,7 @@ function buildBlocks() {
               d = rr(50, 65);
             const h = [hx, hy, hx + w, hy + d];
             b.houses.push({ r: h });
-            b.solids.push({ x0: h[0], y0: h[1], x1: h[2], y1: h[3] });
+            b.solids.push({ x0: h[0], y0: h[1], x1: h[2], y1: h[3], top: 60 });
             b.ptrees.push([I.x0 + i * cw + cw - 22, I.y0 + j * ch + ch - 22, rr(12, 16)]);
           }
       } else if (t === 'entrepot') {
@@ -268,14 +291,14 @@ function buildBlocks() {
           [I.x0 + 30, I.y0 + 30, I.x1 - 30, I.y0 + 220],
           [I.x0 + 30, I.y0 + 300, I.x0 + 280, I.y1 - 30],
         ];
-        for (const h of b.hangars) b.solids.push({ x0: h[0], y0: h[1], x1: h[2], y1: h[3] });
+        for (const h of b.hangars) b.solids.push({ x0: h[0], y0: h[1], x1: h[2], y1: h[3], top: 78 });
         b.parking = [];
         for (let k = 0; k < 4; k++)
           b.parking.push([I.x0 + 340 + (k % 2) * 90, I.y0 + 300 + Math.floor(k / 2) * 110, PI / 2]);
       } else if (t === 'mall') {
         // centre commercial et son grand parking
         b.mall = [I.x0 + 40, I.y0 + 40, I.x1 - 40, I.y0 + 240];
-        b.solids.push({ x0: b.mall[0], y0: b.mall[1], x1: b.mall[2], y1: b.mall[3] });
+        b.solids.push({ x0: b.mall[0], y0: b.mall[1], x1: b.mall[2], y1: b.mall[3], top: 85 });
         b.lot = [I.x0 + 20, I.y0 + 280, I.x1 - 20, I.y1 - 20];
         b.parking = [];
         for (let row = 0; row < 3; row++)
@@ -331,14 +354,22 @@ function buildBlocks() {
           basin: [cx - 60, I.y0 + 330, cx + 60, I.y1 - 50],
         };
         b.troca = T;
-        for (const r of [...T.wings, T.basin]) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
+        for (const r of T.wings) b.solids.push({ x0: r[0], y0: r[1], x1: r[2], y1: r[3], top: 6 * FLOOR });
+        b.solids.push({
+          x0: T.basin[0],
+          y0: T.basin[1],
+          x1: T.basin[2],
+          y1: T.basin[3],
+          top: 8,
+          basin: true,
+        });
         for (let y = I.y0 + 340; y < I.y1 - 30; y += 48)
           for (const sx of [-1, 1]) b.ptrees.push([cx + sx * 115, y, rr(13, 17)]);
       } else if (t === 'place') {
         const cx = (I.x0 + I.x1) / 2,
           cy = (I.y0 + I.y1) / 2;
         b.statue = [cx, cy];
-        b.solids.push({ x0: cx - 20, y0: cy - 20, x1: cx + 20, y1: cy + 20 });
+        b.solids.push({ x0: cx - 20, y0: cy - 20, x1: cx + 20, y1: cy + 20, top: 115 });
         for (const sx of [-1, 1])
           for (const sy of [-1, 1])
             for (let k = 0; k < 3; k++)
@@ -370,7 +401,14 @@ for (const e of PEDESTRIAN) {
     const along = vertical ? (end ? r.y1 - 12 : r.y0 + 12) : end ? r.x1 - 12 : r.x0 + 12;
     for (let t = -BOLLARD_SPAN; t <= BOLLARD_SPAN; t += BOLLARD_STEP) {
       const [x, y] = vertical ? [(r.x0 + r.x1) / 2 + t, along] : [along, (r.y0 + r.y1) / 2 + t];
-      nearestBlock(x, y).solids.push({ x0: x - 2.5, y0: y - 2.5, x1: x + 2.5, y1: y + 2.5, bollard: true });
+      nearestBlock(x, y).solids.push({
+        x0: x - 2.5,
+        y0: y - 2.5,
+        x1: x + 2.5,
+        y1: y + 2.5,
+        top: 13,
+        bollard: true,
+      });
     }
   }
 }
@@ -399,9 +437,24 @@ function solidsAt(x, y) {
   if (x < 0 || y < 0 || x > WORLD || y > WORLD) return interiorSolids(x, y) || EMPTY;
   return nearestBlock(x, y).solids;
 }
-/** overWater : les balles passent au-dessus de la Seine. */
-/** overWater : au-dessus de la Seine et des quais bas (balles). low : au niveau des quais bas. */
-function insideSolid(x, y, overWater = false, low = false) {
+// `top` d'un obstacle : altitude de son dessus (0 : la rue). Sans elle, il monte jusqu'au ciel.
+const STEP = 4; // à cette hauteur près, les pieds passent par-dessus le bord
+/** Des pieds à l'altitude `feet` passent-ils au-dessus de l'obstacle ? L'eau d'un bassin ne s'enjambe pas. */
+const clears = (s, feet) => s.top !== undefined && !s.basin && feet >= s.top - STEP;
+/** Altitude du dessus de l'obstacle le plus haut sur lequel des pieds à `feet` peuvent se poser, ou -Infinity. */
+function standOn(x, y, low, feet) {
+  let best = -Infinity;
+  for (const s of solidsAt(x, y)) {
+    if (s.drop || (low ? s.high : s.under) || !clears(s, feet) || s.top <= best) continue;
+    if (x > s.x0 - STEP && x < s.x1 + STEP && y > s.y0 - STEP && y < s.y1 + STEP) best = s.top;
+  }
+  return best;
+}
+/**
+ * overWater : au-dessus de la Seine et des quais bas (balles). low : au niveau des quais bas. feet : altitude
+ * des pieds d'un joueur qui saute, ou debout sur quelque chose.
+ */
+function insideSolid(x, y, overWater = false, low = false, feet = -Infinity) {
   if (x < 0 || y < 0 || x > WORLD || y > WORLD) {
     // hors de la carte, seuls les intérieurs existent (Notre-Dame, appartements)
     const ss = !low && interiorSolids(x, y);
@@ -409,12 +462,13 @@ function insideSolid(x, y, overWater = false, low = false) {
     for (const s of ss) if (x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1) return true;
     return false;
   }
-  if (low && !stripAt(x, y) && !openingAt(x, y) && !dipAt(x, y)) return true;
+  if (low && !stripAt(x, y) && !openingAt(x, y) && !dipAt(x, y) && !onBarge(x, y)) return true;
   const ss = solidsAt(x, y);
   for (const s of ss) {
     if (x <= s.x0 || x >= s.x1 || y <= s.y0 || y >= s.y1) continue;
     if (overWater && (s.water || s.drop)) continue;
     if (low ? s.high : s.under) continue;
+    if (clears(s, feet)) continue;
     return true;
   }
   return false;
@@ -428,6 +482,16 @@ function los(x0, y0, x1, y1) {
   }
   return true;
 }
+/** Un obstacle occupe-t-il le point (x, y) à l'altitude z ? Le vide au-dessus des quais et l'eau n'arrêtent rien. */
+function wallAt(x, y, z) {
+  if (offMap(x, y) && !interiorSolids(x, y)) return true;
+  for (const s of solidsAt(x, y)) {
+    if (s.water || s.drop || (z < 0 ? s.high : s.under)) continue;
+    if (x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1 && z < (s.top ?? Infinity)) return true;
+  }
+  return false;
+}
+/** o.feet (facultatif) : altitude des pieds, quand ils ne touchent pas le sol (voir entities/jump.js). */
 function collideCircle(o, ox, oy, r) {
   if (o.boat) return null; // à bord d'un bateau : c'est lui qui tient le joueur (voir boats.js)
   // en bas sur les quais bas, en haut ailleurs (voir quais.js) ; on ne crée le drapeau qu'au besoin
@@ -440,6 +504,7 @@ function collideCircle(o, ox, oy, r) {
   for (let i = 0; i < ss.length; i++) {
     const s = ss[i];
     if (o.low ? s.high : s.under) continue;
+    if (o.feet !== undefined && clears(s, o.feet)) continue;
     const cx = clamp(px, s.x0, s.x1),
       cy = clamp(py, s.y0, s.y1);
     const dx = px - cx,
@@ -536,4 +601,6 @@ export {
   nearestBlock,
   nearestS,
   perimPos,
+  standOn,
+  wallAt,
 };

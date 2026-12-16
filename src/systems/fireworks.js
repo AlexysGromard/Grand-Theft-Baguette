@@ -2,6 +2,7 @@
 // Module pur (ni DOM ni three.js) : le serveur ne fait voler que les fusées, chaque navigateur dessine ses étoiles.
 import { S } from '../core/state.js';
 import { PI, TAU, pick, rand, rnd } from '../core/utils.js';
+import { floorUnder, hitsWorld, velocity } from './ballistics.js';
 
 const rgb = (h) => ({
   r: parseInt(h.slice(1, 3), 16) / 255,
@@ -35,6 +36,7 @@ function star(o, vx, vy, vz, life, col, extra) {
     drag: 0.95,
     fall: 0.035,
     size: 1,
+    floor: o.floor || 0,
     ...extra,
   };
 }
@@ -132,21 +134,29 @@ function burst(o, si, ci, a = 0, k = 1) {
 /** Les étoiles ne servent qu'à l'oeil : le serveur, où tous les joueurs sont distants, s'en passe. */
 const watched = () => S.players.some((pl) => !pl.remote);
 
-/** Fusée tirée vers (fx, fy) : monte en biais, éclate en bouquet à 300-400 de haut. */
-function launchFirework(x, y, fx, fy) {
+// vitesse d'une fusée et ce qu'elle perd en montant ; SKYWARD : montée quand on ne vise pas en hauteur
+const ROCKET_V = 7.6,
+  ROCKET_FALL = 0.03,
+  SKYWARD = 1.3;
+/**
+ * Fusée tirée de l'altitude z au cap a. Elle file tout droit dans l'axe visé (montée up) et éclate en bouquet à
+ * ~300 unités, ou sur ce qu'elle rencontre.
+ */
+function launchFirework(x, y, a, up = SKYWARD, z = 24) {
   const ci = Math.floor(rnd() * FIREWORKS.length),
     si = Math.floor(rnd() * SHELLS.length);
-  addRocket(x, y, fx * 2.2, fy * 2.2, Math.round(rand(40, 52)), ci, si);
+  const { vx, vy, vz } = velocity(a, up, ROCKET_V);
+  addRocket({ x, y, z, vx, vy, vz, fuse: Math.round(rand(40, 52)), ci, si });
 }
 /** Fusée en vol, de couleur FIREWORKS[ci] et de forme SHELLS[si] (aussi reçue du serveur en ligne : net/fx.js). */
-function addRocket(x, y, vx, vy, fuse, ci, si) {
-  S.fw.push({ x, y, z: 24, vx, vy, vz: 9, fuse, ci, si, col: COLORS[ci] });
+function addRocket(f) {
+  S.fw.push({ z: 24, vz: ROCKET_V, ...f, col: COLORS[f.ci] });
 }
 /** Bouquet à basse altitude, quand une fusée de mortier touche le sol. */
-function groundBurst(x, y) {
+function groundBurst(x, y, z = 0) {
   if (!watched()) return;
   const ci = Math.floor(rnd() * FIREWORKS.length),
-    o = { x, y, z: 18 };
+    o = { x, y, z: z + 18, floor: floorUnder(x, y, z) };
   S.fw.push(...burst(o, SHELLS.indexOf('crepitant'), ci, 0, 0.4), ...burst(o, 0, (ci + 2) % 5, 0, 0.3));
 }
 
@@ -155,15 +165,22 @@ function updFireworks(dt, onBurst) {
   const born = [],
     see = watched();
   for (const s of S.fw) {
+    const { x, y, z } = s;
     s.x += s.vx * dt;
     s.y += s.vy * dt;
     s.z += s.vz * dt;
     if (s.fuse !== undefined) {
-      s.vz -= 0.1 * dt;
+      s.vz -= ROCKET_FALL * dt;
       s.fuse -= dt;
+      if (hitsWorld(s.x, s.y, s.z, z)) {
+        // contre une façade ou au sol : elle éclate là, devant l'obstacle
+        Object.assign(s, { x, y, z });
+        s.fuse = 0;
+      }
       if (see && rnd() < 1.6 * dt)
         born.push(star(s, rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-1, 0), rand(14, 30), EMBER, { size: 0.5 }));
       if (s.fuse <= 0) {
+        s.floor = floorUnder(s.x, s.y, s.z);
         if (see) born.push(...burst(s, s.si, s.ci, Math.atan2(s.vy, s.vx)));
         onBurst(s);
       }
@@ -174,7 +191,7 @@ function updFireworks(dt, onBurst) {
     s.vy *= f;
     s.vz = s.vz * f - s.fall * dt;
     s.life -= dt;
-    if (s.z < 1) s.life = 0;
+    if (s.z < s.floor + 1) s.life = 0;
     else if (s.pop && s.life <= 0)
       for (let i = 0; i < 4; i++) {
         const t = rand(0, TAU),

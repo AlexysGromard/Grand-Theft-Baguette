@@ -64,6 +64,7 @@ import { beforeGarage } from '../world/homeSites.js';
 import { PLANS, locate } from '../world/homes.js';
 import { inCathedral } from '../world/notredame.js';
 import { updPigeons } from '../systems/pigeons.js';
+import { updRiverLife } from '../systems/riverLife.js';
 import { updBoats } from '../systems/boats.js';
 import { rememberParking, updRepair } from '../systems/repair.js';
 
@@ -284,7 +285,7 @@ function cleanup() {
   S.peds = S.peds.filter((p) => {
     if (p.remove) return false;
     if (p.state === 'dead' && p.deadT <= 0) return false;
-    if (p.type === 'civ' && p.state === 'walk' && nearestDist(p.x, p.y) > 1700) return false;
+    if (p.type === 'civ' && (p.state === 'walk' || p.folk) && nearestDist(p.x, p.y) > 1700) return false;
     return true;
   });
   S.bullets = S.bullets.filter((b) => b.life > 0);
@@ -461,7 +462,7 @@ function updManifLeader(dt) {
     const cr = S.peds.filter((p) => p.type === 'crs' && p.state === 'hold');
     if (cr.length && M.x > 1900 + ORIGIN) {
       const c = pick(cr);
-      throwNade(c.x, c.y, M.x - M.dir * rand(0, 40), RC(RING + 2) + rand(-40, 40));
+      throwNade(c, c.x, c.y, M.x - M.dir * rand(0, 40), RC(RING + 2) + rand(-40, 40));
       say(c, pick(CRS_SAY));
     }
   }
@@ -587,6 +588,7 @@ function update(dt) {
   updDangers();
   updNades(dt);
   updBoules(dt);
+  updRiverLife(dt, nearestDist);
   updBonneteur(dt);
   updDebris(dt);
   updGas(dt);
