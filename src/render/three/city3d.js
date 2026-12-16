@@ -45,13 +45,15 @@ import {
   toWorld,
 } from '../../world/periph.js';
 import { BRIDGES, PIER_HALF, RIVER, RIVER_MID, WATER_DEPTH, bridgePiers } from '../../world/seine.js';
-import { LOW_Y, OPENING, RAMPS, RAMP_LEN, STRIPS, WATER_Y } from '../../world/quais.js';
+import { ACCESSES, LOW_Y, OPENING, STRIPS, WATER_Y } from '../../world/quais.js';
+import { GUINGUETTES } from '../../world/berges.js';
 import { ARC, ARC_PIERS, AVENUE, ETOILE_C } from '../../world/etoile.js';
 import { POLICE_DOOR, RADARS, RADAR_SIGN, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { STATIONS } from '../../world/props.js';
 import { DOOR } from '../../world/notredame.js';
 import { HOME_SITES } from '../../world/homeSites.js';
 import { PORTAL } from '../../systems/cathedral.js';
+import { buildBerges, buildBouquinistes } from './berges3d.js';
 import { buildProps } from './props3d.js';
 import { buildFacades } from './facades.js';
 import { buildNotreDame } from './notredame3d.js';
@@ -437,27 +439,15 @@ const waterTex = ctex(
     [RIVER.y1 - 3, RIVER.y1 + 1],
   ])
     addBox(x0, z0, x1, z1, LOW_Y - 1, -LOW_Y + 0.5, stone);
+  // au-delà de la ville, la Seine reprend toute la largeur ; le quai bas est construit par berges3d.js
   for (const s of STRIPS) {
-    // le quai bas lui-même, pavé, dans la ville ; au-delà, la Seine reprend toute la largeur
-    const [lz0, lz1] = [s.y0, s.y1];
-    addBox(0, lz0, WORLD, lz1, LOW_Y - 8, 8, M6(mat('#bfb6a3'), mat('#a89f8a')));
     const edge = s.bank === 'N' ? s.y1 : s.y0;
     addBox(x0, edge - 2, x1, edge + 2, -WATER_DEPTH - 2, WATER_DEPTH + LOW_Y + 2, stone);
-  }
-  // rampes : un plan incliné du quai haut au quai bas
-  for (const r of RAMPS) {
-    const s = r.strip,
-      len = Math.hypot(RAMP_LEN, LOW_Y),
-      ramp = new T.Mesh(box(len, 4, s.y1 - s.y0), mat('#a89f8a'));
-    ramp.position.set((r.x0 + r.x1) / 2, LOW_Y / 2 - 2, (s.y0 + s.y1) / 2);
-    ramp.rotation.z = -r.dir * Math.atan2(-LOW_Y, RAMP_LEN); // le côté du haut de la rampe reste au niveau de la rue
-    ramp.receiveShadow = true;
-    scene.add(ramp);
   }
   // parapets des quais, ouverts au débouché des ponts et en haut des rampes
   const gaps = [
     ...BRIDGES.map((br) => [br.x - br.half, br.x + br.half]),
-    ...RAMPS.map((r) => (r.dir > 0 ? [r.top, r.top + OPENING] : [r.top - OPENING, r.top])),
+    ...ACCESSES.map((r) => (r.dir > 0 ? [r.top, r.top + OPENING] : [r.top - OPENING, r.top])),
   ].sort((a, b) => a[0] - b[0]);
   for (const [z0, z1] of [
     [RIVER.y0 - 6, RIVER.y0],
@@ -470,13 +460,16 @@ const waterTex = ctex(
     }
   }
   for (const br of BRIDGES) buildBridge(br, stone);
-  // bouquinistes : leurs boîtes vertes posées sur le parapet des quais hauts
-  const green = M6(mat('#2f5d3a'), mat('#2f5d3a'));
-  for (let x = 700; x < WORLD - 700; x += 95) {
-    if (gaps.some(([a, b]) => x > a - 40 && x < b + 40)) continue;
-    addBox(x - 13, RIVER.y0 - 12, x + 13, RIVER.y0 - 4, 0, 16, green);
-    addBox(x - 13, RIVER.y1 + 4, x + 13, RIVER.y1 + 12, 0, 16, green);
-  }
+  // en bas, la caméra ne passe ni dans la terre derrière le mur, ni à travers les tabliers
+  const block = (xa, ya, za, xb, yb, zb) =>
+    occluders.push(new T.Box3(new T.Vector3(xa, ya, za), new T.Vector3(xb, yb, zb)));
+  block(0, LOW_Y - 40, RIVER.y0 - 300, WORLD, -1, RIVER.y0 + 3);
+  block(0, LOW_Y - 40, RIVER.y1 - 3, WORLD, -1, RIVER.y1 + 300);
+  for (const br of BRIDGES) block(br.x - br.half, -12, RIVER.y0, br.x + br.half, -1, RIVER.y1);
+  const stalls = [];
+  for (let x = 700; x < WORLD - 700; x += 95)
+    if (!gaps.some(([a, b]) => x > a - 40 && x < b + 40)) stalls.push(x);
+  buildBouquinistes(stalls);
 }
 
 function buildBridge(br, stone) {
@@ -915,7 +908,7 @@ const mShed = mat('#8a929d'),
   mCont = ['#4a90c2', '#b0503a', '#2f5d3a', '#b08850'].map((c) => mat(c));
 const chims = [],
   dishes = [],
-  allTrees = [];
+  allTrees = buildBerges(); // [x, y, taille, altitude du pied (0), hauteur du tronc (16)]
 for (const row of blocks)
   for (const b of row) {
     const I = b.in;
@@ -1312,10 +1305,12 @@ function cullStatic(x, z) {
     allTrees.length,
   );
   allTrees.forEach((t, i) => {
-    M4.makeTranslation(t[0], 0, t[1]);
+    const base = t[3] || 0,
+      tall = t[4] || 16;
+    M4.makeScale(1, tall / 16, 1).setPosition(t[0], base, t[1]);
     trunk.setMatrixAt(i, M4);
     const r = t[2] * 1.15;
-    Pv.set(t[0], 15 + r * 0.75, t[1]);
+    Pv.set(t[0], base + tall - 1 + r * 0.75, t[1]);
     Sv.set(r, r * 0.85, r);
     M4.compose(Pv, Q, Sv);
     crown.setMatrixAt(i, M4);
@@ -1504,6 +1499,7 @@ const HALO_H = 46;
 // partout où la touche E fait entrer : boutiques, bouches de métro, portail de Notre-Dame et sa sortie
 const ENTRANCES = [
   ...[...SHOPS, ...STATIONS].map((s) => ({ x: s.dx, y: s.dy, door: s })),
+  ...GUINGUETTES.map((s) => ({ x: s.dx, y: s.dy, h: LOW_Y, door: s })),
   { x: PORTAL.x, y: PORTAL.y, door: 'in' },
   { x: DOOR.x, y: DOOR.y, door: 'out' },
   ...Object.values(HOME_SITES).map((h) => ({ x: h.door.x, y: h.door.y, door: 'home:' + h.kind })),

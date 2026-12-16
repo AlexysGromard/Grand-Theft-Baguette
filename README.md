@@ -59,14 +59,14 @@ npm run build     # build de production dans dist/ ; npm run preview pour le ser
 
 ## Contrôles
 
-| Mode      | Touches                                                                                                                               |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| À pied    | `ZQSD` / `WASD` bouger (par rapport à la caméra) · `Maj` courir · souris : caméra · clic droit viser · clic gauche frapper / tirer    |
-| Au volant | `Z` accélérer · `S` freiner / reculer · `Q` `D` tourner · `Espace` frein à main · `C` maintenu regarder derrière · `H` ou clic klaxon |
-| Vues      | `V` change de vue : à pied Épaule → Épaule éloignée → Dessus ; en voiture Poursuite → Poursuite éloignée → Capot → Dessus             |
-| Radio     | `R` station suivante · `R` maintenu : roue des stations (Radio Musette, Paname Info, éteinte)                                         |
-| Armes     | `Tab` maintenu : roue des armes · `1`–`4` ou molette : changer d'arme                                                                 |
-| Partout   | `F` monter / descendre de voiture · `E` entrer dans une boutique · `G` carte et GPS · `P` / `Échap` pause et réglages · `M` son       |
+| Mode      | Touches                                                                                                                                              |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| À pied    | `ZQSD` / `WASD` bouger (par rapport à la caméra) · `Maj` courir · `Espace` sauter · souris : caméra · clic droit viser · clic gauche frapper / tirer |
+| Au volant | `Z` accélérer · `S` freiner / reculer · `Q` `D` tourner · `Espace` frein à main · `C` maintenu regarder derrière · `H` ou clic klaxon                |
+| Vues      | `V` change de vue : à pied Épaule → Épaule éloignée → Dessus ; en voiture Poursuite → Poursuite éloignée → Capot → Dessus                            |
+| Radio     | `R` station suivante · `R` maintenu : roue des stations (Radio Musette, Paname Info, éteinte)                                                        |
+| Armes     | `Tab` maintenu : roue des armes · `1`–`4` ou molette : changer d'arme                                                                                |
+| Partout   | `F` monter / descendre de voiture · `E` entrer dans une boutique · `G` carte et GPS · `P` / `Échap` pause et réglages · `M` son                      |
 
 **Caméra** : en vue épaule ou poursuite, le premier clic capture la souris pour orienter la caméra (`Échap` la libère et met en pause). La caméra évite les murs, se rapproche par-dessus l'épaule en visée et se recentre toute seule derrière la voiture. Au clavier, sans toucher la souris, elle repasse aussi progressivement dans le dos du personnage quand il marche (désactivable dans le menu pause). En vue du dessus, on vise en pointant le sol à la souris. Sensibilité, inversion de l'axe vertical et vues par défaut se règlent dans le menu pause.
 

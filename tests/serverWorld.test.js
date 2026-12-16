@@ -30,7 +30,7 @@ describe('serveur : déplacements envoyés par les navigateurs', { timeout: 30_0
     expect(world.moveFromClient(pl, state({ x: x + 10, y: pl.y }))).toBe(null);
     expect(pl.x).toBe(x + 10);
     pl.movedAt = performance.now() - 100;
-    expect(world.moveFromClient(pl, state({ x: x + 2000, y: pl.y }))).toEqual({ x: x + 10, y: pl.y });
+    expect(world.moveFromClient(pl, state({ x: x + 2000, y: pl.y }))).toMatchObject({ x: x + 10, y: pl.y });
     expect(pl.x).toBe(x + 10);
   });
 

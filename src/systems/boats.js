@@ -3,7 +3,7 @@
 import { S, player } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 import { ORIGIN, WORLD } from '../world/layout.js';
-import { STRIPS, WATER_Y } from '../world/quais.js';
+import { PATH, STRIPS, WATER_Y, fromWall } from '../world/quais.js';
 import { RIVER_MID, bridgeAt } from '../world/seine.js';
 
 const MARGIN = 2500; // ils filent au-delà de la ville avant de faire demi-tour (hors de vue)
@@ -34,7 +34,21 @@ const BOATS = [];
 
 /** Le bateau sous ce point (pont ou quai), s'il y en a un assez près pour sauter. */
 function boatBelow(x, y, reach) {
-  return BOATS.find((b) => Math.abs(x - b.x) < b.len / 2 - 14 && Math.abs(y - b.y) < b.w / 2 + reach) || null;
+  return (
+    BOATS.find(
+      (b) => inParis(b.x) && Math.abs(x - b.x) < b.len / 2 - 14 && Math.abs(y - b.y) < b.w / 2 + reach,
+    ) || null
+  );
+}
+/** Hors de Paris, les quais bas n'ont pas de sortie : on n'y monte pas à bord, et on n'y débarque pas. */
+const inParis = (x) => x > ORIGIN && x < WORLD - ORIGIN;
+/** Pose le joueur sur la promenade d'un quai bas. */
+function landOn(pl, strip) {
+  pl.boat = null;
+  pl.z = pl.vz = 0;
+  pl.low = true;
+  pl.x = Math.max(ORIGIN + 10, Math.min(WORLD - ORIGIN - 10, pl.x));
+  pl.y = fromWall(strip.bank, PATH.mid);
 }
 
 /** Où sauter depuis la position du joueur à pied : { boat } pour monter, { strip } pour descendre, sinon null. */
@@ -57,13 +71,12 @@ function boatToBoard(pl) {
 function jumpBoat(pl = player) {
   const t = jumpTarget(pl);
   if (t && t.strip) {
-    pl.boat = null;
-    pl.y = (t.strip.y0 + t.strip.y1) / 2;
-    pl.low = true;
+    landOn(pl, t.strip);
     return '🦶 Sur le quai !';
   }
   const b = boatToBoard(pl);
   if (!b) return null;
+  pl.z = pl.vz = 0;
   pl.boat = b;
   pl.low = false;
   pl.x = Math.max(b.x - b.len / 2 + 16, Math.min(b.x + b.len / 2 - 16, pl.x));
@@ -91,14 +104,12 @@ function updBoats(dt) {
 /** Le joueur à bord est porté par le bateau, et reste sur son pont. */
 function carry(pl, b, dx) {
   if (pl.boat !== b) return;
-  if (b.x < ORIGIN || b.x > WORLD - ORIGIN) {
+  if (!inParis(b.x)) {
     // le bateau quitte Paris : on dépose le joueur sur le quai bas le plus proche
     const s = STRIPS.reduce((q, r) =>
       Math.abs((r.y0 + r.y1) / 2 - pl.y) < Math.abs((q.y0 + q.y1) / 2 - pl.y) ? r : q,
     );
-    pl.boat = null;
-    pl.low = true;
-    pl.y = (s.y0 + s.y1) / 2;
+    landOn(pl, s);
     return;
   }
   pl.x = Math.max(b.x - b.len / 2 + 14, Math.min(b.x + b.len / 2 - 14, pl.x + dx));
@@ -106,6 +117,8 @@ function carry(pl, b, dx) {
 }
 
 const deckY = (b) => WATER_Y + b.deck;
+/** Bateau qui navigue sous le point (x, y). */
+const boatUnder = (x, y) => BOATS.find((b) => Math.abs(b.x - x) < b.len / 2 && Math.abs(b.y - y) < b.w / 2);
 const nearBoat = (x, y, d) => BOATS.some((b) => hyp(b.x - x, b.y - y) < d);
 
-export { BOATS, LANE as BOAT_LANE, boatHint, deckY, jumpBoat, nearBoat, updBoats };
+export { BOATS, LANE as BOAT_LANE, boatHint, boatUnder, deckY, jumpBoat, nearBoat, updBoats };

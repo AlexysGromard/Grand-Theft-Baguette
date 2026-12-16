@@ -7,16 +7,17 @@
 const MAX_REWIND = 21; // ~350 ms
 const KEEP = 40; // états gardés : bien plus que MAX_REWIND au rythme de 15 états par seconde
 
-/** Note la position (x, y) du joueur `pl` à l'heure t. */
-function recordTrail(pl, t, x, y) {
+/** Note la position (x, y) du joueur `pl` à l'heure t, et l'altitude h de ses pieds. */
+function recordTrail(pl, t, x, y, h) {
   const tr = (pl.trail ??= []);
   const last = tr[tr.length - 1];
   if (last && t <= last.t) {
     last.x = x;
     last.y = y;
+    last.h = h;
     return;
   }
-  tr.push({ t, x, y });
+  tr.push({ t, x, y, h });
   if (tr.length > KEEP) tr.shift();
 }
 
@@ -40,7 +41,7 @@ function posAt(pl, back, now) {
       n = tr[i];
     if (t < p.t) continue;
     const k = (t - p.t) / (n.t - p.t || 1);
-    return { x: p.x + (n.x - p.x) * k, y: p.y + (n.y - p.y) * k };
+    return { x: p.x + (n.x - p.x) * k, y: p.y + (n.y - p.y) * k, h: p.h + (n.h - p.h) * k };
   }
   return tr[0];
 }

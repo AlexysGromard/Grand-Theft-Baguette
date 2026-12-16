@@ -117,7 +117,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyB' && S.running && !S.over) act('beer');
   if (e.code === 'Space' && !player.car && S.running && !S.over) {
     const said = jumpBoat();
-    if (said) toast(said);
+    if (said) {
+      toast(said);
+      K.Space = false; // déjà servi : pas de saut en plus
+    }
   }
   if (e.code === 'KeyG') {
     closePhone();

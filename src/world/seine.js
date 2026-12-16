@@ -9,7 +9,7 @@ const RIVER = { y0: SEINE_ROW * SEG + CELL + QUAY, y1: (SEINE_ROW + 1) * SEG - Q
 const RIVER_MID = (RIVER.y0 + RIVER.y1) / 2;
 const DECK_HALF = HALF_ROAD + SIDEWALK; // demi-largeur d'un tablier : chaussée et deux trottoirs
 const WATER_DEPTH = 90; // fond du lit, sous le niveau des rues (l'eau est plus haut, voir quais.js)
-const QUAI_BAS = 60; // les quais bas bordent l'eau des deux côtés
+const QUAI_BAS = 96; // les quais bas (~7 m) bordent l'eau des deux côtés
 
 // k : rue prolongée par le pont (réseau routier) ; le pont d'Iéna est piéton, dans l'axe de la tour Eiffel.
 // Les ponts du périph portent l'anneau, hors du réseau de rues. half : demi-largeur du tablier.

@@ -260,6 +260,7 @@ function periphSolids(bx, by, water) {
       x1: Math.max(ax0, ax1),
       y1: Math.max(ay0, ay1),
       [kind]: true,
+      ...(kind === 'wall' ? { top: 11 } : null),
     });
   const horiz = by === LO || by === HI,
     vert = bx === LO || bx === HI;

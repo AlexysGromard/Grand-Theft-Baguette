@@ -30,6 +30,7 @@ const SHOPDESC = {
   hopital: "Temps d'attente aux urgences : 6 h. Mais pour toi, c'est rapide.",
   concession: 'Moquette épaisse, café offert. Le vendeur a déjà repéré ton survêtement.',
   cafe: 'Le patron essuie un verre. Les habitués refont le monde au comptoir.',
+  guinguette: "Nappes à carreaux, accordéon fatigué, vue sur Seine. On ne voit pas passer l'après-midi.",
   pharmacie: 'La croix verte clignote. La pharmacienne a vu pire que toi.',
   autoecole: 'Affiche « 98 % de réussite ». Personne ne sait sur combien.',
   fripes: 'Ça sent la naphtaline. Lulu a un œil pour les tenues discrètes.',

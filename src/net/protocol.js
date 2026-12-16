@@ -14,6 +14,8 @@ const MODEL_RE = /^[a-z0-9]{1,12}$/;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const WEAPON_RE = /^[a-z][a-z0-9]{0,11}$/; // frf2, aa52 : des chiffres aussi
 const MAX_SPEED = 20;
+const MAX_Z = 400; // hauteur des pieds : bien plus que le plus haut des sauts
+const MAX_UP = 1.55; // presque à la verticale
 const MAX_AIM = 2500; // au-delà, aucune arme ne porte
 
 /** Pseudo propre, ou un nom par défaut. */
@@ -59,8 +61,11 @@ function sanitizeState(m) {
     fire: m.fire === true,
     // distance du point visé, pour les armes de jet (0 : le joueur ne vise pas)
     aim: num(m.aim) ? Math.min(MAX_AIM, Math.max(0, m.aim)) : 0,
+    // montée du tir, en radians (null : vue du dessus, on ne vise pas en hauteur)
+    up: num(m.up) ? Math.min(MAX_UP, Math.max(-MAX_UP, m.up)) : null,
     dead: m.dead === true,
     low: m.low === true, // sur un quai bas
+    z: !car && num(m.z) ? Math.min(MAX_Z, Math.max(0, m.z)) : 0, // pieds au-dessus du sol (saut)
     vx: speed(m.vx),
     vy: speed(m.vy),
   };

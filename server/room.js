@@ -63,6 +63,8 @@ const Player = schema(
     moving: t.boolean(),
     dead: t.boolean(),
     low: t.boolean(),
+    z: t.float32(), // pieds au-dessus du sol (saut)
+    up: t.float32(), // vers le haut ou le bas : inclinaison de l'arme
     // compteurs de gestes (tir, coup) et de coups encaissés : chaque hausse se rejoue chez les autres
     act: t.uint16(),
     hit: t.uint16(),
@@ -119,6 +121,8 @@ class ParisRoom extends Room {
         moving: v.moving,
         dead: pl.over?.type === 'dead',
         low: v.low,
+        z: pl.car ? 0 : pl.z,
+        up: v.up || 0,
         act: (pl.actN || 0) & 0xffff,
         hit: (pl.hitN || 0) & 0xffff,
       });

@@ -7,9 +7,10 @@ const SNAP_HZ = 15;
 const VIEW = 1400; // rayon envoyé autour du joueur (l'écran en montre ~950)
 const PED_TYPES = ['civ', 'manif', 'crs', 'cop', 'raid', 'mil'];
 const PED_STATES = ['walk', 'knock', 'dead', 'flee', 'return', 'march', 'hold', 'chase', 'cower', 'sit'];
-// gestes d'un passant : arme levée, sursaut d'un coup léger
+// état d'un passant : arme levée, sursaut d'un coup léger, en bas (quais bas, tranchée du périph)
 const AIMING = 1,
-  FLINCHING = 2;
+  FLINCHING = 2,
+  BELOW = 4;
 const PICKUPS = ['cash', 'merguez', 'ammo'];
 const PED_LOOK = [
   'skin',
@@ -26,6 +27,7 @@ const PED_LOOK = [
   'sign',
   'rocket',
   'bonneteur',
+  'rod',
 ];
 // drapeaux d'une voiture
 const SIREN = 1,
@@ -89,7 +91,7 @@ function pedRow(p) {
     PED_STATES.indexOf(p.state),
     p.moving ? 1 : 0,
     p.sayT > 0 ? p.say : '',
-    (p.aim ? AIMING : 0) | (p.flinch > 0 ? FLINCHING : 0),
+    (p.aim ? AIMING : 0) | (p.flinch > 0 ? FLINCHING : 0) | (p.low ? BELOW : 0),
   ];
 }
 function carLook(c) {
@@ -201,6 +203,7 @@ function readRow(r, isCar) {
       moving: r[5] === 1,
       aim: !!(g & AIMING),
       hurt: !!(g & FLINCHING),
+      low: !!(g & BELOW),
     });
   }
   return o;

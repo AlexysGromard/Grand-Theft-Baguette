@@ -6,6 +6,7 @@ import { blocks } from './city.js';
 import { RING } from './layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from './places.js';
 import { HOME_SITES } from './homeSites.js';
+import { ACCESSES, OPENING } from './quais.js';
 import { BRIDGES } from './seine.js';
 import { PEDESTRIAN, pedestrianRect } from './roads.js';
 
@@ -22,6 +23,9 @@ const FOOTPRINT = {
   kiosque: [9.5, 9.5],
   metro: [17, 8],
 };
+
+// hauteur de ces obstacles (voir props3d.js)
+const HEIGHT = { lamp: 80, morris: 50, wallace: 34, kiosque: 42, metro: 9 };
 
 /** Mobilier cassable : élan (masse en tonnes x vitesse) qu'il faut pour le renverser. Absent = indestructible. */
 const TOUGH = { poubelle: 0.3, banc: 0.6, lamp: 5, wallace: 10, morris: 14, kiosque: 24 };
@@ -135,7 +139,12 @@ function generateProps() {
       }
       for (const [x, y] of b.trees) avoid(x, y, 24);
       // le débouché des ponts reste dégagé
-      if (b.type === 'seine') for (const br of BRIDGES) busy.push([br.x - b.x0, br.half + 10]);
+      if (b.type === 'seine') {
+        for (const br of BRIDGES) busy.push([br.x - b.x0, br.half + 10]);
+        // et le haut des descentes vers les quais bas aussi (le quai nord borde la rive nord)
+        for (const r of ACCESSES)
+          if (r.bank === side) busy.push([r.top + (r.dir * OPENING) / 2 - b.x0, OPENING / 2 + 12]);
+      }
       const metro = METROS.find((m) => m.bx === b.bx && m.by === b.by && m.side === side);
       if (metro) busy.push([metro.t, 40]);
       const free = (t, r) =>
@@ -185,7 +194,8 @@ function generateProps() {
     const along = p.side === 'N' || p.side === 'S';
     const hx = along ? fp[0] : fp[1],
       hy = along ? fp[1] : fp[0];
-    p.solid = { x0: p.x - hx, y0: p.y - hy, x1: p.x + hx, y1: p.y + hy, prop: true };
+    p.solid = { x0: p.x - hx, y0: p.y - hy, x1: p.x + hx, y1: p.y + hy, prop: true, top: HEIGHT[p.type] };
+    if (p.type === 'metro') p.solid.basin = true; // la trémie de l'escalier : on n'y saute pas
     p.block.solids.push(p.solid);
   }
   return props;

@@ -57,8 +57,10 @@ const idleCmd = () => ({
   look: false,
   lookX: 0,
   lookY: 0,
+  up: null, // montée du tir (3e personne) ; null : à plat
   fire: false,
   brake: false,
+  jump: false,
   yaw: 0,
   steering: 'normal',
 });
@@ -120,6 +122,8 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     cmd: idleCmd(),
     x,
     y,
+    z: 0, // hauteur des pieds au-dessus du sol, pendant un saut (entities/jump.js)
+    vz: 0,
     a: 0,
     hp: 100,
     armor: 0,
