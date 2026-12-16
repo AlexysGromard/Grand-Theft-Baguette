@@ -74,6 +74,7 @@ function snapshotOf(p) {
     dead: p.dead,
     low: p.low,
     z: p.z,
+    up: p.up,
     act: Number.isInteger(p.act) ? p.act : 0,
     hit: Number.isInteger(p.hit) ? p.hit : 0,
   };
@@ -621,6 +622,7 @@ function sendState(now) {
     vy: car ? car.vy : 0,
     fire: firing && !S.over,
     aim: !car && cmd.look ? Math.hypot(cmd.lookX - P.x, cmd.lookY - P.y) : 0,
+    up: car ? null : cmd.up,
     dead: S.over?.type === 'dead',
     low: !!P.low,
     z: car ? 0 : player.z,

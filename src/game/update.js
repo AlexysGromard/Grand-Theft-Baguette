@@ -462,7 +462,7 @@ function updManifLeader(dt) {
     const cr = S.peds.filter((p) => p.type === 'crs' && p.state === 'hold');
     if (cr.length && M.x > 1900 + ORIGIN) {
       const c = pick(cr);
-      throwNade(c.x, c.y, M.x - M.dir * rand(0, 40), RC(RING + 2) + rand(-40, 40));
+      throwNade(c, c.x, c.y, M.x - M.dir * rand(0, 40), RC(RING + 2) + rand(-40, 40));
       say(c, pick(CRS_SAY));
     }
   }

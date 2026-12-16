@@ -17,6 +17,8 @@ import { predictFire, walk } from '../entities/player.js';
 import { carPairs, pushOutOfCars, updCar } from '../entities/vehicles.js';
 import { updEffects } from '../net/mirror.js';
 import { leaveCar, remoteBodies, remoteCars } from '../net/client.js';
+import { feetOf } from '../entities/jump.js';
+import { MUZZLE, climb } from '../systems/ballistics.js';
 import { updBoats } from '../systems/boats.js';
 import { updDebris, updParts } from '../systems/effects.js';
 import { updPigeons } from '../systems/pigeons.js';
@@ -37,6 +39,7 @@ function readInput() {
   c.steering = settings.steering;
   c.yaw = viewYaw();
   c.look = c.aiming = c.turn = c.jump = false;
+  c.up = null;
   c.mx = c.my = 0;
   // moveYaw garde un repère d'une image à l'autre : on ne l'appelle que lorsque le joueur marche
   if (!S.running || S.over || player.car) return;
@@ -58,10 +61,12 @@ function readInput() {
   }
   // en visée (ou en tirant), le personnage regarde vers le viseur au centre de l'écran ; vue du dessus : la souris
   if (c.aiming) {
-    const t = aimTarget();
+    const t = aimTarget(remoteBodies(), remoteCars());
     c.look = true;
     c.lookX = t.x;
     c.lookY = t.y;
+    // montée depuis le canon, 12 unités devant le joueur (voir tryFire)
+    c.up = climb(feetOf(player) + MUZZLE, t.z, hyp(t.x - player.x, t.y - player.y) - 12);
   } else if (!tps) {
     const hp = mouseGround();
     if (hp) {
@@ -239,8 +244,8 @@ on('respawn', (pl) => {
   cam.y = player.y;
 });
 // explosion : secousse et volume selon la distance à la caméra
-on('explosion', (x, y) => {
-  const d = hyp(x - cam.x, y - cam.y);
+on('explosion', (x, y, z = 0) => {
+  const d = hyp(hyp(x - cam.x, y - cam.y), z);
   if (d >= 900) return;
   S.shake = Math.max(S.shake, 14 * (1 - d / 900));
   sfxBoom(1 - d / 900);

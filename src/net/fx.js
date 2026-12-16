@@ -6,6 +6,7 @@ import { VIEW } from './snapshot.js';
 
 const PARTS = ['spark', 'muzzle'];
 const NADES = ['lacrymo', 'grenade', 'mortier', 'boule', 'cochon'];
+const SPARK_Z = 7; // étincelles sans altitude connue : au ras de la rue
 const q = (v) => Math.round(v * 4);
 const v100 = (v) => Math.round(v * 100);
 
@@ -26,6 +27,8 @@ function collectFx(S, out) {
         Math.round(b.life),
         b.owner === 'cop' ? 1 : 0,
         b.boom ? 1 : 0,
+        q(b.z),
+        v100(b.vz),
       ]);
     }
   for (const t of S.texts)
@@ -38,23 +41,56 @@ function collectFx(S, out) {
       p.sent = true;
       const k = PARTS.indexOf(p.type);
       if (k >= 0)
-        out.push(['p', q(p.x), q(p.y), v100(p.vx), v100(p.vy), Math.round(p.life), p.max, p.size, k]);
+        out.push([
+          'p',
+          q(p.x),
+          q(p.y),
+          v100(p.vx),
+          v100(p.vy),
+          Math.round(p.life),
+          p.max,
+          p.size,
+          k,
+          q(p.z ?? SPARK_Z),
+        ]);
     }
   for (const n of S.nades)
     if (!n.sent) {
       n.sent = true;
       const k = n.mode === 'cochonnet' ? 'cochon' : n.kind || 'lacrymo';
-      out.push(['n', q(n.x0), q(n.y0), q(n.x1), q(n.y1), n.dur, NADES.indexOf(k), n.h]);
+      out.push([
+        'n',
+        q(n.x0),
+        q(n.y0),
+        q(n.x1),
+        q(n.y1),
+        Math.round(n.dur),
+        NADES.indexOf(k),
+        Math.round(n.h),
+        q(n.z0),
+        q(n.z1),
+      ]);
     }
   for (const f of S.fw)
     if (f.fuse !== undefined && !f.sent) {
       f.sent = true;
-      out.push(['f', q(f.x), q(f.y), v100(f.vx), v100(f.vy), Math.round(f.fuse), f.ci, f.si]);
+      out.push([
+        'f',
+        q(f.x),
+        q(f.y),
+        v100(f.vx),
+        v100(f.vy),
+        Math.round(f.fuse),
+        f.ci,
+        f.si,
+        q(f.z),
+        v100(f.vz),
+      ]);
     }
   for (const g of S.gas)
     if (!g.sent) {
       g.sent = true;
-      out.push(['g', q(g.x), q(g.y), Math.round(g.max), Math.round(g.life)]);
+      out.push(['g', q(g.x), q(g.y), Math.round(g.max), Math.round(g.life), q(g.z || 0)]);
     }
 }
 
@@ -80,6 +116,8 @@ function fxFor(list, P, pl) {
 
 // --- côté navigateur : lecture prudente ---
 
+/** Altitude reçue (en quarts d'unité) : entre le fond de la Seine et bien au-dessus des toits. */
+const alt = (v) => Number.isInteger(v) && v > -800 && v < 16000;
 const int = (v) => Number.isInteger(v) && Math.abs(v) < 1e9;
 const COLOR_RE = /^#[0-9a-f]{3,6}$/i;
 const ARG_RE = /^[a-z][a-z0-9]{0,11}$/; // mots courts : noms d'armes (frf2, aa52), types d'onde
@@ -94,13 +132,15 @@ function readFx(e) {
     y = e[2] / 4;
   switch (e[0]) {
     case 'u':
-      if (![3, 4, 5].every((i) => int(e[i])) || e[5] > 120) return null;
+      if (![3, 4, 5, 9].every((i) => int(e[i])) || e[5] > 120 || !alt(e[8])) return null;
       return {
         kind: 'bullet',
         x,
         y,
         vx: e[3] / 100,
         vy: e[4] / 100,
+        z: e[8] / 4,
+        vz: e[9] / 100,
         life: e[5],
         owner: e[6] ? 'cop' : 'player',
         rocket: e[7] === 1,
@@ -116,7 +156,11 @@ function readFx(e) {
         size: int(e[5]) && e[5] > 0 && e[5] < 60 ? e[5] : 16,
       };
     case 'p':
-      if (![3, 4, 5, 6, 7].every((i) => typeof e[i] === 'number' && Number.isFinite(e[i])) || !PARTS[e[8]])
+      if (
+        ![3, 4, 5, 6, 7].every((i) => typeof e[i] === 'number' && Number.isFinite(e[i])) ||
+        !PARTS[e[8]] ||
+        !alt(e[9])
+      )
         return null;
       return {
         kind: 'part',
@@ -128,21 +172,50 @@ function readFx(e) {
         max: Math.min(e[6], 120),
         size: Math.min(e[7], 30),
         type: PARTS[e[8]],
+        z: e[9] / 4,
       };
     case 'n':
       if (![3, 4, 5, 7].every((i) => int(e[i])) || e[5] <= 0 || e[5] > 300 || e[7] < 0 || e[7] > 300)
         return null;
-      if (!Number.isInteger(e[6]) || !NADES[e[6]]) return null;
-      return { kind: 'nade', x, y, x1: e[3] / 4, y1: e[4] / 4, dur: e[5], what: NADES[e[6]], h: e[7] };
+      if (!Number.isInteger(e[6]) || !NADES[e[6]] || !alt(e[8]) || !alt(e[9])) return null;
+      return {
+        kind: 'nade',
+        x,
+        y,
+        x1: e[3] / 4,
+        y1: e[4] / 4,
+        dur: e[5],
+        what: NADES[e[6]],
+        h: e[7],
+        z: e[8] / 4,
+        z1: e[9] / 4,
+      };
     case 'g':
-      if (!int(e[3]) || !int(e[4]) || e[3] > 200 || e[4] > 1000) return null;
-      return { kind: 'gas', x, y, max: e[3], life: e[4] };
+      if (!int(e[3]) || !int(e[4]) || e[3] > 200 || e[4] > 1000 || !alt(e[5])) return null;
+      return { kind: 'gas', x, y, z: e[5] / 4, max: e[3], life: e[4] };
     case 'b':
-      return { kind: 'boom', x, y };
+      return alt(e[3]) ? { kind: 'boom', x, y, z: e[3] / 4 } : null;
     case 'f':
-      if (![3, 4, 5, 6, 7].every((i) => int(e[i])) || e[5] > 120 || !FIREWORKS[e[6]] || !SHELLS[e[7]])
+      if (
+        ![3, 4, 5, 6, 7, 9].every((i) => int(e[i])) ||
+        e[5] > 120 ||
+        !FIREWORKS[e[6]] ||
+        !SHELLS[e[7]] ||
+        !alt(e[8])
+      )
         return null;
-      return { kind: 'rocket', x, y, vx: e[3] / 100, vy: e[4] / 100, fuse: e[5], ci: e[6], si: e[7] };
+      return {
+        kind: 'rocket',
+        x,
+        y,
+        z: e[8] / 4,
+        vx: e[3] / 100,
+        vy: e[4] / 100,
+        vz: e[9] / 100,
+        fuse: e[5],
+        ci: e[6],
+        si: e[7],
+      };
     case 's': {
       const args = e[4];
       if (typeof e[3] !== 'string' || !ARG_RE.test(e[3]) || !Array.isArray(args) || args.length > 6)

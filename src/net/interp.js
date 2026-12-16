@@ -58,6 +58,7 @@ class Track {
         y: lerp(p.y, n.y, k),
         a: lerpAngle(p.a, n.a, k),
         z: lerp(p.z || 0, n.z || 0, k),
+        up: lerp(p.up || 0, n.up || 0, k),
       };
     }
     return { ...b[b.length - 1] };

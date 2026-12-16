@@ -27,7 +27,7 @@ const VIEWS = {
 // Visée (clic droit maintenu) : la caméra se rapproche par-dessus l'épaule.
 const AIM = { dist: 32, height: 24, side: 8, pitch: 0.08, fov: 42 };
 
-const PITCH_MIN = -0.35, // regarder vers le haut
+const PITCH_MIN = -0.95, // regarder vers le haut
   PITCH_MAX = 1.05; // regarder vers le bas
 const RECENTER_AFTER = 75; // frames sans bouger la souris avant que la caméra revienne derrière la voiture
 const RECENTER_DRIVING = 50; // pareil en roulant (~0,8 s)

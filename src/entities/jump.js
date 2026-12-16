@@ -5,9 +5,10 @@
 import { sfxFor } from '../core/sfx.js';
 import { S } from '../core/state.js';
 import { hyp } from '../core/utils.js';
-import { deckY } from '../systems/boats.js';
+import { boatUnder, deckY } from '../systems/boats.js';
 import { standOn } from '../world/city.js';
 import { groundY } from '../world/quais.js';
+import { RIVER, bridgeAt } from '../world/seine.js';
 import { carHeight } from './carLooks.js';
 
 // en unités par image ; un saut monte de 20 (~1,4 m) : un parapet ou un capot, pas le toit d'un fourgon
@@ -25,8 +26,15 @@ const APEX = 20,
 const SAFE_FALL = 50,
   FALL_DMG = 0.6;
 
-/** Altitude du sol sous un joueur à pied : rue, quai bas, rampe, ou pont du bateau où il est monté. */
-const groundUnder = (pl) => (pl.boat ? deckY(pl.boat) : groundY(pl.x, pl.y, pl.low));
+/**
+ * Altitude du sol sous un personnage : rue, quai bas, rampe, ou pont du bateau où il est monté. Seul le navigateur
+ * du joueur connaît son bateau : pour les autres, c'est celui qui flotte sous ses pieds.
+ */
+function groundUnder(o) {
+  const b =
+    o.boat || (!o.low && o.y > RIVER.y0 && o.y < RIVER.y1 && !bridgeAt(o.x, o.y) && boatUnder(o.x, o.y));
+  return b ? deckY(b) : groundY(o.x, o.y, o.low);
+}
 /** Altitude des pieds d'un joueur ou d'un passant. */
 const feetOf = (o) => groundUnder(o) + (o.z || 0);
 
@@ -172,6 +180,7 @@ export {
   feetOf,
   ground,
   groundUnder,
+  inCar,
   overCar,
   startStep,
   supportOf,

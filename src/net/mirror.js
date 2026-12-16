@@ -2,17 +2,18 @@
 // S.pickups pour que le rendu reste le même qu'en solo, et on lisse leurs mouvements entre deux instantanés.
 import { emit } from '../core/events.js';
 import { S, player } from '../core/state.js';
-import { hyp, rnd, shade } from '../core/utils.js';
+import { hyp, shade } from '../core/utils.js';
 import { makePed } from '../entities/peds.js';
-import { carCircles, carFx, makeCar } from '../entities/vehicles.js';
+import { feetOf } from '../entities/jump.js';
+import { carFx, makeCar } from '../entities/vehicles.js';
 import { OBJ, toast } from '../game/objectives.js';
-import { FLASH_COL, backblast, debris, fireball, lightFlash, popText, sparks } from '../systems/effects.js';
+import { hitsBody, hitsCar, stepNade } from '../systems/ballistics.js';
+import { FLASH_COL, backblast, debris, fireball, flyShot, lightFlash, popText } from '../systems/effects.js';
 import { addRocket, groundBurst } from '../systems/fireworks.js';
 import { COMPANIES } from '../systems/market.js';
 import { PROPS, breakProp, repairProp } from '../world/props.js';
 import { readShared } from './shared.js';
 import { tune } from '../entities/vehicles.js';
-import { insideSolid } from '../world/city.js';
 import { readFx } from './fx.js';
 import { CENTS, COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
 import { BOATS } from '../systems/boats.js';
@@ -251,35 +252,57 @@ function applyFx(f) {
   const { x, y } = f;
   switch (f.kind) {
     case 'bullet': {
-      const { vx, vy, life, owner, rocket } = f;
-      S.bullets.push({ x, y, x0: x, y0: y, vx, vy, life, owner, dmg: 0, boom: rocket ? 1 : 0 });
+      const { z, vx, vy, vz, life, owner, rocket } = f;
+      S.bullets.push({ x, y, z, x0: x, y0: y, vx, vy, vz, life, owner, dmg: 0, boom: rocket ? 1 : 0 });
       const v = hyp(vx, vy);
-      if (rocket && v) backblast(x, y, vx / v, vy / v);
+      if (rocket && v) backblast(x, y, vx / v, vy / v, z + 2);
       break;
     }
     case 'text':
       popText(x, y, f.s, f.c, f.size);
       break;
     case 'part':
-      S.parts.push({ x, y, vx: f.vx, vy: f.vy, life: f.life, max: f.max, size: f.size, type: f.type });
-      if (f.type === 'muzzle') lightFlash(x, y, 45, 5, FLASH_COL.muzzle);
+      S.parts.push({
+        x,
+        y,
+        z: f.z,
+        vx: f.vx,
+        vy: f.vy,
+        life: f.life,
+        max: f.max,
+        size: f.size,
+        type: f.type,
+      });
+      if (f.type === 'muzzle') lightFlash(x, y, 45, 5, FLASH_COL.muzzle, 1, f.z);
       break;
     case 'nade': {
       const cochon = f.what === 'cochon',
         kind = cochon ? 'boule' : f.what === 'lacrymo' ? undefined : f.what,
         mode = cochon ? 'cochonnet' : undefined;
-      S.nades.push({ x0: x, y0: y, x1: f.x1, y1: f.y1, t: 0, dur: f.dur, h: f.h, kind, mode });
+      S.nades.push({
+        x0: x,
+        y0: y,
+        z0: f.z,
+        x1: f.x1,
+        y1: f.y1,
+        z1: f.z1,
+        t: 0,
+        dur: f.dur,
+        h: f.h,
+        kind,
+        mode,
+      });
       break;
     }
     case 'gas':
-      S.gas.push({ x, y, r: 10, max: f.max, life: f.life });
+      S.gas.push({ x, y, z: f.z, r: 10, max: f.max, life: f.life });
       break;
     case 'boom':
-      fireball(x, y, 110);
-      emit('explosion', x, y);
+      fireball(x, y, 110, f.z);
+      emit('explosion', x, y, f.z);
       break;
     case 'rocket':
-      addRocket(x, y, f.vx, f.vy, f.fuse, f.ci, f.si);
+      addRocket({ x, y, z: f.z, vx: f.vx, vy: f.vy, vz: f.vz, fuse: f.fuse, ci: f.ci, si: f.si });
       break;
     case 'sound':
       emit('sfx', f.name, f.args, f.range ? { x, y, range: f.range } : undefined);
@@ -298,37 +321,19 @@ const OWN_SHOT = 30;
 function updEffects(dt, bodies = []) {
   for (const b of S.bullets) {
     for (let st = 0; st < 2 && b.life > 0; st++) {
-      b.x += (b.vx * dt) / 2;
-      b.y += (b.vy * dt) / 2;
-      if (b.boom && rnd() < 0.5 * dt)
-        S.parts.push({ x: b.x, y: b.y, z: 14, vx: 0, vy: 0, life: 25, max: 25, size: 5, type: 'smoke' });
-      if (insideSolid(b.x, b.y, true)) {
-        b.life = 0;
-        sparks(b.x, b.y, 2);
-      } else if (
-        S.peds.some((p) => p.state !== 'dead' && hyp(p.x - b.x, p.y - b.y) < 10) ||
-        (hyp(b.x - b.x0, b.y - b.y0) > OWN_SHOT && bodies.some((p) => hyp(p.x - b.x, p.y - b.y) < 10))
-      )
-        b.life = 0;
-      else if (
-        S.cars.some(
-          (c) =>
-            c !== player.car &&
-            !c.wreck &&
-            Math.abs(c.x - b.x) < c.m.l / 2 + 2 &&
-            Math.abs(c.y - b.y) < c.m.l / 2 + 2 &&
-            carCircles(c).some((q) => hyp(q[0] - b.x, q[1] - b.y) < c.m.w / 2 + 1),
-        )
+      if (flyShot(b, dt / 2)) break;
+      const on = (p) => hitsBody(p, feetOf(p), b.x, b.y, b.z);
+      if (
+        S.peds.some((p) => p.state !== 'dead' && on(p)) ||
+        (hyp(b.x - b.x0, b.y - b.y0) > OWN_SHOT && bodies.some(on)) ||
+        S.cars.some((c) => c !== player.car && !c.wreck && hitsCar(c, b.x, b.y, b.z))
       )
         b.life = 0;
     }
     b.life -= dt;
   }
   S.bullets = S.bullets.filter((b) => b.life > 0);
-  for (const n of S.nades) {
-    n.t += dt;
-    if (n.t >= n.dur && n.kind === 'mortier') groundBurst(n.x1, n.y1);
-  }
+  for (const n of S.nades) if (stepNade(n, dt) && n.kind === 'mortier') groundBurst(n.x1, n.y1, n.z1);
   S.nades = S.nades.filter((n) => n.t < n.dur);
   for (const g of S.gas) {
     g.life -= dt;

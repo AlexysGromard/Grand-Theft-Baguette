@@ -12,6 +12,8 @@ import { SUN_DIR, TV, TV2, camLook, camPos, camera, renderer, sun } from './engi
 import { drunkLevel, wobble } from '../../systems/drunk.js';
 import { settings } from '../../core/settings.js';
 import { ORIGIN } from '../../world/layout.js';
+import { feetOf } from '../../entities/jump.js';
+import { livePeds, traceAim } from '../../systems/ballistics.js';
 import { deckY } from '../../systems/boats.js';
 import { groundY } from '../../world/quais.js';
 
@@ -85,7 +87,9 @@ function thirdPerson(v) {
     SHOULDER.copy(PIVOT).addScaledVector(RIGHT, side);
     // recul : on rentre tout de suite devant un mur, on ressort en douceur
     TV.copy(DIR).negate();
-    const free = freeDistance(SHOULDER, TV, cur.dist);
+    // en regardant vers le haut, la caméra descend : elle s'arrête au ras du sol
+    const low = TV.y < 0 ? Math.max(8, (SHOULDER.y - gy - 4) / -TV.y) : Infinity,
+      free = freeDistance(SHOULDER, TV, Math.min(cur.dist, low));
     cur.col = free < cur.col ? free : cur.col + (free - cur.col) * 0.08;
     camPos.copy(SHOULDER).addScaledVector(TV, Math.min(cur.col, cur.dist));
     if (camPos.y < gy + 3) camPos.y = gy + 3;
@@ -182,17 +186,25 @@ function mouseGround() {
   RAY.setFromCamera(NDC, camera);
   return RAY.ray.intersectPlane(PLANE, HIT);
 }
-const CENTER = new T.Vector2(0, 0),
-  BULLET_PLANE = new T.Plane(new T.Vector3(0, 1, 0), -12);
-/** Point du monde (x, y) sous le viseur au centre de l'écran, à hauteur des balles. */
-function aimTarget() {
+const CENTER = new T.Vector2(0, 0);
+/**
+ * Point { x, y, z } sous le viseur, au centre de l'écran : ce que la caméra montre là, passant, voiture, façade,
+ * sol ou ciel. bodies et cars : les autres joueurs en ligne, qui ne sont pas dans S.
+ */
+function aimTarget(bodies = [], cars = []) {
   RAY.setFromCamera(CENTER, camera);
-  RAY.far = Infinity;
-  const hit = RAY.ray.intersectPlane(BULLET_PLANE, HIT);
-  if (hit && hit.distanceTo(camera.position) < 2500) return { x: hit.x, y: hit.z };
-  // on vise au-dessus de l'horizon : on prend un point loin devant
-  HIT.copy(RAY.ray.direction).multiplyScalar(800).add(camera.position);
-  return { x: HIT.x, y: HIT.z };
+  const { origin: o, direction: d } = RAY.ray,
+    // on ne vise qu'au-delà du joueur : ce qui est entre la caméra et lui ne compte pas
+    from = Math.max(0, (player.x - o.x) * d.x + (player.y - o.z) * d.z) / (d.x * d.x + d.z * d.z || 1) + 12;
+  return traceAim(
+    { x: o.x, y: o.z, z: o.y },
+    { x: d.x, y: d.z, z: d.y },
+    from,
+    livePeds()
+      .concat(bodies)
+      .map((p) => [p, feetOf(p)]),
+    S.cars.concat(cars),
+  );
 }
 
 const PV = new T.Vector3();

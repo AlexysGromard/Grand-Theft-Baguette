@@ -170,6 +170,7 @@ function updateDayNight() {
       0,
       f.col,
       k * f.k * (0.35 + 0.75 * night),
+      f.z,
     );
   }
   for (let i = FLASHES.length - 1; i >= 0; i--) if (FLASHES[i].life <= 0) FLASHES.splice(i, 1);

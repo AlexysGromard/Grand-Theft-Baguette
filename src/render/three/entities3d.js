@@ -9,7 +9,9 @@ import { ENTRANCES, entranceHalos, waterTex } from './city3d.js';
 import { portalOf } from '../../systems/cathedral.js';
 import { homeDoorOf } from '../../systems/homes.js';
 import { PLANS, locate, spotsOf } from '../../world/homes.js';
-import { BOATS, deckY } from '../../systems/boats.js';
+import { feetOf } from '../../entities/jump.js';
+import { nadeAt } from '../../systems/ballistics.js';
+import { BOATS } from '../../systems/boats.js';
 import { WATER_Y, groundY } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
 import { BillboardPool, color, InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE } from './instancing.js';
@@ -948,7 +950,8 @@ function gesture(h, pose) {
   const G = GUNS[pose.gun],
     fired = h.__f < HOLD_AIM && (G?.tip || G?.hold === 'sky');
   h.__aim = clamp((h.__aim || 0) + (pose.aim || fired ? 0.2 : -0.1) * frameK, fired ? 0.6 : 0, 1);
-  if (G) return weaponPose(pose.gun, h.__aim, h.__f, n);
+  h.__up = (h.__up || 0) + ((pose.up || 0) - (h.__up || 0)) * Math.min(1, 0.35 * frameK);
+  if (G) return weaponPose(pose.gun, h.__aim, h.__f, n, h.__up);
   return pose.aim ? { right: AIM_HAND, left: null } : null;
 }
 /** Bras tendu de l'épaule (side : -1 gauche, 1 droite) vers la main : matrice locale dans _pivot, bout du bras dans _p. */
@@ -1001,7 +1004,7 @@ function drawPed(o, parts, t, moving, down, pose = NO_POSE) {
   _q.setFromEuler(_e.set(0, -o.a, -(PI / 2) * fall - flinch * 0.35));
   const k = o.size || 1;
   // quais bas, pont d'un bateau, et saut
-  const gy = (o.boat ? deckY(o.boat) : groundY(o.x, o.y, o.low)) + (o.z || 0);
+  const gy = feetOf(o);
   _base.compose(
     _p.set(o.x, 2.6 * fall + gy - (pose.sit ? 1.5 * k : 0), o.y),
     _q,
@@ -1199,10 +1202,10 @@ function drawShell(s) {
   aimAt(s.x, s.z, s.y, Math.atan2(s.vy, s.vx), Math.atan2(s.vz, hyp(s.vx, s.vy)));
   rocketBody();
 }
-const SHOT_Y = 13;
 function drawBullets() {
   for (const b of S.bullets) {
-    aimAt(b.x, b.boom ? SHOT_Y + 2 : SHOT_Y, b.y, Math.atan2(b.vy, b.vx), 0, b.boom ? S.time * 0.3 : 0);
+    const up = Math.atan2(b.vz, hyp(b.vx, b.vy));
+    aimAt(b.x, b.boom ? b.z + 2 : b.z, b.y, Math.atan2(b.vy, b.vx), up, b.boom ? S.time * 0.3 : 0);
     if (!b.boom) {
       shot('light', SHOT.tracer, -5, 0, 0, 12, 0.6, 0.6);
       continue;
@@ -1216,16 +1219,11 @@ function drawBullets() {
 }
 function drawNades() {
   for (const n of S.nades) {
-    const t = Math.min(1, n.t / n.dur),
-      h = n.h || 60,
-      dx = n.x1 - n.x0,
-      dy = n.y1 - n.y0,
-      x = n.x0 + dx * t,
-      y = n.y0 + dy * t,
-      z = 14 * (1 - t) + 2 + Math.sin(t * PI) * h,
-      a = Math.atan2(dy, dx);
+    const { x, y, z } = nadeAt(n),
+      to = nadeAt(n, n.t + 1),
+      a = Math.atan2(n.y1 - n.y0, n.x1 - n.x0);
     if (n.kind === 'mortier') {
-      aimAt(x, z, y, a, Math.atan2(Math.cos(t * PI) * PI * h - 14, hyp(dx, dy)));
+      aimAt(x, z, y, a, Math.atan2(to.z - z, hyp(to.x - x, to.y - y)));
       rocketBody();
     } else {
       aimAt(x, z, y, a, -n.t * 0.25); // tourne sur elle-même en vol
@@ -1376,6 +1374,7 @@ function drawRemotes(blink) {
       hold: r,
       gun: s.weapon,
       n: s.act,
+      up: s.up,
       flinch: (r.hitT || 0) / 14,
       air: r.air,
     });
@@ -1425,6 +1424,7 @@ function sync3D() {
       gun: player.weapon,
       aim: player.cmd.aiming,
       n: player.actN,
+      up: player.cmd.up,
       flinch: S.hurtT > 0 ? Math.min(1, S.hurtT / 20) : 0,
       air: player.air,
     });
@@ -1456,7 +1456,7 @@ function sync3D() {
   }
   fillPts(PT.fire, bk.fire, (p, a, i) => {
     a[i] = p.x;
-    a[i + 1] = p.type === 'muzzle' ? SHOT_Y + 1 : (p.z ?? 6) + (p.max - p.life) * 0.5;
+    a[i + 1] = (p.z ?? 6) + (p.type === 'muzzle' ? 0 : (p.max - p.life) * 0.5);
     a[i + 2] = p.y;
   });
   fillPts(PT.smoke, bk.smoke, (p, a, i) => {
@@ -1466,7 +1466,7 @@ function sync3D() {
   });
   fillPts(PT.spark, bk.spark, (p, a, i) => {
     a[i] = p.x;
-    a[i + 1] = 7;
+    a[i + 1] = p.z ?? 7;
     a[i + 2] = p.y;
   });
   // gaz lacrymogène et fumée de pneus partagent la même réserve de points (même teinte claire)
@@ -1503,7 +1503,7 @@ function sync3D() {
         return x;
       })());
     m.visible = true;
-    m.position.set(g.x, 6, g.y);
+    m.position.set(g.x, 6 + (g.z || 0), g.y);
     m.scale.set(g.r, g.r * 0.5, g.r);
     m.material.opacity = Math.min(1, g.life / 120) * 0.4;
   });

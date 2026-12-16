@@ -6,7 +6,9 @@ import { addWanted, hurtPlayer } from './player.js';
 import { navTarget } from '../world/navigation.js';
 import { carDamage } from './vehicles.js';
 import { chased } from './police.js';
-import { FLASH_COL, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
+import { feetOf } from './jump.js';
+import { MUZZLE, climb } from '../systems/ballistics.js';
+import { FLASH_COL, inGas, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
 import { PARVIS_WALK, blocks, collideCircle, los, nearestBlock, nearestS, perimPos } from '../world/city.js';
 import { DISPATCH, searchPoint, searchSpread } from '../systems/wanted.js';
@@ -507,7 +509,7 @@ function updCiv(p, dt) {
     }
     if (tx === null)
       for (const g of S.gas)
-        if (hyp(g.x - p.x, g.y - p.y) < g.r + 30) {
+        if (inGas(p, g, 30)) {
           tx = g.x;
           ty = g.y;
           break;
@@ -601,7 +603,7 @@ function updManif(p, dt) {
   if (p.scan <= 0) {
     p.scan = 15;
     for (const g of S.gas)
-      if (hyp(g.x - p.x, g.y - p.y) < g.r) {
+      if (inGas(p, g)) {
         scare(p, g.x, g.y);
         break;
       }
@@ -695,6 +697,14 @@ function tryFire(p, pl, dP, sees, dt) {
   p.tokCd = rand(30, 70);
   p.aimT = AIM * 0.5;
 }
+/** Bout du canon d'un agent tourné vers le cap a, à la distance d de lui. */
+const gunAt = (p, a, d) => ({
+  x: p.x + Math.cos(a) * d,
+  y: p.y + Math.sin(a) * d,
+  z: feetOf(p) + MUZZLE,
+});
+/** Montée du tir vers le joueur, au buste s'il est à pied, dans la carrosserie s'il est en voiture. */
+const upTo = (gun, pl, d) => climb(gun.z, pl.car ? feetOf(pl.car) + 8 : feetOf(pl) + 12, d - 10);
 /** Tir selon le niveau de `pl` : pistolet à partir de 2 étoiles, rafales de fusil d'assaut pour le RAID. Vrai s'il a tiré. */
 function fire(p, pl, dP) {
   const lvl = DISPATCH[pl.wanted];
@@ -703,10 +713,10 @@ function fire(p, pl, dP) {
     raid = p.type === 'raid' || p.type === 'mil';
   if (p.rocket && dP > 120 && dP < 650) {
     // roquette : lente, explose à l'impact
-    const a = Math.atan2(P.y - p.y, P.x - p.x) + rand(-0.05, 0.05);
-    spawnBullet(p.x + Math.cos(a) * 12, p.y + Math.sin(a) * 12, a, 9, 'cop', 40, 80);
-    S.bullets[S.bullets.length - 1].boom = 110;
-    lightFlash(p.x + Math.cos(a) * 12, p.y + Math.sin(a) * 12, 70, 9, FLASH_COL.muzzle);
+    const a = Math.atan2(P.y - p.y, P.x - p.x) + rand(-0.05, 0.05),
+      gun = gunAt(p, a, 12);
+    spawnBullet(gun, a, upTo(gun, pl, dP), 9, { owner: 'cop', dmg: 40, life: 80, boom: 110 });
+    lightFlash(gun.x, gun.y, 70, 9, FLASH_COL.muzzle, 1, gun.z);
     p.cd = rand(170, 230);
     sfxNear(p.x, p.y, 700, 'weapon', 'lrac');
     alarm(p.x, p.y);
@@ -716,17 +726,15 @@ function fire(p, pl, dP) {
   const a0 = Math.atan2(P.y - p.y, P.x - p.x);
   const mil = p.type === 'mil';
   for (let k = 0; k < (mil ? 4 : raid ? 3 : 1); k++) {
-    const a = a0 + rand(-0.13, 0.13);
-    spawnBullet(
-      p.x + Math.cos(a) * 10,
-      p.y + Math.sin(a) * 10,
-      a,
-      raid ? 14 : 12,
-      'cop',
-      mil ? 13 : raid ? 12 : 9,
-    );
+    const a = a0 + rand(-0.13, 0.13),
+      gun = gunAt(p, a, 10);
+    spawnBullet(gun, a, upTo(gun, pl, dP) + rand(-0.02, 0.02), raid ? 14 : 12, {
+      owner: 'cop',
+      dmg: mil ? 13 : raid ? 12 : 9,
+    });
   }
-  lightFlash(p.x + Math.cos(a0) * 12, p.y + Math.sin(a0) * 12, 45, 5, FLASH_COL.muzzle);
+  const at = gunAt(p, a0, 12);
+  lightFlash(at.x, at.y, 45, 5, FLASH_COL.muzzle, 1, at.z);
   p.cd = raid ? rand(60, 80) : pl.wanted >= 3 ? rand(40, 60) : rand(55, 85);
   if (raid) sfxNear(p.x, p.y, 600, 'weapon', mil ? 'famas' : 'aa52');
   else sfxNear(p.x, p.y, 600, 'gun', 0.45);
@@ -804,12 +812,13 @@ function chaseP(p, dt, spd) {
       }
       sfxNear(p.x, p.y, 500, 'hit');
     } else if (sees && pl.wanted >= 3 && dP < 380 && dP > 100 && p.cd <= 0 && rnd() < 0.02 * dt) {
-      throwNade(p.x, p.y, P.x + rand(-30, 30), P.y + rand(-30, 30));
+      throwNade(p, p.x, p.y, P.x + rand(-30, 30), P.y + rand(-30, 30));
       p.cd = 120;
     } else if (sees && pl.wanted >= 4 && dP < 420 && dP > 60 && p.cd <= 0 && rnd() < 0.03 * dt) {
       // LBD (flash-ball) : balle en caoutchouc, moins mortelle mais qui fait mal
       const a = Math.atan2(P.y - p.y, P.x - p.x) + rand(-0.08, 0.08);
-      spawnBullet(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, a, 10, 'cop', 14);
+      const gun = gunAt(p, a, 10);
+      spawnBullet(gun, a, upTo(gun, pl, dP), 10, { owner: 'cop', dmg: 14 });
       p.cd = 90;
       sfxNear(p.x, p.y, 600, 'gun', 0.3);
       alarm(p.x, p.y);

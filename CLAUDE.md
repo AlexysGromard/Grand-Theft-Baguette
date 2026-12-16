@@ -19,9 +19,11 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 
 - `core/` : état global (`state.js`), réglages, utilitaires (`mulberry` pour l'aléatoire déterministe)
 - `world/` : la ville. **Modules purs** (ni DOM ni three.js) donc testables : `layout.js` (dimensions),
-  `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`
+  `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`,
+  `quais.js` et `berges.js` (quais bas, accès et guinguettes)
 - `entities/` : joueur, piétons, véhicules, police. Conduite : réglages communs dans `TUNE`
-  (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`
+  (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`.
+  Hauteur : `jump.js` (saut, `feetOf` donne l'altitude des pieds) et `systems/ballistics.js` (tirs)
 - `systems/` : effets, ramassables, livraisons, boutiques (catalogue et achats ; l'interface est dans `ui/shop.js`), pigeons, bateaux
 - `game/` : boucle de mise à jour, vues et caméra, sauvegarde, objectifs
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
@@ -50,6 +52,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - Textes affichés au joueur en français ; identifiants en anglais.
 - Les dimensions viennent de `world/layout.js` (1 m ~ 14 unités, `KMH` pour les vitesses). Ne pas
   coder de tailles de rue ou de trottoir en dur.
+- Hauteurs : 0 est la rue, les quais bas sont à `LOW_Y`. Donner un `top` à tout obstacle qu'on peut enjamber ou
+  survoler d'un tir ; sans `top`, il monte jusqu'au ciel.
 - Décor statique : l'ajouter dans `city3d.js` (ou un module appelé avant la fusion) ; il sera fusionné
   automatiquement. Objets mobiles ou nombreux : passer par les pools d'`instancing.js`, jamais un `Mesh` par objet.
 - Budget GPU : environ 150 appels de dessin (overlay F3). Vérifier après tout ajout graphique.

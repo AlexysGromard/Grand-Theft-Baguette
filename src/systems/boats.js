@@ -117,6 +117,8 @@ function carry(pl, b, dx) {
 }
 
 const deckY = (b) => WATER_Y + b.deck;
+/** Bateau qui navigue sous le point (x, y). */
+const boatUnder = (x, y) => BOATS.find((b) => Math.abs(b.x - x) < b.len / 2 && Math.abs(b.y - y) < b.w / 2);
 const nearBoat = (x, y, d) => BOATS.some((b) => hyp(b.x - x, b.y - y) < d);
 
-export { BOATS, LANE as BOAT_LANE, boatHint, deckY, jumpBoat, nearBoat, updBoats };
+export { BOATS, LANE as BOAT_LANE, boatHint, boatUnder, deckY, jumpBoat, nearBoat, updBoats };

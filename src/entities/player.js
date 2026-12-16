@@ -8,6 +8,7 @@ import { addActions } from '../game/actions.js';
 import { obj, toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
 import { FLASH_COL, backblast, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
+import { MUZZLE, climb, floorUnder } from '../systems/ballistics.js';
 import { launchFirework } from '../systems/fireworks.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { posAt } from '../systems/rewind.js';
@@ -15,7 +16,7 @@ import { FIGHT, alarm } from '../systems/danger.js';
 import { hushed, portalOf } from '../systems/cathedral.js';
 import { homeDoorOf } from '../systems/homes.js';
 import { homeSpotAt } from '../world/homes.js';
-import { endStep, fallDamage, fallOf, ground, startStep } from './jump.js';
+import { endStep, fallDamage, fallOf, feetOf, ground, startStep } from './jump.js';
 import { GUINGUETTES } from '../world/berges.js';
 import { SHOPS } from '../world/places.js';
 import { STATIONS } from '../world/props.js';
@@ -189,6 +190,20 @@ function predictFire(pl) {
   pl.cd = def.cd;
   pl.actN = (pl.actN || 0) + 1;
 }
+/** À portée de bras en hauteur : pas du trottoir jusqu'au quai d'en bas. */
+const inReach = (pl, o) => Math.abs(feetOf(o) - feetOf(pl)) < 26;
+/**
+ * Montée du tir. En 3e personne, celle du viseur. Vue du dessus, à plat, sauf vers un autre niveau (du quai haut
+ * au quai bas) : le tir descend jusqu'à hauteur d'homme de ce qu'on pointe.
+ */
+function aimUp(pl, z) {
+  const c = pl.cmd;
+  if (c.up !== null && c.up !== undefined) return c.up;
+  const t = aimPoint(pl),
+    here = floorUnder(pl.x, pl.y, feetOf(pl)),
+    there = floorUnder(t.x, t.y, 0);
+  return Math.abs(here - there) < 20 ? 0 : climb(z, there + MUZZLE, hyp(t.x - pl.x, t.y - pl.y) - 12);
+}
 function tryFire(pl) {
   const w = pl.weapon;
   if (pl.cd > 0 || hushed(pl)) return;
@@ -206,7 +221,7 @@ function tryFire(pl) {
       const dx = p.x - pl.x,
         dy = p.y - pl.y,
         d = hyp(dx, dy);
-      if (d < reach && d > 0 && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
+      if (d < reach && d > 0 && inReach(pl, p) && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
         hitPed(p, def.melee, (dx / d) * 3, (dy / d) * 3, 'player', 0, pl);
         hit = true;
         popText(p.x, p.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
@@ -219,7 +234,7 @@ function tryFire(pl) {
         dx = q.x - pl.x,
         dy = q.y - pl.y,
         d = hyp(dx, dy);
-      if (d < reach && d > 0 && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
+      if (d < reach && d > 0 && inReach(pl, o) && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
         hurtPlayer(o, def.melee, false, pl);
         hit = true;
         popText(q.x, q.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
@@ -250,8 +265,10 @@ function tryFire(pl) {
   pl.cd = def.cd;
   pl.actN = (pl.actN || 0) + 1;
   sfxNear(pl.x, pl.y, 900, 'weapon', w);
+  const gun = { x: pl.x + fx * 12, y: pl.y + fy * 12, z: feetOf(pl) + MUZZLE };
   if (def.sky) {
-    launchFirework(pl.x + fx * 8, pl.y + fy * 8, fx, fy);
+    // sans viser en hauteur, elle part vers le ciel
+    launchFirework(pl.x + fx * 8, pl.y + fy * 8, a, pl.cmd.up ?? undefined, gun.z + 11);
     return;
   }
   if (def.toss) {
@@ -259,30 +276,28 @@ function tryFire(pl) {
     const t = aimPoint(pl),
       d = clamp(hyp(t.x - pl.x, t.y - pl.y), 60, def.range);
     const mode = w === 'petanque' ? pl.boulMode : null;
-    throwNade(pl.x + fx * 10, pl.y + fy * 10, pl.x + fx * d, pl.y + fy * d, def.toss, mode, pl);
+    // visé en l'air, le lancer monte, et va d'autant moins loin
+    const up = Math.max(0, pl.cmd.up ?? 0),
+      r = d * Math.cos(up);
+    throwNade(pl, pl.x + fx * 10, pl.y + fy * 10, pl.x + fx * r, pl.y + fy * r, def.toss, mode, pl, up);
     return;
   }
-  lightFlash(pl.x + fx * 14, pl.y + fy * 14, def.boom ? 70 : 45, def.boom ? 9 : 5, FLASH_COL.muzzle);
+  const up = aimUp(pl, gun.z);
+  lightFlash(gun.x, gun.y, def.boom ? 70 : 45, def.boom ? 9 : 5, FLASH_COL.muzzle, 1, gun.z);
   for (let i = 0; i < (def.n || 1); i++)
     spawnBullet(
-      pl.x + fx * 12,
-      pl.y + fy * 12,
+      gun,
       a + rand(-def.spread, def.spread),
+      up + rand(-def.spread, def.spread) * 0.6,
       def.n ? rand(def.sp - 1.5, def.sp + 1.5) : def.sp,
-      'player',
-      def.dmg,
-      def.life,
-      pl,
+      { owner: 'player', dmg: def.dmg, life: def.life || 45, by: pl, rw: pl.rewind, boom: def.boom },
     );
-  if (pl.rewind) for (let i = 1; i <= (def.n || 1); i++) S.bullets[S.bullets.length - i].rw = pl.rewind;
-  if (def.boom) {
-    S.bullets[S.bullets.length - 1].boom = def.boom;
-    backblast(pl.x, pl.y, fx, fy);
-  }
+  if (def.boom) backblast(pl.x, pl.y, fx, fy, gun.z + 4);
   if (def.shake) pl.shake = Math.max(pl.shake, def.shake);
   S.parts.push({
     x: pl.x + fx * 16,
     y: pl.y + fy * 16,
+    z: gun.z + 1 + 4 * Math.sin(up),
     vx: 0,
     vy: 0,
     life: 4,

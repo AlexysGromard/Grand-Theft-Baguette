@@ -14,8 +14,10 @@ import { debris, fireball, popText, sparks } from '../systems/effects.js';
 import { PROPS, TOUGH, breakProp, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { KMH } from '../world/layout.js';
-import { overCar } from './jump.js';
-import { covered } from '../world/quais.js';
+import { carTop } from './carLooks.js';
+import { feetOf, overCar } from './jump.js';
+import { floorUnder } from '../systems/ballistics.js';
+import { covered, groundY } from '../world/quais.js';
 import { BLAST, alarm } from '../systems/danger.js';
 import { LANES, dipAt, ringNearest, ringPoint } from '../world/periph.js';
 import { aiSignal, ringExit, updTraffic } from './traffic.js';
@@ -990,7 +992,7 @@ function explode(c) {
   c.burning = 0;
   c.siren = false;
   c.ai = false;
-  blast(c.x, c.y, 115, culprit(c), c, !!c.lastHitBy);
+  blast(c.x, c.y, 115, culprit(c), c, !!c.lastHitBy, groundY(c.x, c.y, c.low) + 8);
   if (c.player) hurtPlayer(c.player, 999, false, attacker(c));
   c.vx *= 0.2;
   c.vy *= 0.2;
@@ -998,17 +1000,21 @@ function explode(c) {
 }
 /**
  * Explosion : feu, souffle sur les passants, les voitures et les joueurs à pied. by : le joueur responsable
- * (ou null) ; report : des témoins appellent la police contre lui.
+ * (ou null) ; report : des témoins appellent la police contre lui ; z : altitude du foyer.
  */
-function blast(x, y, R0, by = null, skip = null, report = !!by) {
+function blast(x, y, R0, by = null, skip = null, report = !!by, z = floorUnder(x, y, 0) + 8) {
   const src = by ? 'player' : 'boom';
-  fireball(x, y, R0);
-  emit('explosion', x, y);
+  // distance d'un corps ou d'une voiture au foyer, en hauteur aussi : une roquette qui éclate en l'air, ou sur le
+  // quai d'en bas, n'atteint pas la rue
+  const far = (px, py, low, high) => hyp(hyp(px - x, py - y), Math.max(0, low - z, z - high));
+  const body = (o) => far(o.x, o.y, feetOf(o), feetOf(o) + 20);
+  fireball(x, y, R0, z);
+  emit('explosion', x, y, z);
   alarm(x, y, BLAST);
   popText(x, y - 20, 'BOUM !', '#ff9f1a', 26);
   for (const p of S.peds) {
     if (p.state === 'dead') continue;
-    const d = hyp(p.x - x, p.y - y);
+    const d = body(p);
     if (d < R0) {
       const f = 1 - d / R0;
       hitPed(p, 120 * f, ((p.x - x) / (d || 1)) * 8 * f, ((p.y - y) / (d || 1)) * 8 * f, src, 0, by);
@@ -1017,7 +1023,8 @@ function blast(x, y, R0, by = null, skip = null, report = !!by) {
   for (const o of S.cars) {
     if (o === skip || o.wreck || hyp(o.x - x, o.y - y) > R0 + o.m.l / 2) continue;
     // distance à la partie la plus proche du véhicule : le bout d'un bus est loin de son centre
-    const d = Math.min(...carCircles(o).map((q) => hyp(q[0] - x, q[1] - y)));
+    const g = groundY(o.x, o.y, o.low),
+      d = Math.min(...carCircles(o).map((q) => far(q[0], q[1], g, g + carTop(o))));
     if (d < R0) {
       const f = 1 - d / R0;
       if (o.ai) wake(o);
@@ -1030,7 +1037,7 @@ function blast(x, y, R0, by = null, skip = null, report = !!by) {
   }
   for (const pl of S.players) {
     if (pl.car) continue;
-    const d = hyp(pl.x - x, pl.y - y);
+    const d = body(pl);
     if (d < R0) hurtPlayer(pl, 85 * (1 - d / R0), false, by);
   }
   if (report && by) witnessBlast(x, y, by);

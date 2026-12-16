@@ -482,6 +482,15 @@ function los(x0, y0, x1, y1) {
   }
   return true;
 }
+/** Un obstacle occupe-t-il le point (x, y) à l'altitude z ? Le vide au-dessus des quais et l'eau n'arrêtent rien. */
+function wallAt(x, y, z) {
+  if (offMap(x, y) && !interiorSolids(x, y)) return true;
+  for (const s of solidsAt(x, y)) {
+    if (s.water || s.drop || (z < 0 ? s.high : s.under)) continue;
+    if (x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1 && z < (s.top ?? Infinity)) return true;
+  }
+  return false;
+}
 /** o.feet (facultatif) : altitude des pieds, quand ils ne touchent pas le sol (voir entities/jump.js). */
 function collideCircle(o, ox, oy, r) {
   if (o.boat) return null; // à bord d'un bateau : c'est lui qui tient le joueur (voir boats.js)
@@ -593,4 +602,5 @@ export {
   nearestS,
   perimPos,
   standOn,
+  wallAt,
 };
