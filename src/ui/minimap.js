@@ -5,7 +5,9 @@ import { M, S, player, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp, fmt, hyp } from '../core/utils.js';
 import { ROUTE_COLOR, distText, gps, gpsHint } from '../game/gps.js';
 import { FOUNTAIN, blocks } from '../world/city.js';
-import { HALF_ROAD, NB, NR, RC, RING, WORLD } from '../world/layout.js';
+import { ACCESSES, ACCESS_W, BARGES, STRIPS } from '../world/quais.js';
+import { GUINGUETTES } from '../world/berges.js';
+import { HALF_ROAD, NB, NR, ORIGIN, RC, RING, WORLD } from '../world/layout.js';
 import { ARC, ETOILE_C, ISLAND, RO } from '../world/etoile.js';
 import { PEDESTRIAN, pedestrianRect } from '../world/roads.js';
 import { AXIS, CORNER_R, PORTES, ROAD, WALL1 } from '../world/periph.js';
@@ -144,6 +146,18 @@ MAPC.width = MAPC.height = MAP_PX;
   m.fillRect(0, RC(SEINE_ROW) + HALF_ROAD, WORLD, RC(SEINE_ROW + 1) - RC(SEINE_ROW) - 2 * HALF_ROAD);
   m.fillStyle = '#4a82b0';
   m.fillRect(0, RIVER.y0, WORLD, RIVER.y1 - RIVER.y0);
+  // quais bas, péniches amarrées, et de quoi repérer les descentes
+  m.fillStyle = '#cfc3a4';
+  for (const s of STRIPS) m.fillRect(ORIGIN, s.y0, WORLD - 2 * ORIGIN, s.y1 - s.y0);
+  m.fillStyle = '#8a5a2b';
+  for (const b of BARGES) m.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  for (const r of ACCESSES) {
+    const y = r.bank === 'N' ? RIVER.y0 : RIVER.y1 - ACCESS_W;
+    m.fillStyle = '#fff7df';
+    m.fillRect(r.x0, y, r.x1 - r.x0, ACCESS_W);
+    m.fillStyle = '#7d7361';
+    for (let x = r.x0 + 6; x < r.x1; x += 22) m.fillRect(x, y, 9, ACCESS_W);
+  }
   for (const br of BRIDGES) {
     m.fillStyle = '#8f8b83';
     m.fillRect(br.x - br.half, RIVER.y0 - 2, 2 * br.half, RIVER.y1 - RIVER.y0 + 4);
@@ -228,6 +242,7 @@ const SHOP_LABEL = {
   casino: 'Casino',
   bonneteau: 'Bonneteau',
   cafe: 'Café',
+  guinguette: 'Guinguette',
   pharmacie: 'Pharmacie',
   autoecole: 'Auto-école',
   fripes: 'Fripes',
@@ -243,10 +258,11 @@ const SHOP_LABEL = {
   offshore: 'Conseil « fiscal »',
   services: 'France Services (guide)',
 };
+const PLACES = [...SHOPS, ...GUINGUETTES];
 /** Catégories filtrables : [id, icône, couleur, libellé]. */
 const CATEGORIES = [
   ...Object.keys(SHOPSTYLE)
-    .filter((k) => SHOPS.some((s) => s.kind === k))
+    .filter((k) => PLACES.some((s) => s.kind === k))
     .map((k) => [k, SHOPSTYLE[k].ic, SHOPSTYLE[k].c, SHOP_LABEL[k] || k]),
   ['metro', '🚇', '#1f4a33', 'Métro'],
   ['radar', '📸', '#3a3d44', 'Radar'],
@@ -277,7 +293,7 @@ const TYPE = Object.fromEntries(CATEGORIES.map(([id, , , label]) => [id, label])
 
 /** Tous les lieux à montrer, sans le filtre de la légende. `type` : libellé de la catégorie (pour la recherche). */
 function allPois() {
-  const list = SHOPS.map((s) => ({
+  const list = PLACES.map((s) => ({
     cat: s.kind,
     x: s.dx,
     y: s.dy,

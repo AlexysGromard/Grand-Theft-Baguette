@@ -138,7 +138,7 @@ function applySnapshot(m, now) {
     const v = readPedLook(l);
     if (!v || peds.has(v.id)) continue;
     const p = makePed(v.type, 0, 0);
-    for (const k of ['hat', 'stripes', 'baguette', 'acc', 'accColor', 'sign']) delete p[k];
+    for (const k of ['hat', 'stripes', 'baguette', 'acc', 'accColor', 'sign', 'rod']) delete p[k];
     Object.assign(p, v, { __buf: [] });
     peds.set(v.id, p);
   }

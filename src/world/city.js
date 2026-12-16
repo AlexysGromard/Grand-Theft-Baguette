@@ -3,7 +3,17 @@ import { PI, clamp, hyp, mulberry } from '../core/utils.js';
 import { BT, CELL, CHIC, CITE, CITE_AT, HALF_ROAD, NB, RC, SEG, SIDEWALK, WORLD, ZN } from './layout.js';
 import { dipAt, isRing, onRamp, periphSolids } from './periph.js';
 import { waterRects } from './seine.js';
-import { clampLow, levelAt, openingAt, stripAt, stripSolids } from './quais.js';
+import {
+  accessSolids,
+  aroundBarges,
+  clampLow,
+  levelAt,
+  onBarge,
+  openingAt,
+  stripAt,
+  stripSolids,
+} from './quais.js';
+import { bergesSolids } from './berges.js';
 import { PEDESTRIAN, pedestrianRect, rectWalk } from './roads.js';
 import { interiorSolids, offMap } from './interiors.js';
 import { homeFront } from './homes.js';
@@ -229,9 +239,10 @@ function buildBlocks() {
         }
         b.solids.push({ x0: cx - FOUNTAIN, y0: cy - FOUNTAIN, x1: cx + FOUNTAIN, y1: cy + FOUNTAIN });
       } else if (t === 'seine') {
-        for (const r of waterRects(bx)) b.solids.push(r);
-        // quais bas : la chute depuis le quai haut, rangée dans chaque colonne qu'elle traverse
-        for (const r of stripSolids())
+        for (const r of waterRects(bx)) b.solids.push(...aroundBarges(r));
+        // quais bas : la chute depuis le quai haut, les rampes et le mobilier, rangés dans chaque colonne
+        // qu'ils traversent
+        for (const r of [...stripSolids(), ...accessSolids(), ...bergesSolids()])
           if (r.x1 > bx * SEG - 1 && r.x0 < (bx + 1) * SEG + (bx === NB - 1 ? CELL : 1)) b.solids.push(r);
         if (isRing(bx, by)) for (const r of periphSolids(bx, by, true)) b.solids.push(r);
       } else if (t === 'periph') {
@@ -399,7 +410,6 @@ function solidsAt(x, y) {
   if (x < 0 || y < 0 || x > WORLD || y > WORLD) return interiorSolids(x, y) || EMPTY;
   return nearestBlock(x, y).solids;
 }
-/** overWater : les balles passent au-dessus de la Seine. */
 /** overWater : au-dessus de la Seine et des quais bas (balles). low : au niveau des quais bas. */
 function insideSolid(x, y, overWater = false, low = false) {
   if (x < 0 || y < 0 || x > WORLD || y > WORLD) {
@@ -409,7 +419,7 @@ function insideSolid(x, y, overWater = false, low = false) {
     for (const s of ss) if (x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1) return true;
     return false;
   }
-  if (low && !stripAt(x, y) && !openingAt(x, y) && !dipAt(x, y)) return true;
+  if (low && !stripAt(x, y) && !openingAt(x, y) && !dipAt(x, y) && !onBarge(x, y)) return true;
   const ss = solidsAt(x, y);
   for (const s of ss) {
     if (x <= s.x0 || x >= s.x1 || y <= s.y0 || y >= s.y1) continue;

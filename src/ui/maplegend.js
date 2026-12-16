@@ -15,6 +15,7 @@ const FAMILY_OF = {
   boulangerie: 'food',
   grec: 'food',
   cafe: 'food',
+  guinguette: 'food',
   fromagerie: 'food',
   caviste: 'food',
   armurerie: 'arms',

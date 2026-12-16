@@ -20,6 +20,7 @@ const TVA = {
   musee: 0.055,
   grec: 0.1,
   cafe: 0.1,
+  guinguette: 0.1,
   velib: 0.1,
   metro: 0.1,
   pharmacie: 0.021,

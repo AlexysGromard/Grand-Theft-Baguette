@@ -15,6 +15,7 @@ import { FIGHT, alarm } from '../systems/danger.js';
 import { hushed, portalOf } from '../systems/cathedral.js';
 import { homeDoorOf } from '../systems/homes.js';
 import { homeSpotAt } from '../world/homes.js';
+import { GUINGUETTES } from '../world/berges.js';
 import { SHOPS } from '../world/places.js';
 import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
@@ -438,7 +439,9 @@ function nearDoor(pl) {
   // chez soi, les meubles se servent comme des boutiques (lit, frigo, ordinateur...)
   const spot = !pl.car && homeSpotAt(P.x, P.y);
   if (spot) return spot;
-  for (const sh of pl.car ? SHOPS : [...SHOPS, ...STATIONS]) {
+  // les guinguettes sont sur les quais bas : du trottoir, juste au-dessus, on ne les atteint pas
+  const places = pl.car ? SHOPS : pl.low ? GUINGUETTES : [...SHOPS, ...STATIONS];
+  for (const sh of places) {
     const d = hyp(sh.dx - P.x, sh.dy - P.y);
     if (d < (pl.car ? 80 : 36) && (!pl.car || sh.kind === 'garage')) return sh;
   }

@@ -6,6 +6,7 @@ import { blocks } from './city.js';
 import { RING } from './layout.js';
 import { POLICE_DOOR, RADARS, SHOPS } from './places.js';
 import { HOME_SITES } from './homeSites.js';
+import { ACCESSES, OPENING } from './quais.js';
 import { BRIDGES } from './seine.js';
 import { PEDESTRIAN, pedestrianRect } from './roads.js';
 
@@ -135,7 +136,12 @@ function generateProps() {
       }
       for (const [x, y] of b.trees) avoid(x, y, 24);
       // le débouché des ponts reste dégagé
-      if (b.type === 'seine') for (const br of BRIDGES) busy.push([br.x - b.x0, br.half + 10]);
+      if (b.type === 'seine') {
+        for (const br of BRIDGES) busy.push([br.x - b.x0, br.half + 10]);
+        // et le haut des descentes vers les quais bas aussi (le quai nord borde la rive nord)
+        for (const r of ACCESSES)
+          if (r.bank === side) busy.push([r.top + (r.dir * OPENING) / 2 - b.x0, OPENING / 2 + 12]);
+      }
       const metro = METROS.find((m) => m.bx === b.bx && m.by === b.by && m.side === side);
       if (metro) busy.push([metro.t, 40]);
       const free = (t, r) =>

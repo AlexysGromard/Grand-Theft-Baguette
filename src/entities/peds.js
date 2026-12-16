@@ -160,6 +160,7 @@ function say(p, s) {
  */
 function scare(p, tx, ty) {
   if (p.state === 'knock' || p.state === 'dead') return;
+  if (p.folk) return leaveSpot(p, tx, ty);
   if (p.type === 'civ') {
     if (p.state === 'flee' || p.state === 'cower' || (p.state === 'return' && p.fleeT > 0)) {
       p.fleeT = Math.max(p.fleeT, 150);
@@ -190,6 +191,30 @@ function scare(p, tx, ty) {
     p.timer = rand(100, 170);
     if (rnd() < 0.25) say(p, pick(CIV_SAY));
   }
+}
+/** Un habitué des quais lâche sa place : il rejoint la promenade en courant, puis fuit le long de l'eau. */
+function leaveSpot(p, tx, ty) {
+  p.folk = null;
+  p.fx = tx;
+  p.fy = ty;
+  p.state = 'return';
+  p.fleeT = 220;
+  p.react = null;
+  if (rnd() < 0.5) say(p, pick(CIV_SAY));
+}
+/** Pêcheur, bouliste, vacancier ou client d'une guinguette (world/berges.js) : il reste à sa place. */
+function updFolk(p, dt) {
+  const f = p.folk;
+  p.moving = false;
+  p.state = f.pose;
+  turn(p, f.a, dt, 0.05);
+  p.scan -= dt;
+  if (p.scan > 0) return;
+  p.scan = 12;
+  const d = dangerNear(p.x, p.y);
+  if (d) return scare(p, d.x, d.y);
+  if (p.sayT <= 0 && rnd() < 0.02 && S.players.some((pl) => hyp(pl.x - p.x, pl.y - p.y) < 260))
+    say(p, pick(f.say));
 }
 /** Le passant part en courant à l'opposé de (fx, fy) : à travers la ville s'il est dans une rue, sinon le long de sa promenade. */
 function fleeFrom(p) {
@@ -282,6 +307,7 @@ function hitPed(p, dmg, kx, ky, src, kt, by = null) {
     p.ky = ky * 0.6;
     if (p.type === 'civ' || p.type === 'manif') scare(p, p.x - kx * 40, p.y - ky * 40);
   } else {
+    p.folk = null; // il ne reprendra pas sa place
     p.vx = p.kdx = kx;
     p.vy = p.kdy = ky;
     p.spin = rand(-0.12, 0.12);
@@ -408,6 +434,7 @@ function bonneteurHit(p, src, by) {
   if (seen) addWanted(by, 1, 'Un passant a vu tabasser le bonneteur : il appelle le 17 !');
 }
 function updCiv(p, dt) {
+  if (p.folk) return updFolk(p, dt);
   if (p.state === 'sit') {
     // fidèle assis dans la nef de Notre-Dame : il ne bouge pas
     p.moving = false;
@@ -790,12 +817,17 @@ function chaseP(p, dt, spd) {
   } else tryFire(p, pl, dP, sees, dt);
   if (rnd() < 0.003 * dt) say(p, pick(p.type === 'crs' ? CRS_SAY : p.type === 'mil' ? MIL_SAY : COP_SAY));
 }
+/** Une promenade passe-t-elle assez près du point P pour y faire apparaître un passant ? */
+const nearWalk = ({ pr }, P) =>
+  P.x > pr.x0 - 1300 && P.x < pr.x1 + 1300 && P.y > pr.y0 - 1300 && P.y < pr.y1 + 1300;
 function spawnCiv(P, init) {
   for (let t = 0; t < 12; t++) {
     const pb = nearestBlock(P.x, P.y);
     let b = blocks[clamp(pb.by + ri(-1, 1), 0, NB - 1)][clamp(pb.bx + ri(-1, 1), 0, NB - 1)];
-    // côté Seine, les passants se promènent sur les ponts
-    if (b.type === 'seine') b = rnd() < 0.5 ? pick(BRIDGE_WALKS) : pick(QUAY_WALKS);
+    // côté Seine, les passants se promènent sur les ponts et sur les quais bas, surtout si un joueur y est
+    if (b.type === 'seine' || (P.low && rnd() < 0.5))
+      b = rnd() < (P.low ? 0.2 : 0.5) ? pick(BRIDGE_WALKS) : pick(QUAY_WALKS.filter((w) => nearWalk(w, P)));
+    if (!b) continue;
     // touristes sur le parvis, flâneurs dans les rues piétonnes
     if (b.type === 'notredame' && rnd() < 0.7) b = PARVIS_WALK;
     else if (rnd() < 0.25) {

@@ -5,7 +5,8 @@ import { S, cam } from '../../core/state.js';
 import { inHome } from '../../world/homes.js';
 import { FLASHES } from '../../systems/effects.js';
 import { lightsOn } from '../../entities/vehicles.js';
-import { groundY } from '../../world/quais.js';
+import { BARGES, LOW_Y, fromWall, groundY } from '../../world/quais.js';
+import { GUINGUETTES, SPOTS } from '../../world/berges.js';
 import { daylight } from '../../systems/daynight.js';
 import { PROPS, STREET_PROPS } from '../../world/props.js';
 import { LEGACY_LIGHT, SUN_DIR, camera, ctex, hemi, scene, sun } from './engine.js';
@@ -36,7 +37,30 @@ const tint = (k, day, dusk) =>
 // halos des réverbères, phares des voitures et éclairs (explosions, tirs) : des taches lumineuses au sol, toutes
 // dans un seul maillage instancié. On ne garde que les réverbères proches de la caméra (avant : 2 000 halos
 // dessinés à chaque image, la nuit divisait les i/s).
-const lamps = [...PROPS, ...STREET_PROPS].filter((p) => p.type === 'lamp');
+// h : altitude du sol éclairé, r : diamètre de la tache
+const lamps = [
+  ...[...PROPS, ...STREET_PROPS]
+    .filter((p) => p.type === 'lamp')
+    .map((p) => ({ x: p.x, y: p.y, h: 0, r: 130 })),
+  ...SPOTS.filter((s) => s.type === 'lanterne').map((s) => ({
+    x: s.x,
+    y: fromWall(s.bank, 34),
+    h: LOW_Y,
+    r: 120,
+  })),
+  // sous les guirlandes des guinguettes et des péniches
+  ...GUINGUETTES.flatMap((g) =>
+    g.barge
+      ? [40, 110].map((d) => ({ x: g.barge.x0 + d, y: g.dy, h: LOW_Y, r: 110 }))
+      : [-90, -30, 30, 90].map((d) => ({ x: g.x + d, y: fromWall(g.bank, 34), h: LOW_Y, r: 130 })),
+  ),
+  ...BARGES.filter((b) => b.kind !== 'bar').map((b) => ({
+    x: b.x1 - 80,
+    y: (b.y0 + b.y1) / 2,
+    h: LOW_Y,
+    r: 80,
+  })),
+];
 const glowMat = new T.MeshBasicMaterial({
   map: ctex(64, 64, (g) => {
     const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -123,7 +147,7 @@ function updateDayNight() {
       nearZ = cz;
       near = lamps.filter((p) => Math.abs(p.x - cx) < NEAR && Math.abs(p.y - cz) < NEAR);
     }
-    for (const p of near) put(p.x, p.y, 130, 130, 0, LAMP_COL, night);
+    for (const p of near) put(p.x, p.y, p.r, p.r, 0, LAMP_COL, night, p.h);
     let b = 0;
     for (const c of S.cars) {
       if (b >= MAX_BEAMS) break;

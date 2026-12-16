@@ -910,6 +910,12 @@ function pedParts(p) {
     ])
       add('box', ac, x, 2, z, 1.2, 4, 1.2);
   }
+  if (p.rod) {
+    // canne à pêche, sa ligne dans l'eau
+    add('cyl', '#7a4a1f', 17, 22, 5, 0.5, 30, 0.5, 0, -1.05);
+    add('box', '#dfe4e8', 30, -1, 5, 0.25, 62, 0.25);
+    add('sphere', '#e74c3c', 30, -19, 5, 1.1, 1.1, 1.1);
+  }
   if (p.baguette) add('cyl', '#d39b4a', 4, 11, 6.6, 1.1, 18, 1.1, 0, PI / 2);
   if (p.sign) add('cyl', '#6b4a2a', 1, 27, 0, 0.6, 16, 0.6);
   return parts;
@@ -1671,7 +1677,7 @@ function sync3D() {
   entranceHalos.far.begin();
   for (const e of ENTRANCES)
     (e.door === nd ? entranceHalos.near : entranceHalos.far).push(
-      _ring.makeScale(pu, 1, pu).setPosition(e.x, 0.8, e.y),
+      _ring.makeScale(pu, 1, pu).setPosition(e.x, (e.h || 0) + 0.8, e.y),
       WHITE,
     );
   // chez soi : meubles, porte palière, ascenseur ; au parking : ascenseur et porte piétonne
