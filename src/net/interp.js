@@ -52,7 +52,13 @@ class Track {
       if (t >= n.t) return { ...n };
       if (Math.hypot(n.x - p.x, n.y - p.y) > TELEPORT || n.car !== p.car) return { ...n };
       const k = (t - p.t) / (n.t - p.t);
-      return { ...p, x: lerp(p.x, n.x, k), y: lerp(p.y, n.y, k), a: lerpAngle(p.a, n.a, k) };
+      return {
+        ...p,
+        x: lerp(p.x, n.x, k),
+        y: lerp(p.y, n.y, k),
+        a: lerpAngle(p.a, n.a, k),
+        z: lerp(p.z || 0, n.z || 0, k),
+      };
     }
     return { ...b[b.length - 1] };
   }

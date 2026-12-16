@@ -136,7 +136,12 @@ function groundY(x, y, low) {
  * et sur les tabliers des ponts (qui passent au-dessus).
  */
 function stripSolids() {
-  const out = [];
+  const out = [],
+    // entre les deux ponts du périph, on peut enjamber le parapet (13) et tomber sur le quai bas ; au-delà,
+    // en banlieue, les quais bas n'ont aucune sortie
+    ring = BRIDGES.filter((br) => br.kind === 'periph').map((br) => br.x),
+    [west, east] = [Math.min(...ring), Math.max(...ring)],
+    top = (a, b) => (a > west && b < east ? { top: PARAPET } : null);
   for (const s of STRIPS) {
     const cuts = [
       ...BRIDGES.map((br) => [br.x - br.half, br.x + br.half]),
@@ -146,7 +151,8 @@ function stripSolids() {
     ].sort((a, b) => a[0] - b[0]);
     let from = 0;
     for (const [a, b] of [...cuts, [WORLD, WORLD]]) {
-      if (a > from) out.push({ x0: from, y0: s.y0, x1: a, y1: s.y1, high: true, drop: true });
+      if (a > from)
+        out.push({ x0: from, y0: s.y0, x1: a, y1: s.y1, high: true, drop: true, ...top(from, a) });
       from = Math.max(from, b);
     }
   }
@@ -154,7 +160,8 @@ function stripSolids() {
   return out;
 }
 
-const RAIL_H = 12;
+const RAIL_H = 12,
+  PARAPET = 13; // parapet des quais hauts
 /**
  * Parapets des rampes et des escaliers, qui n'arrêtent que ceux d'en bas (`under`). Ils descendent avec la
  * pente, en quelques morceaux (top : altitude du dessus). Un dernier ferme la rampe derrière son sommet.

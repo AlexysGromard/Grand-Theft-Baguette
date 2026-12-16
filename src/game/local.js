@@ -36,10 +36,11 @@ function readInput() {
   c.run = !!(K.ShiftLeft || K.ShiftRight);
   c.steering = settings.steering;
   c.yaw = viewYaw();
-  c.look = c.aiming = c.turn = false;
+  c.look = c.aiming = c.turn = c.jump = false;
   c.mx = c.my = 0;
   // moveYaw garde un repère d'une image à l'autre : on ne l'appelle que lorsque le joueur marche
   if (!S.running || S.over || player.car) return;
+  c.jump = !!K.Space;
   const tps = isThirdPerson();
   c.aiming = tps && (view.aiming || mouse.down);
   c.turn = tps && !c.aiming;
@@ -101,7 +102,7 @@ function predict(dt) {
     // les voitures des autres joueurs ne sont pas dans S.cars (dessinées à part) : obstacles en plus
     const others = remoteCars();
     if (!player.car) {
-      walk(player, dt);
+      walk(player, dt, others);
       pushOutOfCars(player, S.cars);
       pushOutOfCars(player, others);
     } else {

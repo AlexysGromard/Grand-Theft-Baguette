@@ -2,6 +2,7 @@
 import { emit } from '../core/events.js';
 import { S, player, pp } from '../core/state.js';
 import { MODELS, makeCar } from '../entities/vehicles.js';
+import { ground } from '../entities/jump.js';
 import { WEAP, WLABEL } from '../entities/player.js';
 import { toast } from '../game/objectives.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
@@ -72,6 +73,7 @@ function snapshotOf(p) {
     moving: p.moving,
     dead: p.dead,
     low: p.low,
+    z: p.z,
     act: Number.isInteger(p.act) ? p.act : 0,
     hit: Number.isInteger(p.hit) ? p.hit : 0,
   };
@@ -253,6 +255,11 @@ async function connect(token) {
     } else if (c) return;
     player.x = m.x;
     player.y = m.y;
+    if (c) return;
+    // refusé en plein saut : on retombe de là où le serveur nous a vu
+    ground(player);
+    if (Number.isFinite(m.z)) player.z = m.z;
+    if (typeof m.low === 'boolean') player.low = m.low;
   });
   r.onMessage('car', (m) => {
     if (!m || !Number.isInteger(m.id) || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
@@ -484,6 +491,7 @@ function leaveCar(x, y) {
   c.skid = null;
   releaseCar(c);
   player.car = null;
+  ground(player);
   player.low = !!c.low; // sous un pont, on descend en bas (voir exitCar)
   if (x !== undefined) {
     player.x = x;
@@ -513,6 +521,7 @@ function driveCar(id, at) {
   c.player = player;
   c.driver = true;
   player.car = c;
+  ground(player);
   player.x = c.x;
   player.y = c.y;
   emit('vehicleChange', player);
@@ -614,6 +623,7 @@ function sendState(now) {
     aim: !car && cmd.look ? Math.hypot(cmd.lookX - P.x, cmd.lookY - P.y) : 0,
     dead: S.over?.type === 'dead',
     low: !!P.low,
+    z: car ? 0 : player.z,
   });
   firing = false;
 }
@@ -650,6 +660,8 @@ function updRemotes(now, dt) {
       c.low = s.low;
     } else r.car = null;
     if (s.moving && !s.car) r.walk += dt;
+    // en l'air : sa hauteur change d'une image à l'autre (debout sur une voiture, non)
+    r.air = !!r.view && !s.car && Math.abs((s.z || 0) - (r.view.z || 0)) > 0.2 * dt;
     // coup encaissé depuis l'état précédent : sursaut (ses tirs et ses coups se rejouent au rendu, depuis act)
     if (r.view && s.hit !== r.view.hit) r.hitT = 14;
     r.hitT = Math.max(0, (r.hitT || 0) - dt);

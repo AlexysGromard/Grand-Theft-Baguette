@@ -24,6 +24,9 @@ const FOOTPRINT = {
   metro: [17, 8],
 };
 
+// hauteur de ces obstacles (voir props3d.js)
+const HEIGHT = { lamp: 80, morris: 50, wallace: 34, kiosque: 42, metro: 9 };
+
 /** Mobilier cassable : élan (masse en tonnes x vitesse) qu'il faut pour le renverser. Absent = indestructible. */
 const TOUGH = { poubelle: 0.3, banc: 0.6, lamp: 5, wallace: 10, morris: 14, kiosque: 24 };
 const canBreak = (type, mass, speed) => type in TOUGH && speed > 0.8 && mass * speed >= TOUGH[type];
@@ -191,7 +194,8 @@ function generateProps() {
     const along = p.side === 'N' || p.side === 'S';
     const hx = along ? fp[0] : fp[1],
       hy = along ? fp[1] : fp[0];
-    p.solid = { x0: p.x - hx, y0: p.y - hy, x1: p.x + hx, y1: p.y + hy, prop: true };
+    p.solid = { x0: p.x - hx, y0: p.y - hy, x1: p.x + hx, y1: p.y + hy, prop: true, top: HEIGHT[p.type] };
+    if (p.type === 'metro') p.solid.basin = true; // la trémie de l'escalier : on n'y saute pas
     p.block.solids.push(p.solid);
   }
   return props;

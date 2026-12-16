@@ -15,6 +15,7 @@ import { FIGHT, alarm } from '../systems/danger.js';
 import { hushed, portalOf } from '../systems/cathedral.js';
 import { homeDoorOf } from '../systems/homes.js';
 import { homeSpotAt } from '../world/homes.js';
+import { endStep, fallDamage, fallOf, ground, startStep } from './jump.js';
 import { GUINGUETTES } from '../world/berges.js';
 import { SHOPS } from '../world/places.js';
 import { STATIONS } from '../world/props.js';
@@ -295,8 +296,13 @@ function tryFire(pl) {
     else pl.calm = 0;
   }
 }
-/** Déplacement à pied selon les commandes. En ligne, il est calculé par le navigateur du joueur. */
-function walk(pl, dt) {
+/**
+ * Déplacement à pied et saut, selon les commandes. En ligne, ils sont calculés par le navigateur du joueur ;
+ * others : les voitures des autres joueurs, qui n'y sont pas dans S.cars.
+ */
+function walk(pl, dt, others = []) {
+  const cars = others.length ? S.cars.concat(others) : S.cars,
+    from = startStep(pl, dt);
   const cmd = pl.cmd,
     { aiming } = cmd;
   let { mx, my } = cmd;
@@ -329,6 +335,7 @@ function walk(pl, dt) {
   pl.kx *= f;
   pl.ky *= f;
   collideCircle(pl, 0, 0, 8);
+  endStep(pl, dt, from, cars);
   // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus)
   if (cmd.look) pl.a = Math.atan2(cmd.lookY - pl.y, cmd.lookX - pl.x);
 }
@@ -345,6 +352,13 @@ function updatePlayer(pl, dt) {
     }
   } else {
     if (!pl.remote) walk(pl, dt);
+    const h = fallOf(pl, S.cars),
+      hurt = fallDamage(h);
+    if (hurt > 0) {
+      hurtPlayer(pl, hurt);
+      sfxNear(pl.x, pl.y, 300, 'thump');
+      popText(pl.x, pl.y - 16, 'AÏE !', '#ff6b6b');
+    }
     if (cmd.fire) tryFire(pl);
   }
   let near = false;
@@ -411,6 +425,7 @@ function enterCar(pl, c) {
   c.angry = 0;
   c.parked = false;
   pl.car = c;
+  ground(pl);
   emit('vehicleChange', pl);
   toast(`🚗 ${c.m.name} - « ${c.m.nick} »`, pl);
   if (c.stolen) obj('vol', pl);
@@ -423,6 +438,7 @@ function exitCar(pl) {
     ly = -Math.cos(c.a);
   pl.x = c.x + lx * (c.m.w / 2 + 11);
   pl.y = c.y + ly * (c.m.w / 2 + 11);
+  ground(pl);
   // on descend au niveau de la voiture : sous un pont, pas sur le pont (le joueur gardait son niveau d'avant)
   pl.low = !!c.low;
   collideCircle(pl, 0, 0, 8);

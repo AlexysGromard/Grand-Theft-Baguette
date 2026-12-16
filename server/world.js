@@ -2,6 +2,7 @@
 // Chaque navigateur calcule les déplacements de son joueur ; le serveur les vérifie et décide de tout le reste.
 import { on } from '../src/core/events.js';
 import { S, makePlayer, posOf } from '../src/core/state.js';
+import { canReach, feetOf } from '../src/entities/jump.js';
 import { nearDoor, vehicleAction } from '../src/entities/player.js';
 import { advance, callOffPursuit, respawn, respawnWorld } from '../src/game/update.js';
 import { collectFx, fxFor, soundFx } from '../src/net/fx.js';
@@ -196,13 +197,22 @@ function moveFromClient(pl, v) {
   }
   const d = Math.hypot(v.x - pl.x, v.y - pl.y);
   // l'eau est permise : sur un bateau, on est au-dessus de la Seine (au pire, un tricheur marche sur l'eau)
-  if (d > pl.budget || insideSolid(v.x, v.y, true, v.low)) return { x: pl.x, y: pl.y };
+  if (d > pl.budget || insideSolid(v.x, v.y, true, v.low, v.z > 0 ? feetOf(v) : undefined))
+    return { x: pl.x, y: pl.y, z: pl.z, low: !!pl.low };
+  if (!canReach(pl, v, frames)) {
+    // trop haut ou trop longtemps en l'air : il revient à son dernier appui
+    const { x, y, z, low } = pl.foot;
+    pl.foot.t = 0;
+    Object.assign(pl, { x, y, z, low });
+    return { x, y, z, low: !!low };
+  }
   pl.budget -= d;
   pl.x = v.x;
   pl.y = v.y;
   pl.a = v.a;
   pl.moving = v.moving;
   pl.low = v.low;
+  pl.z = v.z || 0;
   recordTrail(pl, S.time, v.x, v.y);
   return null;
 }

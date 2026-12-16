@@ -39,11 +39,13 @@ function freeDistance(from, dir, max) {
   return best < max + COLLISION_MARGIN ? Math.max(3, best - COLLISION_MARGIN) : max;
 }
 
-/** Hauteur du sol sous le joueur (ou sa voiture) : quais bas, pont d'un bateau. */
+/** Altitude du sol sous le joueur (ou sa voiture) : quais bas, pont d'un bateau. */
 function groundOf(P) {
   if (P.boat) return deckY(P.boat);
   return groundY(P.x, P.y, P.low);
 }
+/** Altitude de ses pieds : celle du sol, plus le saut. */
+const feetY = (P) => groundOf(P) + (P === player ? player.z : 0);
 
 function thirdPerson(v) {
   const c = player.car,
@@ -77,7 +79,7 @@ function thirdPerson(v) {
     cur.side += (p.side - cur.side) * k;
     const P = pp();
     const gy = groundOf(P);
-    PIVOT.set(P.x, cur.height + gy, P.y);
+    PIVOT.set(P.x, cur.height + feetY(P), P.y);
     // l'épaule ne doit pas être dans un mur (personnage collé à une façade)
     const side = Math.min(cur.side, freeDistance(PIVOT, RIGHT, cur.side));
     SHOULDER.copy(PIVOT).addScaledVector(RIGHT, side);

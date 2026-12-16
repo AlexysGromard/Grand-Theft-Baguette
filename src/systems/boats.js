@@ -45,6 +45,7 @@ const inParis = (x) => x > ORIGIN && x < WORLD - ORIGIN;
 /** Pose le joueur sur la promenade d'un quai bas. */
 function landOn(pl, strip) {
   pl.boat = null;
+  pl.z = pl.vz = 0;
   pl.low = true;
   pl.x = Math.max(ORIGIN + 10, Math.min(WORLD - ORIGIN - 10, pl.x));
   pl.y = fromWall(strip.bank, PATH.mid);
@@ -75,6 +76,7 @@ function jumpBoat(pl = player) {
   }
   const b = boatToBoard(pl);
   if (!b) return null;
+  pl.z = pl.vz = 0;
   pl.boat = b;
   pl.low = false;
   pl.x = Math.max(b.x - b.len / 2 + 16, Math.min(b.x + b.len / 2 - 16, pl.x));

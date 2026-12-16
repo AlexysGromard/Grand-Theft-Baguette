@@ -14,6 +14,7 @@ import { debris, fireball, popText, sparks } from '../systems/effects.js';
 import { PROPS, TOUGH, breakProp, canBreak, propRadius } from '../world/props.js';
 import { closestOnSeg, collideCircle, nearestBlock } from '../world/city.js';
 import { KMH } from '../world/layout.js';
+import { overCar } from './jump.js';
 import { covered } from '../world/quais.js';
 import { BLAST, alarm } from '../systems/danger.js';
 import { LANES, dipAt, ringNearest, ringPoint } from '../world/periph.js';
@@ -1164,7 +1165,7 @@ function pushOut(pl, hit) {
 function pushOutOfCars(pl, cars) {
   if (pl.car) return;
   for (const c of cars) {
-    const hit = carContact(pl, c);
+    const hit = !overCar(pl, c) && carContact(pl, c);
     if (hit) pushOut(pl, hit);
   }
 }
@@ -1174,7 +1175,7 @@ function carPeds() {
     // les joueurs à pied : renversés par une voiture rapide, sinon poussés sur le côté (une épave aussi)
     for (const pl of S.players) {
       if (pl.car || pl.over) continue;
-      const hit = carContact(pl, c);
+      const hit = !overCar(pl, c) && carContact(pl, c);
       if (!hit) continue;
       if (!c.wreck && sp > 2.2 && !c.ai && pl.hitCd <= 0) {
         hurtPlayer(pl, sp * 5, false, c.player || null);
