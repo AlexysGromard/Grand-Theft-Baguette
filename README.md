@@ -68,6 +68,17 @@ npm run build     # build de production dans dist/ ; npm run preview pour le ser
 | Armes     | `Tab` maintenu : roue des armes · `1`–`4` ou molette : changer d'arme                                                                                |
 | Partout   | `F` monter / descendre de voiture · `E` entrer dans une boutique · `G` carte et GPS · `P` / `Échap` pause et réglages · `M` son                      |
 
+**Manette** (Xbox, PlayStation ou compatible) : la brancher et appuyer sur un bouton suffit. Les textes à l'écran passent aux boutons de la manette, et reviennent au clavier dès qu'on y touche.
+
+| Mode      | Boutons (noms Xbox)                                                                                                                                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| À pied    | sticks : bouger et caméra · `A` maintenu courir · `X` sauter · `LT` viser · `RT` frapper / tirer · `RB` et croix ◀ ▶ changer d'arme · `L3` mode de pétanque · croix ▼ acheter une bière                                                     |
+| Au volant | `RT` accélérer · `LT` freiner / reculer · `RB` frein à main · `L3` klaxon · `R3` maintenu regarder derrière · croix ◀ ▶ clignotants, ▼ phares (maintenu : pleins phares) · `X` warnings                                                     |
+| Partout   | `Y` monter / descendre · `B` entrer dans une boutique · `LB` maintenu : roue des armes ou de la radio · `Select` vue (maintenu : carte) · croix ▲ téléphone (pendant un appel : décrocher, maintenue refuser ou raccrocher) · `Start` pause |
+| Menus     | croix ou stick gauche : choisir · `A` valider · `B` fermer · `LB` `RB` onglets · stick droit défiler · sur la carte, sticks : curseur et plan, `LT` `RT` zoom, `X` couper le GPS                                                            |
+
+Sensibilité, zone morte des sticks, axe vertical, vibrations et aide à la visée se règlent dans le menu pause. Écrire du texte (pseudo, messages) demande un clavier. Il faut que le navigateur reconnaisse la manette (disposition « standard » de l'API Gamepad), et certains n'activent le son qu'après un clic ou une touche.
+
 **Caméra** : en vue épaule ou poursuite, le premier clic capture la souris pour orienter la caméra (`Échap` la libère et met en pause). La caméra évite les murs, se rapproche par-dessus l'épaule en visée et se recentre toute seule derrière la voiture. Au clavier, sans toucher la souris, elle repasse aussi progressivement dans le dos du personnage quand il marche (désactivable dans le menu pause). En vue du dessus, on vise en pointant le sol à la souris. Sensibilité, inversion de l'axe vertical et vues par défaut se règlent dans le menu pause.
 
 **Carte et GPS** : la minimap suit le joueur (elle tourne avec la caméra poursuite et dézoome avec la vitesse) et montre en bleu la zone vue par les flics quand tu es recherché. `G` ouvre le plan de Paname : un clic pose un repère, le GPS trace l'itinéraire par les rues (minimap, carte et au sol) et annonce les virages en voiture. Les livraisons du grec utilisent le GPS automatiquement.
@@ -81,6 +92,7 @@ index.html              page + menus (écran titre, boutique)
 src/
   main.js               point d'entrée : peuple le monde, boucle de jeu
   input.js              clavier, souris, bouton « C'est parti »
+  gamepad.js            manette : lue à chaque image, traduite en commandes et en actions
   style.css
   core/                 état global (S, joueurs, cam...), réglages, événements et sons demandés par la simulation, utilitaires
   world/                plan de la ville, collisions, boutiques / radars, mobilier urbain (props.js)
@@ -101,7 +113,7 @@ tests/                  tests unitaires (ville, physique, navigation, GPS, multi
 
 La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu = `z` de three.js.
 
-**Simulation sans navigateur** : `entities/`, `systems/` et `game/update.js` ne touchent ni au DOM, ni à three.js, ni à l'audio. Ils lisent les commandes de chaque joueur (`player.cmd`, remplies par `game/local.js` à partir du clavier, de la souris et de la caméra) et émettent des événements (`core/events.js`) que le navigateur transforme en sons, secousses ou ouverture de boutique. La ville avance par pas fixes de 1/120 s, gère plusieurs joueurs (`S.players`) et son hasard peut être seedé : un test la fait tourner dans Node, comme le fera le serveur.
+**Simulation sans navigateur** : `entities/`, `systems/` et `game/update.js` ne touchent ni au DOM, ni à three.js, ni à l'audio. Ils lisent les commandes de chaque joueur (`player.cmd`, remplies par `game/local.js` à partir du clavier, de la souris, de la manette et de la caméra) et émettent des événements (`core/events.js`) que le navigateur transforme en sons, secousses ou ouverture de boutique. La ville avance par pas fixes de 1/120 s, gère plusieurs joueurs (`S.players`) et son hasard peut être seedé : un test la fait tourner dans Node, comme le fera le serveur.
 
 **Échelle** : 1 m ≈ 14 unités (un personnage mesure 24 unités ≈ 1,75 m). Les dimensions de la ville sont dans `src/world/layout.js` : rue de 160 unités (~11,5 m, deux voies + stationnement), trottoirs de 40 (~3 m), voies de circulation à ±26 du milieu de la rue, voitures garées à ±62. Les voitures font ~3,6 m (Clio), les immeubles haussmanniens ~16 m de façade.
 

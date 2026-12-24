@@ -1,7 +1,8 @@
 // Écran titre (continuer / nouvelle partie), menu pause avec réglages, bandeau d'erreur.
-import { applyVolume, initAudio, pauseAudio } from '../audio/audio.js';
+import { AC, applyVolume, initAudio, pauseAudio } from '../audio/audio.js';
 import { applyRadioVolume } from '../audio/radio.js';
 import { moveKeys, onSettingsChange, setSetting, settings } from '../core/settings.js';
+import { fillButtons, pad } from '../core/pad.js';
 import { S, cam, player, releaseInput } from '../core/state.js';
 import { fmt } from '../core/utils.js';
 import { toast } from '../game/objectives.js';
@@ -21,7 +22,35 @@ const $ = (id) => document.getElementById(id);
 const kbd = (k) => `<kbd>${k}</kbd>`;
 
 /* ---------- contrôles (dépendent de la disposition du clavier) ---------- */
+const PAD_ROWS = [
+  [
+    'À pied',
+    '{stick G} bouger · {stick D} caméra · {a} maintenu courir · {x} sauter · {lt} viser · {rt} frapper / tirer · {rb} arme suivante · {left} {right} armes · {l3} mode de pétanque · {down} acheter une bière',
+  ],
+  [
+    'Au volant',
+    '{rt} accélérer · {lt} freiner / reculer · {stick G} tourner · {rb} frein à main · {l3} klaxon · {r3} maintenu regarder derrière · {left} {right} clignotants · {x} warnings · {down} phares (maintenu : pleins phares) · {rb} + {rt} burn · {a} wheeling (moto)',
+  ],
+  [
+    'Partout',
+    '{y} monter / descendre de voiture · {b} entrer dans une boutique · {lb} maintenu : roue des armes, ou de la radio au volant · {select} changer de vue (maintenu : carte et GPS) · {up} téléphone (appel : décrocher, maintenu raccrocher) · {start} pause',
+  ],
+  [
+    'Menus',
+    '{a} valider (sur un montant : le changer à la croix) · {b} fermer · {lb} {rb} onglets · {left} {right} changer un réglage · {stick D} défiler',
+  ],
+];
+const divs = (rows) => rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');
 function controlsHTML() {
+  if (pad.on)
+    return divs(
+      PAD_ROWS.map(([t, d]) => [
+        t,
+        d.replace(/\{([^}]+)\}/g, (all, b) =>
+          kbd(b.startsWith('stick') ? b.replace('s', 'S') : fillButtons(all)),
+        ),
+      ]),
+    );
   const m = moveKeys();
   const rows = [
     [
@@ -37,7 +66,8 @@ function controlsHTML() {
       `${kbd('V')} changer de vue · ${kbd('F')} monter / descendre de voiture · ${kbd('E')} entrer dans une boutique · ${kbd('Tab')} maintenu : roue des armes · ${kbd('1')}–${kbd('5')} ou molette armes · ${kbd('G')} carte et GPS · ${kbd('↑')} téléphone (flèches et Entrée) · ${kbd('P')} pause · ${kbd('M')} son`,
     ],
   ];
-  return rows.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join('');
+  rows.push(['Manette', "Branche-la et appuie sur un bouton : ses commandes s'affichent ici."]);
+  return divs(rows);
 }
 function renderControls() {
   $('ctrl-pause').innerHTML = controlsHTML();
@@ -45,6 +75,26 @@ function renderControls() {
 onSettingsChange((key) => {
   if (key === 'layout') renderControls();
 });
+on('padChange', renderControls);
+
+/**
+ * Confirmation d'un choix sans retour. À la manette, une boîte de dialogue du navigateur serait hors d'atteinte :
+ * le bouton pose la question et demande un second appui.
+ */
+function sure(btn, question) {
+  if (!pad.on) return confirm(question);
+  const now = performance.now();
+  if (btn.dataset.sure) return now - btn.dataset.sure > 500; // un appui double n'est pas une réponse
+  const text = btn.textContent;
+  btn.dataset.sure = now;
+  btn.textContent = `${question} Appuie encore pour confirmer.`;
+  btn.scrollIntoView({ block: 'nearest' });
+  setTimeout(() => {
+    delete btn.dataset.sure;
+    btn.textContent = text;
+  }, 6000);
+  return false;
+}
 
 /* ---------- écran titre ---------- */
 function initTitle(save) {
@@ -56,6 +106,7 @@ function initTitle(save) {
     $('saveinfo').classList.remove('hidden');
   }
   $('newgame').onclick = () => {
+    if (pad.on && !sure($('newgame'), 'Ta partie sauvegardée sera effacée.')) return;
     resetGame();
     $('play').textContent = "C'est parti, mon kiki ▶";
     $('saveinfo').classList.add('hidden');
@@ -155,7 +206,8 @@ function initOnline() {
     const acc = savedAccount();
     if (
       acc &&
-      !confirm(
+      !sure(
+        $('mpnew'),
         `Ce navigateur oubliera le compte ${acc.name}. Tu ne le retrouveras qu'avec une passkey ou un code.`,
       )
     )
@@ -187,18 +239,36 @@ function initOnline() {
   };
 }
 
+/**
+ * Pour certains navigateurs, un bouton de manette n'est pas un geste du joueur : le son reste bloqué jusqu'à un
+ * clic ou une touche.
+ */
+function wakeAudio() {
+  const types = ['keydown', 'pointerdown'],
+    stop = () => types.forEach((t) => removeEventListener(t, wake));
+  const wake = () => {
+    if (!S.paused) pauseAudio(false);
+    stop();
+  };
+  setTimeout(() => {
+    if (AC?.state !== 'suspended' || S.paused) return;
+    types.forEach((t) => addEventListener(t, wake));
+    toast('🔈 Clique ou appuie sur une touche du clavier pour activer le son');
+  }, 600);
+}
 function startGame(welcome) {
   initAudio();
   $('start').classList.add('hidden');
   S.running = true;
-  if (isThirdPerson()) requestLock();
+  if (isThirdPerson() && !pad.on) requestLock();
+  if (pad.on) wakeAudio();
   cam.x = player.x;
   cam.y = player.y;
   toast(
     welcome ||
       ($('play').textContent.startsWith('Continuer')
         ? 'Bon retour à Paname !'
-        : `Bienvenue à Paname ! Vole une caisse avec F.`),
+        : 'Bienvenue à Paname ! Vole une caisse avec F.'),
   );
   S.zone = '';
 }
@@ -219,6 +289,11 @@ function syncForm() {
   $('set-fpscap').value = settings.fpsCap;
   $('set-shake').checked = settings.shake;
   $('set-gpsvoice').checked = settings.gpsVoice;
+  $('set-padsens').value = Math.round(settings.padSens * 100);
+  $('set-paddead').value = Math.round(settings.padDead * 100);
+  $('set-padinvert').checked = settings.padInvertY;
+  $('set-rumble').checked = settings.rumble;
+  $('set-aimassist').checked = settings.aimAssist;
 }
 
 function setPaused(v) {
@@ -234,7 +309,7 @@ function setPaused(v) {
 
 $('resume').onclick = () => {
   setPaused(false);
-  if (isThirdPerson()) requestLock();
+  if (isThirdPerson() && !pad.on) requestLock();
 };
 $('set-volume').oninput = (e) => {
   setSetting('volume', e.target.value / 100);
@@ -256,9 +331,19 @@ $('set-taxevery').onchange = (e) => setSetting('taxEvery', e.target.value);
 $('set-fpscap').onchange = (e) => setSetting('fpsCap', e.target.value);
 $('set-shake').onchange = (e) => setSetting('shake', e.target.checked);
 $('set-gpsvoice').onchange = (e) => setSetting('gpsVoice', e.target.checked);
+$('set-padsens').oninput = (e) => setSetting('padSens', e.target.value / 100);
+$('set-paddead').oninput = (e) => setSetting('padDead', e.target.value / 100);
+$('set-padinvert').onchange = (e) => setSetting('padInvertY', e.target.checked);
+$('set-rumble').onchange = (e) => setSetting('rumble', e.target.checked);
+$('set-aimassist').onchange = (e) => setSetting('aimAssist', e.target.checked);
 $('openguide').onclick = () => openGuide(null);
 $('restart').onclick = () => {
-  if (!confirm('Recommencer depuis le début ? Ta progression (argent, armes, objectifs) sera effacée.'))
+  if (
+    !sure(
+      $('restart'),
+      'Recommencer depuis le début ? Ta progression (argent, armes, objectifs) sera effacée.',
+    )
+  )
     return;
   disableSave(); // pour que la sauvegarde de sortie de page ne réécrive pas la partie
   resetGame();

@@ -1,6 +1,7 @@
 // Agence bancaire : compte courant, Livret A et Bourse de Paname. Surcouche 2D comme le casino :
 // le jeu est en pause (S.shop reste posé) mais les cours continuent de tomber pendant qu'on regarde.
 import { on } from '../core/events.js';
+import { keyName } from '../core/pad.js';
 import { S, mouse, player } from '../core/state.js';
 import { fmt } from '../core/utils.js';
 import { act } from '../game/act.js';
@@ -430,7 +431,7 @@ function renderOat() {
     const v = r2(bondPrice(b, S.rate) * b.qty),
       row = walletRow(
         `${b.qty} OAT à ${pctRate(b.rate)}`,
-        `remboursées dans ${Math.ceil(BOND.life - b.age)} min · ${b.paid}/${BOND.life / BOND.every} coupons touchés · clic : revendre`,
+        `remboursées dans ${Math.ceil(BOND.life - b.age)} min · ${b.paid}/${BOND.life / BOND.every} coupons touchés · ${keyName('clic', 'a')} : revendre`,
         v,
         r2(v - BOND.face * b.qty),
         () => sellBonds(b),
@@ -531,7 +532,7 @@ function renderCredit() {
     list.append(
       walletRow(
         `${euros(l.amount)} à ${pctRate(l.rate)}${l.late ? ' · fiché' : ''}`,
-        `reste ${l.left} échéance${l.left > 1 ? 's' : ''} de ${euros(l.pay)} · clic : rembourser par anticipation (${euros(earlyRepay(l))})`,
+        `reste ${l.left} échéance${l.left > 1 ? 's' : ''} de ${euros(l.pay)} · ${keyName('clic', 'a')} : rembourser par anticipation (${euros(earlyRepay(l))})`,
         -l.due,
         null,
         () => op({ op: 'repay', i: player.loans.indexOf(l), amount: l.amount, rate: l.rate }),

@@ -27,6 +27,9 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `systems/` : effets, ramassables, livraisons, boutiques (catalogue et achats ; l'interface est dans `ui/shop.js`), pigeons, bateaux
 - `game/` : boucle de mise à jour, vues et caméra, sauvegarde, objectifs
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
+- Entrées : `input.js` (clavier, souris) et `gamepad.js` (manette, lue à chaque image ; lecture et noms des boutons,
+  purs, dans `core/pad.js` ; menus dans `ui/padMenu.js`). Un texte qui cite une touche passe par `keyName`, par
+  `padText` s'il vient de la simulation, ou par l'attribut `data-pad` dans `index.html`
 - `render/three/` : scène 3D. `city3d.js` construit le décor statique puis le fusionne (`staticMerge.js`) ;
   `instancing.js` gère les pools d'objets dynamiques ; `entities3d.js` les place à chaque image
 - `net/` : multijoueur. En ligne, le serveur fait tourner la simulation pour tous ; chaque navigateur ne calcule

@@ -2,6 +2,7 @@
 // La roue ralentit le temps ; on vise un secteur à la souris puis on relâche la touche (ou on clique).
 import { STATIONS, currentStation, cycleStation, setStation } from '../audio/radio.js';
 import { H, W, ctx } from '../core/canvas.js';
+import { keyName, pad } from '../core/pad.js';
 import { S, mouse, player } from '../core/state.js';
 import { PI, TAU, clamp, hyp } from '../core/utils.js';
 import { WDEF, WEAP, WLABEL, cycleWeapon, selectWeapon } from '../entities/player.js';
@@ -42,7 +43,7 @@ function currentId() {
 
 function openWheel(kind) {
   if (wheel) return;
-  if (isLocked()) {
+  if (isLocked() || pad.on) {
     mouse.x = W / 2;
     mouse.y = H / 2;
   }
@@ -53,6 +54,13 @@ function openWheel(kind) {
     list.findIndex((it) => it.id === currentId()),
   );
   mouse.down = false; // pas de tir pendant la sélection
+}
+
+/** Vise un secteur dans la direction (x, y) : stick de la manette. */
+function pointWheel(x, y) {
+  const { cx, cy, R } = geometry();
+  mouse.x = cx + x * R;
+  mouse.y = cy + y * R;
 }
 
 function applyHover() {
@@ -172,7 +180,9 @@ function drawWheel() {
     otext(it.sub, cx, cy + r0 * 0.3, '600 12px system-ui', it.enabled ? '#cfd3dc' : '#ff8a80');
   }
   otext(
-    `Vise avec la souris · relâche ${KEYS[wheel.kind]} ou clique pour choisir`,
+    pad.on
+      ? `Vise avec le stick droit · relâche ${keyName('', 'lb')} pour choisir`
+      : `Vise avec la souris · relâche ${KEYS[wheel.kind]} ou clique pour choisir`,
     cx,
     cy + R + 26,
     '600 13px system-ui',
@@ -182,4 +192,4 @@ function drawWheel() {
   );
 }
 
-export { clickWheel, closeWheel, drawWheel, openWheel, releaseWheel, timeScale, wheelOpen };
+export { clickWheel, closeWheel, drawWheel, openWheel, pointWheel, releaseWheel, timeScale, wheelOpen };

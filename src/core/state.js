@@ -40,8 +40,8 @@ const S = {
 };
 /**
  * Commandes d'un joueur pour la prochaine étape de simulation, remplies par le navigateur (game/local.js)
- * ou reçues du réseau. fwd, strafe : touches de direction (-1, 0, 1) ; mx, my : direction de marche dans le
- * monde ; look : point (lookX, lookY) vers lequel se tourner ; turn : se tourner dans le sens de la marche ;
+ * ou reçues du réseau. fwd, strafe : accélérateur et direction, de -1 à 1 ; mx, my : direction de marche dans le
+ * monde (plus courte que 1 : au pas) ; look : point (lookX, lookY) vers lequel se tourner ; turn : se tourner dans le sens de la marche ;
  * yaw : cap de la caméra (sortie de voiture) ; steering : réglage de direction (voir STEERING).
  * La simulation leur fait confiance : venues du réseau, elles doivent d'abord être validées (nombres finis
  * et bornés, booléens), comme les états dans net/protocol.js.

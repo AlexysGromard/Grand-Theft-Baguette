@@ -27,6 +27,18 @@ import { togglePerfOverlay } from './render/quality.js';
 import { jumpBoat } from './systems/boats.js';
 import { isOnline, requestCar } from './net/client.js';
 
+/** Monter ou descendre de voiture. En ligne, c'est le serveur qui choisit la voiture et fait monter ou descendre. */
+function toggleCar() {
+  if (isOnline()) requestCar();
+  else vehicleAction(player);
+}
+/** À pied, saute sur le bateau à portée (ou en redescend). Renvoie true si c'est fait. */
+function boardBoat() {
+  const said = !player.car && S.running && !S.over && jumpBoat();
+  if (said) toast(said);
+  return !!said;
+}
+
 /* ================= ENTRÉES ================= */
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type === 'text') return; // saisie du pseudo
@@ -108,20 +120,10 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyE') interact(player);
   if (/^Digit[1-5]$/.test(e.code)) selectCategory(player, +e.code.slice(5));
-  // en ligne, c'est le serveur qui choisit la voiture et fait monter ou descendre
-  if (e.code === 'KeyF') {
-    if (isOnline()) requestCar();
-    else vehicleAction(player);
-  }
+  if (e.code === 'KeyF') toggleCar();
   if (e.code === 'KeyT' && S.running && player.weapon === 'petanque') act('boulMode');
   if (e.code === 'KeyB' && S.running && !S.over) act('beer');
-  if (e.code === 'Space' && !player.car && S.running && !S.over) {
-    const said = jumpBoat();
-    if (said) {
-      toast(said);
-      K.Space = false; // déjà servi : pas de saut en plus
-    }
-  }
+  if (e.code === 'Space' && boardBoat()) K.Space = false; // déjà servi : pas de saut en plus
   if (e.code === 'KeyG') {
     closePhone();
     openMap();
@@ -234,8 +236,8 @@ cv.addEventListener(
 if ('ontouchstart' in window && !matchMedia('(pointer:fine)').matches) {
   const t = document.createElement('div');
   t.id = 'touch';
-  t.textContent = 'Ce jeu se joue au clavier + souris 🖥️';
+  t.textContent = 'Ce jeu se joue au clavier + souris 🖥️ ou à la manette 🎮';
   document.body.appendChild(t);
 }
 
-export { syncPointer };
+export { boardBoat, syncPointer, toggleCar };

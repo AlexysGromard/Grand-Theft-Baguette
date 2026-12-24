@@ -2,6 +2,7 @@
 // chez nous, live : décroché), la sonnerie et l'écran d'appel. Le téléphone (phone.js) l'affiche par-dessus
 // toutes ses applis, et suit l'évènement phoneCall.
 import { emit, on } from '../core/events.js';
+import { label, pad } from '../core/pad.js';
 import { toast } from '../game/objectives.js';
 import { isOnline, remotes, sendCall } from '../net/client.js';
 import { ringTone, setSending, startVoice, stopVoice, voiceLevel, voiceSupported } from '../net/voice.js';
@@ -132,7 +133,7 @@ function renderCall(box, el) {
           : 'Appel entrant';
   const btns = el('div', 'ph-callbtns');
   const btn = (cls, icon, i) => {
-    const b = el('span', 'ph-callbtn ' + cls + (CALL.sel === i ? ' sel' : ''), icon);
+    const b = el('span', 'ph-callbtn ' + cls + (CALL.sel === i && !pad.on ? ' sel' : ''), icon);
     btns.append(b);
   };
   if (CALL.state === 'in' && !CALL.wait) {
@@ -140,6 +141,18 @@ function renderCall(box, el) {
     btn('no', '✕', 1);
   } else btn('no', '✕', CALL.sel);
   c.append(face, el('div', 'ph-callname', CALL.name), el('div', 'ph-callstate', status), btns);
+  if (pad.on) {
+    const up = label('up');
+    c.append(
+      el(
+        'p',
+        'ph-fine',
+        CALL.state === 'in' && !CALL.wait
+          ? `${up} : décrocher · maintenu : refuser`
+          : `${up} maintenu : raccrocher`,
+      ),
+    );
+  }
   box.append(c);
 }
 

@@ -1,6 +1,8 @@
 // Casino de l'avenue Foch (jeux de hasard et jeux d'adresse) et bonneteau de Pigalle : surcouche 2D.
 // Le jeu est en pause pendant qu'on joue : S.shop reste posé, comme dans une boutique.
 import { sfxBeep, sfxCoin } from '../audio/audio.js';
+import { on } from '../core/events.js';
+import { keyName, pad } from '../core/pad.js';
 import { S, mouse, player } from '../core/state.js';
 import { TAU, fmt, hyp, pick } from '../core/utils.js';
 import { act } from '../game/act.js';
@@ -490,6 +492,7 @@ const BN_LINES = [
   'Suis la rouge !',
 ];
 const swapAt = (at, [a, b]) => ([at[a], at[b]] = [at[b], at[a]]);
+const BN_PAD = ['x', 'a', 'b']; // boutons de la manette, rangés comme les cartes
 const bonneteau = {
   tab: '🃏 Bonneteau',
   side() {
@@ -508,6 +511,12 @@ const bonneteau = {
     );
   },
   ready: () => (BN.phase === 'choose' ? 'Montre une carte (clic ou 1, 2, 3).' : ''),
+  // pendant le mélange, les boutons ne font rien : on les presse souvent un peu trop tôt
+  pad: () =>
+    ['shuffle', 'choose'].includes(BN.phase) && {
+      since: BN.phase === 'choose' ? 0 : Infinity,
+      keys: { x: 'Digit1', a: 'Digit2', b: 'Digit3' },
+    },
   key(e) {
     if (!/^Digit[1-3]$/.test(e.code)) return false;
     bonneteau.choose(+e.code.slice(5) - 1);
@@ -540,7 +549,11 @@ const bonneteau = {
       BN.phase = 'choose';
       C.busy = true; // la mise est sur le carton tant qu'on n'a pas choisi
       BN.line = pick(BN_LINES);
-      say('Où est la dame ? Clique sur une carte (1, 2, 3).');
+      say(
+        pad.on
+          ? `Où est la dame ? ${BN_PAD.map((b) => keyName('', b)).join(', ')} : gauche, milieu, droite.`
+          : 'Où est la dame ? Clique sur une carte (1, 2, 3).',
+      );
     });
   },
   async choose(i) {
@@ -611,7 +624,7 @@ const bonneteau = {
     // numéros des places, fixes sous le carton (ce sont eux que l'on montre)
     g.fillStyle = '#e9e1c8';
     g.font = 'bold 16px system-ui';
-    for (let s = 0; s < 3; s++) g.fillText(String(s + 1), CARD_X[s], 240);
+    for (let s = 0; s < 3; s++) g.fillText(keyName(String(s + 1), BN_PAD[s]), CARD_X[s], 240);
     if (BN.line) {
       g.fillStyle = '#fff';
       g.font = 'italic 16px system-ui';
@@ -651,7 +664,7 @@ function bjShow(r) {
   Object.assign(BJ, { me: r.me, dl: r.dl, phase: r.phase, stake: num(r.stake) });
   if (BJ.phase === 'turn') {
     C.busy = true;
-    say('Tirer (T), Rester (R) ou Doubler (D) ?');
+    say(`Tirer (${keyName('T', 'x')}), Rester (${keyName('R', 'y')}) ou Doubler${pad.on ? '' : ' (D)'} ?`);
     return render();
   }
   C.busy = false;
@@ -678,10 +691,11 @@ const vingtEtUn = {
     if (BJ.phase === 'turn') {
       const row = el('div', 'chips');
       row.append(
-        el('button', 'chip', 'Tirer (T)', vingtEtUn.hit),
-        el('button', 'chip', 'Rester (R)', vingtEtUn.stand),
+        el('button', 'chip', `Tirer (${keyName('T', 'x')})`, vingtEtUn.hit),
+        el('button', 'chip', `Rester (${keyName('R', 'y')})`, vingtEtUn.stand),
       );
-      if (BJ.me.length === 2) row.append(el('button', 'chip', 'Doubler (D)', vingtEtUn.double));
+      if (BJ.me.length === 2)
+        row.append(el('button', 'chip', pad.on ? 'Doubler' : 'Doubler (D)', vingtEtUn.double));
       side.append(row);
     }
     side.append(
@@ -690,6 +704,7 @@ const vingtEtUn = {
     );
   },
   ready: () => (BJ.phase === 'turn' ? 'Finis ta main : Tirer ou Rester.' : ''),
+  pad: () => BJ.phase === 'turn' && { since: 0, keys: { x: 'KeyT', y: 'KeyR' } },
   async play(stake) {
     const r = await ask({ op: 'bjDeal', stake });
     if (r) bjShow(r);
@@ -721,7 +736,7 @@ const vingtEtUn = {
     BJ.me.forEach((r, i) => drawCard(20 + i * 60, 187, r, i + 2));
     if (!BJ.me.length) {
       g.textAlign = 'center';
-      g.fillText('Mise et Espace pour distribuer', W / 2, H / 2);
+      g.fillText(`Mise et ${keyName('Espace', 'a')} pour distribuer`, W / 2, H / 2);
     }
   },
 };
@@ -746,7 +761,11 @@ const coq = {
   side() {
     side.append(
       el('h3', '', "Le coq s'envole"),
-      el('p', '', "Le coq décolle, le gain monte. Encaisse (Espace ou clic) avant qu'il ne retombe !"),
+      el(
+        'p',
+        '',
+        `Le coq décolle, le gain monte. Encaisse (${keyName('Espace ou clic', 'a')}) avant qu'il ne retombe !`,
+      ),
     );
     if (CQ.phase === 'fly') side.append(el('button', 'chip on', 'Encaisser', coq.cashOut));
     side.append(el('p', 'fine', 'Un coq gaulois ne vole jamais très longtemps. Mais parfois si.'));
@@ -755,7 +774,7 @@ const coq = {
     if (!(await ask({ op: 'coqStart', stake }))) return;
     Object.assign(CQ, { phase: 'fly', t0: performance.now(), crash: Infinity, stake, m: 1, peekT: 0 });
     C.busy = true;
-    say('Il décolle ! Espace pour encaisser.');
+    say(`Il décolle ! ${keyName('Espace', 'a')} pour encaisser.`);
     render();
   },
   async cashOut() {
@@ -771,6 +790,7 @@ const coq = {
     CQ.peeking = false;
     if (r?.lost && CQ.phase === 'fly') coqEnd(r);
   },
+  pad: () => CQ.phase === 'fly' && { since: CQ.t0, keys: { a: 'Space' } },
   key(e) {
     if (e.code !== 'Space' || CQ.phase !== 'fly') return false;
     if (!e.repeat) coq.cashOut();
@@ -825,7 +845,11 @@ const carreau = {
   side() {
     side.append(
       el('h3', '', 'Le carreau'),
-      el('p', '', 'Arrête la jauge (Espace ou clic) pile au milieu : ta boule tombe près du cochonnet.'),
+      el(
+        'p',
+        '',
+        `Arrête la jauge (${keyName('Espace ou clic', 'a')}) pile au milieu : ta boule tombe près du cochonnet.`,
+      ),
     );
     const tb = el('table', 'pays');
     for (const [l, v] of [
@@ -851,7 +875,7 @@ const carreau = {
     if (!(await ask({ op: 'aimStart', stake }))) return;
     Object.assign(PT, { phase: 'aim', t0: performance.now(), stake });
     C.busy = true;
-    say('Vise... Espace pour tirer !');
+    say(`Vise... ${keyName('Espace', 'a')} pour tirer !`);
   },
   async shoot() {
     if (PT.phase !== 'aim') return;
@@ -874,6 +898,7 @@ const carreau = {
       if (m === 4) say(`CARREAU ! Le boulodrome t'applaudit. +${fmt(PT.stake * 4)} €`, 'win');
     });
   },
+  pad: () => PT.phase === 'aim' && { since: PT.t0, keys: { a: 'Space' } },
   key(e) {
     if (e.code !== 'Space' || PT.phase !== 'aim') return false;
     if (!e.repeat) carreau.shoot();
@@ -959,6 +984,7 @@ function wrap(text, x, y, maxW, lh) {
   }
   g.fillText(line, x, y);
 }
+const QZ_PAD = ['x', 'y', 'a', 'b']; // boutons de la manette, dans l'ordre des réponses
 const quiz = {
   tab: '🍄 Questions pour un Champignon',
   side() {
@@ -972,7 +998,7 @@ const quiz = {
       el(
         'p',
         'fine',
-        `Réponds avec 1, 2, 3, 4 ou un clic. Pas de téléphone. Mise maximale : ${TABLE_MAX.quiz} €.`,
+        `Réponds avec ${pad.on ? QZ_PAD.map((b) => keyName('', b)).join(', ') : '1, 2, 3, 4 ou un clic'}. Pas de téléphone. Mise maximale : ${TABLE_MAX.quiz} €.`,
       ),
     );
   },
@@ -985,6 +1011,11 @@ const quiz = {
     C.busy = true;
     say('Top, je suis...');
   },
+  pad: () =>
+    QZ.phase === 'ask' && {
+      since: QZ.t0,
+      keys: Object.fromEntries(QZ_PAD.map((b, i) => [b, `Digit${i + 1}`])),
+    },
   key(e) {
     if (!/^Digit[1-4]$/.test(e.code) || QZ.phase !== 'ask') return false;
     quizAnswer(+e.code.slice(5) - 1);
@@ -1026,7 +1057,7 @@ const quiz = {
       g.fillRect(bx, by, 250, 55);
       g.fillStyle = '#fff';
       g.font = 'bold 15px system-ui';
-      wrap(`${i + 1}. ${a}`, bx + 10, by + 24, 230, 18);
+      wrap(`${keyName(i + 1, QZ_PAD[i])}. ${a}`, bx + 10, by + 24, 230, 18);
     });
   },
 };
@@ -1234,4 +1265,21 @@ function casinoKey(e) {
   }
 }
 
-export { casinoKey, casinoOpen, closeCasino, openCasino };
+/**
+ * Bouton de la manette pendant un coup qui attend une réponse (cartes, question, coq, jauge) : renvoie true s'il a
+ * servi. Le reste du temps, la manette passe d'un bouton de l'écran à l'autre (ui/padMenu.js).
+ */
+function casinoPad(btn) {
+  const game = GAMES[C.game],
+    { since, keys } = game.pad?.() || {},
+    code = keys?.[btn];
+  if (!code) return false;
+  // un temps mort au début : A, appuyé deux fois pour jouer, ne doit pas aussi encaisser ou répondre
+  return performance.now() - since < 400 || game.key({ code });
+}
+// les textes du jeu en cours citent la touche ou le bouton
+on('padChange', () => {
+  if (C.open) render();
+});
+
+export { casinoKey, casinoOpen, casinoPad, closeCasino, openCasino };

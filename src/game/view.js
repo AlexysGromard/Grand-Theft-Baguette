@@ -1,6 +1,7 @@
 // Points de vue de la caméra (touche V) et regard à la souris.
 // La simulation reste en 2D (x, y) ; la caméra 3D est placée à partir de `yaw` (cap, même convention que
 // player.a : atan2(dy, dx)) et `pitch` (inclinaison vers le bas, en radians).
+import { pad } from '../core/pad.js';
 import { setSetting, settings } from '../core/settings.js';
 import { S, mouse, player } from '../core/state.js';
 import { PI, angDiff, clamp } from '../core/utils.js';
@@ -44,6 +45,7 @@ const view = {
   move: { yaw: 0, keys: '' }, // repère figé des déplacements (voir cameraFollow.js)
   aiming: false, // clic droit maintenu
   lookBack: false, // C maintenu en voiture
+  onTarget: false, // en visée, quelqu'un est sous le viseur
 };
 
 const listFor = (inCar) => (inCar ? VIEWS.car : VIEWS.foot);
@@ -71,19 +73,29 @@ function cycleView() {
   return next;
 }
 
+/** Tourne la caméra de (dyaw, dpitch), en radians. */
+function turnView(dyaw, dpitch) {
+  if (player.car) {
+    view.carYaw += dyaw;
+    view.carPitch = clamp(view.carPitch + dpitch, -0.3, 0.6);
+    view.idle = 0;
+  } else {
+    view.yaw += dyaw;
+    view.pitch = clamp(view.pitch + dpitch, PITCH_MIN, PITCH_MAX);
+    view.footIdle = 0;
+  }
+}
 /** Mouvement de souris (souris capturée) : oriente la caméra. */
 function mouseLook(dx, dy) {
   const k = 0.0008 + settings.mouseSens * 0.0044; // sensibilité 0..1 -> 0,0008..0,0052 rad/pixel
-  const sy = settings.invertY ? -1 : 1;
-  if (player.car) {
-    view.carYaw += dx * k;
-    view.carPitch = clamp(view.carPitch + dy * k * sy, -0.3, 0.6);
-    view.idle = 0;
-  } else {
-    view.yaw += dx * k;
-    view.pitch = clamp(view.pitch + dy * k * sy, PITCH_MIN, PITCH_MAX);
-    view.footIdle = 0;
-  }
+  turnView(dx * k, dy * k * (settings.invertY ? -1 : 1));
+}
+/** Stick droit de la manette (x, y de -1 à 1) : oriente la caméra, plus lentement en visée et sur une cible. */
+function padLook(x, y, dt) {
+  const aim = !player.car && view.aiming,
+    slow = (aim ? 0.5 : 1) * (settings.aimAssist && !player.car && isAiming() && view.onTarget ? 0.45 : 1),
+    k = (0.016 + settings.padSens * 0.056) * slow * dt; // 0..1 -> ~55 à ~250 degrés par seconde
+  turnView(x * k, y * k * 0.6 * (settings.padInvertY ? -1 : 1));
 }
 
 /** Cap de la caméra dans le monde (pour la minimap et les déplacements). */
@@ -103,8 +115,20 @@ const isAiming = () => view.aiming || mouse.down;
  * combinaison de touches ne change pas, pour que l'auto-suivi de la caméra ne fasse pas tourner en rond.
  */
 function moveYaw(fwd, strafe) {
-  const live = isAiming() || view.footIdle < MOUSE_ACTIVE || !settings.autoCam;
+  // au stick, la direction change sans cesse : elle suit toujours la caméra (voir padFollow)
+  const live =
+    isAiming() || view.footIdle < MOUSE_ACTIVE || !settings.autoCam || !!(pad.drive.x || pad.drive.y);
   return movementYaw(view.move, `${fwd},${strafe}`, view.yaw, live);
+}
+
+/**
+ * Part de l'auto-suivi au stick : entière vers l'avant, nulle de côté et en arrière, sinon la caméra tournerait
+ * avec le personnage et il courrait en rond. Au clavier, c'est le repère figé qui l'évite.
+ */
+function padFollow() {
+  const { x, y } = pad.drive,
+    l = Math.hypot(x, y);
+  return l ? Math.max(0, -y / l) : 1;
 }
 
 /** Appelée à chaque frame : auto-suivi à pied, recentrage en voiture. */
@@ -114,7 +138,7 @@ function updView(dt) {
     view.footIdle += dt;
     // au clavier : la caméra repasse progressivement dans le dos du personnage quand il marche
     if (settings.autoCam && isThirdPerson() && player.moving && !isAiming() && view.footIdle > FOLLOW_AFTER) {
-      view.yaw = followStep(view.yaw, player.a, dt);
+      view.yaw = followStep(view.yaw, player.a, dt * padFollow());
       const def = currentView().pitch ?? view.pitch;
       view.pitch += (def - view.pitch) * (1 - Math.pow(0.99, dt));
     }
@@ -155,6 +179,7 @@ export {
   mouseLook,
   moveYaw,
   onVehicleChange,
+  padLook,
   updView,
   view,
   viewYaw,

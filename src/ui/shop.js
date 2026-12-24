@@ -2,6 +2,7 @@
 import { sfxBeep } from '../audio/audio.js';
 import { JOKES, NEWS } from '../audio/radioScript.js';
 import { on } from '../core/events.js';
+import { padText } from '../core/pad.js';
 import { S, player, releaseInput } from '../core/state.js';
 import { fmt, pick, ri } from '../core/utils.js';
 import { WDEF } from '../entities/player.js';
@@ -250,7 +251,7 @@ function answer(r) {
     return;
   }
   if (r.ok) renderShop();
-  smsg.textContent = msg;
+  smsg.textContent = padText(msg);
 }
 /** Achat de l'article `i` du rayon affiché. */
 function buy(i) {
