@@ -1,5 +1,6 @@
 // HUD : argent, vie, gyrophares, objectifs, minimap, compteur, messages.
 import { DPR, H, W, ctx } from '../core/canvas.js';
+import { pad as gamepad, padText } from '../core/pad.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
 import { BOUL_LABEL, WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
@@ -176,7 +177,7 @@ function drawHUD() {
   const wl =
     WLABEL[player.weapon] +
     (WDEF[player.weapon].melee ? '' : '  ' + player.ammo[player.weapon]) +
-    (player.weapon === 'petanque' ? `  ·  ${BOUL_LABEL[player.boulMode]} (T)` : '');
+    (player.weapon === 'petanque' ? padText(`  ·  ${BOUL_LABEL[player.boulMode]} (T)`) : '');
   ctx.textAlign = 'right';
   otext(wl, W - pad, top + 104, `600 15px system-ui`, '#fff', '#000', 4);
   otext(
@@ -210,7 +211,7 @@ function drawHUD() {
     ctx.textBaseline = 'top';
     otext('OBJECTIFS', pad + 12, pad + 9, '15px ' + AF, '#ffd23f');
     todo.forEach((o, i) => {
-      otext('□ ' + o.t, pad + 12, pad + 31 + i * 22, '13px system-ui', '#e8e8e8');
+      otext('□ ' + padText(o.t), pad + 12, pad + 31 + i * 22, '13px system-ui', '#e8e8e8');
     });
   }
   // minimap
@@ -356,9 +357,11 @@ function drawHUD() {
     }
   }
   if (!hint) hint = boatHint();
-  if (hint) otext(hint, W / 2, player.car ? H - 112 : H - 24, '700 15px system-ui', '#fff', '#000', 4);
+  if (hint)
+    otext(padText(hint), W / 2, player.car ? H - 112 : H - 24, '700 15px system-ui', '#fff', '#000', 4);
   drawCrosshair();
-  if (isThirdPerson() && !isLocked() && !lockUnavailable() && !S.over && !S.shop && !S.mapOpen && !S.paused) {
+  const canLock = isThirdPerson() && !isLocked() && !lockUnavailable() && !gamepad.on;
+  if (canLock && !S.over && !S.shop && !S.mapOpen && !S.paused) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     otext('🖱️ Clique pour contrôler la caméra', W / 2, H * 0.62, '700 16px system-ui', '#fff', '#000', 4);
@@ -375,14 +378,15 @@ function drawHUD() {
   S.toasts.forEach((t, i) => {
     ctx.globalAlpha = Math.min(1, t.t / 30);
     ctx.font = '600 14px system-ui';
-    const w = Math.min(W - 40, ctx.measureText(t.s).width + 24),
+    const s = padText(t.s),
+      w = Math.min(W - 40, ctx.measureText(s).width + 24),
       y = pad + i * 32 + (sm ? 0 : 4);
     ctx.fillStyle = 'rgba(10,12,18,.78)';
     rrPath(W / 2 - w / 2, y, w, 26, 8);
     ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
-    ctx.fillText(t.s, W / 2, y + 5);
+    ctx.fillText(s, W / 2, y + 5);
   });
   ctx.globalAlpha = 1;
   if (S.big) {

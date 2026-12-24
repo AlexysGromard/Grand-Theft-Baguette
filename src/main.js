@@ -7,6 +7,7 @@ import { loadGame } from './game/save.js';
 import { advance, respawnWorld } from './game/update.js';
 import { initTitle, showError } from './ui/menu.js';
 import { render } from './render/render.js';
+import { updPad } from './gamepad.js';
 import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
 import { updMarket } from './game/finance.js';
@@ -41,6 +42,7 @@ function frame(now) {
   last = now;
   try {
     const t0 = performance.now();
+    updPad(now, dt);
     // En ligne, le monde ne s'arrête pas pour un joueur : menu, boutique et carte ne figent rien, et la roue
     // de sélection ne ralentit pas le temps. En solo, ils mettent le jeu en pause.
     if (isOnline()) {

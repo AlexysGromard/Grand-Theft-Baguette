@@ -370,6 +370,27 @@ button {
 .ghost:hover {
   border-color: #fff;
 }
+/* manette : élément choisi dans un menu, curseur de la souris caché */
+.pad-sel {
+  outline: 3px solid #ffd23f !important;
+  outline-offset: 2px;
+}
+body.pad .item .k {
+  display: none;
+}
+.pad-edit {
+  outline-color: #ef4135 !important;
+}
+.settings label:has(.pad-sel) {
+  background: #2d3140;
+}
+body.pad,
+body.pad * {
+  cursor: none !important;
+}
+body.pad #touch {
+  display: none;
+}
 #touch {
   position: fixed;
   left: 50%;
@@ -453,6 +474,10 @@ body:has(#start:not(.hidden)) #game {
 }
 .saveinfo:not(.hidden) + .solonote {
   display: none;
+}
+body.pad .solo .solonote,
+.solo .solonote.warn {
+  display: block;
 }
 .online {
   display: flex;

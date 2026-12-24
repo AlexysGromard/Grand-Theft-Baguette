@@ -2,6 +2,7 @@
 // jeu). Surcouche DOM qui ne met rien en pause, même en solo : on peut conduire en regardant Wazo. Les achats
 // et virements passent par les actions (act), que le serveur vérifie en ligne.
 import { on } from '../core/events.js';
+import { keyName, pad, padText } from '../core/pad.js';
 import { S, player, posOf, pp } from '../core/state.js';
 import { PI, TAU, angDiff, clamp, fmt, hyp } from '../core/utils.js';
 import { isLaw } from '../entities/peds.js';
@@ -403,7 +404,7 @@ function renderMessages(box) {
   box.append(el('div', 'ph-sub', 'Notifications'));
   for (const m of inbox) {
     const b = el('div', 'ph-bubble');
-    b.append(el('span', 'ph-time', m.at), el('span', '', m.s));
+    b.append(el('span', 'ph-time', m.at), el('span', '', padText(m.s)));
     box.append(b);
   }
 }
@@ -491,7 +492,7 @@ function renderPlayers(box) {
       right: side(1),
     });
   }
-  box.append(el('p', 'ph-fine', '◀ ▶ puis Entrée : 📞 appeler, 💬 écrire, 📍 y aller'));
+  box.append(el('p', 'ph-fine', `◀ ▶ puis ${keyName('Entrée', 'a')} : 📞 appeler, 💬 écrire, 📍 y aller`));
 }
 
 const ACCOUNTS = [
@@ -754,13 +755,16 @@ function renderAccount(box) {
     requestRecoveryCode();
   });
   const del = P.rows.length;
-  row(P.confirm === del ? 'Supprimer ? Entrée pour confirmer' : '🗑️ Supprimer mon compte', () => {
-    if (P.confirm !== del) {
-      P.confirm = del;
-      return render();
-    }
-    deleteAccount();
-  });
+  row(
+    P.confirm === del ? `Supprimer ? ${keyName('Entrée', 'a')} pour confirmer` : '🗑️ Supprimer mon compte',
+    () => {
+      if (P.confirm !== del) {
+        P.confirm = del;
+        return render();
+      }
+      deleteAccount();
+    },
+  );
   if (ACC.code) {
     box.append(
       el('div', 'ph-code', ACC.code),
@@ -851,6 +855,7 @@ function openPhone() {
   P.open = true;
   P.msg = null;
   P.confirm = -1;
+  if (pad.on) P.row = 0; // A sert aussi à courir : pas de ligne « acheter » déjà choisie
   root.classList.remove('hidden');
   render();
 }
@@ -862,6 +867,8 @@ function closePhone() {
   root.classList.add('hidden');
 }
 const phoneOpen = () => P.open;
+/** Wazo ou un appel affiché : rien à y choisir, la croix et les boutons de la manette restent au jeu. */
+const phoneHandsFree = () => P.open && (P.app?.id === 'wazo' || inCall());
 /**
  * Échap ou Retour arrière : de l'appli à l'accueil, puis on range le téléphone. Quand la souris est capturée,
  * Échap arrive à la fois en touche et en perte de capture : un seul retour par appui.
@@ -922,7 +929,7 @@ function phoneKey(code) {
       P.row = Math.max(0, Math.min(P.rows.length - 1, P.row + d));
       P.confirm = -1;
       render();
-    } else screen.scrollTop += d * 60;
+    } else (screen.querySelector('.ph-chat') ?? screen).scrollTop += d * 60;
   } else if (code === 'ArrowLeft') row?.left?.();
   else if (code === 'ArrowRight') row?.right?.();
   else if (code === 'Enter') {
@@ -971,4 +978,4 @@ on('phoneCall', (kind) => {
     closePhone();
   } else if (P.open) render();
 });
-export { closePhone, openPhone, phoneBack, phoneKey, phoneOpen, updPhone };
+export { closePhone, openPhone, phoneBack, phoneHandsFree, phoneKey, phoneOpen, updPhone };

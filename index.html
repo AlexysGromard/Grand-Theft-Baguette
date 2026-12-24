@@ -24,7 +24,13 @@
             <span id="savetext"></span>
             <button id="newgame" class="link">Nouvelle partie</button>
           </div>
-          <p id="solonote" class="solonote">Partie solo, sauvegardée dans ce navigateur.</p>
+          <p
+            id="solonote"
+            class="solonote"
+            data-pad="🎮 Manette prête : croix ou stick pour choisir, {a} pour valider."
+          >
+            Partie solo, sauvegardée dans ce navigateur.
+          </p>
         </section>
         <section class="online">
           <div class="plaque">
@@ -61,7 +67,9 @@
             <p id="mpmsg" class="mpmsg" role="status"></p>
           </form>
         </section>
-        <p class="fine">Parodie, tout est fictif. Les commandes sont dans le menu pause (P).</p>
+        <p class="fine" data-pad="Parodie, tout est fictif. Les commandes sont dans le menu pause ({start}).">
+          Parodie, tout est fictif. Les commandes sont dans le menu pause (P).
+        </p>
       </div>
     </div>
 
@@ -76,8 +84,10 @@
         <div id="slist"></div>
         <div id="smsg"></div>
         <div class="sfoot">
-          <span class="fine">1-9 : acheter · ← → ou Tab : changer de rayon</span>
-          <button id="sclose" class="ghost">Sortir (Échap)</button>
+          <span class="fine" data-pad="{a} : acheter · {lb} {rb} : changer de rayon"
+            >1-9 : acheter · ← → ou Tab : changer de rayon</span
+          >
+          <button id="sclose" class="ghost" data-pad="Sortir ({b})">Sortir (Échap)</button>
         </div>
       </div>
     </div>
@@ -101,12 +111,12 @@
           <button id="cx2" class="chip">x2</button>
           <button id="chalf" class="chip">÷2</button>
           <button id="callin" class="chip allin">TAPIS</button>
-          <button id="cplay">Jouer (Espace)</button>
+          <button id="cplay" data-pad="Jouer">Jouer (Espace)</button>
         </div>
         <div id="cmsg"></div>
         <div class="sfoot">
           <span class="fine">La maison gagne toujours. Ou presque.</span>
-          <button id="cclose" class="ghost">Sortir (Échap)</button>
+          <button id="cclose" class="ghost" data-pad="Sortir ({b})">Sortir (Échap)</button>
         </div>
       </div>
     </div>
@@ -122,7 +132,7 @@
         <div id="bmsg"></div>
         <div class="sfoot">
           <span class="fine">Les marchés ne dorment jamais. Les intérêts du Livret A non plus.</span>
-          <button id="bclose" class="ghost">Sortir (Échap)</button>
+          <button id="bclose" class="ghost" data-pad="Sortir ({b})">Sortir (Échap)</button>
         </div>
       </div>
     </div>
@@ -145,7 +155,7 @@
         <div id="gbody"></div>
         <div class="sfoot">
           <span class="fine">Maison France Services : un guichet, zéro attente. C'est un jeu.</span>
-          <button id="gclose" class="ghost">Fermer (Échap)</button>
+          <button id="gclose" class="ghost" data-pad="Fermer ({b})">Fermer (Échap)</button>
         </div>
       </div>
     </div>
@@ -154,7 +164,7 @@
       <div class="card pause">
         <div class="shead">
           <h2 id="pausetitle">Pause</h2>
-          <button id="resume" class="ghost">Reprendre (P / Échap)</button>
+          <button id="resume" class="ghost" data-pad="Reprendre ({b})">Reprendre (P / Échap)</button>
         </div>
         <h3>Contrôles</h3>
         <div class="ctrl" id="ctrl-pause"></div>
@@ -171,7 +181,7 @@
             </select>
           </label>
           <label
-            >Vue à pied (V)
+            ><span data-pad="Vue à pied ({select})">Vue à pied (V)</span>
             <select id="set-footview">
               <option value="shoulder">Épaule</option>
               <option value="far">Épaule éloignée</option>
@@ -179,7 +189,7 @@
             </select>
           </label>
           <label
-            >Vue en voiture (V)
+            ><span data-pad="Vue en voiture ({select})">Vue en voiture (V)</span>
             <select id="set-carview">
               <option value="chase">Poursuite</option>
               <option value="chaseFar">Poursuite éloignée</option>
@@ -235,6 +245,24 @@
           >
           <label class="check"><input id="set-shake" type="checkbox" /> Tremblements d'écran</label>
           <label class="check"><input id="set-gpsvoice" type="checkbox" /> Voix du GPS en voiture</label>
+        </div>
+        <h3>Manette</h3>
+        <div class="settings">
+          <label
+            >Sensibilité de la caméra <input id="set-padsens" type="range" min="0" max="100" step="5"
+          /></label>
+          <label
+            >Zone morte des sticks (à monter si la caméra bouge seule)
+            <input id="set-paddead" type="range" min="0" max="100" step="5"
+          /></label>
+          <label class="check"
+            ><input id="set-padinvert" type="checkbox" /> Inverser l'axe vertical de la caméra</label
+          >
+          <label class="check"><input id="set-rumble" type="checkbox" /> Vibrations</label>
+          <label class="check"
+            ><input id="set-aimassist" type="checkbox" /> Aide à la visée (la caméra ralentit sur une
+            cible)</label
+          >
         </div>
         <button id="openguide" class="ghost">📖 Guide du jeu : impôts, banque, boulots, événements</button>
         <p class="fine">La partie est sauvegardée automatiquement sur ce navigateur.</p>

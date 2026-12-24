@@ -1,5 +1,7 @@
 // Guide du jeu : tout ce qui se calcule (impôts, banque, boulots, événements), écrit à partir des vraies
 // constantes du code pour ne jamais mentir. S'ouvre depuis la pause ou à la Maison France Services.
+import { on } from '../core/events.js';
+import { keyName, pad } from '../core/pad.js';
 import { S, mouse } from '../core/state.js';
 import { settings } from '../core/settings.js';
 import { fmt } from '../core/utils.js';
@@ -138,15 +140,15 @@ ${table(
     '🚇 Ville',
     () => `
 <h3>Métro</h3>
-<p>Ticket ${eur(2.5)} (TVA 10 %) pour n'importe quelle station. E devant une bouche de métro ouvre le plan : clique sur la station voulue.
+<p>Ticket ${eur(2.5)} (TVA 10 %) pour n'importe quelle station. ${keyName('E', 'b')} devant une bouche de métro ouvre le plan : ${pad.on ? 'choisis' : 'clique sur'} la station voulue.
 Lignes : ${LINES.map((l) => `M${l.id} (${l.stops[0]} - ${l.stops.at(-1)})`).join(', ')}.</p>
 <h3>Carte</h3>
-<p>G ouvre le plan. Clic sur la légende : ne montrer que certains lieux (sur la minimap aussi, accrochés au bord pour indiquer la direction).</p>
+<p>${pad.on ? `${keyName('', 'select')} maintenu` : 'G'} ouvre le plan. ${pad.on ? keyName('', 'a') : 'Clic'} sur la légende : ne montrer que certains lieux (sur la minimap aussi, accrochés au bord pour indiquer la direction).</p>
 <h3>Radars</h3>
 <p>Amende de 135 € et 1 à 4 points selon l'excès, 1 500 € et 6 points au-delà de 50 km/h de trop. Le pic de pollution baisse toutes les limites de 20 km/h.</p>
 <h3>Calendrier et coutumes</h3>
 <p>La partie commence un mercredi. Les boulangeries ferment le lundi ; le dimanche de 17 h à 21 h, tout le monde rentre de week-end et le périph bouchonne.
-Au café, rien sans « s'il vous plaît ». Derrière toi au feu, le Parisien klaxonne dans la demi-seconde. Sur les quais bas, un vendeur de bières passe de temps en temps (B pour acheter).
+Au café, rien sans « s'il vous plaît ». Derrière toi au feu, le Parisien klaxonne dans la demi-seconde. Sur les quais bas, un vendeur de bières passe de temps en temps (${keyName('B', 'down')} pour acheter).
 En VTC, un client sur quatre paie en liquide (terminal CB « en panne ») : pas de facture, pas d'URSSAF.</p>
 <h3>Jour et nuit</h3>
 <p>Une journée dure 24 minutes : l'heure est sur la minimap. La nuit, les fenêtres et les réverbères s'allument, et tes phares éclairent la route.</p>`,
@@ -188,5 +190,8 @@ function closeGuide() {
 }
 const guideOpen = () => G.open;
 $('gclose').onclick = closeGuide;
+on('padChange', () => {
+  if (G.open) render();
+});
 
 export { closeGuide, guideOpen, openGuide };

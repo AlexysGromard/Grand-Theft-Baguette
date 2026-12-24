@@ -336,10 +336,12 @@ function walk(pl, dt, others = []) {
     }
   }
   if (mx || my) {
-    const l = hyp(mx, my);
-    pl.x += (mx / l) * sp * dt;
-    pl.y += (my / l) * sp * dt;
-    pl.walk += dt * (run ? 1.4 : 1);
+    // stick à peine poussé : on marche doucement (au clavier, la longueur vaut toujours au moins 1)
+    const l = hyp(mx, my),
+      k = l > 0.99 ? 1 : 0.35 + 0.65 * l;
+    pl.x += (mx / l) * sp * k * dt;
+    pl.y += (my / l) * sp * k * dt;
+    pl.walk += dt * (run ? 1.4 : 1) * k;
     pl.moving = true;
     // sans viser, le personnage se tourne dans le sens de la marche
     if (cmd.turn) pl.a += angDiff(pl.a, Math.atan2(my, mx)) * Math.min(1, 0.25 * dt);
