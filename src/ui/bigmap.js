@@ -1,5 +1,6 @@
 // Grande carte plein écran (touche G) : quartiers, légende, repère GPS posé au clic. Le jeu est en pause.
 import { H, W, ctx, cv } from '../core/canvas.js';
+import { fillButtons, pad } from '../core/pad.js';
 import { S, cam, mouse, player, pp, releaseInput } from '../core/state.js';
 import { TAU, clamp, fmt, hyp } from '../core/utils.js';
 import { act } from '../game/act.js';
@@ -231,6 +232,34 @@ function mapWheel(e) {
   clampView();
 }
 
+/** Déplace le plan de (dx, dy) pixels (manette). */
+function mapPan(dx, dy) {
+  if (S.metroFrom) return;
+  const { k } = layout();
+  view.cx += dx / k;
+  view.cy += dy / k;
+  clampView();
+}
+/** Pose le curseur de la manette sur le joueur (ou la station de départ). */
+function mapHome() {
+  const { ox, oy, k } = layout(),
+    s = S.metroFrom,
+    P = s ? { x: s.dx, y: s.dy } : streetPos(pp());
+  mouse.x = clamp(ox + P.x * k, 0, W);
+  mouse.y = clamp(oy + P.y * k, 0, H);
+}
+/** Curseur dessiné à la manette, là où le viseur du repère ne s'affiche pas (celui de la souris est caché). */
+function drawPadCursor() {
+  if (!pad.on) return;
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(mouse.x, mouse.y, 5, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+}
+
 /* ---------- le métro : le plan s'ouvre à la station, un clic sur une autre y emmène ---------- */
 // étiquettes à gauche du point là où deux stations se touchent
 const LABEL_LEFT = new Set(['Opéra', 'Châtelet', 'Pigalle', 'Montparnasse']);
@@ -315,8 +344,10 @@ function drawMetro(x, y, size, k) {
   const r = hov && metroRoute(S.metroFrom.station, hov.station);
   otext(
     r
-      ? `${legsText(r)} · ${r.stops} arrêt${r.stops > 1 ? 's' : ''} · ~${r.stops * 2} min · ticket ${fmt(ticket().ttc)} € (clic)`
-      : 'Clique sur une station pour y aller · Échap : rester ici',
+      ? `${legsText(r)} · ${r.stops} arrêt${r.stops > 1 ? 's' : ''} · ~${r.stops * 2} min · ticket ${fmt(ticket().ttc)} € (${pad.on ? fillButtons('{a}') : 'clic'})`
+      : pad.on
+        ? fillButtons('Stick gauche : choisir une station · {a} : y aller · {b} : rester ici')
+        : 'Clique sur une station pour y aller · Échap : rester ici',
     W / 2,
     H - BOTTOM / 2,
     '600 14px system-ui',
@@ -324,6 +355,7 @@ function drawMetro(x, y, size, k) {
     '#000',
     3,
   );
+  drawPadCursor();
 }
 
 /** Bandeaux en dégradé sur le plan : titre et date en haut, place pour l'aide en bas. */
@@ -467,6 +499,7 @@ function drawBigMap() {
   drawLegend(W - SIDE - legendSize(lh).w, TOP, lh);
 
   // bulle sur ce que vise la souris, sinon le viseur du repère
+  const click = pad.on ? fillButtons('{a}') : 'clic';
   const tip = (name, color, detail) =>
     nameTag(mouse.x + 14, mouse.y - 18, name, color, { detail, align: 'left', fs: 13 });
   if (friend) {
@@ -474,13 +507,13 @@ function drawBigMap() {
     tip(
       r.name,
       r.color,
-      `${distText(hyp(r.view.x - P.x, r.view.y - P.y))} · clic : ${gps.follow === friend.id ? 'couper le GPS' : 'y aller'}`,
+      `${distText(hyp(r.view.x - P.x, r.view.y - P.y))} · ${click} : ${gps.follow === friend.id ? 'couper le GPS' : 'y aller'}`,
     );
   } else if (spot) {
     tip(
       spot.label,
       '#ffd23f',
-      `${distText(hyp(spot.x - P.x, spot.y - P.y))} · clic : ${spot.waypoint ? 'effacer' : 'y aller'}`,
+      `${distText(hyp(spot.x - P.x, spot.y - P.y))} · ${click} : ${spot.waypoint ? 'effacer' : 'y aller'}`,
     );
   } else if (onMap) {
     ctx.strokeStyle = ROUTE_COLOR.waypoint;
@@ -497,6 +530,7 @@ function drawBigMap() {
     ctx.lineTo(mouse.x, mouse.y + 17);
     ctx.stroke();
   }
+  if (friend || spot || !onMap) drawPadCursor();
   cv.style.cursor = drag?.moved ? 'grabbing' : friend || spot || legendHit() ? 'pointer' : '';
   syncSearch({ x: SIDE, y: 18, w: clamp(W / 2 - 140 - SIDE, 160, 300) });
 
@@ -509,7 +543,12 @@ function drawBigMap() {
   };
   const info = gps.route ? `GPS : ${distText(gps.route.len)} jusqu'${to[gps.route.kind]} · ` : '';
   otext(
-    `${info}Clic : y aller · glisser, molette : se déplacer, zoomer · clic droit : couper le GPS · G : fermer`,
+    info +
+      (pad.on
+        ? fillButtons(
+            '{a} : y aller · sticks : curseur et plan · {lt} {rt} : zoom · {x} : couper le GPS · {b} : fermer',
+          )
+        : 'Clic : y aller · glisser, molette : se déplacer, zoomer · clic droit : couper le GPS · G : fermer'),
     W / 2,
     H - BOTTOM / 2,
     '600 14px system-ui',
@@ -519,4 +558,4 @@ function drawBigMap() {
   );
 }
 
-export { closeMap, drawBigMap, mapDown, mapMove, mapUp, mapWheel, openMap, openMetro };
+export { closeMap, drawBigMap, mapDown, mapHome, mapMove, mapPan, mapUp, mapWheel, openMap, openMetro };

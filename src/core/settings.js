@@ -16,6 +16,11 @@ const DEFAULTS = {
   gpsVoice: true, // consignes vocales du GPS en voiture
   steering: 'normal', // réactivité de la direction au clavier : 'soft' | 'normal' | 'sharp'
   taxEvery: '30', // minutes de jeu entre deux prélèvements d'impôts
+  padSens: 0.5, // sensibilité de la caméra à la manette (0..1)
+  padDead: 0.35, // zone morte des sticks (0..1)
+  padInvertY: false, // inverser l'axe vertical de la caméra à la manette
+  rumble: true, // vibrations de la manette
+  aimAssist: true, // la caméra ralentit quand le viseur passe sur quelqu'un (manette)
   fpsCap: '120', // images par seconde au maximum ('0' : pas de limite, celle de l'écran)
 };
 

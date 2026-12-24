@@ -67,7 +67,7 @@ const STEP = 5,
   FAR = 1600;
 /**
  * Premier point touché le long d'un regard partant de `o` dans la direction `dir` (unitaire), à partir de la
- * distance `from` : { x, y, z }, au plus à FAR. bodies : [personnage, altitude des pieds] ; cars : voitures.
+ * distance `from` : { x, y, z }, au plus à FAR ; body : vrai si c'est quelqu'un. bodies : [personnage, altitude des pieds] ; cars : voitures.
  */
 function traceAim(o, dir, from, bodies, cars) {
   const at = (t) => ({ x: o.x + dir.x * t, y: o.y + dir.y * t, z: o.z + dir.z * t });
@@ -85,7 +85,8 @@ function traceAim(o, dir, from, bodies, cars) {
   for (let t = from; t < FAR; t += STEP) {
     const { x, y, z } = at(t);
     if (x < -WORLD || hitsWorld(x, y, z, z0)) return at(Math.max(from, t - STEP / 2));
-    if (B.some(([p, feet]) => hitsBody(p, feet, x, y, z)) || C.some((c) => hitsCar(c, x, y, z))) return at(t);
+    if (B.some(([p, feet]) => hitsBody(p, feet, x, y, z))) return { ...at(t), body: true };
+    if (C.some((c) => hitsCar(c, x, y, z))) return at(t);
     z0 = z;
   }
   return at(FAR);

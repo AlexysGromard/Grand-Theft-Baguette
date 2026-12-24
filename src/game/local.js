@@ -2,9 +2,10 @@
 // caméra, et les réactions aux événements de la simulation.
 import { sfxBeep, sfxBoom, updAudio } from '../audio/audio.js';
 import { on } from '../core/events.js';
+import { pad } from '../core/pad.js';
 import { settings } from '../core/settings.js';
 import { K, S, cam, mouse, player, pp } from '../core/state.js';
-import { hyp } from '../core/utils.js';
+import { clamp, hyp } from '../core/utils.js';
 import { aimTarget, mouseGround } from '../render/three/camera.js';
 import { openShop } from '../ui/shop.js';
 import { KMH, ORIGIN } from '../world/layout.js';
@@ -28,36 +29,41 @@ import { updPersonal, updZone } from './update.js';
 /** Remplit player.cmd une fois par image, avant la simulation. */
 function readInput() {
   const c = player.cmd,
+    d = pad.drive,
     // les flèches sont au téléphone : on se déplace seulement avec ZQSD (WASD en QWERTY)
     fwd = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0),
     strafe = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0);
-  c.fwd = fwd;
-  c.strafe = strafe;
+  // au volant, la manette dose l'accélérateur, le frein et la direction
+  c.fwd = clamp(fwd + d.gas, -1, 1);
+  c.strafe = clamp(strafe + d.steer, -1, 1);
   c.fire = mouse.down;
-  c.brake = !!K.Space;
-  c.run = !!(K.ShiftLeft || K.ShiftRight);
+  c.brake = !!K.Space || d.brake;
+  c.run = !!(K.ShiftLeft || K.ShiftRight) || d.run;
   c.steering = settings.steering;
   c.yaw = viewYaw();
   c.look = c.aiming = c.turn = c.jump = false;
   c.up = null;
   c.mx = c.my = 0;
+  view.onTarget = false;
   // moveYaw garde un repère d'une image à l'autre : on ne l'appelle que lorsque le joueur marche
   if (!S.running || S.over || player.car) return;
-  c.jump = !!K.Space;
+  c.jump = !!K.Space || d.jump;
   const tps = isThirdPerson();
   c.aiming = tps && (view.aiming || mouse.down);
   c.turn = tps && !c.aiming;
+  const ahead = clamp(fwd - d.y, -1, 1),
+    right = clamp(strafe + d.x, -1, 1);
   if (tps) {
     // 3e personne : avancer = vers où regarde la caméra
-    const yaw = moveYaw(fwd, strafe),
+    const yaw = moveYaw(ahead, right),
       fx = Math.cos(yaw),
       fy = Math.sin(yaw);
-    c.mx = fx * fwd - fy * strafe;
-    c.my = fy * fwd + fx * strafe;
+    c.mx = fx * ahead - fy * right;
+    c.my = fy * ahead + fx * right;
   } else {
     // vue du dessus : avancer = vers le haut de l'écran (le nord)
-    c.mx = strafe;
-    c.my = -fwd;
+    c.mx = right;
+    c.my = -ahead;
   }
   // en visée (ou en tirant), le personnage regarde vers le viseur au centre de l'écran ; vue du dessus : la souris
   if (c.aiming) {
@@ -65,8 +71,18 @@ function readInput() {
     c.look = true;
     c.lookX = t.x;
     c.lookY = t.y;
+    view.onTarget = !!t.body;
     // montée depuis le canon, 12 unités devant le joueur (voir tryFire)
     c.up = climb(feetOf(player) + MUZZLE, t.z, hyp(t.x - player.x, t.y - player.y) - 12);
+  } else if (!tps && pad.on) {
+    // vue du dessus à la manette : le stick droit donne la direction et la portée, sinon on regarde où l'on marche
+    const l = hyp(d.aimX, d.aimY);
+    c.look = l > 0.2;
+    c.turn = !c.look;
+    if (c.look) {
+      c.lookX = player.x + (d.aimX / l) * (60 + 340 * l);
+      c.lookY = player.y + (d.aimY / l) * (60 + 340 * l);
+    }
   } else if (!tps) {
     const hp = mouseGround();
     if (hp) {

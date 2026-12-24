@@ -2,6 +2,7 @@
 // n'affiche qu'elle (sur les deux cartes) et la déplie ; un clic sur une de ses catégories n'affiche que
 // celle-ci. La distance au bout de chaque ligne mène au lieu le plus proche.
 import { ctx } from '../core/canvas.js';
+import { keyName, pad } from '../core/pad.js';
 import { mouse, pp } from '../core/state.js';
 import { TAU } from '../core/utils.js';
 import { distText, goToPlace } from '../game/gps.js';
@@ -133,7 +134,13 @@ function drawLegend(lx, ly, maxH) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   otext('LÉGENDE', lx + 12, ly + 15, `15px ${AF}`, '#ffd23f');
-  otext('clic : afficher · distance : y aller', lx + 86, ly + 16, '600 11px system-ui', '#9aa');
+  otext(
+    `${pad.on ? keyName('', 'a') : 'clic'} : afficher · distance : y aller`,
+    lx + 86,
+    ly + 16,
+    '600 11px system-ui',
+    '#9aa',
+  );
 
   let ry = ly + 36;
   const line = (r) => {
