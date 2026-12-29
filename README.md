@@ -120,12 +120,12 @@ La simulation tourne sur un plan 2D (x, y) ; la 3D n'est qu'une vue : `y` du jeu
 ## Stack
 
 - JavaScript vanilla en modules ES, bundlé avec [Vite](https://vite.dev/)
-- [three.js](https://threejs.org/) 0.187, [postprocessing](https://github.com/pmndrs/postprocessing) (anticrénelage SMAA, étalonnage)
+- [three.js](https://threejs.org/) 0.187, [postprocessing](https://github.com/pmndrs/postprocessing) (anticrénelage SMAA, lueur, tone mapping, étalonnage)
 - Police Anton, embarquée dans le build
 - Multijoueur : [Colyseus](https://colyseus.io/) 0.18, servi derrière nginx en conteneurs Docker
 - Qualité : ESLint, Prettier, Vitest
 
-Le rendu a été calé à l'origine sur three.js r128. Pour garder exactement le même look, `src/render/three/engine.js` désactive la gestion des couleurs introduite en r152 et compense les intensités lumineuses physiques de r155 (× π).
+Matières, corps et animations viennent de Poly Haven, ambientCG et Quaternius (CC0) : liste et licences dans [CREDITS.md](CREDITS.md).
 
 ## Radio et voix
 
@@ -143,21 +143,22 @@ Chaque personnage est décrit en texte dans `VOICES` (âge, ton, débit) ; Qwen3
 
 **Crédits des voix** (détail dans `public/voice/CREDITS.txt`) : [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) pour la présentatrice (Apache 2.0, voix entraînée sur la SIWIS French Speech Synthesis Database, CC BY 4.0) et [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) pour les autres (Apache 2.0).
 
-## Performances
+## Rendu et performances
 
-Le rendu est pensé pour rester léger quand on ajoutera des décors :
+Un Paris réaliste, dessiné pour tenir 60 i/s sur une puce Apple M1 en qualité Haute :
 
-- **Voitures et piétons instanciés** (`src/render/three/instancing.js`) : chaque forme (boîte, cylindre, sphère…) est dessinée en un seul appel GPU pour tous les véhicules et passants. Un nouveau modèle se décrit comme une liste de pièces (`carParts`, `pedParts` dans `entities3d.js`).
-- **Mobilier urbain** (`world/props.js` pour le placement, `render/three/props3d.js` pour les modèles) : lampadaires, colonnes Morris, fontaines Wallace, kiosques, bancs, poubelles, bouches de métro Guimard, terrasses de café. Placé automatiquement sur les trottoirs (coins, portes, radars et chemin des passants dégagés) ; les objets imposants bloquent le joueur et les voitures. ~460 objets pour une poignée d'appels de dessin grâce à la fusion.
-- **Façades et sols** (`render/three/facades.js`, `draw2d.js`) : toits mansardés avec lucarnes, balcons filants aux 2e et 5e étages, corniche, devantures colorées et stores bannes ; pavés sur les places, dalles et bordures de trottoir, bouches d'égout, asphalte et passages piétons patinés (dessinés une fois dans la texture du sol, sans coût en jeu).
-- **Vie dans les rues** : pigeons en groupes qui s'envolent quand on approche, qu'une voiture passe vite ou au moindre coup de feu (`systems/pigeons.js`) ; passants plus variés (taille, coiffure, sac, sac à dos, poussette, chien) ; scooters avec leur pilote dans la circulation (on peut les voler) ; voitures avec pare-chocs, plaques, rétroviseurs et jantes. Tout passe par les réserves d'instances : aucun appel de dessin en plus.
-- **Ville statique fusionnée** (`staticMerge.js`) : à la fin de `city3d.js`, tout le décor fixe est regroupé en un maillage par matériau. Un nouveau décor statique ajouté dans `city3d.js` est fusionné automatiquement.
-- **Murs ajourés dans le shader** (`seeThrough.js`) quand ils cachent le joueur ; la caméra évite les bâtiments grâce à leurs boîtes englobantes (`occluders`).
-- **Qualité graphique** (menu pause) : Haute, Moyenne, Basse (sans ombres ni anticrénelage) ou Auto, qui baisse d'un cran si le jeu passe sous 40 i/s.
-- **Ambiance** (`sky.js`, `postfx.js`) : ciel en dégradé et nuages instanciés, anticrénelage SMAA, étalonnage et vignettage — quasiment gratuits. L'occlusion ambiante (N8AO) a été essayée puis retirée : elle divisait les images par seconde par deux.
-- **`F3`** affiche les images par seconde, le temps par image, les appels de dessin et les triangles.
+- **Lumière** (`sky.js`, `daynight.js`, `postfx.js`) : calcul en linéaire et en HDR, matériaux physiques, reflets tirés du ciel et de l'heure, deux cartes d'ombre ajustées à la caméra. La nuit, réverbères et vitrines éclairent la rue (`lampLight.js`). Le tone mapping (AgX), la lueur et l'étalonnage tiennent dans la dernière passe.
+- **Sol et Seine** (`ground.js`, `water.js`) : le plan 2D de `draw2d.js` dit quelle matière va où ; le shader y pose bitume, pavés et dalles photographiés, à l'échelle réelle.
+- **Immeubles** (`facades.js`, `facadeMaterial.js`, `roofs.js`) : fenêtres en retrait, volets et pièces derrière les vitres sont calculés dans le shader ; seuls corniches, balcons et devantures sont modélisés.
+- **Arbres et mobilier** (`trees.js`, `kit.js`, `furniture.js`) : platanes en trois niveaux de détail ; tout le mobilier tient dans un seul lot, placé par `world/props.js` sans couper le chemin des passants.
+- **Véhicules** (`cars3d.js`, `carStyles.js`) : tous dessinés en deux appels, tôle et vitres. Les formes sont construites au démarrage dans un worker.
+- **Personnages** (`people3d.js`, `motion.js`, `crowd.js`) : le processeur calcule la pose (pieds au sol, mains sur l'arme ou le guidon), la carte graphique habille et dessine toute la foule.
+- **Ville statique fusionnée** (`staticMerge.js`) : tout décor fixe ajouté dans `city3d.js` est regroupé automatiquement par matériau.
+- **Murs ajourés** (`seeThrough.js`) quand ils cachent le joueur ; la caméra évite les bâtiments grâce à leurs boîtes englobantes (`occluders`).
+- **Qualité graphique** (menu pause) : Haute, Moyenne, Basse (sans ombres, ni lueur, ni anticrénelage) ou Auto, qui baisse d'un cran si le jeu passe sous 40 i/s. Chaque niveau plafonne le nombre de pixels calculés, pour les très grands écrans.
+- **`F3`** affiche les images par seconde, le temps par image, le temps GPU, les appels de dessin et les triangles.
 
-Ordre de grandeur en vue épaule : ~115 appels de dessin par image (contre ~1 400 avant l'optimisation) et ~1 ms de JavaScript pour préparer une image (contre ~4 ms).
+Ordre de grandeur en Haute, sur M1, pour une image de 2,6 millions de pixels : 8 à 12 ms de GPU et ~100 appels de dessin. `npm run captures` refait les mêmes images et les mêmes mesures à chaque lancement.
 
 ## Contribuer
 
