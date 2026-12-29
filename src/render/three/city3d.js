@@ -20,7 +20,7 @@ import { box, ctex, mat, scene, worldUV } from './engine.js';
 import { lit } from './materials.js';
 import { seeThrough } from './seeThrough.js';
 import { BillboardPool, InstancePool } from './instancing.js';
-import { cullTiles, mergeStatic } from './staticMerge.js';
+import { mergeStatic } from './staticMerge.js';
 import { FOUNTAIN, blocks } from '../../world/city.js';
 import { CELL, HALF_ROAD, RC, SEG, WORLD } from '../../world/layout.js';
 import {
@@ -61,6 +61,8 @@ import { asphaltMat, buildGround, cutGutters, grassMat } from './ground.js';
 import { stoneOf } from './surfaces.js';
 import { waterMat } from './water.js';
 import { buildNotreDame } from './notredame3d.js';
+import { nearOnly } from './nearOnly.js';
+import { buildTrees } from './trees.js';
 import { BAY, FLOOR, GROUND, parcelsOf, streetSides } from '../../world/buildings.js';
 
 // tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
@@ -1212,93 +1214,9 @@ for (const [i, j] of ROUNDS) {
   f.position.set(RC(i), 5, RC(j));
   scene.add(f);
 }
-// Arbres, cheminées, paraboles : des milliers d'instances sur toute la carte, dessinées deux fois par image
-// (vue et ombres). Au-delà du brouillard elles sont invisibles : on n'envoie au GPU que celles à portée,
-// recalculées quand la caméra a assez bougé.
-const NEAR_R = 3200, // fin du brouillard (2 900) plus une marge
-  NEAR_STEP = 250,
-  nearSets = [];
-let nearX = Infinity,
-  nearZ = Infinity;
-function nearOnly(mesh, r = NEAR_R) {
-  const n = mesh.count,
-    all = mesh.instanceMatrix.array.slice(0, n * 16),
-    col = mesh.instanceColor?.array.slice(0, n * 3);
-  mesh.frustumCulled = false; // la sphère englobante couvrirait toute la ville
-  nearSets.push({ mesh, all, col, n, r2: r * r });
-}
-/** À chaque image, avec la position de la caméra. */
-function cullStatic(x, z) {
-  if (Math.hypot(x - nearX, z - nearZ) < NEAR_STEP) return;
-  nearX = x;
-  nearZ = z;
-  cullTiles(x, z, NEAR_R);
-  for (const { mesh, all, col, n, r2 } of nearSets) {
-    const m = mesh.instanceMatrix,
-      c = mesh.instanceColor;
-    let k = 0;
-    for (let i = 0; i < n; i++) {
-      const dx = all[i * 16 + 12] - x,
-        dz = all[i * 16 + 14] - z;
-      if (dx * dx + dz * dz > r2) continue;
-      m.array.set(all.subarray(i * 16, i * 16 + 16), k * 16);
-      if (c) c.array.set(col.subarray(i * 3, i * 3 + 3), k * 3);
-      k++;
-    }
-    mesh.count = k;
-    m.clearUpdateRanges();
-    m.addUpdateRange(0, k * 16);
-    m.needsUpdate = true;
-    if (c) {
-      c.clearUpdateRanges();
-      c.addUpdateRange(0, k * 3);
-      c.needsUpdate = true;
-    }
-  }
-}
+buildTrees(allTrees);
 {
-  const M4 = new T.Matrix4(),
-    Q = new T.Quaternion(),
-    Sv = new T.Vector3(),
-    Pv = new T.Vector3(),
-    Cc = new T.Color();
-  const trunk = new T.InstancedMesh(
-    new T.CylinderGeometry(1.6, 2.2, 16, 6).translate(0, 8, 0),
-    mat('#6b4a2e'),
-    allTrees.length,
-  );
-  const crown = new T.InstancedMesh(
-    new T.IcosahedronGeometry(1, 1),
-    lit({ color: 0xffffff }),
-    allTrees.length,
-  );
-  allTrees.forEach((t, i) => {
-    const base = t[3] || 0,
-      tall = t[4] || 16;
-    M4.makeScale(1, tall / 16, 1).setPosition(t[0], base, t[1]);
-    trunk.setMatrixAt(i, M4);
-    const r = t[2] * 1.15;
-    Pv.set(t[0], base + tall - 1 + r * 0.75, t[1]);
-    Sv.set(r, r * 0.85, r);
-    M4.compose(Pv, Q, Sv);
-    crown.setMatrixAt(i, M4);
-    Cc.setHSL(0.27 + Math.random() * 0.06, 0.45, 0.3 + Math.random() * 0.1);
-    crown.setColorAt(i, Cc);
-  });
-  trunk.castShadow = true;
-  crown.receiveShadow = true;
-  // ombre des feuillages : une copie à 20 faces, vue du seul soleil (calque 1, comme le décor fusionné) et
-  // limitée aux arbres proches, la caméra d'ombre ne couvrant que 750 unités autour du joueur
-  const crownShadow = new T.InstancedMesh(
-    new T.IcosahedronGeometry(1, 0),
-    new T.MeshBasicMaterial(),
-    allTrees.length,
-  );
-  crownShadow.instanceMatrix.array.set(crown.instanceMatrix.array);
-  crownShadow.castShadow = true;
-  crownShadow.layers.set(1);
-  scene.add(trunk, crown, crownShadow);
-  nearOnly(crownShadow, 1500);
+  const M4 = new T.Matrix4();
   const ch = new T.InstancedMesh(
     new T.BoxGeometry(9, 14, 6).translate(0, 7, 0),
     mat('#a5553b'),
@@ -1320,7 +1238,7 @@ function cullStatic(x, z) {
     di.setMatrixAt(i, M4);
   });
   scene.add(di);
-  for (const m of [trunk, crown, ch, di]) nearOnly(m);
+  for (const m of [ch, di]) nearOnly(m);
 }
 /* drapeau tricolore au-dessus de l'entrée du commissariat */
 {
@@ -1593,4 +1511,4 @@ const cityStats = mergeStatic(
   scene.children.filter((o) => !existing.has(o)),
 );
 
-export { ENTRANCES, WINDOW_MATS, cityStats, cullStatic, entranceHalos, ndVaults, occluders };
+export { ENTRANCES, WINDOW_MATS, cityStats, entranceHalos, ndVaults, occluders };

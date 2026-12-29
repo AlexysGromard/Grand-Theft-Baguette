@@ -15,7 +15,7 @@ import { renderPost } from './three/postfx.js';
 import { remotes } from '../net/client.js';
 import { updateSky } from './three/sky.js';
 import { updateDayNight } from './three/daynight.js';
-import { cullStatic } from './three/city3d.js';
+import { cullStatic } from './three/nearOnly.js';
 import { syncHomes } from './three/home3d.js';
 
 function bubbleS(x, y, s, col) {
