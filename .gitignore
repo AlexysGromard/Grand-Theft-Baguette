@@ -22,3 +22,6 @@ CLAUDE.local.md
 
 # Comptes du serveur de jeu en local (npm run server)
 server/data/
+
+# Captures du rendu (npm run captures)
+/captures/

@@ -1,0 +1,184 @@
+// Points de vue du script de captures (tools/captures/run.mjs). Module chargé dans la page par le serveur de dev :
+// il partage donc les modules du jeu, sans que src/ ait besoin d'une porte d'entrée pour les tests.
+import { S, K, cam, player } from '/src/core/state.js';
+import { mulberry, setRandom } from '/src/core/utils.js';
+import { setSetting } from '/src/core/settings.js';
+import { respawnWorld } from '/src/game/update.js';
+import { onVehicleChange, view } from '/src/game/view.js';
+import { enterCar } from '/src/entities/player.js';
+import { MODELS, makeCar } from '/src/entities/vehicles.js';
+import { makePed } from '/src/entities/peds.js';
+import { render } from '/src/render/render.js';
+import { camLook, camera, renderer } from '/src/render/three/engine.js';
+import { Object3D } from 'three';
+
+const { PI } = Math;
+/**
+ * Un lieu : x, y du joueur, son cap a, la vue, et le nombre d'images de simulation jouées avant de figer.
+ * car : modèle conduit (touche avancer enfoncée). low : sur un quai bas. eye, look : caméra libre [x, altitude, y].
+ * stage : ce qu'on pose devant la caméra une fois la ville vidée de ses voitures et passants.
+ */
+const MAIN = {
+  rue: { x: 4624, y: 5330, a: -PI / 2, pitch: 0.02, foot: 'shoulder' },
+  poursuite: { x: 4700, y: 3946, a: PI, car: 'clio', carView: 'chase', frames: 80 },
+  quais: { x: 2436, y: 5642, a: 0.12, low: true, foot: 'shoulder' },
+  notredame: { x: 5470, y: 5110, a: -0.05, pitch: -0.12, foot: 'far' },
+  dessus: { x: 4640, y: 4740, a: 0, foot: 'top' },
+};
+const free = (eye, look, more) => ({ x: look[0] + 400, y: look[2], a: 0, eye, look, ...more });
+/** Quatre angles d'une voiture posée au milieu de l'avenue. */
+const around = (model, color) => {
+  const x = 4300,
+    y = 3920,
+    stage = () => addCar(model, x, y, 0, color),
+    view = (dx, h, dy) => free([x + dx, h, y + dy], [x, 9, y], { stage, fov: 38 });
+  return {
+    [model + '-avant']: view(68, 24, 52),
+    [model + '-arriere']: view(-70, 26, -50),
+    [model + '-profil']: view(0, 14, 88),
+    [model + '-haut']: view(-40, 74, 40),
+  };
+};
+const TYPES = Object.keys(MODELS).filter((k) => !MODELS[k].body);
+const DETAILS = {
+  facade: free([4640, 24, 5150], [4608, 34, 5080], { fov: 60 }),
+  'facade-loin': free([4688, 60, 6200], [4640, 130, 4800], { fov: 40 }),
+  toits: free([4688, 420, 5500], [4400, 180, 5000], { fov: 50 }),
+  metro: free([2884, 32, 3112], [2934, 22, 3041], { fov: 55 }),
+  manif: { x: 3300, y: 3100, a: 0.35, foot: 'far' },
+  modeles: free([4200, 190, 4110], [4200, 0, 3925], {
+    fov: 62,
+    stage: () =>
+      TYPES.forEach((k, i) =>
+        addCar(k, 4025 + (i % 7) * 58, 3840 + Math.floor(i / 7) * 46, i % 2 ? PI / 2 : -PI / 2),
+      ),
+  }),
+  utilitaires: free([4200, 130, 4120], [4200, 10, 3900], {
+    fov: 60,
+    stage: () =>
+      Object.keys(MODELS)
+        .filter((k) => MODELS[k].body)
+        .forEach((k, i) => addCar(k, 4060 + (i % 4) * 95, 3850 + Math.floor(i / 4) * 70, 0.5)),
+  }),
+  ...around('clio', '#c8102e'),
+  personnages: free([4300, 26, 3990], [4300, 14, 3920], {
+    fov: 50,
+    stage: () =>
+      ['civ', 'civ', 'civ', 'civ', 'manif', 'crs', 'cop', 'raid', 'mil'].forEach((t, i) => {
+        const p = makePed(t, 4244 + i * 14, 3925);
+        Object.assign(p, { a: PI / 2 + (i - 4) * 0.12, moving: i % 3 === 1 });
+        S.peds.push(p);
+      }),
+  }),
+};
+const PLACES = { ...MAIN, ...DETAILS };
+function addCar(model, x, y, a, color) {
+  S.cars.push(Object.assign(makeCar(model, x, y, a, color), { parked: true }));
+}
+const HOURS = { '11h': 11, '19h30': 19.5, '23h': 23 };
+
+/** Place le joueur, repeuple la ville avec une graine fixe, joue quelques images puis fige la partie. */
+function setup(name, step) {
+  const p = PLACES[name];
+  setSetting('footView', p.foot || 'shoulder');
+  setSetting('carView', p.carView || 'chase');
+  setSetting('shake', false);
+  setRandom(mulberry(1789));
+  player.x = cam.x = p.x;
+  player.y = cam.y = p.y;
+  player.a = view.yaw = p.a;
+  player.low = !!p.low;
+  view.pitch = p.pitch ?? 0.2;
+  S.clock = 11;
+  for (const k of ['cars', 'peds', 'pickups', 'parts', 'parking', 'texts']) S[k].length = 0;
+  respawnWorld();
+  S.running = true;
+  if (p.car) {
+    const c = makeCar(p.car, p.x, p.y, p.a, '#c8102e');
+    S.cars = S.cars.filter((o) => Math.hypot(o.x - p.x, o.y - p.y) > 200);
+    S.cars.push(c);
+    enterCar(player, c);
+    onVehicleChange();
+    K.KeyW = true;
+  }
+  if (p.stage) S.cars.length = S.peds.length = 0;
+  p.stage?.();
+  step(p.stage ? 0 : (p.frames ?? 60));
+  K.KeyW = false;
+  S.paused = true; // la simulation s'arrête, le rendu continue
+}
+
+/** Caméra libre : cam3D finit par orienter la caméra vers sa cible, on la déplace à ce moment-là. */
+function freeCamera({ eye, look, fov = 50 }) {
+  camera.lookAt = function () {
+    this.position.set(...eye);
+    this.fov = fov;
+    this.updateProjectionMatrix();
+    camLook.set(look[0], 0, look[2]); // les ombres et les objets visibles suivent
+    Object3D.prototype.lookAt.call(this, ...look);
+  };
+}
+
+/** Règle l'heure et dessine assez d'images pour que les ombres et les reflets soient à jour. */
+function show(name, hour, step) {
+  S.clock = HOURS[hour];
+  if (PLACES[name].eye) freeCamera(PLACES[name]);
+  step(6);
+}
+
+const median = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+/**
+ * Mesure le rendu figé. Les images s'enchaînent sans attendre l'écran : sinon le GPU baisse sa fréquence et
+ * les temps changent d'un lancement à l'autre.
+ */
+async function measure(frames = 90) {
+  const gl = renderer.getContext(),
+    ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'),
+    queries = [],
+    cpu = [],
+    px = new Uint8Array(4);
+  const breathe = () =>
+    new Promise((ok) => {
+      const c = new MessageChannel();
+      c.port1.onmessage = ok;
+      c.port2.postMessage(0);
+    });
+  let calls = 0,
+    triangles = 0,
+    t0 = 0;
+  for (let i = -20; i < frames; i++) {
+    if (i === 0) t0 = window.realNow();
+    const a = window.realNow(),
+      q = ext && i >= 0 && gl.createQuery();
+    if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+    render();
+    if (q) {
+      gl.endQuery(ext.TIME_ELAPSED_EXT);
+      queries.push(q);
+    }
+    if (i >= 0) cpu.push(window.realNow() - a);
+    calls = Math.max(calls, renderer.info.render.calls);
+    triangles = Math.max(triangles, renderer.info.render.triangles);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // attend la fin du dessin
+    await breathe();
+  }
+  const total = (window.realNow() - t0) / frames,
+    gpu = [];
+  for (const q of queries) {
+    while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) await breathe();
+    gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+    gl.deleteQuery(q);
+  }
+  return {
+    fps: +(1000 / total).toFixed(0),
+    cpu: +median(cpu).toFixed(2),
+    gpu: gpu.length ? +median(gpu).toFixed(2) : null,
+    calls,
+    ktri: Math.round(triangles / 1000),
+    programs: renderer.info.programs.length,
+    textures: renderer.info.memory.textures,
+    geometries: renderer.info.memory.geometries,
+  };
+}
+
+export { HOURS, MAIN, PLACES, measure, setup, show };

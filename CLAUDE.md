@@ -13,6 +13,9 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `npm run build` : build de prod dans `dist/` (la CI vérifie la présence de la CSP)
 - `npm run test:prod` : site, serveur de jeu et nginx en conteneurs comme sur le VPS (http://localhost:8088) ;
   `npm run test:prod -- stop` pour arrêter
+- `npm run captures -- --out=<dossier>` : captures et mesures GPU reproductibles du rendu (Playwright, `tools/captures/`),
+  dans `captures/` (ignoré par git). `--places=tout` ajoute les vues de détail ; à comparer avant et après tout
+  changement graphique. Navigateur à installer une fois : `npx playwright install chromium --no-shell`
 - Commandes projet : `/issue`, `/issue-start <n>`, `/commit`, `/pr`, `/check`, `/release`
 
 ## Carte du code (`src/`)
