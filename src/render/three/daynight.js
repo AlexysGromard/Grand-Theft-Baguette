@@ -17,7 +17,9 @@ import { lightLandmarks } from './landmarks3d.js';
 import { mClear, mLancet, mRose, mSpots } from './notredame3d.js';
 import { H, inCathedral } from '../../world/notredame.js';
 import { setSky } from './sky.js';
-import { lightLamps } from './props3d.js';
+import { bridgeLamps } from './props3d.js';
+import { lightKit } from './kit.js';
+import { ringLamps } from './streetDecor.js';
 
 // [jour, crépuscule, nuit] : couleur, puis intensité (1 = le blanc de l'écran avant le tone mapping)
 const PAL = Object.fromEntries(
@@ -81,6 +83,7 @@ const lamps = [
   ...[...PROPS, ...STREET_PROPS]
     .filter((p) => p.type === 'lamp')
     .map((p) => ({ x: p.x, y: p.y, h: 0, r: 230 })),
+  ...[...bridgeLamps, ...ringLamps].map(([x, y]) => ({ x, y, h: 0, r: 230 })),
   ...SPOTS.filter((s) => s.type === 'lanterne').map((s) => ({
     x: s.x,
     y: fromWall(s.bank, 34),
@@ -138,7 +141,7 @@ function updateDayNight() {
   scene.environmentIntensity = 1.3 * skyK; // le ciel vu entre les nuages ne suffit pas à déboucher les ombres
   lightWindows(night);
   lightLandmarks(night);
-  lightLamps(Math.min(1, night * 1.6)); // allumés dès le crépuscule
+  lightKit(Math.min(1, night * 1.6)); // allumés dès le crépuscule
   interior(day);
   // la nuit, l'ombre de la lune ne se voit presque pas : on économise tout le rendu des ombres
   sun.shadow.intensity = Math.min(1, day * 1.5);

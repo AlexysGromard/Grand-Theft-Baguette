@@ -168,4 +168,4 @@ const surfacesReady = loadSurfaces();
 // les pixels ne sont gardés que sur la carte graphique : on les relit si elle les a perdus
 renderer.domElement.addEventListener('webglcontextrestored', loadSurfaces);
 
-export { LAYER, SURFACE_GLSL, WORLD_POS, stoneOf, textured, surfaceUniforms, surfacesReady };
+export { LAYER, SURFACE_GLSL, WORLD_POS, pixels, stoneOf, textured, surfaceUniforms, surfacesReady };

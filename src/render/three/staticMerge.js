@@ -7,9 +7,6 @@ import { cloneMaterial, knownShader, materialKey } from './materials.js';
 import { watchWalls } from './seeThrough.js';
 import { SEG } from '../../world/layout.js';
 
-// sommets de chaque objet cassable (userData.breakId) dans les maillages fusionnés
-const PIECES = new Map();
-
 /** Extrait les sommets [start, start+count) d'une géométrie non indexée, avec tous ses attributs. */
 function slice(geo, start, count) {
   const out = new T.BufferGeometry();
@@ -104,8 +101,6 @@ function mergeStatic(scene, objects) {
       const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(
         m.matrixWorld,
       );
-      let id;
-      for (let o = m; o && id === undefined; o = o.parent) id = o.userData.breakId;
       const groups =
         Array.isArray(m.material) && g.groups.length
           ? g.groups
@@ -113,9 +108,9 @@ function mergeStatic(scene, objects) {
       for (const gr of groups) {
         let mat = mats[gr.materialIndex];
         if (!mat) continue;
-        const piece = { geo: slice(g, gr.start, gr.count), id, count: gr.count };
+        const geo = slice(g, gr.start, gr.count);
         if (plainColor(mat)) {
-          paint(piece.geo, mat.color);
+          paint(geo, mat.color);
           mat = plainMaterial(mat);
         }
         const proxy = m.castShadow && plainDepth(mat),
@@ -133,57 +128,41 @@ function mergeStatic(scene, objects) {
           });
         const bk = buckets.get(key);
         bk.n += gr.count;
-        bk.pieces.push(piece);
+        bk.pieces.push(geo);
         if (proxy) {
           const side = mat.shadowSide ?? SHADOW_SIDE[mat.side];
           if (!shadows.has(side)) shadows.set(side, { side, pieces: [], n: 0 });
           const sh = shadows.get(side);
           sh.n += gr.count;
-          const geo = new T.BufferGeometry(); // la profondeur n'a besoin que des positions
-          geo.setAttribute('position', piece.geo.getAttribute('position'));
-          sh.pieces.push({ ...piece, geo });
+          const flat = new T.BufferGeometry(); // la profondeur n'a besoin que des positions
+          flat.setAttribute('position', geo.getAttribute('position'));
+          sh.pieces.push(flat);
         }
       }
       merged.push(m);
     });
   }
   for (const m of merged) m.removeFromParent();
-  const mark = (pos, list, start) => {
-    for (const p of list) {
-      if (p.id !== undefined) {
-        if (!PIECES.has(p.id)) PIECES.set(p.id, []);
-        PIECES.get(p.id).push({ pos, start, count: p.count });
-      }
-      start += p.count;
-    }
-  };
   const add = (b, material) => {
-    sameAttributes(b.pieces.map((p) => p.geo));
+    sameAttributes(b.pieces);
     const tiles = new Map();
     for (const p of b.pieces) {
-      const k = tileOf(p.geo);
+      const k = tileOf(p);
       if (!tiles.has(k)) tiles.set(k, []);
       tiles.get(k).push(p);
     }
     let mesh;
     if (tiles.size > 1 && batchable(material)) {
       mesh = new T.BatchedMesh(tiles.size, b.n, 0, material);
-      const ranges = [];
       for (const list of tiles.values()) {
-        const g = mergeGeometries(list.map((p) => p.geo)),
+        const g = mergeGeometries(list),
           gid = mesh.addGeometry(g),
           i = mesh.addInstance(gid),
           s = mesh.getBoundingSphereAt(gid, new T.Sphere());
-        ranges.push([list, mesh.getGeometryRangeAt(gid).vertexStart]);
         TILED.push({ mesh, i, cx: s.center.x, cz: s.center.z, r: s.radius });
         g.dispose();
       }
-      const pos = mesh.geometry.getAttribute('position');
-      for (const [list, start] of ranges) mark(pos, list, start);
-    } else {
-      mesh = new T.Mesh(mergeGeometries(b.pieces.map((p) => p.geo)), material);
-      mark(mesh.geometry.getAttribute('position'), b.pieces, 0);
-    }
+    } else mesh = new T.Mesh(mergeGeometries(b.pieces), material);
     mesh.matrixAutoUpdate = false; // déjà en coordonnées du monde
     scene.add(mesh);
     return mesh;
@@ -209,25 +188,4 @@ function cullTiles(x, z, r) {
   for (const t of TILED) t.mesh.setVisibleAt(t.i, Math.hypot(t.cx - x, t.cz - z) - t.r < r);
 }
 
-// Effacer un objet du décor fusionné : ses sommets sont repliés sous le sol. On garde leur position
-// d'origine pour pouvoir le remettre (mobilier réparé, voir systems/repair.js).
-function hideStatic(id) {
-  for (const piece of PIECES.get(id) || []) {
-    const { pos, start, count } = piece;
-    piece.orig ??= pos.array.slice(start * 3, (start + count) * 3);
-    for (let i = start; i < start + count; i++) pos.setXYZ(i, pos.getX(start), -50, pos.getZ(start));
-    pos.addUpdateRange(start * 3, count * 3);
-    pos.needsUpdate = true;
-  }
-}
-
-function showStatic(id) {
-  for (const { pos, start, count, orig } of PIECES.get(id) || []) {
-    if (!orig) continue;
-    pos.array.set(orig, start * 3);
-    pos.addUpdateRange(start * 3, count * 3);
-    pos.needsUpdate = true;
-  }
-}
-
-export { cullTiles, hideStatic, mergeStatic, showStatic };
+export { cullTiles, mergeStatic };

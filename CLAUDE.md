@@ -91,6 +91,9 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - Façades (`facadeMaterial.js`) : un seul shader dessine murs, fenêtres en retrait, volets et pièces derrière les vitres,
   d'après les attributs `wall` et `look` posés par `facades.js`. Un style de plus = une entrée dans `WALL`. Seul ce qui
   dépasse du mur est modélisé (corniches, balcons, devantures) ; toits dans `roofs.js`, Arc et Notre-Dame dans `landmarks3d.js`.
+- Mobilier (`kit.js`) : `place(nom, construction, repère)` ajoute un objet au lot commun (un seul appel de dessin pour
+  tout). Formes biseautées dans `shapes.js`, peintures dans `PAINT`, images dans `kitAtlas.js` ; `hideKit(id)` efface un
+  objet cassé. Objets mobiles : `Movers`. Arbres : `trees.js` et `treeModel.js` (3 niveaux de détail, fondus dans le shader).
 - Un shader qui fait `discard` coûte 2 à 3 ms sur les grandes surfaces : `seeThrough.js` ne rend les murs ajourables
   que si l'un d'eux cache le joueur. Le sol, l'eau puis le ciel se dessinent en dernier (`renderOrder`).
 - Les deux passes finales du composer ont `renderToScreen = true` (sinon écran noir en qualité basse).

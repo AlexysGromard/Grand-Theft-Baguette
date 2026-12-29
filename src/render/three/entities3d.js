@@ -6,6 +6,7 @@ import { PI, hyp } from '../../core/utils.js';
 import { nearDoor } from '../../entities/player.js';
 import { ENTRANCES, entranceHalos } from './city3d.js';
 import { flowWater } from './water.js';
+import { sway } from './trees.js';
 import { portalOf } from '../../systems/cathedral.js';
 import { homeDoorOf } from '../../systems/homes.js';
 import { PLANS, locate, spotsOf } from '../../world/homes.js';
@@ -18,12 +19,15 @@ import { BillboardPool, color } from './instancing.js';
 import { flocks } from '../../systems/pigeons.js';
 import { RADIUS } from '../../systems/petanque.js';
 import { PROPS } from '../../world/props.js';
-import { hideStatic, showStatic } from './staticMerge.js';
 import { daylight } from '../../systems/daynight.js';
 import { remotes } from '../../net/client.js';
 import { drawCar } from './cars3d.js';
 import { beginPeople, drawPed, frameK, gunOf, pedParts, plook, signMat } from './people3d.js';
 import { POOL, local } from './pools.js';
+import { Movers, hideKit } from './kit.js';
+import { BOAT_MODELS } from './boats3d.js';
+import { BIRD_MODELS, drawBird } from './birds3d.js';
+import { SCRAP_MODELS } from './furniture.js';
 
 const _p = new T.Vector3(),
   _s = new T.Vector3(),
@@ -33,9 +37,19 @@ const _p = new T.Vector3(),
   _pivot = new T.Matrix4(),
   _world = new T.Matrix4();
 
+/* objets mobiles du décor : bateaux, pigeons et débris, en un seul appel de dessin */
+const movers = new Movers(
+  {
+    ...BOAT_MODELS,
+    ...BIRD_MODELS,
+    ...SCRAP_MODELS,
+  },
+  400,
+);
+
 /* pétanque : boules et cochonnet au sol (rayon dans RADIUS) */
 const BOULE_COL = { boule: color('#b9bec6'), cochon: color('#e67e22') };
-// mobilier effacé du décor fusionné, tenu à jour quand S.propsV change (casse ou réparation)
+// mobilier effacé du décor, tenu à jour quand S.propsV change (casse ou réparation)
 const hidden = new Set();
 let propsSeen = -1;
 function syncProps() {
@@ -44,22 +58,26 @@ function syncProps() {
   const now = new Set(S.broken);
   for (const p of hidden)
     if (!now.has(p)) {
-      showStatic(PROPS.indexOf(p));
+      hideKit(PROPS.indexOf(p), false);
       hidden.delete(p);
     }
   for (const p of now)
     if (!hidden.has(p)) {
-      hideStatic(PROPS.indexOf(p));
+      hideKit(PROPS.indexOf(p), true);
       hidden.add(p);
     }
 }
 
-/** Débris du mobilier renversé. */
+/** Débris du mobilier renversé. Un panneau mince est couché sur sa face plutôt que debout sur la tranche. */
 function drawDebris() {
   for (const d of S.debris) {
+    const flat = d.sz < d.sy && d.sz < d.sx,
+      [h, w] = flat ? [d.sz, d.sy] : [d.sy, d.sz],
+      model = d.sx > 30 ? 'mat' : d.sx === d.sz ? 'fut' : h < 0.6 ? 'feuillet' : 'planche';
     _q.setFromEuler(_e.set(0, -d.a, d.tilt));
-    POOL.box.push(
-      _world.compose(_p.set(d.x, d.z, d.y), _q, _s.set(d.sx, d.sy, d.sz)),
+    movers.put(
+      model,
+      _world.compose(_p.set(d.x, d.z + (h - d.sy) / 2, d.y), _q, _s.set(d.sx, h, w)),
       (d.c ||= color(d.col)),
     );
   }
@@ -71,35 +89,11 @@ function drawBoules() {
   }
 }
 
-/* pigeons : corps, tête qui picore au sol, ailes qui battent en vol */
-const PIGEON = {
-  body: [color('#8a8f99'), local(0, 2.4, 0, 2.6, 2, 1.8)],
-  head: color('#5f6673'),
-  wing: color('#7d838e'),
-};
+/* pigeons */
 function drawPigeons() {
   for (const f of flocks) {
-    if (Math.abs(f.x - camLook.x) > 1000 || Math.abs(f.y - camLook.z) > 1000) {
-      if (!f.flying) continue;
-    }
-    for (const b of f.birds) {
-      _q.setFromEuler(_e.set(0, -b.a, 0));
-      _base.compose(_p.set(b.x, b.z, b.y), _q, _s.set(1, 1, 1));
-      POOL.sphere.push(_world.multiplyMatrices(_base, PIGEON.body[1]), PIGEON.body[0]);
-      const peck = !f.flying && Math.sin(b.t * 0.15) > 0.7 ? -1.6 : 0; // coups de bec
-      POOL.sphere.push(
-        _world.multiplyMatrices(_base, local(2.4, 4 + peck, 0, 1.1, 1.1, 1.1, 0, 0, _pivot)),
-        PIGEON.head,
-      );
-      if (f.flying) {
-        const flap = Math.sin(b.t * 0.9) * 0.9;
-        for (const s of [-1, 1])
-          POOL.box.push(
-            _world.multiplyMatrices(_base, local(0, 3, s * 2.4, 2.6, 0.3, 3.6, s * flap, 0, _pivot)),
-            PIGEON.wing,
-          );
-      }
-    }
+    if (!f.flying && (Math.abs(f.x - camLook.x) > 1000 || Math.abs(f.y - camLook.z) > 1000)) continue;
+    for (const b of f.birds) drawBird(movers, b, f.flying);
   }
 }
 
@@ -374,37 +368,12 @@ function syncObj(o, key, build) {
   return g;
 }
 
-/* bateaux-mouches et péniches : des boîtes dans les pools, comme les voitures (aucun appel de dessin en plus) */
-const BOAT_COL = {
-  black: color(0x1e1d1c),
-  white: color(0xf2f2ee),
-  glass: color(0x8fb3c9),
-  wood: color(0x6b4a2a),
-  cargo: color(0xb89a6a),
-  red: color(0xb0302b),
-};
+/* bateaux qui naviguent */
 function drawBoats() {
-  for (const b of BOATS) {
-    if (Math.abs(b.x - camLook.x) > 1800 || Math.abs(b.y - camLook.z) > 1800) continue;
-    const L = b.len,
-      W = b.w,
-      y = WATER_Y,
-      f = b.dir; // l'avant
-    const hc = color(b.hull);
-    const put = (pool, dx, dy, dz, sx, sy, sz, col) =>
-      POOL[pool].push(local(b.x + dx * f, y + dy, b.y + dz, sx, sy, sz), col);
-    put('box', 0, b.deck / 2 - 3, 0, L, b.deck + 6, W, hc); // coque
-    put('box', L / 2 - 8, b.deck / 2, 0, 16, b.deck + 2, W * 0.7, hc); // étrave
-    if (b.kind === 'peniche') {
-      put('box', -L / 2 + 26, b.deck + 10, 0, 40, 20, W - 8, BOAT_COL.white); // timonerie à l'arrière
-      put('box', -L / 2 + 26, b.deck + 21, 0, 44, 2, W - 4, BOAT_COL.black);
-      put('box', 30, b.deck + 3, 0, 120, 6, W - 12, BOAT_COL.cargo); // cargaison bâchée
-      put('cyl', -L / 2 + 10, b.deck + 30, 0, 2, 20, 2, BOAT_COL.red);
-    } else {
-      put('box', -10, b.deck + 14, 0, L - 60, 28, W - 6, BOAT_COL.glass); // salle vitrée
-      put('box', -10, b.deck + 29, 0, L - 56, 3, W - 2, BOAT_COL.white);
-      put('box', L / 2 - 24, b.deck + 6, 0, 14, 12, W - 10, BOAT_COL.white);
-    }
+  for (const [i, b] of BOATS.entries()) {
+    if (Math.abs(b.x - camLook.x) > 2200 || Math.abs(b.y - camLook.z) > 2200) continue;
+    _base.makeRotationY(b.dir > 0 ? 0 : PI).setPosition(b.x, WATER_Y, b.y);
+    movers.put(b.kind === 'mouche' ? 'mouche' : 'peniche' + (i % 3), _base);
   }
 }
 
@@ -435,6 +404,7 @@ function sync3D() {
   const blink = Math.floor(S.time / 8) % 2,
     night = daylight(S.clock).day < 0.45;
   for (const pool of Object.values(POOL)) pool.begin();
+  movers.begin();
   drawBoats();
   for (const c of S.cars)
     if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink, night);
@@ -484,6 +454,7 @@ function sync3D() {
   drawDebris();
   syncProps();
   for (const pool of Object.values(POOL)) pool.end();
+  movers.end();
   for (const p of Object.values(EMO)) p.begin();
   for (const k of S.pickups) {
     const e = k.kind === 'cash' ? (k.v >= 100 ? '💰' : '💶') : k.kind === 'merguez' ? '🌭' : '📦';
@@ -562,6 +533,7 @@ function sync3D() {
       (hd ? (hd.type === 'enter' ? 'home:' : hd.type + ':') + hd.kind : null),
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
   flowWater(S.time);
+  sway(S.time);
   entranceHalos.near.begin();
   entranceHalos.far.begin();
   for (const e of ENTRANCES)

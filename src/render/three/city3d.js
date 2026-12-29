@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ctx, withCtx } from '../../core/canvas.js';
-import { PI, TAU, clamp, mulberry } from '../../core/utils.js';
+import { PI, clamp, mulberry } from '../../core/utils.js';
 import {
   cutDips,
   cutRiver,
@@ -19,10 +19,10 @@ import {
 import { box, ctex, mat, scene } from './engine.js';
 import { lit } from './materials.js';
 import { seeThrough } from './seeThrough.js';
-import { BillboardPool, InstancePool } from './instancing.js';
+import { InstancePool } from './instancing.js';
 import { mergeStatic } from './staticMerge.js';
-import { FOUNTAIN, blocks } from '../../world/city.js';
-import { CELL, HALF_ROAD, RC, SEG, WORLD } from '../../world/layout.js';
+import { blocks } from '../../world/city.js';
+import { CELL, HALF_ROAD, SEG, WORLD } from '../../world/layout.js';
 import {
   AXIS,
   DIPS,
@@ -38,7 +38,6 @@ import {
   WALL0,
   WALL1,
   dipAt,
-  dipDepth,
   isRing,
   rectMinus,
   ringNearest,
@@ -48,13 +47,13 @@ import {
 import { BRIDGES, PIER_HALF, RIVER, RIVER_MID, WATER_DEPTH, bridgePiers } from '../../world/seine.js';
 import { ACCESSES, LOW_Y, OPENING, STRIPS, WATER_Y } from '../../world/quais.js';
 import { GUINGUETTES } from '../../world/berges.js';
-import { POLICE_DOOR, RADARS, RADAR_SIGN, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
+import { SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { STATIONS } from '../../world/props.js';
 import { DOOR } from '../../world/notredame.js';
 import { HOME_SITES } from '../../world/homeSites.js';
 import { PORTAL } from '../../systems/cathedral.js';
 import { buildBerges, buildBouquinistes } from './berges3d.js';
-import { buildProps } from './props3d.js';
+import { buildProps, placeLamp } from './props3d.js';
 import {
   awning,
   block,
@@ -74,6 +73,19 @@ import { buildNotreDame } from './notredame3d.js';
 import { buildArc, buildCathedral } from './landmarks3d.js';
 import { nearOnly } from './nearOnly.js';
 import { buildTrees } from './trees.js';
+import { buildEiffel } from './eiffel3d.js';
+import {
+  buildBasin,
+  buildBollard,
+  buildCardTable,
+  buildColumn,
+  buildEagle,
+  buildFlag,
+  buildLongBasin,
+  buildMast,
+  buildRadars,
+  buildRounds,
+} from './streetDecor.js';
 import { FLOOR, parcelsOf, streetSides } from '../../world/buildings.js';
 
 // tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
@@ -86,24 +98,6 @@ const ROOF_H = 30,
 
 const FAR_X = 14000; // la Seine et la campagne filent au-delà de la ville, jusqu'au brouillard
 
-const texLat = ctex(
-  64,
-  64,
-  (g) => {
-    g.strokeStyle = '#4f3823';
-    g.lineWidth = 6;
-    g.strokeRect(3, 3, 58, 58);
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(64, 64);
-    g.moveTo(64, 0);
-    g.lineTo(0, 64);
-    g.stroke();
-  },
-  true,
-);
-texLat.repeat.set(4, 8);
 const mConcTop = textured('plaster', { color: '#9d978b' }),
   mConc = textured('plaster', { color: '#b8b1a3' }),
   mTop = mat('#8a929d'); // bord des murs, sous le toit
@@ -307,20 +301,11 @@ function buildBridge(br, stone) {
     addBox(xa, zA - 6, xa + 6, zB + 6, 0, rh, rail);
   }
   // réverbères le long des trottoirs
-  for (let z = zA + 50; z < zB - 20; z += 120)
-    for (const s of [-1, 1]) {
-      const lx = x + s * (DH - 10);
-      addBox(lx - 1.5, z - 1.5, lx + 1.5, z + 1.5, 0, 42, M6(mat('#555'), mat('#555')));
-      addBox(lx - 4, z - 4, lx + 4, z + 4, 42, 8, M6(mat('#fff'), mat('#555')));
-    }
+  for (let z = zA + 50; z < zB - 20; z += 120) for (const s of [-1, 1]) placeLamp(x + s * (DH - 10), z, 0);
   if (br.kind === 'iena')
     // les quatre aigles impériaux sur leurs socles, aux extrémités
     for (const s of [-1, 1])
-      for (const z of [zA - 14, zB + 14]) {
-        const px = x + s * (DH - 10);
-        addBox(px - 7, z - 7, px + 7, z + 7, 0, 22, stone);
-        addBox(px - 4, z - 6, px + 4, z + 6, 22, 9, M6(mat('#4f7a6a'), mat('#4f7a6a')));
-      }
+      for (const z of [zA - 14, zB + 14]) buildEagle(x + s * (DH - 10), z, z < zB ? PI / 2 : -PI / 2);
   if (br.kind === 'metro') {
     // viaduc du métro au-dessus de la chaussée, porté par des portiques le long des garde-corps
     // (rien au milieu de la route : les voitures passent dessous)
@@ -386,8 +371,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
 /* le périphérique : glissières en béton, lampadaires sur le terre-plein, portiques avant les portes */
 {
   const concrete = M6(mConc, mConcTop),
-    post = M6(mat('#555'), mat('#555')),
-    lamp = M6(mat('#fff'), mat('#555'));
+    post = M6(mat('#555'), mat('#555'));
   for (const row of blocks)
     for (const b of row) {
       if (!isRing(b.bx, b.by)) continue;
@@ -406,11 +390,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
       for (const t of [-200, 0, 200]) {
         const [x, z] = horiz ? [cx + t, cy] : [cx, cy + t];
         if (dipAt(x, z)) continue;
-        addBox(x - 1.5, z - 1.5, x + 1.5, z + 1.5, 0, 72, post);
-        const [ax, az] = horiz ? [0, 48] : [48, 0];
-        addBox(x - ax - 1, z - az - 1, x + ax + 1, z + az + 1, 70, 2, post);
-        for (const s of [-1, 1])
-          addBox(x + s * ax - 5, z + s * az - 5, x + s * ax + 5, z + s * az + 5, 66, 4, lamp);
+        buildMast(x, z, horiz);
       }
     }
   // panneaux bleus « Porte de ... » : tous les noms dans une seule texture (un seul appel de dessin)
@@ -468,11 +448,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
 buildArc();
 buildCathedral(blocks.flat().find((q) => q.type === 'notredame').nd);
 {
-  const shadow = M6(mat('#555'), mat('#555'));
-  // potelets
-  for (const row of blocks)
-    for (const q of row)
-      for (const r of q.solids) if (r.bollard) addBox(r.x0, r.y0, r.x1, r.y1, 0, 13, shadow);
+  for (const row of blocks) for (const q of row) for (const r of q.solids) if (r.bollard) buildBollard(r);
 }
 
 // enseigne des centres commerciaux (une texture pour tous)
@@ -643,11 +619,7 @@ for (const row of blocks)
         scene.add(ch);
       }
     } else if (b.type === 'jardin') {
-      const [cx, cz] = b.fountain,
-        F = FOUNTAIN;
-      addBox(cx - F, cz - F, cx + F, cz + F, 0, 9, M6(mat('#bfb6a3'), mat('#cfc6b3')));
-      addBox(cx - F + 6, cz - F + 6, cx + F - 6, cz + F - 6, 9, 0.5, M6(mat('#4a90c2'), mat('#4a90c2')));
-      addBox(cx - 5, cz - 5, cx + 5, cz + 5, 9, 20, M6(mat('#bfb6a3'), mat('#cfc6b3')));
+      buildBasin(b.fountain);
     } else if (b.type === 'pavillons') {
       // pavillons : murs crépis, toit de tuiles à deux pans, une cheminée
       for (const { r } of b.houses) {
@@ -704,88 +676,14 @@ for (const row of blocks)
         addBox(r[0], r[1], r[2], r[3], 0, 6 * FLOOR, M6(null, stoneOf('#cfc6b3')), true);
         buildWalls(rectOf(r), 6 * FLOOR, 'palais', '#e0d4bb');
       }
-      const [bx0, bz0, bx1, bz1] = b.troca.basin;
-      addBox(bx0 - 6, bz0 - 6, bx1 + 6, bz1 + 6, 0, 7, M6(mat('#bfb6a3'), mat('#cfc6b3')));
-      addBox(bx0, bz0, bx1, bz1, 7, 0.5, M6(mat('#4a90c2'), mat('#4a90c2')));
-      // jets d'eau des fontaines de Varsovie
-      for (let z = bz0 + 30; z < bz1 - 20; z += 45)
-        for (const dx of [-30, 0, 30]) {
-          const jx = (bx0 + bx1) / 2 + dx;
-          addBox(jx - 2, z - 2, jx + 2, z + 2, 7, dx ? 22 : 38, M6(mat('#fff'), mat('#fff')));
-        }
+      buildLongBasin(b.troca.basin);
     } else if (b.type === 'place') {
-      const [cx, cz] = b.statue;
-      addBox(cx - 22, cz - 22, cx + 22, cz + 22, 0, 18, M6(mat('#bfb6a3'), mat('#cfc6b3')));
-      const col = new T.Mesh(new T.CylinderGeometry(6, 7, 70, 12), mat('#d8d0bf'));
-      col.position.set(cx, 53, cz);
-      col.castShadow = true;
-      scene.add(col);
-      const fig = new T.Mesh(new T.ConeGeometry(7, 22, 10), mat('#4f7a6a'));
-      fig.position.set(cx, 99, cz);
-      fig.castShadow = true;
-      scene.add(fig);
-      const hd = new T.Mesh(new T.SphereGeometry(4, 10, 8), mat('#4f7a6a'));
-      hd.position.set(cx, 113, cz);
-      scene.add(hd);
-      const fl = new T.Mesh(box(1, 10, 14), mat('#4f7a6a'));
-      fl.position.set(cx + 6, 118, cz);
-      scene.add(fl);
+      buildColumn(b.statue);
     } else if (b.type === 'parc') {
-      const [cx, cz] = b.eif;
-      const lat = lit({
-        map: texLat,
-        transparent: true,
-        alphaTest: 0.4,
-        side: T.DoubleSide,
-        color: 0xb08a62,
-      });
-      const up = new T.Vector3(0, 1, 0);
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1]) {
-          const A = new T.Vector3(cx + sx * 100, 0, cz + sz * 100),
-            B = new T.Vector3(cx + sx * 44, 178, cz + sz * 44),
-            d = B.clone().sub(A),
-            len = d.length();
-          const leg = new T.Mesh(new T.CylinderGeometry(10, 22, len, 4, 1, true), lat);
-          leg.position.copy(A).add(B).multiplyScalar(0.5);
-          leg.quaternion.setFromUnitVectors(up, d.normalize());
-          leg.castShadow = true;
-          scene.add(leg);
-        }
-      const pl1 = new T.Mesh(box(116, 10, 116), mat('#6b4f36'));
-      pl1.position.set(cx, 182, cz);
-      pl1.castShadow = true;
-      scene.add(pl1);
-      const f2 = new T.Mesh(new T.CylinderGeometry(27 * 1.414, 52 * 1.414, 170, 4, 1, true), lat);
-      f2.rotation.y = PI / 4;
-      f2.position.set(cx, 272, cz);
-      f2.castShadow = true;
-      scene.add(f2);
-      const pl2 = new T.Mesh(box(62, 8, 62), mat('#6b4f36'));
-      pl2.position.set(cx, 358, cz);
-      scene.add(pl2);
-      const f3 = new T.Mesh(new T.CylinderGeometry(7 * 1.414, 27 * 1.414, 230, 4, 1, true), lat);
-      f3.rotation.y = PI / 4;
-      f3.position.set(cx, 477, cz);
-      f3.castShadow = true;
-      scene.add(f3);
-      const tp = new T.Mesh(box(16, 14, 16), mat('#6b4f36'));
-      tp.position.set(cx, 598, cz);
-      scene.add(tp);
-      const sp = new T.Mesh(new T.CylinderGeometry(1.2, 2.4, 50, 6), mat('#555'));
-      sp.position.set(cx, 630, cz);
-      scene.add(sp);
+      buildEiffel(b.eif);
     }
   }
-for (const [i, j] of ROUNDS) {
-  const m = new T.Mesh(new T.CylinderGeometry(19, 20, 3, 24), mat('#5f9e48'));
-  m.position.set(RC(i), 1.5, RC(j));
-  m.receiveShadow = true;
-  scene.add(m);
-  const f = new T.Mesh(new T.SphereGeometry(5, 8, 6), mat('#e84393'));
-  f.position.set(RC(i), 5, RC(j));
-  scene.add(f);
-}
+buildRounds();
 buildTrees(allTrees);
 {
   const M4 = new T.Matrix4();
@@ -803,89 +701,8 @@ buildTrees(allTrees);
 }
 buildChimneys(chims);
 buildDetails();
-/* drapeau tricolore au-dessus de l'entrée du commissariat */
-{
-  const pole = new T.Mesh(new T.CylinderGeometry(0.8, 0.8, 60, 6).translate(0, 30, 0), mat('#d9d9d9'));
-  pole.position.set(POLICE_DOOR.x + 30, 140, POLICE_DOOR.y - 50);
-  scene.add(pole);
-  ['#1d3f8f', '#f5f5f5', '#d62828'].forEach((c, i) => {
-    const f = new T.Mesh(box(8, 16, 0.6), mat(c));
-    f.position.set(POLICE_DOOR.x + 34.5 + i * 8, 190, POLICE_DOOR.y - 50);
-    scene.add(f);
-  });
-}
-/* radars */
-const LIMTEX = {};
-const limPool = (l) =>
-  LIMTEX[l] ||
-  (LIMTEX[l] = new BillboardPool(
-    ctex(64, 64, (g) => {
-      g.fillStyle = '#fff';
-      g.beginPath();
-      g.arc(32, 32, 30, 0, TAU);
-      g.fill();
-      g.strokeStyle = '#d62828';
-      g.lineWidth = 8;
-      g.beginPath();
-      g.arc(32, 32, 26, 0, TAU);
-      g.stroke();
-      g.fillStyle = '#111';
-      g.font = 'bold 26px system-ui';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(l, 32, 34);
-    }),
-    RADARS.length,
-  ));
-for (const r of RADARS) {
-  const bx = r.ax === 'h' ? r.x : r.x + r.off,
-    bz = r.ax === 'h' ? r.y + r.off : r.y;
-  const pole = new T.Mesh(new T.CylinderGeometry(1.2, 1.2, 24, 6), mat('#777'));
-  pole.position.set(bx, 12, bz);
-  scene.add(pole);
-  const bx3 = new T.Mesh(box(11, 12, 11), mat('#4b4f57'));
-  bx3.position.set(bx, 28, bz);
-  bx3.castShadow = true;
-  scene.add(bx3);
-  limPool(r.lim).put(r.ax === 'h' ? bx - 26 : bx, 32, r.ax === 'h' ? bz : bz - 26, 14);
-}
-for (const p of Object.values(LIMTEX)) p.end();
-// panneau « Contrôle radar » 200 m avant chaque radar, sur le terre-plein central (aucune bretelle ne le
-// coupe), tourné vers les conducteurs qui arrivent
-const radarSignMat = lit({
-  map: ctex(128, 96, (g) => {
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, 128, 96);
-    g.strokeStyle = '#111';
-    g.lineWidth = 6;
-    g.strokeRect(5, 5, 118, 86);
-    // pictogramme : un boîtier de radar et son objectif
-    g.fillStyle = '#111';
-    g.fillRect(46, 14, 36, 24);
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.arc(64, 26, 7, 0, TAU);
-    g.fill();
-    g.fillStyle = '#111';
-    g.font = 'bold 19px system-ui';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('CONTRÔLE', 64, 56);
-    g.fillText('RADAR', 64, 76);
-  }),
-});
-for (const r of RADARS) {
-  const sx = r.x - r.dir * RADAR_SIGN,
-    sz = r.y - LANES[1], // axe du périph, au milieu du terre-plein
-    base = dipDepth(sx, sz);
-  const pole = new T.Mesh(new T.CylinderGeometry(1.2, 1.2, 54, 6), mat('#777'));
-  pole.position.set(sx, base + 27, sz);
-  scene.add(pole);
-  const panel = new T.Mesh(new T.PlaneGeometry(36, 27), radarSignMat);
-  panel.position.set(sx - r.dir * 1.5, base + 54, sz);
-  panel.rotation.y = -r.dir * (PI / 2);
-  scene.add(panel);
-}
+buildFlag();
+buildRadars();
 /* devantures */
 // enseignes et stores : un atlas par type, pour qu'ils partagent un seul matériau et soient fusionnés
 // (une texture par boutique coûtait deux appels de dessin par devanture)
@@ -982,20 +799,7 @@ for (const s of SHOPS) {
     [x, z] = [f.a[0] + f.u[0] * t, f.a[1] + f.u[1] * t],
     th = Math.atan2(nx, nz);
   if (s.kind === 'bonneteau') {
-    // table en carton du bonneteur, trois cartes posées dessus
-    const tx = s.dx + nx * 14,
-      tz = s.dy + nz * 14;
-    const table = new T.Mesh(box(16, 9, 10), mat('#b08850'));
-    table.position.set(tx, 4.5, tz);
-    table.rotation.y = th;
-    table.castShadow = true;
-    scene.add(table);
-    for (const k of [-1, 0, 1]) {
-      const card = new T.Mesh(box(3, 0.3, 4.4), mat(k ? '#1d3f8f' : '#f5f5f5'));
-      card.position.set(tx + nz * k * 4.5, 9.2, tz - nx * k * 4.5);
-      card.rotation.y = th;
-      scene.add(card);
-    }
+    buildCardTable(s.dx + nx * 14, s.dy + nz * 14, th);
   } else {
     shopfront(f, t, SHOPSTYLE[s.kind].c, (s.dx * 0.013) % 1, true);
     const sign = new T.Mesh(atlasUV(new T.PlaneGeometry(64, 15), s.kind), signMat);
@@ -1029,7 +833,7 @@ for (const h of Object.values(HOME_SITES)) {
 }
 
 /* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro...) */
-buildProps(scene);
+buildProps();
 
 /* intérieur de Notre-Dame, hors de la carte */
 const { vaults: ndVaults } = buildNotreDame(scene, occluders);
