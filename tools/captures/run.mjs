@@ -83,7 +83,7 @@ try {
   const { main, all, hours } = await page.evaluate(() => ({
     main: Object.keys(window.cap.MAIN),
     all: Object.keys(window.cap.PLACES),
-    hours: Object.keys(window.cap.HOURS),
+    hours: window.cap.HOURS,
   }));
   for (const place of args.places === 'tout' ? all : list(args.places) || main) {
     // une page neuve par lieu : rien ne dépend de l'ordre des captures

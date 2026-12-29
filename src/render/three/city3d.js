@@ -17,6 +17,7 @@ import {
   resetGroundRng,
 } from '../draw2d.js';
 import { box, ctex, mat, scene, worldUV } from './engine.js';
+import { lit } from './materials.js';
 import { seeThrough } from './seeThrough.js';
 import { BillboardPool, InstancePool } from './instancing.js';
 import { cullTiles, mergeStatic } from './staticMerge.js';
@@ -137,7 +138,7 @@ const texLat = ctex(
 );
 texLat.repeat.set(4, 8);
 // Immeubles : une texture = une travée sur un étage, répétée (marche pour toutes les hauteurs)
-const tile = (draw) => new T.MeshLambertMaterial({ map: ctex(64, 64, draw, true) });
+const tile = (draw) => lit({ map: ctex(64, 64, draw, true) });
 const window64 = (g, x0, y0, x1, y1, frame, glass) => {
   g.fillStyle = frame;
   g.fillRect(x0 - 3, y0 - 3, x1 - x0 + 6, y1 - y0 + 6);
@@ -258,9 +259,9 @@ const mTuile = tile((g, w, h) => {
 const mBrickTop = mat('#7a3b2a'),
   mTuileTop = mat('#84462f');
 const mHausTop = mat('#8a929d'),
-  mZinc = new T.MeshLambertMaterial({ map: texZinc }),
+  mZinc = lit({ map: texZinc }),
   mZincTop = mat('#66717f');
-const mConc = new T.MeshLambertMaterial({ map: texConc }),
+const mConc = lit({ map: texConc }),
   mConcTop = mat('#9d978b');
 const M6 = (s, t) => [s, s, t, t, s, s];
 /** Boîtes englobantes des bâtiments : collision de la caméra (la ville fusionnée n'a plus de maillage par bâtiment). */
@@ -363,10 +364,7 @@ function blockRoofTex(b) {
         });
       });
       // la Seine est transparente dans la texture : le sol s'arrête au bord des quais
-      const ground = new T.Mesh(
-        new T.PlaneGeometry(span, span),
-        new T.MeshLambertMaterial({ map: gtex, alphaTest: 0.5 }),
-      );
+      const ground = new T.Mesh(new T.PlaneGeometry(span, span), lit({ map: gtex, alphaTest: 0.5 }));
       ground.rotation.x = -PI / 2;
       ground.position.set((tx + 0.5) * span, 0, (ty + 0.5) * span);
       ground.receiveShadow = true;
@@ -423,7 +421,7 @@ const waterTex = ctex(
   const len = WORLD + 2 * FAR_X,
     wid = RIVER.y1 - RIVER.y0;
   waterTex.repeat.set(len / 220, wid / 220);
-  const water = new T.Mesh(new T.PlaneGeometry(len, wid + 8), new T.MeshLambertMaterial({ map: waterTex }));
+  const water = new T.Mesh(new T.PlaneGeometry(len, wid + 8), lit({ map: waterTex }));
   water.rotation.x = -PI / 2;
   water.position.set(WORLD / 2, WATER_Y, RIVER_MID);
   water.receiveShadow = true;
@@ -630,7 +628,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
         g.fillText(p.name, w / 2, y + ROW / 2 + 1);
       });
     });
-  const panelMat = new T.MeshLambertMaterial({ map: atlas });
+  const panelMat = lit({ map: atlas });
   PORTES.forEach((p, i) => {
     const g = p.k * SEG + CELL / 2, // milieu de l'avenue qui traverse
       at =
@@ -758,7 +756,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
         g.fillText(t, w / 2, i * ROWH + ROWH / 2 + 1);
       });
     }),
-    signMat = new T.MeshLambertMaterial({ map: tex });
+    signMat = lit({ map: tex });
   let n = 0;
   for (const s of [-1, 1])
     for (let bx = AVENUE.i0; bx < AVENUE.i1; bx++) {
@@ -848,7 +846,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
     scene.add(fly);
   }
   // rosaces : vitraux en étoile, sur la façade et au bout des bras du transept
-  const rose = new T.MeshLambertMaterial({
+  const rose = lit({
     map: ctex(128, 128, (g, w) => {
       const c = w / 2;
       g.fillStyle = '#2b2f5a';
@@ -883,7 +881,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
 }
 
 // enseigne des centres commerciaux (une texture pour tous)
-const mallSign = new T.MeshLambertMaterial({
+const mallSign = lit({
   map: ctex(512, 72, (g, w, h) => {
     g.fillStyle = '#c0392b';
     g.fillRect(0, 0, w, h);
@@ -985,9 +983,8 @@ for (const row of blocks)
         I.y1,
         0,
         150,
-        [...M6(new T.MeshLambertMaterial({ map: officeTex('#eef0f2', '#7fa7c9', '#ffffff') }), null)].map(
-          (m, i) =>
-            i === 2 ? new T.MeshLambertMaterial({ map: blockRoofTex(b) }) : i === 3 ? mat('#ccc') : m,
+        [...M6(lit({ map: officeTex('#eef0f2', '#7fa7c9', '#ffffff') }), null)].map((m, i) =>
+          i === 2 ? lit({ map: blockRoofTex(b) }) : i === 3 ? mat('#ccc') : m,
         ),
         32,
         32,
@@ -1002,9 +999,8 @@ for (const row of blocks)
         I.y1,
         0,
         140,
-        M6(new T.MeshLambertMaterial({ map: officeTex('#8f9fbd', '#2c3a55', '#dfe5f0') }), null).map(
-          (m, i) =>
-            i === 2 ? new T.MeshLambertMaterial({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
+        M6(lit({ map: officeTex('#8f9fbd', '#2c3a55', '#dfe5f0') }), null).map((m, i) =>
+          i === 2 ? lit({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
         ),
         32,
         32,
@@ -1019,9 +1015,8 @@ for (const row of blocks)
         I.y1,
         0,
         75,
-        M6(new T.MeshLambertMaterial({ map: officeTex('#9b3434', '#2a2a2a', '#d8b04a') }), null).map(
-          (m, i) =>
-            i === 2 ? new T.MeshLambertMaterial({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
+        M6(lit({ map: officeTex('#9b3434', '#2a2a2a', '#d8b04a') }), null).map((m, i) =>
+          i === 2 ? lit({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
         ),
         32,
         32,
@@ -1190,7 +1185,7 @@ for (const row of blocks)
       scene.add(fl);
     } else if (b.type === 'parc') {
       const [cx, cz] = b.eif;
-      const lat = new T.MeshLambertMaterial({
+      const lat = lit({
         map: texLat,
         transparent: true,
         alphaTest: 0.4,
@@ -1301,7 +1296,7 @@ function cullStatic(x, z) {
   );
   const crown = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 1),
-    new T.MeshLambertMaterial({ color: 0xffffff }),
+    lit({ color: 0xffffff }),
     allTrees.length,
   );
   allTrees.forEach((t, i) => {
@@ -1403,7 +1398,7 @@ for (const r of RADARS) {
 for (const p of Object.values(LIMTEX)) p.end();
 // panneau « Contrôle radar » 200 m avant chaque radar, sur le terre-plein central (aucune bretelle ne le
 // coupe), tourné vers les conducteurs qui arrivent
-const radarSignMat = new T.MeshLambertMaterial({
+const radarSignMat = lit({
   map: ctex(128, 96, (g) => {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, 128, 96);
@@ -1464,6 +1459,7 @@ function atlasUV(geo, k) {
   return geo;
 }
 const signMat = new T.MeshBasicMaterial({
+  color: new T.Color(1.5, 1.5, 1.5), // enseigne éclairée
   map: atlas(256, 60, (g, w, h, k, st) => {
     g.fillStyle = st.c;
     g.fillRect(0, 0, w, h);
@@ -1477,7 +1473,7 @@ const signMat = new T.MeshBasicMaterial({
     g.fillText(st.t, w / 2, h / 2 + 2, w - 16);
   }),
 });
-const awningMat = new T.MeshLambertMaterial({
+const awningMat = lit({
   map: atlas(64, 16, (g, w, h, k, st) => {
     for (let i = 0; i < 8; i++) {
       g.fillStyle = i % 2 ? st.c2 : st.c;
@@ -1511,11 +1507,11 @@ function haloGeometry() {
   const paint = (g, alpha) => {
     const pos = g.attributes.position,
       c = new Float32Array(pos.count * 4);
-    for (let i = 0; i < pos.count; i++) c.set([1, 0.82, 0.25, alpha(pos.getY(i))], i * 4);
+    for (let i = 0; i < pos.count; i++) c.set([2.4, 1.35, 0.08, alpha(pos.getY(i))], i * 4);
     g.setAttribute('color', new T.BufferAttribute(c, 4));
   };
   paint(ring, () => 1);
-  paint(column, (y) => 0.5 * (1 - y / HALO_H) ** 2);
+  paint(column, (y) => 0.2 * (1 - y / HALO_H) ** 2);
   return mergeGeometries([ring, column]);
 }
 const HALO = haloGeometry(),

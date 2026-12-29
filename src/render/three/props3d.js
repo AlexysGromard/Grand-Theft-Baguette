@@ -4,6 +4,7 @@ import * as T from 'three';
 import { TAU } from '../../core/utils.js';
 import { PROPS, STREET_PROPS, TOUGH } from '../../world/props.js';
 import { ctex, mat } from './engine.js';
+import { lit } from './materials.js';
 
 const VERT = '#1f4a33', // vert « mobilier parisien »
   FONTE = '#1c2621',
@@ -28,7 +29,7 @@ const POSTERS = [
   ['#e1a730', 'CIRQUE', 'DE PANAME'],
   ['#16a085', 'CROISSANT', 'EXPRESS'],
 ];
-const posterMat = new T.MeshLambertMaterial({
+const posterMat = lit({
   map: ctex(256, 64, (g, w, h) => {
     const pw = w / POSTERS.length;
     POSTERS.forEach(([bg, l1, l2], i) => {
@@ -61,7 +62,10 @@ const metroSign = new T.MeshBasicMaterial({
 const lampGlass = new T.MeshBasicMaterial({ color: 0xfff1c4 });
 const metroLamp = new T.MeshBasicMaterial({ color: 0xff9a3c });
 // éteintes le jour : un matériau qui ignore l'éclairage, allumé en plein midi, brillait en blanc fluo
-const LIT = { glass: new T.Color(0xfff1c4), metro: new T.Color(0xff9a3c) },
+const LIT = {
+    glass: new T.Color(0xffd9a0).multiplyScalar(5),
+    metro: new T.Color(0xff7a1c).multiplyScalar(4),
+  },
   OFF = { glass: new T.Color(0x9da29c), metro: new T.Color(0x8a5a36) };
 /** Lanternes des réverbères et globes du métro : k = 0 éteints (jour), 1 allumés (nuit). */
 function lightLamps(k) {

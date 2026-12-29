@@ -40,6 +40,8 @@ function render() {
   sun.shadow.autoUpdate = false;
   sun.shadow.needsUpdate = !sun.shadow.map || (sun.shadow.intensity > 0 && (frameNo++ & 1) === 0);
   const t0 = performance.now();
+  renderer.info.reset();
+  const q = gpuBegin();
   sync3D();
   syncGps3D();
   syncHomes(camera.position.y);
@@ -48,8 +50,6 @@ function render() {
   cullStatic(camera.position.x, camera.position.z);
   occlude();
   updateSky();
-  renderer.info.reset();
-  const q = gpuBegin();
   renderPost();
   gpuEnd(q);
   recordRenderInfo();

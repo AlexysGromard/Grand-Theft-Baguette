@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ctex, mat } from './engine.js';
+import { glowing, lit } from './materials.js';
 import {
   AISLE1,
   AISLE2,
@@ -68,9 +69,9 @@ const floorTex = ctex(
   },
   true,
 );
-const mStone = new T.MeshLambertMaterial({ map: stoneTex }),
-  mCeil = new T.MeshLambertMaterial({ map: stoneTex, side: T.DoubleSide }),
-  mFloor = new T.MeshLambertMaterial({ map: floorTex }),
+const mStone = lit({ map: stoneTex }),
+  mCeil = lit({ map: stoneTex, side: T.DoubleSide }),
+  mFloor = lit({ map: floorTex }),
   mRib = mat('#d9cfbd'),
   mDark = mat('#2d2823'), // fond des tribunes
   mOak = mat('#c49a62'),
@@ -82,7 +83,7 @@ const mStone = new T.MeshLambertMaterial({ map: stoneTex }),
   mTin = mat('#c3c8cf'),
   mIron = mat('#26231f'),
   mWax = mat('#f4ecd6'),
-  mFlame = new T.MeshBasicMaterial({ color: '#ffc457' });
+  mFlame = glowing('#ffc457', 4);
 
 /** Vitrail : verre coloré entre des plombs. */
 function glass(g, x, y, w, h, r, pal) {
@@ -195,7 +196,7 @@ const roseTex = ctex(1536, 512, (g) => {
 });
 const mRose = new T.MeshBasicMaterial({ map: roseTex, alphaTest: 0.5, side: T.DoubleSide }),
   // reliefs peints de la clôture du chœur : scènes sous des arcatures, en couleurs
-  mRelief = new T.MeshLambertMaterial({
+  mRelief = lit({
     map: ctex(
       128,
       64,

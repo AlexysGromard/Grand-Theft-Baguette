@@ -4,26 +4,27 @@ import * as T from 'three';
 import { mulberry } from '../../core/utils.js';
 import { SHOPS } from '../../world/places.js';
 import { BAY, FLOOR, GROUND, streetSides } from '../../world/buildings.js';
+import { lit } from './materials.js';
 import { seeThrough } from './seeThrough.js';
 
 // Matériaux propres aux façades (ajourés comme les murs quand ils cachent le joueur).
-const lambert = (c) => {
-  const m = new T.MeshLambertMaterial({ color: c });
+const paint = (c) => {
+  const m = lit({ color: c });
   seeThrough(m);
   return m;
 };
 const M = {
-  balcon: lambert('#cfc0a0'),
-  fer: lambert('#1d1d1d'), // garde-corps en fer forgé
-  corniche: lambert('#dccca8'),
-  lucarne: lambert('#e6d6b4'),
-  lucarneToit: lambert('#66717f'),
-  vitre: lambert('#3d4752'),
-  vitrine: lambert('#2a3139'),
-  bandeau: lambert('#e9e3d6'), // corniche simple des immeubles de faubourg
+  balcon: paint('#cfc0a0'),
+  fer: paint('#1d1d1d'), // garde-corps en fer forgé
+  corniche: paint('#dccca8'),
+  lucarne: paint('#e6d6b4'),
+  lucarneToit: paint('#66717f'),
+  vitre: paint('#3d4752'),
+  vitrine: paint('#2a3139'),
+  bandeau: paint('#e9e3d6'), // corniche simple des immeubles de faubourg
 };
-const FRONTS = ['#6b1e23', '#1f4a33', '#1d2b4f', '#2b2b2b', '#7a4a1f', '#4b2e5a'].map(lambert);
-const AWNINGS = ['#b0302b', '#1f6b45', '#c9a227', '#2a4f8f'].map(lambert);
+const FRONTS = ['#6b1e23', '#1f4a33', '#1d2b4f', '#2b2b2b', '#7a4a1f', '#4b2e5a'].map(paint);
+const AWNINGS = ['#b0302b', '#1f6b45', '#c9a227', '#2a4f8f'].map(paint);
 
 const BOX = new T.BoxGeometry(1, 1, 1),
   CAP = new T.ConeGeometry(1, 1, 4);

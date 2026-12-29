@@ -2,18 +2,14 @@
 import * as T from 'three';
 import { H, W } from '../../core/canvas.js';
 import { ORIGIN } from '../../world/layout.js';
+import { lit } from './materials.js';
+import { SunLight } from 'three/addons/lights/SunLight.js';
 
 /* ================= MOTEUR 3D (Three.js) ================= */
 
-// Le rendu a été calé sur three.js r128. Depuis r152, three convertit les couleurs (sRGB <-> linéaire)
-// et depuis r155 les intensités lumineuses sont physiques (÷ π). On garde l'ancien comportement
-// pour conserver exactement le même rendu : pas de gestion des couleurs, sortie linéaire, lumières x π.
-T.ColorManagement.enabled = false;
-const LEGACY_LIGHT = Math.PI;
-
 const glc = document.getElementById('gl');
 // Pas d'anticrénelage ni de profondeur sur le canevas : on dessine dans les tampons du post-traitement
-// (postfx.js), qui fait l'anticrénelage (SMAA) et a sa propre profondeur.
+// (postfx.js), qui fait l'anticrénelage, le passage du HDR à l'écran, et a sa propre profondeur.
 const renderer = new T.WebGLRenderer({
   canvas: glc,
   antialias: false,
@@ -22,26 +18,26 @@ const renderer = new T.WebGLRenderer({
   powerPreference: 'high-performance',
 });
 renderer.info.autoReset = false; // plusieurs passes par image : on remet les compteurs à zéro nous-mêmes
-renderer.outputColorSpace = T.LinearSRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap; // PCFSoftShadowMap a été retiré (r180), PCF filtre maintenant en doux
 const MAXANI = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const scene = new T.Scene();
-const SKY = 0xb3d9f2;
-scene.background = new T.Color(SKY);
-scene.fog = new T.Fog(SKY, 1100, 2900);
+scene.fog = new T.Fog(0xffffff, 700, 2900);
 const camera = new T.PerspectiveCamera(50, 1, 2, 8000);
-// ambiance froide et plus faible, soleil chaud et plus fort : faces à l'ombre bleutées, faces au soleil dorées
-const hemi = new T.HemisphereLight(0xc9dcf5, 0x7d705c, 0.6 * LEGACY_LIGHT);
+// Le jour, l'ambiance vient du ciel (sky.js) ; celle-ci ne sert que la nuit et dans les intérieurs.
+const hemi = new T.HemisphereLight(0xffffff, 0xffffff, 0);
 scene.add(hemi);
 // direction vers le soleil (ou la lune), mise à jour par daynight.js
 const SUN_DIR = new T.Vector3(380, 720, 260).normalize();
-const sun = new T.DirectionalLight(0xffe2b8, 0.92 * LEGACY_LIGHT);
+// Deux cartes d'ombre ajustées au champ de la caméra : fine près du joueur, plus large jusqu'à SHADOW_FAR.
+const SHADOW_FAR = 1300;
+const sun = new SunLight(0xffffff, 1);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -750, right: 750, top: 750, bottom: -750, near: 10, far: 3000 });
-sun.shadow.bias = -0.0006;
-scene.add(sun, sun.target);
+sun.shadow.camera.far = SHADOW_FAR;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.6;
+scene.add(sun);
 let maxPixelRatio = 1.5; // réglé par la qualité graphique (quality.js)
 function setMaxPixelRatio(r) {
   maxPixelRatio = r;
@@ -62,12 +58,13 @@ function ctex(w, h, draw, rep) {
   c.height = h;
   draw(c.getContext('2d'), w, h);
   const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = MAXANI;
   if (rep) t.wrapS = t.wrapT = T.RepeatWrapping;
   return t;
 }
 const MC = {};
-const mat = (col) => MC[col] || (MC[col] = new T.MeshLambertMaterial({ color: new T.Color(col) }));
+const mat = (col) => MC[col] || (MC[col] = lit({ color: col }));
 const GC = {};
 const box = (w, h, d) => {
   const k = w + ',' + h + ',' + d;
@@ -96,7 +93,7 @@ const camLook = new T.Vector3(1950 + ORIGIN, 0, 1650 + ORIGIN),
   TV2 = new T.Vector3();
 
 export {
-  LEGACY_LIGHT,
+  MAXANI,
   SUN_DIR,
   TV,
   TV2,

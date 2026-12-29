@@ -162,8 +162,7 @@ function cam3D() {
     camera.rotateY(wobble(lvl, t * 0.5 + 3) * 0.05);
   }
   drunkFilter(lvl, t);
-  sun.position.copy(SUN_DIR).multiplyScalar(854).add(camLook);
-  sun.target.position.copy(camLook);
+  sun.position.copy(SUN_DIR);
 }
 
 const RAY = new T.Raycaster();

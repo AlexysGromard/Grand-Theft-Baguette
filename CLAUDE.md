@@ -78,10 +78,16 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 
 ## Pièges connus
 
-- Rendu : `ColorManagement` désactivé, sortie en `LinearSRGBColorSpace`, intensités des lumières x PI.
-  Les couleurs du code sont donc des couleurs d'écran directes.
+- Rendu : couleurs gérées par three.js (`#hex` et textures de couleur en sRGB, calculs en linéaire, tampons HDR).
+  Le tone mapping (AgX) n'est appliqué qu'une fois, dans `postfx.js` : jamais sur le `renderer` ni un matériau.
+  Une couleur du code n'est donc pas la couleur vue à l'écran : juger sur les captures.
+- Matériaux éclairés : `lit()` (`materials.js`), qui ajoute la lumière des réverbères (`lampLight.js`). Toute
+  retouche de shader passe par `patchShader`, sinon le matériau n'est ni fusionné ni éclairé la nuit.
+- Le jour, l'ambiance vient du ciel (`sky.js`, carte d'environnement refaite toutes les 15 s) ; la lumière
+  hémisphérique ne sert que la nuit et dans les intérieurs. Palette jour, crépuscule et nuit dans `daynight.js`.
 - Les deux passes finales du composer ont `renderToScreen = true` (sinon écran noir en qualité basse).
-- L'occlusion ambiante (N8AO) a été retirée : elle divisait les fps par deux. Pas d'ombres temps réel coûteuses.
+- L'occlusion ambiante (N8AO) a été retirée : elle divisait les fps par deux. Le MSAA coûte 4 ms de GPU de plus que
+  le SMAA. Ombres : deux cartes ajustées à la caméra (`SunLight`), éteintes la nuit.
 - Un test de snapshot de la ville existe : un changement de carte volontaire se met à jour avec
   `npx vitest -u`, en expliquant pourquoi dans le commit.
 - Tests dans le navigateur : relancer le serveur Vite après avoir modifié `src/`, le HMR peut dupliquer des modules.

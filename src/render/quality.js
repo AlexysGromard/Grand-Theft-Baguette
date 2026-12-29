@@ -75,8 +75,8 @@ function apply(name) {
   resizePost();
   setPostQuality(name);
   renderer.shadowMap.enabled = q.shadows > 0;
-  if (q.shadows && sun.shadow.mapSize.x !== q.shadows) {
-    sun.shadow.mapSize.set(q.shadows, q.shadows);
+  if (sun.shadow.mapSize.x !== q.shadows || !q.shadows) {
+    if (q.shadows) sun.shadow.mapSize.set(q.shadows, q.shadows);
     sun.shadow.map?.dispose();
     sun.shadow.map = null; // recréée à la bonne taille au prochain rendu
   }

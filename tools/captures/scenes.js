@@ -8,6 +8,7 @@ import { onVehicleChange, view } from '/src/game/view.js';
 import { enterCar } from '/src/entities/player.js';
 import { MODELS, makeCar } from '/src/entities/vehicles.js';
 import { makePed } from '/src/entities/peds.js';
+import { WORLD } from '/src/world/layout.js';
 import { render } from '/src/render/render.js';
 import { camLook, camera, renderer } from '/src/render/three/engine.js';
 import { Object3D } from 'three';
@@ -44,6 +45,8 @@ const DETAILS = {
   facade: free([4640, 24, 5150], [4608, 34, 5080], { fov: 60 }),
   'facade-loin': free([4688, 60, 6200], [4640, 130, 4800], { fov: 40 }),
   toits: free([4688, 420, 5500], [4400, 180, 5000], { fov: 50 }),
+  appartement: { x: 13376 + 60, y: 13376 + 60, a: 0.6, pitch: 0.05, foot: 'far' },
+  nef: { x: WORLD + 4000 + 300, y: WORLD / 2, a: 0, pitch: -0.15, foot: 'far' },
   metro: free([2884, 32, 3112], [2934, 22, 3041], { fov: 55 }),
   manif: { x: 3300, y: 3100, a: 0.35, foot: 'far' },
   modeles: free([4200, 190, 4110], [4200, 0, 3925], {
@@ -75,7 +78,12 @@ const PLACES = { ...MAIN, ...DETAILS };
 function addCar(model, x, y, a, color) {
   S.cars.push(Object.assign(makeCar(model, x, y, a, color), { parked: true }));
 }
-const HOURS = { '11h': 11, '19h30': 19.5, '23h': 23 };
+const HOURS = ['11h', '19h30', '23h'];
+/** '17h30' -> 17.5 */
+const clockOf = (hour) => {
+  const [h, m] = hour.split('h');
+  return +h + (+m || 0) / 60;
+};
 
 /** Place le joueur, repeuple la ville avec une graine fixe, joue quelques images puis fige la partie. */
 function setup(name, step) {
@@ -121,7 +129,7 @@ function freeCamera({ eye, look, fov = 50 }) {
 
 /** Règle l'heure et dessine assez d'images pour que les ombres et les reflets soient à jour. */
 function show(name, hour, step) {
-  S.clock = HOURS[hour];
+  S.clock = clockOf(hour);
   if (PLACES[name].eye) freeCamera(PLACES[name]);
   step(6);
 }

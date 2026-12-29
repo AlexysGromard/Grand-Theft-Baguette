@@ -22,6 +22,7 @@ import {
 } from '../../world/quais.js';
 import { BRIDGES, RIVER } from '../../world/seine.js';
 import { ctex, scene } from './engine.js';
+import { lit } from './materials.js';
 import { lampGlass } from './props3d.js';
 
 /* ---------- nuancier, enseignes et fresques ---------- */
@@ -194,7 +195,7 @@ const atlas = ctex(SIZE, SIZE / 2, (g) => {
 // les cases se toucheraient dans les versions réduites de la texture
 atlas.generateMipmaps = false;
 atlas.minFilter = T.LinearFilter;
-const decor = new T.MeshLambertMaterial({ map: atlas });
+const decor = lit({ map: atlas });
 
 /** Recadre les UV d'une forme : sur une couleur du nuancier, ou sur une case entière (enseigne, rayures). */
 function paint(geo, name) {
@@ -354,9 +355,9 @@ function floorPlate(bank, x0, x1) {
   }
   return geo;
 }
-const wallMat = new T.MeshLambertMaterial({ map: texWall });
+const wallMat = lit({ map: texWall });
 function masonry() {
-  const pave = new T.MeshLambertMaterial({ map: texPave });
+  const pave = lit({ map: texPave });
   // dalles et murs en tronçons : la fusion les range par tuiles, et seules celles à l'écran sont dessinées
   const N = 12;
   for (let i = 0; i < N; i++) {

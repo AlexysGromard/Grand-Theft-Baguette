@@ -3,63 +3,69 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sun } from './engine.js';
+import { knownShader, materialKey, patchShader } from './materials.js';
 import { SEG } from '../../world/layout.js';
 
-const ATTRS = ['position', 'normal', 'uv'];
 // sommets de chaque objet cassable (userData.breakId) dans les maillages fusionnés
 const PIECES = new Map();
 
-/** Extrait les sommets [start, start+count) d'une géométrie non indexée, avec seulement position/normal/uv. */
+/** Extrait les sommets [start, start+count) d'une géométrie non indexée, avec tous ses attributs. */
 function slice(geo, start, count) {
   const out = new T.BufferGeometry();
-  for (const name of ATTRS) {
-    const a = geo.getAttribute(name);
-    const size = name === 'uv' ? 2 : 3;
-    const arr = a
-      ? a.array.slice(start * a.itemSize, (start + count) * a.itemSize)
-      : new Float32Array(count * size);
-    out.setAttribute(name, new T.BufferAttribute(arr, size));
-  }
+  for (const [name, a] of Object.entries(geo.attributes))
+    out.setAttribute(
+      name,
+      new T.BufferAttribute(
+        a.array.slice(start * a.itemSize, (start + count) * a.itemSize),
+        a.itemSize,
+        a.normalized,
+      ),
+    );
   return out;
 }
 
-// Matériaux identiques créés séparément (même couleur, même texture...) : un seul maillage pour tous.
-const SIG = [
-  'type',
-  'side',
-  'shadowSide',
-  'transparent',
-  'opacity',
-  'alphaTest',
-  'alphaToCoverage',
-  'depthWrite',
-  'depthTest',
-  'colorWrite',
-  'blending',
-  'vertexColors',
-  'fog',
-  'toneMapped',
-  'flatShading',
-  'wireframe',
-  'polygonOffset',
-  'polygonOffsetFactor',
-  'polygonOffsetUnits',
-  'emissiveIntensity',
-];
-function sig(m) {
-  // un shader modifié autrement que par la vue au travers : on ne prend pas de risque
-  const custom = m.onBeforeCompile !== T.Material.prototype.onBeforeCompile && !m.userData.seeThrough;
-  return custom
-    ? m.uuid
-    : [
-        ...SIG.map((k) => m[k]),
-        m.color?.getHex(),
-        m.emissive?.getHex(),
-        m.map?.uuid,
-        m.alphaMap?.uuid,
-        m.emissiveMap?.uuid,
-        !!m.userData.seeThrough,
-      ].join('|');
+/**
+ * Une couleur unie n'a pas besoin de son propre matériau : elle passe dans les sommets, et toutes les couleurs
+ * d'une même matière partagent un seul maillage. Un matériau éclairé et uni ne doit donc pas changer en jeu.
+ */
+const plainColor = (m) =>
+  m.isMeshStandardMaterial && !m.map && !m.emissiveMap && !m.vertexColors && !m.transparent;
+const WHITE = new T.Color(1, 1, 1),
+  plain = new Map();
+function plainMaterial(m) {
+  if (!plain.has(m)) {
+    const w = m.clone();
+    w.color.copy(WHITE);
+    w.vertexColors = true;
+    // clone() copie userData en JSON, sans les fonctions : les retouches de shader sont à reposer
+    delete w.userData.patches;
+    for (const p of m.userData.patches || []) patchShader(w, p.name, p.edit);
+    plain.set(m, w);
+  }
+  return plain.get(m);
+}
+/** Couleur par sommet, sur 16 bits : sur 8, les teintes sombres (en linéaire) se verraient par paliers. */
+function paint(geo, color) {
+  const n = geo.getAttribute('position').count,
+    rgba = [color.r, color.g, color.b, 1].map((v) => Math.min(1, v) * 65535),
+    c = new Uint16Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    c.set(rgba, i * 4);
+  }
+  geo.setAttribute('color', new T.BufferAttribute(c, 4, true));
+}
+
+/** Donne les mêmes attributs à toutes les géométries d'un lot (à zéro quand ils manquent). */
+function sameAttributes(geos) {
+  const all = {};
+  for (const g of geos) for (const [k, a] of Object.entries(g.attributes)) all[k] ??= a;
+  for (const g of geos)
+    for (const [k, a] of Object.entries(all))
+      if (!g.attributes[k]) {
+        const n = g.getAttribute('position').count * a.itemSize;
+        g.setAttribute(k, new T.BufferAttribute(new a.array.constructor(n), a.itemSize, a.normalized));
+      }
+  return geos;
 }
 
 // Ombres : la profondeur ne dépend ni de la couleur ni de la texture d'un matériau opaque. Tout le décor
@@ -75,20 +81,13 @@ const plainDepth = (m) =>
 // écarte les tuiles hors du champ de la caméra, et de celui du soleil pour les ombres ; cullTiles écarte
 // en plus celles noyées dans le brouillard.
 const TILE = 2 * SEG,
-  BATCHABLE = new Set([
-    'MeshLambertMaterial',
-    'MeshBasicMaterial',
-    'MeshPhongMaterial',
-    'MeshStandardMaterial',
-  ]),
+  BATCHABLE = new Set(['MeshBasicMaterial', 'MeshStandardMaterial']),
   TILED = []; // { mesh, cx, cz, r } par tuile
 const tileOf = (g) => {
   const p = g.getAttribute('position');
   return `${Math.floor(p.getX(0) / TILE)},${Math.floor(p.getZ(0) / TILE)}`;
 };
-const batchable = (m) =>
-  BATCHABLE.has(m.type) &&
-  (m.onBeforeCompile === T.Material.prototype.onBeforeCompile || m.userData.seeThrough);
+const batchable = (m) => BATCHABLE.has(m.type) && knownShader(m);
 
 /**
  * Remplace les maillages statiques de `objects` par un maillage fusionné par matériau.
@@ -114,11 +113,15 @@ function mergeStatic(scene, objects) {
           ? g.groups
           : [{ start: 0, count: g.getAttribute('position').count, materialIndex: 0 }];
       for (const gr of groups) {
-        const mat = mats[gr.materialIndex];
+        let mat = mats[gr.materialIndex];
         if (!mat) continue;
         const piece = { geo: slice(g, gr.start, gr.count), id, count: gr.count };
+        if (plainColor(mat)) {
+          paint(piece.geo, mat.color);
+          mat = plainMaterial(mat);
+        }
         const proxy = m.castShadow && plainDepth(mat),
-          s = sig(mat);
+          s = materialKey(mat);
         // les pièces sans ombre (ou qui en ont une dans le maillage d'ombre) partagent le même maillage
         const key = `${s}|${m.receiveShadow}|${m.castShadow && !proxy}`;
         if (!buckets.has(key))
@@ -131,7 +134,9 @@ function mergeStatic(scene, objects) {
           if (!shadows.has(side)) shadows.set(side, { side, pieces: [], n: 0 });
           const sh = shadows.get(side);
           sh.n += gr.count;
-          sh.pieces.push(piece);
+          const geo = new T.BufferGeometry(); // la profondeur n'a besoin que des positions
+          geo.setAttribute('position', piece.geo.getAttribute('position'));
+          sh.pieces.push({ ...piece, geo });
         }
       }
       merged.push(m);
@@ -148,6 +153,7 @@ function mergeStatic(scene, objects) {
     }
   };
   const add = (b, material) => {
+    sameAttributes(b.pieces.map((p) => p.geo));
     const tiles = new Map();
     for (const p of b.pieces) {
       const k = tileOf(p.geo);

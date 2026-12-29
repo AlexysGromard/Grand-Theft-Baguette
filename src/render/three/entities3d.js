@@ -14,6 +14,7 @@ import { nadeAt } from '../../systems/ballistics.js';
 import { BOATS } from '../../systems/boats.js';
 import { WATER_Y, groundY } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
+import { glowing, lit } from './materials.js';
 import { BillboardPool, color, InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE } from './instancing.js';
 import { flocks } from '../../systems/pigeons.js';
 import { RADIUS } from '../../systems/petanque.js';
@@ -28,7 +29,7 @@ import { GUNS, MAX_ARM, SHOULDER_Y, SHOULDER_Z, partShift, weaponPose } from './
 /* ---------- voitures et piétons : pièces instanciées ---------- */
 // Chaque voiture / piéton est une liste de pièces (forme, couleur, transformation locale) calculée une fois ;
 // à chaque frame on les place dans les réserves d'instances (un appel GPU par réserve, pas par pièce).
-const mStripe = new T.MeshLambertMaterial({
+const mStripe = lit({
   map: ctex(
     16,
     16,
@@ -42,18 +43,18 @@ const mStripe = new T.MeshLambertMaterial({
   ),
 });
 const POOL = {
-  box: new InstancePool(UNIT_BOX, new T.MeshLambertMaterial(), 8192),
+  box: new InstancePool(UNIT_BOX, lit(), 8192),
   stripe: new InstancePool(UNIT_BOX, mStripe, 512), // marinières
-  cyl: new InstancePool(UNIT_CYL, new T.MeshLambertMaterial(), 2048),
-  sphere: new InstancePool(UNIT_SPHERE, new T.MeshLambertMaterial(), 1024),
-  light: new InstancePool(UNIT_BOX, new T.MeshBasicMaterial(), 1024, { shadow: false }), // phares, feux, gyrophares
+  cyl: new InstancePool(UNIT_CYL, lit(), 2048),
+  sphere: new InstancePool(UNIT_SPHERE, lit(), 1024),
+  light: new InstancePool(UNIT_BOX, glowing('#fff', 3), 1024, { shadow: false }), // phares, feux, gyrophares
   neon: new InstancePool(
     UNIT_BOX,
     new T.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false }),
     64,
     { shadow: false },
   ),
-  shield: new InstancePool(UNIT_BOX, new T.MeshLambertMaterial({ transparent: true, opacity: 0.55 }), 64, {
+  shield: new InstancePool(UNIT_BOX, lit({ transparent: true, opacity: 0.55 }), 64, {
     shadow: false,
   }),
 };
@@ -1287,7 +1288,7 @@ jobBeam.visible = false;
 scene.add(jobBeam);
 const banner = new T.Mesh(
   new T.PlaneGeometry(1, 13),
-  new T.MeshLambertMaterial({
+  lit({
     side: T.DoubleSide,
     map: ctex(512, 64, (g, w, h) => {
       g.fillStyle = '#fffdf2';

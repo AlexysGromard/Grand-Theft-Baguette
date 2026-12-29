@@ -2,6 +2,7 @@
 // directement dans le shader. Ça marche sur la ville fusionnée (un seul maillage pour plusieurs immeubles),
 // là où l'ancienne méthode rendait transparent un immeuble entier. Les ombres ne sont pas touchées.
 import * as T from 'three';
+import { patchShader } from './materials.js';
 
 const uniforms = {
   uFadeA: { value: new T.Vector3() }, // caméra
@@ -11,10 +12,8 @@ const uniforms = {
 
 /** Ajoute l'effet à un matériau de la ville (une seule fois par matériau). */
 function seeThrough(material) {
-  if (!material || material.userData.seeThrough) return;
-  material.userData.seeThrough = true;
-  material.customProgramCacheKey = () => 'see-through';
-  material.onBeforeCompile = (shader) => {
+  if (!material) return;
+  patchShader(material, 'see-through', (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFadePos;')
@@ -42,8 +41,7 @@ function seeThrough(material) {
     }
   }`,
       );
-  };
-  material.needsUpdate = true;
+  });
 }
 
 /** Met à jour la zone ajourée (à chaque frame) ; radius = 0 pour la désactiver. */
