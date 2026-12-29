@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ctx, withCtx } from '../../core/canvas.js';
-import { PI, TAU, mulberry } from '../../core/utils.js';
+import { PI, TAU, clamp, mulberry } from '../../core/utils.js';
 import {
   cutDips,
   cutRiver,
@@ -16,7 +16,7 @@ import {
   drawStreetDetails,
   resetGroundRng,
 } from '../draw2d.js';
-import { box, ctex, mat, scene, worldUV } from './engine.js';
+import { box, ctex, mat, scene } from './engine.js';
 import { lit } from './materials.js';
 import { seeThrough } from './seeThrough.js';
 import { BillboardPool, InstancePool } from './instancing.js';
@@ -48,7 +48,6 @@ import {
 import { BRIDGES, PIER_HALF, RIVER, RIVER_MID, WATER_DEPTH, bridgePiers } from '../../world/seine.js';
 import { ACCESSES, LOW_Y, OPENING, STRIPS, WATER_Y } from '../../world/quais.js';
 import { GUINGUETTES } from '../../world/berges.js';
-import { ARC, ARC_PIERS, AVENUE, ETOILE_C } from '../../world/etoile.js';
 import { POLICE_DOOR, RADARS, RADAR_SIGN, ROUNDS, SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { STATIONS } from '../../world/props.js';
 import { DOOR } from '../../world/notredame.js';
@@ -56,14 +55,26 @@ import { HOME_SITES } from '../../world/homeSites.js';
 import { PORTAL } from '../../systems/cathedral.js';
 import { buildBerges, buildBouquinistes } from './berges3d.js';
 import { buildProps } from './props3d.js';
-import { buildFacades } from './facades.js';
+import {
+  awning,
+  block,
+  buildDetails,
+  buildFacades,
+  buildWalls,
+  carriageDoor,
+  pane,
+  shopfront,
+  sidesOf,
+} from './facades.js';
+import { buildChimneys, gravel, roofMats, sheet } from './roofs.js';
 import { asphaltMat, buildGround, cutGutters, grassMat } from './ground.js';
-import { stoneOf } from './surfaces.js';
+import { stoneOf, textured } from './surfaces.js';
 import { waterMat } from './water.js';
 import { buildNotreDame } from './notredame3d.js';
+import { buildArc, buildCathedral } from './landmarks3d.js';
 import { nearOnly } from './nearOnly.js';
 import { buildTrees } from './trees.js';
-import { BAY, FLOOR, GROUND, parcelsOf, streetSides } from '../../world/buildings.js';
+import { FLOOR, parcelsOf, streetSides } from '../../world/buildings.js';
 
 // tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
 const existing = new Set(scene.children);
@@ -75,55 +86,6 @@ const ROOF_H = 30,
 
 const FAR_X = 14000; // la Seine et la campagne filent au-delà de la ville, jusqu'au brouillard
 
-/* textures */
-const texZinc = ctex(
-  64,
-  64,
-  (g, w, h) => {
-    g.fillStyle = '#6f7c8c';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#5f6b7a';
-    for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 1, h); // joints debout du zinc
-  },
-  true,
-);
-const officeTex = (bg, win, fr) =>
-  ctex(
-    64,
-    64,
-    (g, w, h) => {
-      g.fillStyle = bg;
-      g.fillRect(0, 0, w, h);
-      for (const x of [6, 38])
-        for (const y of [8, 40]) {
-          g.fillStyle = fr;
-          g.fillRect(x - 2, y - 2, 24, 20);
-          g.fillStyle = win;
-          g.fillRect(x, y, 20, 16);
-        }
-    },
-    true,
-  );
-const texConc = ctex(
-  64,
-  64,
-  (g, w, h) => {
-    g.fillStyle = '#d2cbbd';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(0,0,0,.06)';
-    g.fillRect(0, 0, w, 2);
-    g.fillRect(31, 0, 2, h);
-    for (const x of [8, 40]) {
-      g.fillStyle = '#3e454d';
-      g.fillRect(x, 14, 16, 20);
-      g.fillStyle = '#ecebe6';
-      g.fillRect(x - 3, 36, 22, 3);
-    }
-    g.fillStyle = '#bdb5a6';
-    g.fillRect(0, 50, w, 3);
-  },
-  true,
-);
 const texLat = ctex(
   64,
   64,
@@ -142,132 +104,9 @@ const texLat = ctex(
   true,
 );
 texLat.repeat.set(4, 8);
-// Immeubles : une texture = une travée sur un étage, répétée (marche pour toutes les hauteurs)
-const tile = (draw) => lit({ map: ctex(64, 64, draw, true) });
-const window64 = (g, x0, y0, x1, y1, frame, glass) => {
-  g.fillStyle = frame;
-  g.fillRect(x0 - 3, y0 - 3, x1 - x0 + 6, y1 - y0 + 6);
-  g.fillStyle = glass;
-  g.fillRect(x0, y0, x1 - x0, y1 - y0);
-  g.fillStyle = frame; // meneau et petits bois
-  g.fillRect((x0 + x1) / 2 - 1, y0, 2, y1 - y0);
-  g.fillRect(x0, (y0 + y1) / 2 - 1, x1 - x0, 2);
-};
-const WALLS = {
-  // pierre de taille : grande fenêtre, balconnet en fer forgé
-  haussmann: ['#e6d6b4', '#efe5cf', '#d8cdb8'].map((stone) =>
-    tile((g, w, h) => {
-      g.fillStyle = stone;
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(0,0,0,.06)';
-      for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 1);
-      window64(g, 20, 8, 44, 54, '#fff8ea', '#4d5b6a');
-      g.fillStyle = '#1d1d1d';
-      g.fillRect(16, 46, 32, 2);
-      for (let x = 17; x < 48; x += 4) g.fillRect(x, 48, 1, 6);
-    }),
-  ),
-  // faubourg : enduit coloré, fenêtres plus petites et volets
-  faubourg: [
-    ['#d9b37a', '#3f6b4f'],
-    ['#d8a49a', '#6d7f99'],
-    ['#cfc8b8', '#8a4b2e'],
-    ['#e3cf8f', '#4a6b8a'],
-  ].map(([wall, shutter]) =>
-    tile((g, w, h) => {
-      g.fillStyle = wall;
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(0,0,0,.05)';
-      g.fillRect(0, h - 10, w, 10); // coulures sous l'appui
-      window64(g, 23, 14, 41, 48, '#f3ede0', '#3e4a55');
-      g.fillStyle = shutter;
-      g.fillRect(11, 11, 9, 40);
-      g.fillRect(44, 11, 9, 40);
-      g.fillStyle = 'rgba(0,0,0,.18)';
-      for (let y = 14; y < 50; y += 4) {
-        g.fillRect(11, y, 9, 1);
-        g.fillRect(44, y, 9, 1);
-      }
-    }),
-  ),
-  // brique des années 30 (HBM) : appareil de briques, bandeau de béton à chaque étage
-  brique: [
-    tile((g, w, h) => {
-      g.fillStyle = '#c58a6e';
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = '#a5523a';
-      for (let y = 0, row = 0; y < h; y += 6, row++)
-        for (let x = row % 2 ? -8 : 0; x < w; x += 16) g.fillRect(x + 1, y + 1, 14, 4);
-      window64(g, 17, 12, 47, 50, '#eeeae2', '#4d5b6a');
-      g.fillStyle = '#d8d2c6';
-      g.fillRect(0, h - 5, w, 5);
-    }),
-  ],
-};
-// fenêtres allumées la nuit (daynight.js règle l'intensité) : une texture couvre 4 x 4 travées, environ une
-// fenêtre sur deux éclairée, quelques télés bleutées
-const WINDOW_MATS = [];
-function litWindows(mats, [x0, y0, x1, y1], seed) {
-  mats.forEach((m, n) => {
-    let s = seed + n * 7919;
-    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    m.emissiveMap = ctex(
-      256,
-      256,
-      (g) => {
-        g.fillStyle = '#000';
-        g.fillRect(0, 0, 256, 256);
-        for (let i = 0; i < 4; i++)
-          for (let j = 0; j < 4; j++) {
-            if (rnd() < 0.5) continue;
-            const X = i * 64,
-              Y = j * 64;
-            g.fillStyle = rnd() < 0.15 ? '#8fb4ff' : rnd() < 0.5 ? '#ffd890' : '#ffb860';
-            g.fillRect(X + x0, Y + y0, x1 - x0, y1 - y0);
-            g.fillStyle = '#000'; // meneau et petits bois
-            g.fillRect(X + (x0 + x1) / 2 - 1, Y + y0, 2, y1 - y0);
-            g.fillRect(X + x0, Y + (y0 + y1) / 2 - 1, x1 - x0, 2);
-          }
-      },
-      true,
-    );
-    m.emissiveMap.repeat.set(0.25, 0.25);
-    m.emissive.setScalar(0);
-    WINDOW_MATS.push(m);
-  });
-}
-litWindows(WALLS.haussmann, [20, 8, 44, 54], 11);
-litWindows(WALLS.faubourg, [23, 14, 41, 48], 23);
-litWindows(WALLS.brique, [17, 12, 47, 50], 37);
-// mur mitoyen (pignon) : enduit aveugle, quelques traces
-const mPignon = tile((g, w, h) => {
-  g.fillStyle = '#d3c8b2';
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = 'rgba(0,0,0,.05)';
-  g.fillRect(6, 10, 22, 30);
-  g.fillRect(38, 30, 18, 26);
-});
-// soubassement à bossages du rez-de-chaussée haussmannien
-const mPlinth = tile((g, w, h) => {
-  g.fillStyle = '#cbb994';
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = 'rgba(0,0,0,.18)';
-  for (let y = 0; y < h; y += 16) g.fillRect(0, y, w, 2);
-  g.fillRect(31, 0, 2, h);
-});
-const mTuile = tile((g, w, h) => {
-  g.fillStyle = '#9c5b3f';
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = '#84462f';
-  for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 2);
-});
-const mBrickTop = mat('#7a3b2a'),
-  mTuileTop = mat('#84462f');
-const mHausTop = mat('#8a929d'),
-  mZinc = lit({ map: texZinc }),
-  mZincTop = mat('#66717f');
-const mConc = lit({ map: texConc }),
-  mConcTop = mat('#9d978b');
+const mConcTop = textured('plaster', { color: '#9d978b' }),
+  mConc = textured('plaster', { color: '#b8b1a3' }),
+  mTop = mat('#8a929d'); // bord des murs, sous le toit
 const M6 = (s, t) => [s, s, t, t, s, s];
 /** Boîtes englobantes des bâtiments : collision de la caméra (la ville fusionnée n'a plus de maillage par bâtiment). */
 const occluders = [];
@@ -275,7 +114,7 @@ const occluders = [];
  * Boîte de décor. slope (optionnel) : retrait du haut de chaque face { x0, x1, z0, z1 } pour faire des pans
  * inclinés (toit mansardé).
  */
-function addBox(x0, z0, x1, z1, y0, h, mats, tu, tv, occ, slope, uOff) {
+function addBox(x0, z0, x1, z1, y0, h, mats, occ, slope) {
   const geo = new T.BoxGeometry(x1 - x0, h, z1 - z0);
   geo.translate(0, h / 2, 0);
   if (slope) {
@@ -289,7 +128,6 @@ function addBox(x0, z0, x1, z1, y0, h, mats, tu, tv, occ, slope, uOff) {
     }
     geo.computeVertexNormals(); // une boîte a des sommets séparés par face : normales correctes par pan
   }
-  if (tu) worldUV(geo, tu, tv, uOff);
   if (occ) {
     occluders.push(new T.Box3(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y0 + h, z1)));
     for (const m of mats) seeThrough(m, true); // ajouré quand il cache le joueur
@@ -300,17 +138,6 @@ function addBox(x0, z0, x1, z1, y0, h, mats, tu, tv, occ, slope, uOff) {
   me.receiveShadow = true;
   scene.add(me);
   return me;
-}
-/**
- * Mur sans fenêtre avec la texture d'un étage : on n'en lit qu'une colonne prise sur le bord de la travée
- * (enduit, pierre ou brique, jamais une fenêtre), étirée sur toute la hauteur `h`. Même matériau que les
- * étages, donc pas d'appel de dessin en plus.
- */
-function plainWall(geo, h) {
-  const p = geo.attributes.position,
-    uv = geo.attributes.uv;
-  for (let i = 0; i < p.count; i++) uv.setXY(i, 3 / 64, p.getY(i) / h);
-  uv.needsUpdate = true;
 }
 /** Toit d'un grand bâtiment : acrotère tout autour et quelques blocs de climatisation. */
 function roofKit(I, h, seed) {
@@ -568,7 +395,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
         if (!r.wall) continue;
         // le terre-plein descend avec la chaussée dans les tranchées : dessiné plus bas
         const parts = r.median ? DIP_BOXES.reduce((rs, h) => rs.flatMap((q) => rectMinus(q, h)), [r]) : [r];
-        for (const q of parts) addBox(q.x0, q.y0, q.x1, q.y1, 0, 11, concrete, 32, 11);
+        for (const q of parts) addBox(q.x0, q.y0, q.x1, q.y1, 0, 11, concrete);
       }
       // lampadaires doubles au milieu des côtés droits (pas dans les coins)
       const horiz = b.by === PERIPH_LO || b.by === PERIPH_HI,
@@ -638,217 +465,10 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
   });
 }
 
-/* l'Arc de Triomphe, et les vitrines de luxe des Champs-Élysées */
+buildArc();
+buildCathedral(blocks.flat().find((q) => q.type === 'notredame').nd);
 {
-  const { x, y } = ETOILE_C,
-    stone = M6(mat('#d8d0bf'), mat('#cfc6b3')),
-    dark = M6(mat('#cfc6b3'), mat('#bfb6a3')),
-    { hx, hz, open, side } = ARC,
-    // hauteurs dans les proportions du vrai (50 m de haut pour 45 m de large) : ~300 au sommet
-    MAIN = 175, // haut de la grande arche (est-ouest)
-    SIDE = 115, // haut des petites arches (nord-sud)
-    BODY = 215; // les piles montent jusqu'à l'entablement
-  const box = (x0, z0, x1, z1, y0, h, m = stone) => addBox(x + x0, y + z0, x + x1, y + z1, y0, h, m);
-  // socles un peu plus larges, puis les quatre piles
-  for (const r of ARC_PIERS) {
-    addBox(r.x0 - 3, r.y0 - 3, r.x1 + 3, r.y1 + 3, 0, 12, dark);
-    addBox(r.x0, r.y0, r.x1, r.y1, 12, BODY - 12, stone);
-  }
-  // grande arche : plein cintre approché par des voussoirs en escalier
-  const ARCH = (half, top, x0, x1, along) => {
-    for (let k = 1; k <= 6; k++) {
-      const t = k / 6,
-        w = half * Math.sqrt(1 - t * t), // demi-largeur restant ouverte à cette hauteur
-        y0 = top - half + half * Math.sin((Math.PI / 2) * ((k - 1) / 6));
-      if (along) {
-        box(x0, -half, x1, -w, y0, top - y0);
-        box(x0, w, x1, half, y0, top - y0);
-      } else {
-        box(-half, x0, -w, x1, y0, top - y0);
-        box(w, x0, half, x1, y0, top - y0);
-      }
-    }
-  };
-  ARCH(open, MAIN, -hx, hx, true);
-  box(-hx, -open, hx, open, MAIN, BODY - MAIN); // au-dessus de la grande arche
-  for (const s of [-1, 1]) {
-    // petites arches, dans l'épaisseur des piles
-    const z0 = s > 0 ? open : -hz,
-      z1 = s > 0 ? hz : -open;
-    ARCH(side, SIDE, z0, z1, false);
-    box(-side, z0, side, z1, SIDE, BODY - SIDE);
-  }
-  // groupes sculptés sur les piles, face à l'avenue et à l'ouest
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) {
-      const fx = sx * hx;
-      box(
-        Math.min(fx, fx + sx * 6),
-        sz * (open + 14),
-        Math.max(fx, fx + sx * 6),
-        sz * (hz - 14),
-        25,
-        75,
-        dark,
-      );
-      box(
-        Math.min(fx, fx + sx * 4),
-        sz * (open + 20),
-        Math.max(fx, fx + sx * 4),
-        sz * (hz - 20),
-        125,
-        45,
-        dark,
-      );
-    }
-  // entablement, frise, corniche et attique
-  box(-hx - 5, -hz - 5, hx + 5, hz + 5, BODY, 9);
-  box(-hx - 2, -hz - 2, hx + 2, hz + 2, BODY + 9, 26, dark);
-  box(-hx - 8, -hz - 8, hx + 8, hz + 8, BODY + 35, 7);
-  box(-hx, -hz, hx, hz, BODY + 42, 32);
-  for (let k = -4; k <= 4; k++)
-    for (const sx of [-1, 1]) box(sx * hx - 2, k * 26 - 7, sx * hx + 2, k * 26 + 7, BODY + 50, 12, dark);
-  box(-hx - 4, -hz - 4, hx + 4, hz + 4, BODY + 74, 4);
-
-  // enseignes sur les façades qui donnent sur l'avenue (une seule texture pour toutes)
-  const SIGNS = [
-      'LOUIS BAGUETTON',
-      'CRÊPES DIOR',
-      'CAMEMBERT CARTIER',
-      'BRIOCHE GUCCI',
-      'FROMAGES HERMÈS',
-      'LADURÉE-LURÉE',
-    ],
-    ROWH = 48,
-    tex = ctex(512, ROWH * SIGNS.length, (g, w) => {
-      SIGNS.forEach((t, i) => {
-        g.fillStyle = i % 2 ? '#1a1a1a' : '#f4efe4';
-        g.fillRect(0, i * ROWH, w, ROWH);
-        g.fillStyle = i % 2 ? '#d9b65c' : '#1a1a1a';
-        g.font = 'bold 30px Georgia, serif';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText(t, w / 2, i * ROWH + ROWH / 2 + 1);
-      });
-    }),
-    signMat = lit({ map: tex });
-  let n = 0;
-  for (const s of [-1, 1])
-    for (let bx = AVENUE.i0; bx < AVENUE.i1; bx++) {
-      const b = blocks[s < 0 ? AVENUE.j - 1 : AVENUE.j][bx];
-      if (b.type !== 'haus') continue;
-      const face = s < 0 ? b.in.y1 : b.in.y0; // façade côté avenue
-      for (const t of [0.3, 0.7]) {
-        const i = n++ % SIGNS.length,
-          geo = new T.PlaneGeometry(110, 11),
-          uv = geo.getAttribute('uv');
-        for (let k = 0; k < uv.count; k++) uv.setY(k, (SIGNS.length - 1 - i + uv.getY(k)) / SIGNS.length);
-        const m = new T.Mesh(geo, signMat);
-        m.position.set(b.in.x0 + (b.in.x1 - b.in.x0) * t, 30, face - s * 1.5);
-        if (s > 0) m.rotation.y = Math.PI;
-        scene.add(m);
-      }
-    }
-}
-
-/* Notre-Dame, et les potelets des rues piétonnes */
-{
-  const b = blocks.flat().find((q) => q.type === 'notredame'),
-    N = b.nd,
-    { fx, cz } = N,
-    stone = M6(mat('#d8d0bf'), mat('#cfc6b3')),
-    dark = M6(mat('#cfc6b3'), mat('#bfb6a3')),
-    lead = M6(mat('#8a929d'), mat('#8a929d')),
-    shadow = M6(mat('#555'), mat('#555'));
-  const R = (r, y0, h, m = stone, slope) => addBox(r[0], r[1], r[2], r[3], y0, h, m, 0, 0, false, slope);
-  // les deux tours de la façade, couronnées d'une balustrade et de pinacles
-  for (const t of N.towers) {
-    R(t, 0, 250);
-    R([t[0] - 2, t[1] - 2, t[2] + 2, t[3] + 2], 250, 8, dark);
-    for (const [px, pz] of [
-      [t[0] + 4, t[1] + 4],
-      [t[2] - 4, t[1] + 4],
-      [t[0] + 4, t[3] - 4],
-      [t[2] - 4, t[3] - 4],
-    ])
-      addBox(px - 3, pz - 3, px + 3, pz + 3, 258, 18, dark);
-  }
-  R(N.front, 0, 200);
-  R([fx + 10, cz - 18, fx + 55, cz + 18], 200, 26, lead, { z0: 16, z1: 16 }); // pignon
-  // galerie des rois et portails sur la façade
-  addBox(fx - 2, N.towers[0][1], fx + 1, N.towers[1][3], 110, 10, dark);
-  for (const [z, w] of [
-    [cz, 15],
-    [cz - 48, 11],
-    [cz + 48, 11],
-  ])
-    addBox(fx - 1.5, z - w, fx + 1, z + w, 0, 62, shadow);
-  // nef et bas-côtés, toits en plomb
-  R(N.nave, 0, 150);
-  R(N.nave, 150, 55, lead, { z0: 44, z1: 44 });
-  for (const a of N.aisles) {
-    R(a, 0, 95);
-    R(a, 95, 4, lead);
-  }
-  R(N.transept, 0, 150);
-  R(N.transept, 150, 50, lead, { x0: 24, x1: 24 });
-  R(N.apse, 0, 140);
-  R(N.apse, 140, 45, lead, { z0: 38, z1: 38 });
-  addBox(N.apse[2], cz - 26, N.apse[2] + 17, cz + 26, 0, 125, stone); // chevet
-  // fenêtres hautes le long de la nef
-  for (let x = fx + 70; x < fx + 295; x += 26)
-    if (x < N.transept[0] - 8 || x > N.transept[2] + 8)
-      for (const s of [-1, 1]) addBox(x - 3, cz + s * 45 - 0.5, x + 3, cz + s * 45 + 0.5, 105, 34, shadow);
-  // flèche à la croisée
-  const sx = (N.transept[0] + N.transept[2]) / 2;
-  addBox(sx - 8, cz - 8, sx + 8, cz + 8, 150, 70, lead);
-  const spire = new T.Mesh(new T.ConeGeometry(10, 190, 8), lead[0]);
-  spire.position.set(sx, 220 + 95, cz);
-  spire.castShadow = true;
-  scene.add(spire);
-  // arcs-boutants : de chaque culée au haut du mur de la nef
-  for (const p of N.piers) {
-    const px = (p[0] + p[2]) / 2,
-      pz = (p[1] + p[3]) / 2;
-    addBox(p[0], p[1], p[2], p[3], 0, 112, stone);
-    const tz = cz + Math.sign(pz - cz) * 45,
-      dz = tz - pz,
-      dy = 136 - 108,
-      fly = new T.Mesh(box(4, 5, Math.hypot(dz, dy)), stone[0]);
-    fly.position.set(px, (108 + 136) / 2, (pz + tz) / 2);
-    fly.rotation.x = -Math.atan2(dy, dz);
-    fly.castShadow = true;
-    scene.add(fly);
-  }
-  // rosaces : vitraux en étoile, sur la façade et au bout des bras du transept
-  const rose = lit({
-    map: ctex(128, 128, (g, w) => {
-      const c = w / 2;
-      g.fillStyle = '#2b2f5a';
-      g.fillRect(0, 0, w, w);
-      for (let k = 0; k < 16; k++) {
-        g.fillStyle = ['#3d5fb8', '#b8323d', '#d9a531', '#3d8f6a'][k % 4];
-        g.beginPath();
-        g.moveTo(c, c);
-        g.arc(c, c, c - 4, (k / 16) * Math.PI * 2, ((k + 0.6) / 16) * Math.PI * 2);
-        g.fill();
-      }
-      g.fillStyle = '#d9a531';
-      g.beginPath();
-      g.arc(c, c, 12, 0, Math.PI * 2);
-      g.fill();
-    }),
-  });
-  for (const [x, y, z, ry, r] of [
-    [fx - 1.2, 150, cz, -Math.PI / 2, 17],
-    [sx, 112, N.transept[1] - 1.2, Math.PI, 16],
-    [sx, 112, N.transept[3] + 1.2, 0, 16],
-  ]) {
-    const m = new T.Mesh(new T.CircleGeometry(r, 24), rose);
-    m.position.set(x, y, z);
-    m.rotation.y = ry;
-    scene.add(m);
-  }
+  const shadow = M6(mat('#555'), mat('#555'));
   // potelets
   for (const row of blocks)
     for (const q of row)
@@ -869,16 +489,20 @@ const mallSign = lit({
 });
 
 /* ville */
+const PUBLIC = { hopital: [150, '#d9dcdd'], police: [140, '#a9b2c4'], garage: [75, '#8f3a35'] }; // hauteur, teinte
+/** Rectangle [x0, y0, x1, y1] vers { x0, y0, x1, y1 }. */
+const rectOf = ([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 });
 // zone industrielle : couleurs reprises du reste du décor pour partager ses maillages fusionnés (chaque
 // matériau distinct coûte un appel de dessin après fusion)
 const mGlass = mat('#4a90c2'),
-  mDock = mat('#555'),
   mChimney = mat('#7a3b2a'),
   mHvac = mat('#a3a9b0');
-const mShed = mat('#8a929d'),
-  mShedRust = mat('#a5553b'),
-  mShedTop = mat('#66717f'),
-  mCont = ['#4a90c2', '#b0503a', '#2f5d3a', '#b08850'].map((c) => mat(c));
+const mShed = sheet('#8a929d'),
+  mShedRust = sheet('#8a6354'),
+  mShedTop = sheet('#66717f'),
+  mDock = sheet('#64696b'),
+  mWarehouse = sheet('#a9adac'),
+  mCont = ['#4d7690', '#8f5142', '#40604a', '#a08a60'].map(sheet);
 const chims = [],
   dishes = [],
   allTrees = buildBerges(); // [x, y, taille, altitude du pied (0), hauteur du tronc (16)]
@@ -888,45 +512,28 @@ for (const row of blocks)
     for (const t of b.trees) allTrees.push(t);
     for (const t of b.ptrees) allTrees.push(t);
     if (b.type === 'haus') {
-      const parcels = parcelsOf(b);
+      const parcels = parcelsOf(b),
+        tops = new Map(); // plat de chaque toit, où poser les cheminées
       for (const p of parcels) {
         const st = streetSides(p, I),
-          wall = WALLS[p.style][p.tint],
-          along = p.axis === 'x',
-          // façades sur rue et sur cour : fenêtres ; côtés mitoyens : pignon aveugle (sauf à l'angle de la rue)
-          side = (k) => (st[k] || (along ? k === 'N' || k === 'S' : k === 'W' || k === 'E') ? wall : mPignon),
-          mats = [side('E'), side('W'), mHausTop, mHausTop, side('S'), side('N')];
-        // rez-de-chaussée plus haut que les étages : sa propre boîte, sans fenêtres (devantures et porches
-        // sont posés par facades.js), puis les étages au-dessus, la texture recalée sur le premier étage
-        plainWall(addBox(p.x0, p.y0, p.x1, p.y1, 0, GROUND, mats, 0, 0, true).geometry, GROUND);
-        addBox(p.x0, p.y0, p.x1, p.y1, GROUND, p.h - GROUND, mats, BAY, FLOOR, true, null, (p.bays % 2) / 2);
-        if (p.style === 'haussmann')
-          for (const k of 'NSWE') {
-            if (!st[k]) continue;
-            const o = 1.2;
-            const r =
-              k === 'N'
-                ? [p.x0, p.y0 - o, p.x1, p.y0]
-                : k === 'S'
-                  ? [p.x0, p.y1, p.x1, p.y1 + o]
-                  : k === 'W'
-                    ? [p.x0 - o, p.y0, p.x0, p.y1]
-                    : [p.x1, p.y0, p.x1 + o, p.y1];
-            addBox(...r, 0, GROUND, M6(mPlinth, mPlinth), BAY, GROUND / 3);
-          }
+          along = p.axis === 'x';
+        addBox(p.x0, p.y0, p.x1, p.y1, 0, p.h, M6(null, mTop), true);
         // toit : retrait et pente côté rue et côté cour, pas contre le voisin
         const out = (k) => st[k] || (along ? k === 'N' || k === 'S' : k === 'W' || k === 'E'),
           roofH = p.roof === 'mansard' ? ROOF_H : 20,
           inset = p.roof === 'mansard' ? ROOF_INSET : 3,
           slope = p.roof === 'mansard' ? ROOF_SLOPE : 12,
           ins = (k) => (out(k) ? inset : 0),
-          sl = {};
+          sl = {},
+          mats = M6(...roofMats(p));
         if (out('W')) sl.x0 = slope;
         if (out('E')) sl.x1 = slope;
         if (out('N')) sl.z0 = slope;
         if (out('S')) sl.z1 = slope;
-        if (p.roof === 'flat') addBox(p.x0, p.y0, p.x1, p.y1, p.h, 5, M6(mBrickTop, mBrickTop));
-        else
+        if (p.roof === 'flat') {
+          addBox(p.x0, p.y0, p.x1, p.y1, p.h, 1, mats);
+          tops.set(p, { ...rectOf([p.x0, p.y0, p.x1, p.y1]), y: p.h + 1 });
+        } else {
           addBox(
             p.x0 + ins('W'),
             p.y0 + ins('N'),
@@ -934,76 +541,50 @@ for (const row of blocks)
             p.y1 - ins('S'),
             p.h,
             roofH,
-            p.roof === 'tuile' ? M6(mTuile, mTuileTop) : M6(mZinc, mZincTop),
-            40,
-            roofH,
+            mats,
             true,
             sl,
           );
+          const edge = (k) => ins(k) + (out(k) ? slope : 0);
+          tops.set(p, {
+            x0: p.x0 + edge('W'),
+            y0: p.y0 + edge('N'),
+            x1: p.x1 - edge('E'),
+            y1: p.y1 - edge('S'),
+            y: p.h + roofH,
+          });
+        }
       }
-      buildFacades(scene, b, parcels, { roofInset: ROOF_INSET, slope: ROOF_SLOPE });
+      buildFacades(b, parcels, { roofInset: ROOF_INSET, slope: ROOF_SLOPE });
       // cheminées : sur le plat des toits, à la hauteur de leur immeuble
       const flat = ROOF_INSET + ROOF_SLOPE + 3;
       b.chim.forEach((c, i) => {
         const edge = Math.min(c[0] - I.x0, I.x1 - c[0], c[1] - I.y0, I.y1 - c[1]),
           p = parcels.find((q) => c[0] > q.x0 && c[0] < q.x1 && c[1] > q.y0 && c[1] < q.y1);
-        if (i % 2 === 0 && edge > flat && p)
-          chims.push([c[0], c[1], p.h + (p.roof === 'flat' ? 5 : p.roof === 'mansard' ? ROOF_H : 20)]);
+        if (i % 2 || edge <= flat || !p) return;
+        // la souche entière reste sur le toit de son immeuble
+        const top = tops.get(p),
+          turned = chims.length % 2 === 1,
+          [rx, ry] = turned ? [5, 16] : [16, 5];
+        chims.push([
+          clamp(c[0], top.x0 + rx, top.x1 - rx),
+          clamp(c[1], top.y0 + ry, top.y1 - ry),
+          top.y,
+          turned,
+        ]);
       });
-    } else if (b.type === 'hopital') {
-      addBox(
-        I.x0,
-        I.y0,
-        I.x1,
-        I.y1,
-        0,
-        150,
-        [...M6(lit({ map: officeTex('#eef0f2', '#7fa7c9', '#ffffff') }), null)].map((m, i) =>
-          i === 2 ? lit({ map: blockRoofTex(b) }) : i === 3 ? mat('#ccc') : m,
-        ),
-        32,
-        32,
-        true,
-      );
-      roofKit(I, 150, b.bx * 5 + b.by * 9);
-    } else if (b.type === 'police') {
-      addBox(
-        I.x0,
-        I.y0,
-        I.x1,
-        I.y1,
-        0,
-        140,
-        M6(lit({ map: officeTex('#8f9fbd', '#2c3a55', '#dfe5f0') }), null).map((m, i) =>
-          i === 2 ? lit({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
-        ),
-        32,
-        32,
-        true,
-      );
-      roofKit(I, 140, b.bx * 5 + b.by * 9);
-    } else if (b.type === 'garage') {
-      addBox(
-        I.x0,
-        I.y0,
-        I.x1,
-        I.y1,
-        0,
-        75,
-        M6(lit({ map: officeTex('#9b3434', '#2a2a2a', '#d8b04a') }), null).map((m, i) =>
-          i === 2 ? lit({ map: blockRoofTex(b) }) : i === 3 ? mat('#555') : m,
-        ),
-        32,
-        32,
-        true,
-      );
-      roofKit(I, 75, b.bx * 5 + b.by * 9);
+    } else if (PUBLIC[b.type]) {
+      const [h, tint] = PUBLIC[b.type];
+      addBox(I.x0, I.y0, I.x1, I.y1, 0, h, M6(null, lit({ map: blockRoofTex(b) })), true);
+      buildWalls(I, h, 'bureaux', tint);
+      roofKit(I, h, b.bx * 5 + b.by * 9);
     } else if (b.type === 'cite') {
       const L = b.cite;
       for (const r of L.bars) {
         const tower = r[2] - r[0] < 150 && r[3] - r[1] < 150,
           h = tower ? 380 : 270;
-        addBox(r[0], r[1], r[2], r[3], 0, h, M6(mConc, mConcTop), 32, 32, true);
+        addBox(r[0], r[1], r[2], r[3], 0, h, M6(null, gravel), true);
+        buildWalls(rectOf(r), h, 'cite', tower ? '#c3b9a8' : '#cbc5b8');
         const mx = (r[0] + r[2]) / 2,
           mz = (r[1] + r[3]) / 2;
         addBox(mx - 14, mz - 10, mx + 14, mz + 10, h, 14, M6(mat('#8f887b'), mat('#8f887b')));
@@ -1011,18 +592,7 @@ for (const row of blocks)
           if (d[0] > r[0] && d[0] < r[2] && d[1] > r[1] && d[1] < r[3]) dishes.push([d[0], h, d[1]]);
       }
       if (L.shop)
-        addBox(
-          L.shop[0],
-          L.shop[1],
-          L.shop[2],
-          L.shop[3],
-          0,
-          50,
-          M6(mat('#3a3a3a'), mat('#4a4a4a')),
-          0,
-          0,
-          true,
-        );
+        addBox(L.shop[0], L.shop[1], L.shop[2], L.shop[3], 0, 50, M6(mat('#3a3a3a'), mat('#4a4a4a')), true);
       if (L.stade) {
         const s = L.stade;
         for (const z of [s[1], s[3]]) addBox(s[0], z - 1, s[2], z + 1, 0, 14, M6(mat('#777'), mat('#777')));
@@ -1043,7 +613,7 @@ for (const row of blocks)
       const rnd = mulberry(b.bx * 7 + b.by * 13 + 11); // graine propre : ne change pas la génération de la carte
       for (const s of b.sheds) {
         const wall = s.rust ? mShedRust : mShed;
-        addBox(s.x0, s.y0, s.x1, s.y1, 0, s.h, M6(wall, mShedTop), 32, 32, true);
+        addBox(s.x0, s.y0, s.x1, s.y1, 0, s.h, M6(wall, mShedTop), true);
         if (rnd() < 0.6)
           // toit en dents de scie : pan vitré vertical au nord, pente en tôle au sud
           for (let y = s.y0; y + 40 <= s.y1; y += 40)
@@ -1055,8 +625,6 @@ for (const row of blocks)
               s.h,
               16,
               [wall, wall, mShedTop, mShedTop, mShedTop, mGlass],
-              0,
-              0,
               false,
               {
                 z1: 39.9,
@@ -1083,7 +651,8 @@ for (const row of blocks)
     } else if (b.type === 'pavillons') {
       // pavillons : murs crépis, toit de tuiles à deux pans, une cheminée
       for (const { r } of b.houses) {
-        addBox(r[0], r[1], r[2], r[3], 0, 42, M6(mat('#d8d0bf'), mat('#cfc6b3')), 0, 0, true);
+        addBox(r[0], r[1], r[2], r[3], 0, 42, M6(null, null), true);
+        buildWalls(rectOf(r), 42, 'pavillon', '#cfc5b0', 'S');
         const half = (r[3] - r[1]) / 2 + 4;
         addBox(
           r[0] - 4,
@@ -1092,9 +661,7 @@ for (const row of blocks)
           r[3] + 4,
           42,
           24,
-          M6(mat('#b0503a'), mat('#b0503a')),
-          0,
-          0,
+          M6(roofMats({ roof: 'tuile' })[0], null),
           true,
           {
             z0: half - 1,
@@ -1102,36 +669,41 @@ for (const row of blocks)
           },
         );
         addBox(r[2] - 16, r[1] + 8, r[2] - 8, r[1] + 16, 42, 34, M6(mat('#8f887b'), mat('#8f887b')));
-        addBox(
-          (r[0] + r[2]) / 2 - 6,
-          r[3] - 0.5,
-          (r[0] + r[2]) / 2 + 6,
-          r[3] + 0.5,
-          0,
-          22,
-          M6(mat('#555'), mat('#555')),
-        );
+        const south = sidesOf(rectOf(r)).S,
+          mid = south.len / 2;
+        for (const t of [mid - 19, mid + 19])
+          pane(south, t - 5.5, t + 5.5, 9, 30, 0.4, 'lucarne', '#d8d2c4', 0.3);
+        pane(south, mid - 6, mid + 6, 0, 24, 0.6, 'porte', '#4a3a2c', 0.3);
+        for (const e of [-7.2, 6]) block(south, mid + e, mid + e + 1.2, 0, 25.2, 0, 1.2, stoneOf('#d9cfbd'));
+        block(south, mid - 7.2, mid + 7.2, 24, 25.2, 0, 1.2, stoneOf('#d9cfbd'));
       }
     } else if (b.type === 'entrepot') {
       // hangars en béton, toit presque plat, portes de quai côté cour
       for (const h of b.hangars) {
-        addBox(h[0], h[1], h[2], h[3], 0, 70, M6(mConc, mConcTop), 32, 32, true);
-        addBox(h[0], h[1], h[2], h[3], 70, 10, M6(mConcTop, mConcTop), 0, 0, true, { z0: 20, z1: 20 });
+        addBox(h[0], h[1], h[2], h[3], 0, 70, M6(mWarehouse, mConcTop), true);
+        addBox(h[0], h[1], h[2], h[3], 70, 10, M6(mConcTop, mConcTop), true, { z0: 20, z1: 20 });
         for (let x = h[0] + 20; x < h[2] - 40; x += 50)
-          addBox(x, h[3] - 0.5, x + 34, h[3] + 1, 0, 38, M6(mat('#555'), mat('#555')));
+          addBox(x, h[3] - 0.5, x + 34, h[3] + 1, 0, 38, M6(mDock, mDock));
       }
     } else if (b.type === 'mall') {
       // centre commercial : une grande boîte, une vitrine, l'enseigne côté parking
       const m = b.mall;
-      addBox(m[0], m[1], m[2], m[3], 0, 85, M6(mat('#cfc6b3'), mConcTop), 0, 0, true);
-      addBox(m[0] + 60, m[3] - 0.5, m[2] - 60, m[3] + 1.5, 6, 40, M6(mat('#4a90c2'), mat('#4a90c2')));
+      addBox(m[0], m[1], m[2], m[3], 0, 85, M6(mConc, gravel), true);
+      const front = sidesOf(rectOf(m)).S,
+        glass = (front.len - 120) / Math.round((front.len - 120) / 48);
+      for (let t = 60, k = 1; t < front.len - 61; t += glass, k++) {
+        pane(front, t, t + glass, 2, 42, 0.8, 'vitrine', '#3c4146', k * 0.07);
+        block(front, t - 1, t + 1, 0, 44, 0, 2, mDock);
+      }
       const sign = new T.Mesh(new T.PlaneGeometry(240, 34), mallSign);
       sign.position.set((m[0] + m[2]) / 2, 66, m[3] + 2);
       scene.add(sign);
     } else if (b.type === 'trocadero') {
       // palais de Chaillot : pierre claire, toits en terrasse
-      const wall = M6(WALLS.haussmann[1], mat('#cfc6b3'));
-      for (const r of b.troca.wings) addBox(r[0], r[1], r[2], r[3], 0, 6 * FLOOR, wall, BAY, FLOOR, true);
+      for (const r of b.troca.wings) {
+        addBox(r[0], r[1], r[2], r[3], 0, 6 * FLOOR, M6(null, stoneOf('#cfc6b3')), true);
+        buildWalls(rectOf(r), 6 * FLOOR, 'palais', '#e0d4bb');
+      }
       const [bx0, bz0, bx1, bz1] = b.troca.basin;
       addBox(bx0 - 6, bz0 - 6, bx1 + 6, bz1 + 6, 0, 7, M6(mat('#bfb6a3'), mat('#cfc6b3')));
       addBox(bx0, bz0, bx1, bz1, 7, 0.5, M6(mat('#4a90c2'), mat('#4a90c2')));
@@ -1217,17 +789,6 @@ for (const [i, j] of ROUNDS) {
 buildTrees(allTrees);
 {
   const M4 = new T.Matrix4();
-  const ch = new T.InstancedMesh(
-    new T.BoxGeometry(9, 14, 6).translate(0, 7, 0),
-    mat('#a5553b'),
-    chims.length,
-  );
-  chims.forEach((c, i) => {
-    M4.makeTranslation(c[0], c[2], c[1]);
-    ch.setMatrixAt(i, M4);
-  });
-  ch.castShadow = true;
-  scene.add(ch);
   const di = new T.InstancedMesh(
     new T.CylinderGeometry(4.5, 4.5, 1, 10).rotateZ(0.5).translate(0, 4, 0),
     mat('#f2f2f2'),
@@ -1238,8 +799,10 @@ buildTrees(allTrees);
     di.setMatrixAt(i, M4);
   });
   scene.add(di);
-  for (const m of [ch, di]) nearOnly(m);
+  nearOnly(di);
 }
+buildChimneys(chims);
+buildDetails();
 /* drapeau tricolore au-dessus de l'entrée du commissariat */
 {
   const pole = new T.Mesh(new T.CylinderGeometry(0.8, 0.8, 60, 6).translate(0, 30, 0), mat('#d9d9d9'));
@@ -1365,6 +928,7 @@ const signMat = new T.MeshBasicMaterial({
   }),
 });
 const awningMat = lit({
+  side: T.DoubleSide,
   map: atlas(64, 16, (g, w, h, k, st) => {
     for (let i = 0; i < 8; i++) {
       g.fillStyle = i % 2 ? st.c2 : st.c;
@@ -1411,33 +975,12 @@ const HALO = haloGeometry(),
     far: new InstancePool(HALO, haloMat(0.6), ENTRANCES.length + 8, { shadow: false }), // + meubles de l'appartement
   };
 for (const s of SHOPS) {
-  const I = s.b.in;
-  let x,
-    z,
-    nx = 0,
-    nz = 0;
-  if (s.kind === 'armurerie') {
-    x = s.b.cite.shop[0];
-    z = s.dy;
-    nx = -1;
-  } else if (s.side === 'S') {
-    x = s.dx;
-    z = I.y1;
-    nz = 1;
-  } else if (s.side === 'N') {
-    x = s.dx;
-    z = I.y0;
-    nz = -1;
-  } else if (s.side === 'W') {
-    x = I.x0;
-    z = s.dy;
-    nx = -1;
-  } else {
-    x = I.x1;
-    z = s.dy;
-    nx = 1;
-  }
-  const th = Math.atan2(nx, nz);
+  const I = s.kind === 'armurerie' ? rectOf(s.b.cite.shop) : s.b.in,
+    f = sidesOf(I)[s.kind === 'armurerie' ? 'W' : s.side || 'E'],
+    [nx, nz] = f.n,
+    t = (s.dx - f.a[0]) * f.u[0] + (s.dy - f.a[1]) * f.u[1], // place de la porte le long de la façade
+    [x, z] = [f.a[0] + f.u[0] * t, f.a[1] + f.u[1] * t],
+    th = Math.atan2(nx, nz);
   if (s.kind === 'bonneteau') {
     // table en carton du bonneteur, trois cartes posées dessus
     const tx = s.dx + nx * 14,
@@ -1454,20 +997,12 @@ for (const s of SHOPS) {
       scene.add(card);
     }
   } else {
+    shopfront(f, t, SHOPSTYLE[s.kind].c, (s.dx * 0.013) % 1, true);
     const sign = new T.Mesh(atlasUV(new T.PlaneGeometry(64, 15), s.kind), signMat);
-    // devant le bandeau de façade (qui dépasse de 1,2) : sinon l'enseigne disparaît dans le mur
-    sign.position.set(x + nx * 2.2, 47, z + nz * 2.2);
+    sign.position.set(x + nx * 3.8, 46, z + nz * 3.8);
     sign.rotation.y = th;
     scene.add(sign);
-    const aw = new T.Mesh(atlasUV(box(52, 2.5, 12).clone(), s.kind), awningMat);
-    aw.position.set(x + nx * 6, 37, z + nz * 6);
-    aw.rotation.y = th;
-    aw.castShadow = true;
-    scene.add(aw);
-    const door = new T.Mesh(new T.PlaneGeometry(18, 34), mat('#2a2f36'));
-    door.position.set(x + nx * 1.6, 17, z + nz * 1.6);
-    door.rotation.y = th;
-    scene.add(door);
+    atlasUV(awning(f, t, 56, 39, awningMat), s.kind);
   }
   if (s.kind === 'tabac') {
     const d = new T.Mesh(
@@ -1480,23 +1015,17 @@ for (const s of SHOPS) {
   }
 }
 
-/* immeubles des appartements : porte cochère en bois, porte du garage, plaque de laiton */
+/* immeubles des appartements : porte cochère, porte du garage */
 for (const h of Object.values(HOME_SITES)) {
   const { nx, ny } = h.n,
-    th = Math.atan2(nx, ny),
-    at = (p, d, w, hh, y, m) => {
-      const o = new T.Mesh(new T.PlaneGeometry(w, hh), m);
-      o.position.set(p.x + nx * d, y + hh / 2, p.y + ny * d);
-      o.rotation.y = th;
-      scene.add(o);
-    };
-  at(h.facade, 1.4, 52, 66, 0, mat('#d9cfbd')); // encadrement de pierre
-  at(h.facade, 1.6, 44, 60, 0, mat('#24402f')); // porte cochère vert sapin
-  at(h.facade, 1.7, 1.2, 58, 0, mat('#14251b'));
-  at({ x: h.facade.x + nx * 0 + ny * 30, y: h.facade.y + ny * 0 - nx * 30 }, 1.8, 6, 4, 30, mat('#c9a227'));
-  at(h.garageFacade, 1.4, 50, 42, 0, mat('#d9cfbd'));
-  at(h.garageFacade, 1.6, 44, 38, 0, mat('#6d7277')); // porte de garage en tôle
-  for (let y = 4; y < 38; y += 5) at(h.garageFacade, 1.7, 44, 0.8, y, mat('#4f5357'));
+    wallAt = (p) => ({ a: [p.x, p.y], u: [Math.abs(ny), Math.abs(nx)], n: [nx, ny] });
+  carriageDoor(wallAt(h.facade), 0, 44, 58, '#24402f', 0.4);
+  block(wallAt(h.facade), 28, 34, 28, 33, 0, 2.2, mat('#c9a227')); // plaque de laiton
+  // porte de garage en tôle, dans son encadrement
+  const g = wallAt(h.garageFacade);
+  block(g, -25, 25, 0, 42, 0, 1.4, stoneOf('#d9cfbd'));
+  block(g, -22, 22, 0, 38, 0, 1.8, mat('#6d7277'));
+  for (let y = 4; y < 38; y += 5) block(g, -22, 22, y, y + 0.8, 0, 2.2, mat('#4f5357'));
 }
 
 /* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro...) */
@@ -1511,4 +1040,4 @@ const cityStats = mergeStatic(
   scene.children.filter((o) => !existing.has(o)),
 );
 
-export { ENTRANCES, WINDOW_MATS, cityStats, entranceHalos, ndVaults, occluders };
+export { ENTRANCES, cityStats, entranceHalos, ndVaults, occluders };

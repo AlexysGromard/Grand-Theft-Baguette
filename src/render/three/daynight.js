@@ -11,7 +11,9 @@ import { daylight } from '../../systems/daynight.js';
 import { PROPS, STREET_PROPS } from '../../world/props.js';
 import { SUN_DIR, camera, hemi, renderer, scene, sun } from './engine.js';
 import { beginLamps, drawLamps, putLamp } from './lampLight.js';
-import { WINDOW_MATS, ndVaults } from './city3d.js';
+import { ndVaults } from './city3d.js';
+import { lightWindows } from './facadeMaterial.js';
+import { lightLandmarks } from './landmarks3d.js';
 import { mClear, mLancet, mRose, mSpots } from './notredame3d.js';
 import { H, inCathedral } from '../../world/notredame.js';
 import { setSky } from './sky.js';
@@ -134,7 +136,8 @@ function updateDayNight() {
   hemi.groundColor.copy(pal.hemiGround);
   sun.intensity = hemi.intensity = 1;
   scene.environmentIntensity = 1.3 * skyK; // le ciel vu entre les nuages ne suffit pas à déboucher les ombres
-  for (const m of WINDOW_MATS) m.emissive.setScalar(night * 1.6);
+  lightWindows(night);
+  lightLandmarks(night);
   lightLamps(Math.min(1, night * 1.6)); // allumés dès le crépuscule
   interior(day);
   // la nuit, l'ombre de la lune ne se voit presque pas : on économise tout le rendu des ombres

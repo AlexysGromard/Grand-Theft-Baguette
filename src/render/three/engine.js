@@ -70,23 +70,6 @@ const box = (w, h, d) => {
   const k = w + ',' + h + ',' + d;
   return GC[k] || (GC[k] = new T.BoxGeometry(w, h, d));
 };
-/** UV en coordonnées du monde ; off décale la texture le long des façades (fenêtres centrées sur les travées). */
-function worldUV(geo, tu, tv, off = 0) {
-  const p = geo.attributes.position,
-    n = geo.attributes.normal,
-    uv = geo.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    const nx = n.getX(i),
-      ny = n.getY(i);
-    if (Math.abs(ny) > 0.5) continue;
-    const x = p.getX(i),
-      y = p.getY(i),
-      z = p.getZ(i);
-    uv.setXY(i, (Math.abs(nx) > 0.5 ? z : x) / tu + off, y / tv);
-  }
-  uv.needsUpdate = true;
-}
-
 const camLook = new T.Vector3(1950 + ORIGIN, 0, 1650 + ORIGIN),
   camPos = new T.Vector3(1950 + ORIGIN, 500, 2300 + ORIGIN),
   TV = new T.Vector3(),
@@ -108,5 +91,4 @@ export {
   scene,
   setMaxPixelRatio,
   sun,
-  worldUV,
 };

@@ -88,6 +88,9 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - Sol (`ground.js`) : le plan 2D de `draw2d.js` est un code de matières, pas un dessin. Gris neutre = bitume, clair =
   peinture, beige = dalles, `PAVES` (violet) = pavés, vert = herbe, sable = gravier. Matières photographiées dans
   `surfaces.js` (CC0, `CREDITS.md`), à l'échelle réelle ; `textured()` en habille un matériau.
+- Façades (`facadeMaterial.js`) : un seul shader dessine murs, fenêtres en retrait, volets et pièces derrière les vitres,
+  d'après les attributs `wall` et `look` posés par `facades.js`. Un style de plus = une entrée dans `WALL`. Seul ce qui
+  dépasse du mur est modélisé (corniches, balcons, devantures) ; toits dans `roofs.js`, Arc et Notre-Dame dans `landmarks3d.js`.
 - Un shader qui fait `discard` coûte 2 à 3 ms sur les grandes surfaces : `seeThrough.js` ne rend les murs ajourables
   que si l'un d'eux cache le joueur. Le sol, l'eau puis le ciel se dessinent en dernier (`renderOrder`).
 - Les deux passes finales du composer ont `renderToScreen = true` (sinon écran noir en qualité basse).

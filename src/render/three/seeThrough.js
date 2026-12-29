@@ -23,7 +23,12 @@ function seeThrough(material, wall = false) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vFadePos;')
       .replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\nvFadePos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        `#include <project_vertex>
+vec4 fadeAt = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+fadeAt = instanceMatrix * fadeAt;
+#endif
+vFadePos = (modelMatrix * fadeAt).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
