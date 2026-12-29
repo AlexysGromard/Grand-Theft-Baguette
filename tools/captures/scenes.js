@@ -37,8 +37,9 @@ const free = (eye, look, more) => ({ x: look[0] + 400, y: look[2], a: 0, eye, lo
 const around = (model, color) => {
   const x = 4300,
     y = 3920,
+    k = Math.max(0.5, MODELS[model].l / 50), // recul selon la longueur
     stage = () => addCar(model, x, y, 0, color),
-    view = (dx, h, dy) => free([x + dx, h, y + dy], [x, 9, y], { stage, fov: 38 });
+    view = (dx, h, dy) => free([x + dx * k, h * k, y + dy * k], [x, 9, y], { stage, fov: 38 });
   return {
     [model + '-avant']: view(68, 24, 52),
     [model + '-arriere']: view(-70, 26, -50),
@@ -46,6 +47,74 @@ const around = (model, color) => {
     [model + '-haut']: view(-40, 74, 40),
   };
 };
+/** Modèles posés en quinconce et vus de près, de l'avant puis de l'arrière. */
+const VITRINES = {
+  citadines: ['clio', 'twingo', 'r5', 'p206', 'sandero', 'deuxcv'],
+  familiales: ['p308', 'bac', 'c5', 'espace', 'p3008', 'police'],
+  sportives: ['gti205', 'cliors', 'golfgti', 'meganers', 'a110', 'm3'],
+  prestige: ['rs6', 'p911', 'ferrari', 'lambo', 'chiron'],
+  deuxroues: ['scooter', 'velib', 'mobylette', 'pm01', 'brough', 'voxan', 'lazareth'],
+  fourgons: ['kangoo', 'trafic', 'master', 'crs', 'fourgon', 'raid'],
+  camions: ['porteur', 'benne', 'bus'],
+  armee: ['vab', 'leclerc', 'beton'],
+};
+const VUES = {
+  deuxroues: [15, 9, 0.8],
+  fourgons: [30, 24, 1.25],
+  camions: [62, 30, 1.05, 60],
+  armee: [48, 20, 1.3],
+}; // écarts en x et y, recul, angle
+const vitrine = (models, [gx, gy], zoom, fov = 34) => {
+  const x = 4300,
+    y = 3920,
+    view = (a) =>
+      free([x, 44 * zoom, y + 130 * zoom], [x, 6, y + 6], {
+        fov,
+        stage: () =>
+          models.forEach((k, i) => {
+            const row = i % 2;
+            addCar(k, x + (i - (models.length - 1) / 2) * gx, y + (row ? gy : -gy), a + (row ? 0.15 : -0.15));
+            Object.assign(S.cars.at(-1), { driver: true, lights: false });
+          }),
+      });
+  return [view(PI / 2 - 0.7), view(-PI / 2 - 0.7)];
+};
+const SHOWS = Object.fromEntries(
+  Object.entries(VITRINES).flatMap(([name, models]) => {
+    const [front, back] = vitrine(
+      models,
+      VUES[name]?.slice(0, 2) || [27, 20],
+      VUES[name]?.[2] || 1,
+      VUES[name]?.[3],
+    );
+    return [
+      [name, front],
+      [name + '-dos', back],
+    ];
+  }),
+);
+/** Tout ce qui change l'aspect d'un véhicule : feux, sirène, épave, tuning, roulis, cabrage, roues lancées. */
+const ETATS = [
+  ['clio', { lights: true, brake: true, sig: 2, driver: true }],
+  ['golfgti', { lights: true, beam: true, sig: -1, driver: true }],
+  ['clio', { wreck: true }],
+  ['police', { siren: true, lights: true, driver: true }],
+  ['m3', { tuned: true, driver: true, wheelSteer: 0.5 }],
+  ['deuxcv', { roll: 0.12, pitch: 0.05, driver: true }],
+  ['pm01', { wheelie: 0.6, driver: true }],
+  ['a110', { spinBlur: 1, driver: true }],
+];
+const etats = (a) =>
+  free([4300, 50, 4060], [4300, 6, 3925], {
+    fov: 38,
+    stage: () => {
+      S.time -= S.time % 40; // clignotants dans leur phase allumée
+      ETATS.forEach(([k, state], i) => {
+        addCar(k, 4300 + ((i % 4) - 1.5) * 44, 3920 + (i < 4 ? -30 : 36), a);
+        Object.assign(S.cars.at(-1), { lights: false }, state);
+      });
+    },
+  });
 const TYPES = Object.keys(MODELS).filter((k) => !MODELS[k].body);
 const DETAILS = {
   facade: free([4640, 24, 5150], [4608, 34, 5080], { fov: 60 }),
@@ -141,6 +210,9 @@ const DETAILS = {
         .forEach((k, i) => addCar(k, 4060 + (i % 4) * 95, 3850 + Math.floor(i / 4) * 70, 0.5)),
   }),
   ...around('clio', '#c8102e'),
+  ...SHOWS,
+  etats: etats(PI / 2 - 0.5),
+  'etats-dos': etats(-PI / 2 - 0.5),
   personnages: free([4300, 26, 3990], [4300, 14, 3920], {
     fov: 50,
     stage: () =>
@@ -159,6 +231,11 @@ function sail(kind, x) {
     { x, y: RIVER_MID - 70 },
   );
 }
+// les quatre angles de n'importe quel modèle, à demander par leur nom (--places=twingo-avant) : pas dans « tout »
+for (const k in MODELS)
+  Object.entries(around(k)).forEach(([name, place]) => {
+    if (!PLACES[name]) Object.defineProperty(PLACES, name, { value: place, enumerable: false });
+  });
 function addCar(model, x, y, a, color) {
   S.cars.push(Object.assign(makeCar(model, x, y, a, color), { parked: true }));
 }

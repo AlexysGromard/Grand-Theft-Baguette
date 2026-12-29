@@ -94,6 +94,10 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - Mobilier (`kit.js`) : `place(nom, construction, repère)` ajoute un objet au lot commun (un seul appel de dessin pour
   tout). Formes biseautées dans `shapes.js`, peintures dans `PAINT`, images dans `kitAtlas.js` ; `hideKit(id)` efface un
   objet cassé. Objets mobiles : `Movers`. Arbres : `trees.js` et `treeModel.js` (3 niveaux de détail, fondus dans le shader).
+- Véhicules : `cars3d.js` les dessine tous en deux appels (tôle, vitres). Formes dans `carBody.js`, un style par modèle dans
+  `carStyles.js`, `vanStyles.js`, `trucks3d.js` et `bikes3d.js`, construits à l'avance par `vehicleWorker.js` (modules purs) ;
+  hauteurs dans `SHAPES`, que la simulation lit. `cars3d.js` écrit dans des champs internes de `BatchedMesh` : à revoir si
+  `three` change de version.
 - Un shader qui fait `discard` coûte 2 à 3 ms sur les grandes surfaces : `seeThrough.js` ne rend les murs ajourables
   que si l'un d'eux cache le joueur. Le sol, l'eau puis le ciel se dessinent en dernier (`renderOrder`).
 - Les deux passes finales du composer ont `renderToScreen = true` (sinon écran noir en qualité basse).

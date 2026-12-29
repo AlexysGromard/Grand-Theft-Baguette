@@ -137,6 +137,7 @@ function mkPts(size, color, add, op) {
     }),
   );
   pts.frustumCulled = false;
+  pts.renderOrder = 4; // après les vitres des voitures
   scene.add(pts);
   return pts;
 }
@@ -516,6 +517,7 @@ function sync3D() {
           GASGEO,
           new T.MeshBasicMaterial({ color: 0xe3f0da, transparent: true, depthWrite: false }),
         );
+        x.renderOrder = 4;
         scene.add(x);
         return x;
       })());

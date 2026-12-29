@@ -24,13 +24,7 @@ const POOL = {
   stripe: new InstancePool(UNIT_BOX, mStripe, 512), // marinières
   cyl: new InstancePool(UNIT_CYL, lit(), 2048),
   sphere: new InstancePool(UNIT_SPHERE, lit(), 1024),
-  light: new InstancePool(UNIT_BOX, glowing('#fff', 3), 1024, { shadow: false }), // phares, feux, gyrophares
-  neon: new InstancePool(
-    UNIT_BOX,
-    new T.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false }),
-    64,
-    { shadow: false },
-  ),
+  light: new InstancePool(UNIT_BOX, glowing('#fff', 3), 256, { shadow: false }), // lampes et flammes des personnages
   shield: new InstancePool(UNIT_BOX, lit({ transparent: true, opacity: 0.55 }), 64, {
     shadow: false,
   }),
