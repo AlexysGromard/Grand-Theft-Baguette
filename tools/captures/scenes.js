@@ -11,6 +11,7 @@ import { makePed } from '/src/entities/peds.js';
 import { WORLD } from '/src/world/layout.js';
 import { render } from '/src/render/render.js';
 import { camLook, camera, renderer } from '/src/render/three/engine.js';
+import { surfacesReady } from '/src/render/three/surfaces.js';
 import { Object3D } from 'three';
 
 const { PI } = Math;
@@ -86,7 +87,8 @@ const clockOf = (hour) => {
 };
 
 /** Place le joueur, repeuple la ville avec une graine fixe, joue quelques images puis fige la partie. */
-function setup(name, step) {
+async function setup(name, step) {
+  await surfacesReady;
   const p = PLACES[name];
   setSetting('footView', p.foot || 'shoulder');
   setSetting('carView', p.carView || 'chase');

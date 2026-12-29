@@ -85,6 +85,11 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
   retouche de shader passe par `patchShader`, sinon le matériau n'est ni fusionné ni éclairé la nuit.
 - Le jour, l'ambiance vient du ciel (`sky.js`, carte d'environnement refaite toutes les 15 s) ; la lumière
   hémisphérique ne sert que la nuit et dans les intérieurs. Palette jour, crépuscule et nuit dans `daynight.js`.
+- Sol (`ground.js`) : le plan 2D de `draw2d.js` est un code de matières, pas un dessin. Gris neutre = bitume, clair =
+  peinture, beige = dalles, `PAVES` (violet) = pavés, vert = herbe, sable = gravier. Matières photographiées dans
+  `surfaces.js` (CC0, `CREDITS.md`), à l'échelle réelle ; `textured()` en habille un matériau.
+- Un shader qui fait `discard` coûte 2 à 3 ms sur les grandes surfaces : `seeThrough.js` ne rend les murs ajourables
+  que si l'un d'eux cache le joueur. Le sol, l'eau puis le ciel se dessinent en dernier (`renderOrder`).
 - Les deux passes finales du composer ont `renderToScreen = true` (sinon écran noir en qualité basse).
 - L'occlusion ambiante (N8AO) a été retirée : elle divisait les fps par deux. Le MSAA coûte 4 ms de GPU de plus que
   le SMAA. Ombres : deux cartes ajustées à la caméra (`SunLight`), éteintes la nuit.

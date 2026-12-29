@@ -1,7 +1,7 @@
 // Construction de la ville en 3D (statique, exécutée une fois au chargement).
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { withCtx } from '../../core/canvas.js';
+import { ctx, withCtx } from '../../core/canvas.js';
 import { PI, TAU, mulberry } from '../../core/utils.js';
 import {
   cutDips,
@@ -57,6 +57,9 @@ import { PORTAL } from '../../systems/cathedral.js';
 import { buildBerges, buildBouquinistes } from './berges3d.js';
 import { buildProps } from './props3d.js';
 import { buildFacades } from './facades.js';
+import { asphaltMat, buildGround, cutGutters, grassMat } from './ground.js';
+import { stoneOf } from './surfaces.js';
+import { waterMat } from './water.js';
 import { buildNotreDame } from './notredame3d.js';
 import { BAY, FLOOR, GROUND, parcelsOf, streetSides } from '../../world/buildings.js';
 
@@ -287,7 +290,7 @@ function addBox(x0, z0, x1, z1, y0, h, mats, tu, tv, occ, slope, uOff) {
   if (tu) worldUV(geo, tu, tv, uOff);
   if (occ) {
     occluders.push(new T.Box3(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y0 + h, z1)));
-    for (const m of mats) seeThrough(m); // ajouré quand il cache le joueur
+    for (const m of mats) seeThrough(m, true); // ajouré quand il cache le joueur
   }
   const me = new T.Mesh(geo, mats);
   me.position.set((x0 + x1) / 2, y0, (z0 + z1) / 2);
@@ -335,41 +338,24 @@ function blockRoofTex(b) {
   });
 }
 
-/* sol : on réutilise le plan 2D comme texture */
+/* sol : le plan 2D dit quelle matière se trouve où (ground.js) */
+buildGround(() => {
+  resetGroundRng();
+  ctx.fillStyle = '#3c3d42';
+  ctx.fillRect(0, 0, WORLD, WORLD);
+  drawStreetDetails(); // rustines, traces de pneus, bouches d'égout
+  for (const row of blocks) for (const b of row) drawBlock(b);
+  for (const s of SHOPS) drawShopFront(s);
+  drawQuays();
+  drawPeriph();
+  drawRoads(-200, -200, WORLD + 200, WORLD + 200);
+  drawPedestrian();
+  drawEtoile();
+  cutRiver();
+  cutDips();
+  cutGutters(ctx);
+});
 {
-  // découpé en tuiles : une seule texture deviendrait floue sur toute la ville (~1 px par unité ici)
-  const TILES = 3,
-    GS = 2560,
-    span = WORLD / TILES,
-    gk = GS / span;
-  for (let ty = 0; ty < TILES; ty++)
-    for (let tx = 0; tx < TILES; tx++) {
-      resetGroundRng();
-      const gtex = ctex(GS, GS, (g) => {
-        g.scale(gk, gk);
-        g.translate(-tx * span, -ty * span);
-        withCtx(g, () => {
-          g.fillStyle = '#3c3d42';
-          g.fillRect(0, 0, WORLD, WORLD);
-          drawStreetDetails(); // asphalte, caniveaux, bouches d'égout
-          for (const row of blocks) for (const b of row) drawBlock(b);
-          for (const s of SHOPS) drawShopFront(s);
-          drawQuays();
-          drawPeriph();
-          drawRoads(-200, -200, WORLD + 200, WORLD + 200);
-          drawPedestrian();
-          drawEtoile();
-          cutRiver();
-          cutDips();
-        });
-      });
-      // la Seine est transparente dans la texture : le sol s'arrête au bord des quais
-      const ground = new T.Mesh(new T.PlaneGeometry(span, span), lit({ map: gtex, alphaTest: 0.5 }));
-      ground.rotation.x = -PI / 2;
-      ground.position.set((tx + 0.5) * span, 0, (ty + 0.5) * span);
-      ground.receiveShadow = true;
-      scene.add(ground);
-    }
   // campagne autour de la ville, avec le lit de la Seine qui file jusqu'à l'horizon
   const F = FAR_X,
     sh = new T.Shape([
@@ -397,38 +383,25 @@ function blockRoofTex(b) {
       ].map(([x, y]) => new T.Vector2(x, -y)),
     ),
   );
-  const outer = new T.Mesh(new T.ShapeGeometry(sh), mat('#56664a'));
+  const outer = new T.Mesh(new T.ShapeGeometry(sh), grassMat);
   outer.rotation.x = -PI / 2;
   outer.position.y = -1;
   scene.add(outer);
 }
 
 /* la Seine : eau, murs des quais, parapets et ponts */
-const waterTex = ctex(
-  128,
-  128,
-  (g, w, h) => {
-    g.fillStyle = '#3d6b80';
-    g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 70; i++) {
-      g.fillStyle = i % 3 ? 'rgba(255,255,255,.07)' : 'rgba(10,30,40,.12)';
-      g.fillRect((i * 37) % w, (i * 53) % h, 14 + ((i * 7) % 22), 2);
-    }
-  },
-  true,
-);
 {
   const len = WORLD + 2 * FAR_X,
     wid = RIVER.y1 - RIVER.y0;
-  waterTex.repeat.set(len / 220, wid / 220);
-  const water = new T.Mesh(new T.PlaneGeometry(len, wid + 8), lit({ map: waterTex }));
+  const water = new T.Mesh(new T.PlaneGeometry(len, wid + 8), waterMat);
   water.rotation.x = -PI / 2;
   water.position.set(WORLD / 2, WATER_Y, RIVER_MID);
   water.receiveShadow = true;
-  water.userData.keep = true; // texture animée : pas fusionnée
+  water.renderOrder = 1; // comme le sol : presque toujours caché en partie
+  water.userData.keep = true; // elle ne se découpe pas en tuiles
   scene.add(water);
 
-  const stone = M6(mat('#bfb6a3'), mat('#cfc6b3'));
+  const stone = M6(stoneOf('#bfb6a3'), stoneOf('#cfc6b3'));
   const x0 = -FAR_X,
     x1 = WORLD + FAR_X;
   // mur des quais hauts (jusqu'aux quais bas), puis mur des quais bas jusqu'au fond
@@ -544,7 +517,7 @@ const localBox = (f, a0, a1, c0, c1) => {
 const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, MEDIAN + 1));
 {
   const concrete = M6(mConc, mConcTop),
-    asphalt = mat('#3a3b40'),
+    asphalt = asphaltMat,
     tilt = Math.atan2(-DIP_Y, DIP_SLOPE),
     len = Math.hypot(DIP_SLOPE, DIP_Y),
     add = (r, y0, h, m) => addBox(r.x0, r.y0, r.x1, r.y1, y0, h, m);
@@ -1620,4 +1593,4 @@ const cityStats = mergeStatic(
   scene.children.filter((o) => !existing.has(o)),
 );
 
-export { ENTRANCES, WINDOW_MATS, cityStats, cullStatic, entranceHalos, ndVaults, occluders, waterTex };
+export { ENTRANCES, WINDOW_MATS, cityStats, cullStatic, entranceHalos, ndVaults, occluders };

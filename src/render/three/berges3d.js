@@ -20,8 +20,10 @@ import {
   accessY,
   fromWall,
 } from '../../world/quais.js';
-import { BRIDGES, RIVER } from '../../world/seine.js';
+import { BRIDGES } from '../../world/seine.js';
 import { ctex, scene } from './engine.js';
+import { granite, pavesMat, slabMat } from './ground.js';
+import { textured } from './surfaces.js';
 import { lit } from './materials.js';
 import { lampGlass } from './props3d.js';
 
@@ -290,31 +292,6 @@ function garland(p, a, b, sag = 5) {
 }
 
 /* ---------- maçonnerie ---------- */
-const texPave = ctex(
-  256,
-  256,
-  (g, w, h) => {
-    // coupe du quai : v = 0 contre le mur, 1 au bord de l'eau
-    const rnd = mulberry(1871),
-      px = h / LQ;
-    const stones = (d0, d1, sw, sh, base, gap) => {
-      g.fillStyle = gap;
-      g.fillRect(0, d0 * px, w, (d1 - d0) * px);
-      let row = 0;
-      for (let y = d0 * px; y < d1 * px - 1; y += sh, row++)
-        for (let x = row % 2 ? -sw / 2 : 0; x < w; x += sw) {
-          const l = base[1] + (rnd() - 0.5) * 7;
-          g.fillStyle = `hsl(${base[0]}, ${base[2]}%, ${l}%)`;
-          g.fillRect(x + 1, y + 1, sw - 2, Math.min(sh, d1 * px - y) - 2);
-        }
-    };
-    stones(0, 45, 16, 10, [38, 62, 13], '#857c69'); // pavés
-    stones(45, 49, 64, 11, [36, 50, 8], '#6f695c'); // caniveau
-    stones(49, 88, 64, 26, [40, 73, 17], '#a89e88'); // dalles de la promenade
-    stones(88, LQ, 128, 22, [40, 81, 12], '#8d8371'); // bordure de l'eau
-  },
-  true,
-);
 const texWall = ctex(
   256,
   128,
@@ -343,28 +320,34 @@ function addMesh(geo, m, shadow = true) {
   me.castShadow = shadow;
   scene.add(me);
 }
-/** Rectangle horizontal, avec la texture du quai recalée sur la distance au mur. */
-function floorPlate(bank, x0, x1) {
-  const geo = new T.PlaneGeometry(x1 - x0, LQ).rotateX(-PI / 2),
-    p = geo.attributes.position,
-    uv = geo.attributes.uv;
-  geo.translate((x0 + x1) / 2, LOW_Y + 0.3, fromWall(bank, LQ / 2));
-  for (let i = 0; i < p.count; i++) {
-    const d = bank === 'N' ? p.getZ(i) - RIVER.y0 : RIVER.y1 - p.getZ(i);
-    uv.setXY(i, p.getX(i) / LQ, 1 - d / LQ);
-  }
+// coupe du quai bas, du mur à l'eau : [début, fin, matière]
+const FLOOR = [
+  [0, 45, pavesMat],
+  [45, 48, granite],
+  [48, LQ - 9, slabMat],
+  [LQ - 9, LQ, granite],
+];
+/** uv.x = x du monde : les joints du granit suivent le quai. */
+function alongX(geo) {
+  const { position, uv } = geo.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, position.getX(i));
   return geo;
 }
-const wallMat = lit({ map: texWall });
+/** Bande horizontale du quai, entre les distances d0 et d1 au mur. */
+function floorPlate(bank, x0, x1, d0, d1) {
+  return new T.PlaneGeometry(x1 - x0, d1 - d0)
+    .rotateX(-PI / 2)
+    .translate((x0 + x1) / 2, LOW_Y + 0.3, fromWall(bank, (d0 + d1) / 2));
+}
+const wallMat = textured('stone', { map: texWall });
 function masonry() {
-  const pave = lit({ map: texPave });
   // dalles et murs en tronçons : la fusion les range par tuiles, et seules celles à l'écran sont dessinées
   const N = 12;
   for (let i = 0; i < N; i++) {
     const x0 = (WORLD * i) / N,
       x1 = (WORLD * (i + 1)) / N;
     for (const bank of 'NS') {
-      addMesh(floorPlate(bank, x0, x1), pave, false);
+      for (const [d0, d1, m] of FLOOR) addMesh(alongX(floorPlate(bank, x0, x1, d0, d1)), m, false);
       const geo = new T.PlaneGeometry(x1 - x0, -LOW_Y),
         uv = geo.attributes.uv;
       for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) * (x1 - x0)) / (-2 * LOW_Y));

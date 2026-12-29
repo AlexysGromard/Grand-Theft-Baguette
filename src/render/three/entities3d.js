@@ -5,7 +5,8 @@ import { PI, clamp, hyp, shade } from '../../core/utils.js';
 import { CAR_LOOKS, SHAPES } from '../../entities/carLooks.js';
 import { BODY } from '../../entities/carPhysics.js';
 import { nearDoor } from '../../entities/player.js';
-import { ENTRANCES, entranceHalos, waterTex } from './city3d.js';
+import { ENTRANCES, entranceHalos } from './city3d.js';
+import { flowWater } from './water.js';
 import { portalOf } from '../../systems/cathedral.js';
 import { homeDoorOf } from '../../systems/homes.js';
 import { PLANS, locate, spotsOf } from '../../world/homes.js';
@@ -1516,8 +1517,7 @@ function sync3D() {
       portalOf(player) ||
       (hd ? (hd.type === 'enter' ? 'home:' : hd.type + ':') + hd.kind : null),
     pu = 1 + 0.15 * Math.sin(S.time * 0.12);
-  waterTex.offset.x = S.time * 0.0009; // la Seine coule vers l'ouest
-  waterTex.offset.y = Math.sin(S.time * 0.004) * 0.02;
+  flowWater(S.time);
   entranceHalos.near.begin();
   entranceHalos.far.begin();
   for (const e of ENTRANCES)
