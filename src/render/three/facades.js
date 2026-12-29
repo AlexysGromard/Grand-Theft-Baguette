@@ -5,7 +5,8 @@ import * as T from 'three';
 import { HOME_SITES } from '../../world/homeSites.js';
 import { exposed } from './partyWalls.js';
 import { mulberry } from '../../core/utils.js';
-import { AV_HALF, ETOILE_C } from '../../world/etoile.js';
+import { AVENUE, AV_HALF, ETOILE_C } from '../../world/etoile.js';
+import { RC, SIDEWALK } from '../../world/layout.js';
 import { SHOPS } from '../../world/places.js';
 import { BAY, FLOOR, GROUND, streetSides } from '../../world/buildings.js';
 import { ctex, scene } from './engine.js';
@@ -608,7 +609,12 @@ function streetFront(p, f, { nb, t0, haus, long, seed, rnd, doors, roofInset, sl
       if (big || k % 2 === 0)
         dormer(f, t0 + k * BAY, p.h + 1, big ? roofInset - 1 + slope * 0.1 : 5, big ? 1 : 0.75);
   }
-  const chic = f.n[0] === 0 && Math.abs(f.a[1] - ETOILE_C.y) < AV_HALF + 5 && f.a[0] > ETOILE_C.x;
+  // enseignes de luxe sur les Champs-Élysées, de l'Étoile à la Concorde
+  const chic =
+    f.n[0] === 0 &&
+    Math.abs(f.a[1] - ETOILE_C.y) < AV_HALF + SIDEWALK + 5 &&
+    f.a[0] > ETOILE_C.x &&
+    f.a[0] < RC(AVENUE.i1);
   // rez-de-chaussée : devantures et portes cochères, sauf devant les boutiques du jeu, qui ont la leur
   if (!long) return;
   for (let t = t0 + BAY / 2; t < f.len - 30; t += 2 * BAY) {

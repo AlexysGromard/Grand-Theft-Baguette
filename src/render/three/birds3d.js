@@ -116,6 +116,46 @@ function folded(p, lift) {
     );
   }
 }
+/** Aile déployée du côté `side` de z, articulée à l'épaule. */
+function wing(p, side) {
+  p.add(
+    plate(
+      [
+        [1.2, 0],
+        [1.5, 2.6],
+        [0.4, 5.4],
+        [-1, 7.2],
+        [-1.3, 5.6],
+        [-1.9, 5.2],
+        [-1.9, 3.6],
+        [-2.4, 3],
+        [-2.2, 0],
+      ],
+      0.2,
+      { bevel: 0.06 },
+    ),
+    'plumage',
+    undefined,
+    [PI / 2, 0, 0],
+    [1, side, 1],
+  );
+  for (const outline of [
+    [
+      [0.4, 5.3],
+      [-1, 7.3],
+      [-1.4, 5.6],
+      [-2, 5.2],
+      [-1.95, 4.4],
+    ],
+    [
+      [-1.3, 0.2],
+      [-1.3, 3.4],
+      [-1.7, 3.4],
+      [-1.7, 0.2],
+    ],
+  ])
+    p.add(plate(outline, 0.26, { bevel: 0.03 }), 'plumageSombre', undefined, [PI / 2, 0, 0], [1, side, 1]);
+}
 const BIRD_MODELS = {
   pigeon(p) {
     body(p, 0.28);
@@ -131,45 +171,8 @@ const BIRD_MODELS = {
     body(p, 0.05);
     head(p, 3, 3.7);
   },
-  // aile déployée vers +z, articulée à l'épaule ; l'autre est son symétrique
-  aile(p) {
-    p.add(
-      plate(
-        [
-          [1.2, 0],
-          [1.5, 2.6],
-          [0.4, 5.4],
-          [-1, 7.2],
-          [-1.3, 5.6],
-          [-1.9, 5.2],
-          [-1.9, 3.6],
-          [-2.4, 3],
-          [-2.2, 0],
-        ],
-        0.2,
-        { bevel: 0.06 },
-      ),
-      'plumage',
-      undefined,
-      [PI / 2, 0, 0],
-    );
-    for (const outline of [
-      [
-        [0.4, 5.3],
-        [-1, 7.3],
-        [-1.4, 5.6],
-        [-2, 5.2],
-        [-1.95, 4.4],
-      ],
-      [
-        [-1.3, 0.2],
-        [-1.3, 3.4],
-        [-1.7, 3.4],
-        [-1.7, 0.2],
-      ],
-    ])
-      p.add(plate(outline, 0.26, { bevel: 0.03 }), 'plumageSombre', undefined, [PI / 2, 0, 0]);
-  },
+  aileDroite: (p) => wing(p, 1),
+  aileGauche: (p) => wing(p, -1),
 };
 
 const _q = new T.Quaternion(),
@@ -180,17 +183,17 @@ const _q = new T.Quaternion(),
 const SHOULDER = 3.3;
 /** Dessine un pigeon (systems/pigeons.js) dans le lot des objets mobiles. */
 function drawBird(movers, b, flying) {
-  const put = (model, y, z, tilt, sz) => {
+  const put = (model, y, z, tilt) => {
     _q.setFromEuler(_e.set(tilt, -b.a, 0, 'YXZ'));
     // le décalage latéral de l'aile suit le cap
     _p.set(b.x + Math.sin(-b.a) * z, b.z + y, b.y + Math.cos(b.a) * z);
-    movers.put(model, _m.compose(_p, _q, _s.set(1, 1, sz)));
+    movers.put(model, _m.compose(_p, _q, _s));
   };
-  if (!flying) return put(Math.sin(b.t * 0.15) > 0.7 ? 'picore' : 'pigeon', 0, 0, 0, 1);
-  put('vol', 0, 0, 0, 1);
+  if (!flying) return put(Math.sin(b.t * 0.15) > 0.7 ? 'picore' : 'pigeon', 0, 0, 0);
+  put('vol', 0, 0, 0);
   const flap = Math.sin((b.t * 0.9) % TAU) * 0.9;
-  put('aile', SHOULDER, 0.8, -flap, 1);
-  put('aile', SHOULDER, -0.8, flap, -1);
+  put('aileDroite', SHOULDER, 0.8, -flap);
+  put('aileGauche', SHOULDER, -0.8, flap);
 }
 
 export { BIRD_MODELS, drawBird };

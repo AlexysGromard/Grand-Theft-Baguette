@@ -42,11 +42,12 @@ function render() {
   const t0 = performance.now();
   renderer.info.reset();
   const q = gpuBegin();
-  sync3D();
   syncGps3D();
   syncHomes(camera.position.y);
   updateDayNight(); // avant cam3D, qui place le soleil selon SUN_DIR
   cam3D();
+  camera.updateMatrixWorld();
+  sync3D(); // après la caméra : véhicules et personnages hors champ sont écartés d'après elle
   cullStatic(camera.position.x, camera.position.z);
   occlude();
   updateSky();
