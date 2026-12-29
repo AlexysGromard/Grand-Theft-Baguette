@@ -2,14 +2,15 @@
 import { setSetting, settings } from '../core/settings.js';
 import { S } from '../core/state.js';
 import { toast } from '../game/objectives.js';
-import { renderer, scene, setMaxPixelRatio, sun } from './three/engine.js';
+import { renderer, scene, setResolution, sun } from './three/engine.js';
 import { resizePost, setPostQuality } from './three/postfx.js';
 import { refreshWalls } from './three/seeThrough.js';
 
+// pixels : plafond de l'image entière, pour qu'un très grand écran ne coûte pas plus qu'un autre
 const LEVELS = {
-  high: { label: 'Haute', pixelRatio: 1.5, shadows: 2048 },
-  medium: { label: 'Moyenne', pixelRatio: 1, shadows: 1024 },
-  low: { label: 'Basse', pixelRatio: 0.75, shadows: 0 }, // sans ombres, résolution réduite
+  high: { label: 'Haute', pixelRatio: 1.5, pixels: 2.9e6, shadows: 2048 },
+  medium: { label: 'Moyenne', pixelRatio: 1, pixels: 2.1e6, shadows: 1024 },
+  low: { label: 'Basse', pixelRatio: 0.75, pixels: 1.2e6, shadows: 0 },
 };
 const ORDER = ['high', 'medium', 'low'];
 
@@ -72,7 +73,7 @@ function apply(name) {
   const q = LEVELS[name],
     shadowsChanged = !!q.shadows !== renderer.shadowMap.enabled;
   level = name;
-  setMaxPixelRatio(q.pixelRatio);
+  setResolution(q.pixelRatio, q.pixels);
   resizePost();
   setPostQuality(name);
   renderer.shadowMap.enabled = q.shadows > 0;

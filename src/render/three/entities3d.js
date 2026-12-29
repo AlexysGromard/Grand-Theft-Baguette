@@ -23,6 +23,7 @@ import { daylight } from '../../systems/daynight.js';
 import { remotes } from '../../net/client.js';
 import { drawCar } from './cars3d.js';
 import { beginPeople, drawPed, endPeople, frameK, gunOf, plook } from './people3d.js';
+import { drawParticles } from './particles3d.js';
 import { POOL, local } from './pools.js';
 import { Movers, hideKit } from './kit.js';
 import { BOAT_MODELS } from './boats3d.js';
@@ -112,7 +113,7 @@ const emoPool = (e) =>
   ));
 const _ring = new T.Matrix4(),
   WHITE = new T.Color(1, 1, 1);
-// point rond et doux pour toutes les particules (sans texture, un point est un carré)
+// point rond et doux (sans texture, un point est un carré)
 const DOT = ctex(32, 32, (g) => {
   const r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   r.addColorStop(0, 'rgba(255,255,255,1)');
@@ -121,32 +122,6 @@ const DOT = ctex(32, 32, (g) => {
   g.fillStyle = r;
   g.fillRect(0, 0, 32, 32);
 });
-function mkPts(size, color, add, op) {
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.BufferAttribute(new Float32Array(800 * 3), 3));
-  const pts = new T.Points(
-    geo,
-    new T.PointsMaterial({
-      size,
-      color,
-      map: DOT,
-      transparent: true,
-      opacity: op,
-      depthWrite: false,
-      blending: add ? T.AdditiveBlending : T.NormalBlending,
-    }),
-  );
-  pts.frustumCulled = false;
-  pts.renderOrder = 4; // après les vitres des voitures
-  scene.add(pts);
-  return pts;
-}
-const PT = {
-  fire: mkPts(10, 0xff8a2a, true, 0.9),
-  smoke: mkPts(17, 0x555555, false, 0.35),
-  spark: mkPts(3, 0xffe066, true, 1),
-  gas: mkPts(18, 0xe3f0da, false, 0.3),
-};
 // feux d'artifice : un point par étoile, plus ceux de sa traînée ; couleur et grosseur propres à chaque point
 const FW_PTS = 12000;
 const fwGeo = new T.BufferGeometry();
@@ -297,27 +272,6 @@ function drawNades() {
       });
   }
 }
-function fillPts(pts, list, fn) {
-  const a = pts.geometry.attributes.position.array;
-  let n = 0;
-  for (const o of list) {
-    if (n >= 800) break;
-    fn(o, a, n * 3);
-    n++;
-  }
-  pts.geometry.setDrawRange(0, n);
-  pts.geometry.attributes.position.needsUpdate = true;
-}
-const skidGeo = new T.BufferGeometry();
-skidGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(1500 * 3), 3));
-const skidLines = new T.LineSegments(
-  skidGeo,
-  new T.LineBasicMaterial({ color: 0x151515, transparent: true, opacity: 0.5 }),
-);
-skidLines.frustumCulled = false;
-scene.add(skidLines);
-const GASGEO = new T.SphereGeometry(1, 14, 10),
-  gasPool = [];
 const jobBeam = new T.Mesh(
   new T.CylinderGeometry(14, 14, 170, 18, 1, true),
   new T.MeshBasicMaterial({
@@ -430,66 +384,7 @@ function sync3D() {
     emoPool(e).put(k.x, 9 + Math.sin(k.t * 0.1) * 2.5, k.y, 15);
   }
   for (const p of Object.values(EMO)) p.end();
-  const bk = { fire: [], smoke: [], spark: [], gas: [], tire: [] };
-  for (const p of S.parts) {
-    const b = bk[p.type === 'muzzle' ? 'fire' : p.type];
-    if (b) b.push(p);
-  }
-  fillPts(PT.fire, bk.fire, (p, a, i) => {
-    a[i] = p.x;
-    a[i + 1] = (p.z ?? 6) + (p.type === 'muzzle' ? 0 : (p.max - p.life) * 0.5);
-    a[i + 2] = p.y;
-  });
-  fillPts(PT.smoke, bk.smoke, (p, a, i) => {
-    a[i] = p.x;
-    a[i + 1] = (p.z ?? 10) + (p.max - p.life) * (p.z === undefined ? 0.8 : 0.3);
-    a[i + 2] = p.y;
-  });
-  fillPts(PT.spark, bk.spark, (p, a, i) => {
-    a[i] = p.x;
-    a[i + 1] = p.z ?? 7;
-    a[i + 2] = p.y;
-  });
-  // gaz lacrymogène et fumée de pneus partagent la même réserve de points (même teinte claire)
-  fillPts(PT.gas, bk.gas.concat(bk.tire), (p, a, i) => {
-    a[i] = p.x;
-    a[i + 1] = p.type === 'tire' ? 4 + (p.max - p.life) * 0.25 : (p.z ?? 14);
-    a[i + 2] = p.y;
-  });
-  {
-    const a = skidGeo.attributes.position.array,
-      n = Math.min(S.skids.length, 750);
-    for (let i = 0; i < n; i++) {
-      const s = S.skids[S.skids.length - n + i],
-        j = i * 6;
-      a[j] = s[0];
-      a[j + 1] = 0.5;
-      a[j + 2] = s[1];
-      a[j + 3] = s[2];
-      a[j + 4] = 0.5;
-      a[j + 5] = s[3];
-    }
-    skidGeo.setDrawRange(0, n * 2);
-    skidGeo.attributes.position.needsUpdate = true;
-  }
-  S.gas.forEach((g, i) => {
-    const m =
-      gasPool[i] ||
-      (gasPool[i] = (() => {
-        const x = new T.Mesh(
-          GASGEO,
-          new T.MeshBasicMaterial({ color: 0xe3f0da, transparent: true, depthWrite: false }),
-        );
-        x.renderOrder = 4;
-        scene.add(x);
-        return x;
-      })());
-    m.visible = true;
-    m.position.set(g.x, 6 + (g.z || 0), g.y);
-    m.scale.set(g.r, g.r * 0.5, g.r);
-    m.material.opacity = Math.min(1, g.life / 120) * 0.4;
-  });
-  for (let i = S.gas.length; i < gasPool.length; i++) gasPool[i].visible = false;
+  drawParticles();
   // l'entrée devant laquelle on se tient : boutique ou métro, sinon le portail de Notre-Dame ('in' ou 'out')
   const hd = !player.car && homeDoorOf(player),
     nd =

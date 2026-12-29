@@ -1,11 +1,15 @@
 // Post-traitement : la scène est dessinée en HDR (lumière linéaire, sans plafond), puis une seule passe la ramène
-// à l'écran : anticrénelage, tone mapping (AgX : ACES sature trop les rouges et brûle les places) et étalonnage. L'occlusion ambiante (N8AO) a été essayée
-// puis retirée : elle divisait les images par seconde par deux, même dans son mode le plus léger.
-import { HalfFloatType, SRGBColorSpace } from 'three';
+// à l'écran : anticrénelage, lueur, tone mapping (AgX : ACES sature trop les rouges et brûle les places) et
+// étalonnage. L'occlusion ambiante (N8AO) a été essayée puis retirée : elle divisait les images par seconde par deux,
+// même dans son mode le plus léger.
+import { HalfFloatType, RGBFormat, SRGBColorSpace, UnsignedInt101111Type } from 'three';
 import {
+  BloomEffect,
   Effect,
+  EffectAttribute,
   EffectComposer,
   EffectPass,
+  MipmapBlurPass,
   RenderPass,
   SMAAEffect,
   ToneMappingEffect,
@@ -35,14 +39,53 @@ class GradeEffect extends Effect {
   }
 }
 const grade = () => [new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new GradeEffect()];
+// lueur autour de ce qui est bien plus clair qu'une feuille blanche au soleil : lampes, phares, vitrines, explosions
+const bloom = new BloomEffect({
+  mipmapBlur: true,
+  luminanceThreshold: 2.4,
+  luminanceSmoothing: 1.2,
+  intensity: 0.38,
+  radius: 0.72,
+  levels: 2, // chaque niveau de plus ajoute deux passes
+});
+const { luminancePass, mipmapBlurPass } = bloom;
+// flou commencé au seizième de la définition : un halo large avec seulement deux niveaux
+luminancePass.resolution.scale = 0.25;
+// un feu rouge ou un gyrophare bleu, très vifs, ont une faible luminance : on regarde aussi le canal le plus fort
+const brights = luminancePass.fullscreenMaterial;
+brights.fragmentShader = brights.fragmentShader
+  .replace(
+    'texture2D(inputBuffer,vUv)',
+    // quatre lectures : une petite lampe au loin clignoterait si l'on sautait des pixels
+    `0.25 * (texture2D(inputBuffer, vUv + dFdx(vUv) * 0.25 + dFdy(vUv) * 0.25)
+      + texture2D(inputBuffer, vUv - dFdx(vUv) * 0.25 - dFdy(vUv) * 0.25)
+      + texture2D(inputBuffer, vUv + dFdx(vUv) * 0.25 - dFdy(vUv) * 0.25)
+      + texture2D(inputBuffer, vUv - dFdx(vUv) * 0.25 + dFdy(vUv) * 0.25))`,
+  )
+  .replace('luminance(texel.rgb)', 'max(luminance(texel.rgb), 0.5 * max(texel.r, max(texel.g, texel.b)))');
+mipmapBlurPass.setSize = (w, h) =>
+  MipmapBlurPass.prototype.setSize.call(mipmapBlurPass, Math.round(w / 8), Math.round(h / 8));
 const smaa = new SMAAEffect();
 // seuil fait pour des couleurs d'écran : en linéaire, les bords sombres (corniches la nuit) passeraient dessous
 smaa.edgeDetectionMaterial.edgeDetectionThreshold = 0.02;
-const fxFull = new EffectPass(camera, smaa, ...grade()),
+// il demande la profondeur sans s'en servir dans ce mode : le composer la recopierait à chaque image
+smaa.setAttributes(EffectAttribute.CONVOLUTION);
+const fxFull = new EffectPass(camera, smaa, bloom, ...grade()),
   fxLight = new EffectPass(camera, ...grade());
 fxFull.dithering = fxLight.dithering = true; // sans quoi le dégradé du ciel se voit par bandes
 composer.addPass(fxFull);
 composer.addPass(fxLight);
+// 32 bits par pixel au lieu de 64 : on ne lit jamais l'opacité, et la bande passante coûte plus que les calculs
+for (const { texture } of [
+  composer.inputBuffer,
+  composer.outputBuffer,
+  luminancePass.renderTarget,
+  ...mipmapBlurPass.downsamplingMipmaps,
+  ...mipmapBlurPass.upsamplingMipmaps,
+]) {
+  texture.format = RGBFormat;
+  texture.type = UnsignedInt101111Type;
+}
 // une seule des deux est active à la fois, et c'est elle qui doit écrire à l'écran (pas dans un tampon)
 fxFull.renderToScreen = fxLight.renderToScreen = true;
 

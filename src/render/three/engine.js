@@ -38,13 +38,18 @@ sun.shadow.camera.far = SHADOW_FAR;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.6;
 scene.add(sun);
-let maxPixelRatio = 1.5; // réglé par la qualité graphique (quality.js)
-function setMaxPixelRatio(r) {
-  maxPixelRatio = r;
+// réglés par la qualité graphique (quality.js) : pixels par point d'écran, et pixels en tout
+let maxPixelRatio = 1.5,
+  maxPixels = Infinity;
+function setResolution(ratio, pixels) {
+  maxPixelRatio = ratio;
+  maxPixels = pixels;
   resize3D();
 }
 function resize3D() {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
+  renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio || 1, maxPixelRatio, Math.sqrt(maxPixels / (W * H))),
+  );
   renderer.setSize(W, H, false);
   camera.aspect = W / H;
   camera.updateProjectionMatrix();
@@ -89,6 +94,6 @@ export {
   mat,
   renderer,
   scene,
-  setMaxPixelRatio,
+  setResolution,
   sun,
 };

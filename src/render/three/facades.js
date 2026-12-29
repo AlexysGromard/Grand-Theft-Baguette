@@ -9,7 +9,7 @@ import { AV_HALF, ETOILE_C } from '../../world/etoile.js';
 import { SHOPS } from '../../world/places.js';
 import { BAY, FLOOR, GROUND, streetSides } from '../../world/buildings.js';
 import { ctex, scene } from './engine.js';
-import { WALL, facadeMat } from './facadeMaterial.js';
+import { WALL, facadeMat, shopLit } from './facadeMaterial.js';
 import { lit, patchShader } from './materials.js';
 import { nearOnly } from './nearOnly.js';
 import { seeThrough } from './seeThrough.js';
@@ -346,11 +346,18 @@ function nameplate(f, t, y, out, i) {
   geo.rotateY(Math.atan2(f.n[0], f.n[1])).translate(x, y, z);
   add(geo, namesMat, false);
 }
+/** Vitrines éclairées la nuit, pour leur lumière sur le trottoir (daynight.js) : pied, normale vers la rue. */
+const shopLights = [];
+function lightFront(f, t) {
+  const [x, y] = point(f, t, 26);
+  shopLights.push({ x, y, a: Math.atan2(f.u[1], f.u[0]) });
+}
 /** Devanture en bois peint, centrée en t : soubassement, pilastres, bandeau, vitrine et porte vitrée. */
 function shopfront(f, t, color, seed, centered) {
   const m = paint(color),
     [L, R] = [t - 29, t + 29],
     door = centered ? t : t + 17; // milieu de la porte
+  if (shopLit(seed)) lightFront(f, t);
   const glass = (a, b, y) => {
     block(f, a, b, y - 0.8, y, 0, 2, m, false);
     pane(f, a, b, y, 37, 0.7, 'vitrine', color, seed);
@@ -371,7 +378,7 @@ function shopfront(f, t, color, seed, centered) {
     block(f, a + 1.5, b - 1.5, 1.8, 6.6, 0, 2.7, m, false);
     glass(a, b, 8.8);
   }
-  pane(f, door - 8, door + 8, 1, 37, 0.7, 'vitrine', color, seed + 0.31);
+  pane(f, door - 8, door + 8, 1, 37, 0.7, 'vitrine', color, seed);
   block(f, door - 8, door + 8, 0, 6, 0, 1.6, m, false);
   block(f, door - 6.4, door - 5.8, 14, 20, 0, 2.4, paint('#b08a3c'), false);
   block(f, L, R, 37, 46, 0, 3, m);
@@ -624,4 +631,16 @@ function streetFront(p, f, { nb, t0, haus, long, seed, rnd, doors, roofInset, sl
   }
 }
 
-export { awning, block, buildDetails, buildFacades, buildWalls, carriageDoor, pane, shopfront, sidesOf };
+export {
+  awning,
+  block,
+  buildDetails,
+  buildFacades,
+  buildWalls,
+  carriageDoor,
+  lightFront,
+  pane,
+  shopLights,
+  shopfront,
+  sidesOf,
+};

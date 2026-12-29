@@ -89,12 +89,12 @@ varying vec3 vOwn;`,
         vivid = (hi - lo) / max(hi, 0.001);
       vSurf.y *= hi > 0.6 && vivid < 0.3 ? 0.1 : mix(1.5, 0.75, vivid);
     }
-    vGlow = glow == 1 ? (lamps.x > 1.5 ? vec3(3.4, 3.1, 2.4) : lamps.x > 0.5 ? vec3(3.2, 2.1, 0.55) : vec3(0.0)) :
-      glow == 2 ? vec3(1.0, 0.035, 0.03) * lamps.y :
-      glow == 3 ? vec3(3.2, 1.05, 0.03) * lamps.z :
-      glow == 4 ? vec3(3.2, 1.05, 0.03) * lamps.w :
-      glow == 5 ? vec3(0.12, 0.5, 4.5) * state.x :
-      glow == 6 ? vec3(4.0, 0.08, 0.08) * state.y :
+    vGlow = glow == 1 ? (lamps.x > 1.5 ? vec3(10.0, 9.2, 7.5) : lamps.x > 0.5 ? vec3(7.0, 5.0, 1.9) : vec3(0.0)) :
+      glow == 2 ? vec3(3.0, 0.05, 0.03) * lamps.y :
+      glow == 3 ? vec3(7.0, 2.3, 0.06) * lamps.z :
+      glow == 4 ? vec3(7.0, 2.3, 0.06) * lamps.w :
+      glow == 5 ? vec3(0.3, 1.1, 10.0) * state.x :
+      glow == 6 ? vec3(9.0, 0.15, 0.15) * state.y :
       glow == 7 ? own * 1.6 * (1.0 - spin.w) : vec3(0.0);
     // épave : tôle brûlée, plus rien ne brille
     vec3 burnt = vec3(0.018, 0.014, 0.012) + own * 0.012;

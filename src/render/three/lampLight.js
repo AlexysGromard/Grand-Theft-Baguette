@@ -53,7 +53,7 @@ if (uLampOn > 0.0) {
     );
 }
 
-const MAX = 600;
+const MAX = 1000;
 const spots = new T.InstancedMesh(
   new T.PlaneGeometry(2, 2),
   new T.ShaderMaterial({

@@ -61,6 +61,7 @@ import {
   buildFacades,
   buildWalls,
   carriageDoor,
+  lightFront,
   pane,
   shopfront,
   sidesOf,
@@ -664,7 +665,8 @@ for (const row of blocks)
       const front = sidesOf(rectOf(m)).S,
         glass = (front.len - 120) / Math.round((front.len - 120) / 48);
       for (let t = 60, k = 1; t < front.len - 61; t += glass, k++) {
-        pane(front, t, t + glass, 2, 42, 0.8, 'vitrine', '#3c4146', k * 0.07);
+        pane(front, t, t + glass, 2, 42, 0.8, 'vitrine', '#3c4146', (k + 0.6) / 7.31); // graine toujours éclairée (shopLit)
+        lightFront(front, t + glass / 2);
         block(front, t - 1, t + 1, 0, 44, 0, 2, mDock);
       }
       const sign = new T.Mesh(new T.PlaneGeometry(240, 34), mallSign);

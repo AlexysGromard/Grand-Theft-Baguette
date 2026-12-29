@@ -12,7 +12,7 @@ import { LOOKS } from '/src/systems/poi.js';
 import { RC, WORLD } from '/src/world/layout.js';
 import { RIVER_MID } from '/src/world/seine.js';
 import { BOATS } from '/src/systems/boats.js';
-import { debris } from '/src/systems/effects.js';
+import { debris, fireball, updParts } from '/src/systems/effects.js';
 import { flocks } from '/src/systems/pigeons.js';
 import { render } from '/src/render/render.js';
 import { camLook, camera, renderer } from '/src/render/three/engine.js';
@@ -195,6 +195,30 @@ const DETAILS = {
       for (const [i, type] of ['lamp', 'banc', 'poubelle', 'kiosque', 'morris'].entries())
         debris(type, 3760 + i * 12, 3900, 0, 0);
       for (const d of S.debris) d.z = d.sy / 2;
+    },
+  }),
+  effets: free([3760, 40, 4030], [3760, 20, 3900], {
+    fov: 78,
+    stage: () => {
+      S.gas.length = S.skids.length = 0;
+      S.gas.push({ x: 3850, y: 3900, z: 0, r: 60, life: 300 });
+      fireball(3750, 3900, 100, 12);
+      updParts(14);
+      for (let i = 0; i < 90; i++) {
+        const k = i / 90;
+        S.parts.push({
+          x: 3650 + (i % 7) * 2,
+          y: 3900,
+          life: 70 * k + 1,
+          max: 70,
+          size: 8 + 9 * (1 - k),
+          type: 'smoke',
+        });
+        if (i % 2)
+          S.parts.push({ x: 3700 + (i % 9), y: 3950, life: 80 * k + 1, max: 80, size: 13, type: 'tire' });
+        S.skids.push([3650 + i * 2, 3950 + k * k * 40, 3652 + i * 2, 3950 + (k + 1 / 90) ** 2 * 40]);
+      }
+      S.parts.push({ x: 3790, y: 3960, z: 18, life: 4, max: 4, size: 9, type: 'muzzle' });
     },
   }),
   manif: { x: 3300, y: 3100, a: 0.35, foot: 'far' },

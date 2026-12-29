@@ -104,6 +104,11 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - Un shader qui fait `discard` coûte 2 à 3 ms sur les grandes surfaces : `seeThrough.js` ne rend les murs ajourables
   que si l'un d'eux cache le joueur. Le sol, l'eau puis le ciel se dessinent en dernier (`renderOrder`).
 - Les deux passes finales du composer ont `renderToScreen = true` (sinon écran noir en qualité basse).
+- Lueur (`postfx.js`) : ne brille que ce qui dépasse 2,4 en lumière linéaire, donc une lampe se règle par l'intensité de son
+  matériau. Fumées et flammes (un appel de dessin), traces de pneus : `particles3d.js`.
+- Le chronomètre GPU (F3, captures) compte double au-delà d'un certain nombre de passes sur Mac : un saut de 7 ms sans baisse
+  des i/s est faux. Le composer recopie la profondeur dès qu'un effet déclare `DEPTH` : l'éviter.
+- Qualité (`quality.js`) : chaque niveau plafonne aussi le nombre total de pixels, pour les très grands écrans.
 - L'occlusion ambiante (N8AO) a été retirée : elle divisait les fps par deux. Le MSAA coûte 4 ms de GPU de plus que
   le SMAA. Ombres : deux cartes ajustées à la caméra (`SunLight`), éteintes la nuit.
 - Un test de snapshot de la ville existe : un changement de carte volontaire se met à jour avec

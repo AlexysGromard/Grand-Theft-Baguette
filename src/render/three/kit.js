@@ -25,7 +25,7 @@ const PAINT = {
   anthracite: paint('#33373b', 0.55),
   noir: paint('#1b1a19', 0.6),
   caoutchouc: paint('#161616', 0.85),
-  eiffel: paint('#66523f', 0.65, { glow: 0.12 }),
+  eiffel: paint('#66523f', 0.65, { glow: 0.6 }),
   pierre: paint('#c6bda9', 0.85),
   pierreOmbre: paint('#a49b88', 0.88),
   marbre: paint('#dcd8ce', 0.25),
@@ -56,7 +56,7 @@ const PAINT = {
   plumageSombre: paint('#3f4551', 0.6),
   irise: paint('#3c5b56', 0.3, { m: 0.3 }),
   lanterne: paint('#ffe2b4', 0.2, { glow: 1 }),
-  ambre: paint('#f0a045', 0.2, { glow: 0.8 }),
+  ambre: paint('#f0a045', 0.2, { glow: 0.5 }),
 };
 for (const [name, c] of [
   ['bois', '#9b6f45'],
@@ -106,7 +106,7 @@ if (vFinish.w > 0.1) {
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
     .replace(
       '#include <emissivemap_fragment>',
-      'totalEmissiveRadiance += vColor.rgb * vColor.rgb * vFinish.z * uGlow * 3.0;',
+      'totalEmissiveRadiance += vColor.rgb * vColor.rgb * vFinish.z * uGlow * 9.0;',
     );
 });
 /** Lanternes, globes du métro et guirlandes : k = 0 éteints (jour), 1 allumés (nuit). */

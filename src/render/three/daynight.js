@@ -12,6 +12,7 @@ import { PROPS, STREET_PROPS } from '../../world/props.js';
 import { SUN_DIR, camera, hemi, renderer, scene, sun } from './engine.js';
 import { beginLamps, drawLamps, putLamp } from './lampLight.js';
 import { ndVaults } from './city3d.js';
+import { shopLights } from './facades.js';
 import { lightWindows } from './facadeMaterial.js';
 import { lightLandmarks } from './landmarks3d.js';
 import { mClear, mLancet, mRose, mSpots } from './notredame3d.js';
@@ -105,6 +106,7 @@ const lamps = [
 ];
 const MAX_BEAMS = 40;
 const LAMP_COL = new T.Color(1, 0.7, 0.4),
+  SHOP_COL = new T.Color(1, 0.76, 0.48),
   HEAD_COL = new T.Color(1, 0.96, 0.82);
 let lastT = 0;
 /** Phares d'une voiture : tache allongée devant le capot, plus longue en pleins phares. */
@@ -151,6 +153,7 @@ function updateDayNight() {
   beginLamps(cx, cz);
   if (lit) {
     for (const p of lamps) putLamp(p.x, p.y, p.h, p.r, p.r, 0, LAMP_COL, night * 1.9);
+    for (const p of shopLights) putLamp(p.x, p.y, 0, 58, 34, -p.a, SHOP_COL, night * 2.6);
     let b = 0;
     for (const c of S.cars) {
       if (b >= MAX_BEAMS) break;

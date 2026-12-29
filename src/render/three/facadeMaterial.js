@@ -293,7 +293,7 @@ if (cover > 0.0) {
       vec2 rq = shop || pane ? r : vec2(q.x, clamp(q.y, 0.3, CELL.y - 0.3));
       if (pane && !shop) room = vec3(size, 30.0);
       vec4 inside = shop ? shopAt(rq, slope, room, who) : roomAt(rq, slope, room, who);
-      float on = step(shop ? 0.25 : 0.55, hash(vec2(who, 1.7))) * uLit, day = 0.2 / (1.0 + dot(slope, slope) * 0.1);
+      float on = (shop ? step(0.25, fract(seed * 7.31)) : step(0.55, hash(vec2(who, 1.7)))) * uLit, day = 0.2 / (1.0 + dot(slope, slope) * 0.1);
       vec3 lampCol = mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.68, 0.36), hash(vec2(who, 5.0)));
       if (shop) lampCol = vec3(1.0, 0.72, 0.42);
       else if (hash(vec2(who, 9.0)) > 0.9) lampCol = vec3(0.25, 0.42, 0.9); // une télé
@@ -375,7 +375,10 @@ function facadeShader(shader) {
 /** Matériau des façades ; attributs attendus : wall, look et color (voir wallQuad dans facades.js). */
 const facadeMat = patchShader(lit({ vertexColors: true }), 'facade', facadeShader);
 
+/** Vrai si la vitrine de cette graine reste allumée la nuit (même calcul que `on` dans le shader). */
+const shopLit = (seed) => (seed * 7.31) % 1 >= 0.25;
+
 /** Fenêtres allumées : 0 le jour, 1 la nuit. */
 const lightWindows = (k) => (uLit.value = k);
 
-export { WALL, facadeMat, lightWindows };
+export { WALL, facadeMat, lightWindows, shopLit };

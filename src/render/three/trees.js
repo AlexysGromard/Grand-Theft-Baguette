@@ -75,8 +75,10 @@ if (vTree.z < 0.5) {
   // un feuillage collé à la caméra s'efface, sinon il boucherait la vue
   if (vSide.y < 12.0 + 16.0 * fract(52.9829189 * fract(dot(gl_FragCoord.yx, vec2(0.06711056, 0.00583715))))) discard;
   // les versions réduites de la texture perdent de l'opacité : on la remonte pour garder la densité du feuillage
-  vec2 px = fwidth(vTree.xy) * ${SIZE.toFixed(1)};
-  if (texture(uTree, vTree).a * (1.0 + 0.32 * max(0.0, log2(max(px.x, px.y)))) < 0.5) discard;
+  // (niveau de réduction d'après le petit côté : le filtrage anisotrope garde les détails d'une feuille vue de biais)
+  float px = length(dFdx(vTree.xy)), py = length(dFdy(vTree.xy)),
+    lod = log2(max(min(px, py), max(px, py) / ${glsl(MAXANI)}) * ${glsl(SIZE)});
+  if (texture(uTree, vTree).a * (1.0 + 0.32 * clamp(lod, 0.0, 6.0)) < 0.5) discard;
 }`;
 function treeVertex(shader) {
   Object.assign(shader.uniforms, uniforms);
@@ -185,8 +187,9 @@ const shape = (m) => patchShader(m, 'tree', treeVertex),
 const CLOSE = [
     holed(new T.MeshBasicMaterial({ side: T.DoubleSide, colorWrite: false })),
     // décalée d'un rien vers la caméra : les deux shaders peuvent ne pas arrondir la profondeur pareil
+    // elle garde ses trous : devant un mur, rien n'arrêterait le reste du carré
     colored(
-      shape(
+      holed(
         lit({
           ...LOOK,
           depthWrite: false,
