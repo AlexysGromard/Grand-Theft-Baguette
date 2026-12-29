@@ -29,3 +29,9 @@ trois images grises côte à côte).
 
 Licences vérifiées en décembre 2026 : [Poly Haven](https://polyhaven.com/license),
 [ambientCG](https://docs.ambientcg.com/license/).
+
+## Personnages (`public/people/`)
+
+Corps, cheveux et animations : [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html)
+et [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) 1 et 2, Quaternius, CC0
+(licence jointe à chaque pack). Vêtements et accessoires fabriqués par `tools/people/`, qui produit aussi les fichiers.

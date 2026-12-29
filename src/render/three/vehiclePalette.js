@@ -39,7 +39,6 @@ const MAT = {
   shirt: matter('#ffffff', 0.9, 0, 0, SLOT.shirt),
   pants: matter('#ffffff', 0.9, 0, 0, SLOT.pants),
   skin: matter('#ffffff', 0.6, 0, 0, SLOT.skin),
-  helmet: matter('#ffffff', 0.3, 0, 0.9, SLOT.helmet),
   hair: matter('#241a12', 0.9),
   // vitres : la dernière valeur est l'opacité
   glass: matter('#0a1112', 0.05, 0, 0.52),

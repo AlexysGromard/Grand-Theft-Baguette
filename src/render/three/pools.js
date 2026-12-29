@@ -1,33 +1,15 @@
-// Réserves d'instances partagées par tout ce qui bouge : chaque objet est une liste de pièces (forme, couleur,
+// Réserves d'instances partagées par les armes, les projectiles et les petits objets : chaque objet est une liste de pièces (forme, couleur,
 // transformation locale) calculée une fois ; à chaque image on les place dans les réserves (un appel GPU par
 // réserve, pas par pièce).
 import * as T from 'three';
-import { ctex } from './engine.js';
 import { glowing, lit } from './materials.js';
 import { InstancePool, UNIT_BOX, UNIT_CYL, UNIT_SPHERE } from './instancing.js';
 
-const mStripe = lit({
-  map: ctex(
-    16,
-    16,
-    (g) => {
-      g.fillStyle = '#f5f5f5';
-      g.fillRect(0, 0, 16, 16);
-      g.fillStyle = '#1d3f8f';
-      for (let y = 0; y < 16; y += 5) g.fillRect(0, y, 16, 2);
-    },
-    true,
-  ),
-});
 const POOL = {
   box: new InstancePool(UNIT_BOX, lit(), 8192),
-  stripe: new InstancePool(UNIT_BOX, mStripe, 512), // marinières
   cyl: new InstancePool(UNIT_CYL, lit(), 2048),
   sphere: new InstancePool(UNIT_SPHERE, lit(), 1024),
-  light: new InstancePool(UNIT_BOX, glowing('#fff', 3), 256, { shadow: false }), // lampes et flammes des personnages
-  shield: new InstancePool(UNIT_BOX, lit({ transparent: true, opacity: 0.55 }), 64, {
-    shadow: false,
-  }),
+  light: new InstancePool(UNIT_BOX, glowing('#fff', 3), 256, { shadow: false }), // flammes et traçantes
 };
 const _p = new T.Vector3(),
   _s = new T.Vector3(),

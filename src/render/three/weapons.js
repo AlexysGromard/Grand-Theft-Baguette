@@ -1,4 +1,4 @@
-// Armes tenues en main : formes et gestes (pur : ni DOM ni three.js). Dessinées par entities3d.js.
+// Armes tenues en main : formes et gestes (pur : ni DOM ni three.js). Dessinées par people3d.js.
 import { PI, clamp } from '../../core/utils.js';
 
 const WOOD = '#6b4423',
@@ -19,12 +19,14 @@ const bipod = (x, y) => [-1, 1].map((s) => ['box', STEEL, x, y - 2, s * 1.2, 0.4
 
 /**
  * hold : façon de tenir (voir HOLDS) ; tip : bout du canon [x, y] ; kick : recul, et rise : relevé du canon ;
+ * size : échelle de l'arme en main ;
  * fore : place de la main gauche sur l'arme ; gone : images pendant lesquelles la main est vide après le lancer.
  */
 const GUNS = {
   fists: { hold: 'fists', parts: [] },
   baguette: {
     hold: 'club',
+    size: 0.56,
     parts: [
       tube(CRUST, 7, 0.4, 17, 1.15),
       ['sphere', CRUST, 15.5, 0.4, 0, 1.8, 1.1, 1.1],
@@ -34,6 +36,7 @@ const GUNS = {
   },
   opinel: {
     hold: 'knife',
+    size: 0.55,
     parts: [
       tube('#b98850', 0.4, 0.2, 4.6, 0.65),
       ['sphere', '#b98850', -2, 0.1, 0, 0.9, 0.75, 0.75],
@@ -44,6 +47,7 @@ const GUNS = {
   },
   pistol: {
     hold: 'pistol',
+    size: 0.55,
     tip: [6.6, 2.1],
     kick: 1.2,
     rise: 0.3,
@@ -58,6 +62,7 @@ const GUNS = {
   },
   shotgun: {
     hold: 'long',
+    size: 0.56,
     tip: [17, 2.3],
     kick: 1.6,
     rise: 0.28,
@@ -74,6 +79,7 @@ const GUNS = {
   },
   frf2: {
     hold: 'long',
+    size: 0.56,
     tip: [23, 2.1],
     kick: 1.8,
     rise: 0.2,
@@ -95,6 +101,7 @@ const GUNS = {
   },
   famas: {
     hold: 'long',
+    size: 0.56,
     tip: [11.6, 1.9],
     kick: 1.3,
     rise: 0.07,
@@ -106,15 +113,16 @@ const GUNS = {
       box(BLACK, -0.2, -0.6, 1.4, 2.8, 1.1, -0.25), // poignée
       box(BLACK, -4.4, -1.2, 2, 3.4, 1, 0.1), // chargeur derrière la poignée
       // le clairon : longue poignée de transport sur deux montants
-      box(BLACK, 0.6, 5, 10.4, 0.7, 0.9),
-      box(BLACK, -4, 4, 0.9, 2, 0.9, -0.35),
-      box(BLACK, 5.2, 4, 0.9, 2, 0.9, 0.35),
+      box(BLACK, 0.4, 4.6, 9.4, 0.6, 0.8),
+      box(BLACK, -4.6, 3.7, 0.9, 2.2, 0.8, -0.35),
+      box(BLACK, 5.2, 3.4, 0.9, 2.8, 0.8, 0.35),
       tube(STEEL, 9, 1.9, 5, 0.45),
       tube(BLACK, 11, 1.9, 1.4, 0.65),
     ],
   },
   aa52: {
     hold: 'long',
+    size: 0.56,
     tip: [20.5, 2],
     kick: 1.1,
     rise: 0.05,
@@ -136,19 +144,26 @@ const GUNS = {
   // fusil d'assaut du RAID : pas une arme du joueur
   hk416: {
     hold: 'long',
+    size: 0.56,
     tip: [14, 1.9],
     parts: [
-      box(BLACK, -5, 1.2, 4.6, 2, 1.2),
-      box(BLACK, 1.6, 1.6, 6.4, 2.2, 1.5),
-      box(STEEL, 7.6, 1.8, 6, 1.6, 1.5),
+      tube(BLACK, -3.2, 1.8, 4, 0.55), // tube de crosse
+      box(BLACK, -5.6, 1.1, 3.6, 1.9, 1.1, 0.08),
+      box(BLACK, -7.5, 0.7, 0.5, 3, 1.2),
+      box(BLACK, 1.6, 1.6, 6.4, 1.9, 1.3),
+      box(STEEL, 7.6, 1.8, 6, 1.5, 1.4), // garde-main
+      box(BLACK, 5.4, 2.75, 10, 0.3, 0.7), // rail
+      box(BLACK, 9.8, 3.3, 0.4, 1, 0.4), // guidon
       box(BLACK, -0.2, -0.6, 1.4, 2.8, 1.1, -0.25),
-      box(BLACK, 3, -1, 1.8, 3.6, 1, 0.15),
-      tube(STEEL, 12, 1.9, 4, 0.4),
-      tube(BLACK, 2, 3.6, 3, 0.7), // viseur point rouge
+      box(BLACK, 3, -1, 1.7, 3.6, 0.9, 0.15),
+      tube(STEEL, 12, 1.9, 4, 0.35),
+      tube(BLACK, 13.8, 1.9, 1.2, 0.5), // cache-flamme
+      tube(BLACK, 2, 3.7, 2.6, 0.7), // viseur point rouge
     ],
   },
   petanque: {
     hold: 'bowl',
+    size: 0.42,
     gone: 24,
     parts: [
       ['sphere', '#b9bec6', 1.2, 0, 0, 2, 2, 2],
@@ -157,6 +172,7 @@ const GUNS = {
   },
   grenade: {
     hold: 'throw',
+    size: 0.42,
     gone: 40,
     parts: [
       ['sphere', OLIVE, 1, 0.2, 0, 1.5, 1.9, 1.5],
@@ -168,6 +184,7 @@ const GUNS = {
   },
   lrac: {
     hold: 'shoulder',
+    size: 0.5,
     tip: [15, 3.4],
     kick: 2,
     rise: 0.12,
@@ -184,6 +201,7 @@ const GUNS = {
   },
   mortier: {
     hold: 'mortar',
+    size: 0.56,
     tip: [10, 1.6],
     kick: 3.6,
     rise: 0.12,
@@ -200,6 +218,7 @@ const GUNS = {
   },
   artifice: {
     hold: 'sky',
+    size: 0.56,
     gone: 26,
     parts: [
       tube('#d8bf8a', -2, 0, 13, 0.25), // baguette de la fusée
@@ -215,10 +234,7 @@ const GUNS = {
 
 const SHOULDER_Y = 16.5,
   SHOULDER_Z = 6.3;
-// à deux mains, on avance l'épaule gauche : sans cela, le bras n'atteindrait pas le fût
-const FORWARD = [2.5, 15, -4.5],
-  MAX_ARM = 11;
-const REST_LEFT = [0, 8.5, -SHOULDER_Z];
+const MAX_ARM = 11; // portée d'un bras
 const SKY_TILT = 1.4; // une fusée de feu d'artifice, bras levé
 const FOLLOW_AIM = new Set(['pistol', 'long', 'shoulder', 'sky']); // armes qui montent avec le viseur
 // Main droite [x, y, z] et inclinaison de l'arme : idle au repos, aim en visée.
@@ -227,10 +243,10 @@ const HOLDS = {
   fists: { wind: [2, 14, 6], end: [9.5, 15.5, 2], time: 13, jab: true },
   club: { idle: [2.5, 9.4, 6.3, 0.5], wind: [-2, 23, 7, 2.3], end: [7.5, 11, 1, -0.5], time: 16 },
   knife: { idle: [2.5, 9.4, 6, 0.2], wind: [1, 13, 7, 0], end: [9.5, 14.5, 1.5, 0], time: 11, jab: true },
-  pistol: { idle: [2, 9, 6, -0.7], aim: [8, 13.4, 2, 0], both: true },
-  long: { idle: [5.6, 10, 3.8, 0.32], aim: [7, 13, 2, 0], carry: true, both: true },
+  pistol: { idle: [2, 9, 6, -0.7], aim: [8, 13.4, 2, 0] },
+  long: { idle: [5.6, 10, 3.8, 0.32], aim: [7, 13, 2, 0] },
   shoulder: { idle: [4.5, 15.2, 6.6, 0.16], aim: [5, 15.4, 6.6, 0] },
-  mortar: { idle: [4, 9.6, 4, 0.5], aim: [5.4, 11, 2.4, 0.85], carry: true, both: true },
+  mortar: { idle: [4, 9.6, 4, 0.5], aim: [5.4, 11, 2.4, 0.85] },
   throw: {
     idle: [2.6, 9.6, 6.3, 0],
     aim: [-3.4, 21, 7.4, 0.8],
@@ -261,8 +277,8 @@ function stroke(H, from, f) {
 /**
  * Pose d'un personnage qui tient l'arme w. aim : 0 au repos, 1 en visée ; f : images depuis le dernier tir ou
  * coup (grand s'il n'y en a pas) ; n : compteur de gestes (les poings alternent) ; up : montée de la visée.
- * Renvoie right et left, les mains [x, y, z] (null : bras ballant), from (épaule gauche avancée), tilt (inclinaison de l'arme), shown (l'arme
- * est dans la main) et flash (taille de la flamme de bouche, 0 à 1).
+ * Renvoie right et left, les mains [x, y, z] (null : bras ballant, ou main gauche posée sur l'arme par hands.js),
+ * tilt (inclinaison de l'arme), shown (l'arme est dans la main) et flash (taille de la flamme de bouche, 0 à 1).
  */
 function weaponPose(w, aim, f, n = 0, up = 0) {
   const G = GUNS[w] || GUNS.fists,
@@ -290,21 +306,9 @@ function weaponPose(w, aim, f, n = 0, up = 0) {
     y -= G.kick * k * Math.sin(tilt);
     tilt += G.rise * k;
   }
-  let left = null;
-  if (H.both) {
-    // main gauche sous l'arme ; avec un pistolet, elle ne vient qu'en visée
-    const at = (d) => [x + Math.cos(tilt) * d, y + Math.sin(tilt) * d, z - 0.9];
-    let d = G.fore || 0.4,
-      on = at(d);
-    // visé très haut ou très bas, elle glisse le long du fût pour rester à portée de bras
-    while (up && H.carry && d > 0.5 && Math.hypot(...on.map((v, i) => v - FORWARD[i])) > MAX_ARM)
-      on = at((d -= 0.5));
-    left = H.carry ? on : aim > 0 ? mix(REST_LEFT, on, ease(aim)) : null;
-  }
   return {
     right: [x, y, z],
-    left,
-    from: H.carry ? FORWARD : null,
+    left: null,
     tilt,
     shown: !(f < (G.gone || 0)),
     flash: G.tip && f < 3 ? 1 - f / 3 : 0,

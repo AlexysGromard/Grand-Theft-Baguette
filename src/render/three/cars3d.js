@@ -6,12 +6,12 @@ import { PI, clamp } from '../../core/utils.js';
 import { BODY } from '../../entities/carPhysics.js';
 import { MODELS, lightsOn, signalLit } from '../../entities/vehicles.js';
 import { groundY } from '../../world/quais.js';
-import { LOOKS } from '../../systems/poi.js';
+import { seatOf } from './bikes3d.js';
 import { camera, renderer, scene } from './engine.js';
 import { color } from './instancing.js';
 import { FIXED, MOVE, MeshBuilder, toGeometry } from './meshBuilder.js';
 import { POOL } from './pools.js';
-import { PSKIN } from './people3d.js';
+import { drawRider, plook } from './people3d.js';
 import { buildParts } from './vehicleModels.js';
 import { COLS, MAX, carTex, glassMaterial, paintMaterial, shadowMaterial } from './vehicleMaterials.js';
 
@@ -124,7 +124,9 @@ const data = carTex.image.data,
   _q = new T.Quaternion(),
   _one = new T.Vector3(1, 1, 1),
   _up = new T.Vector3(0, 1, 0),
-  _base = new T.Matrix4();
+  _base = new T.Matrix4(),
+  _lean = new T.Matrix4(),
+  _e = new T.Euler();
 let n = 0,
   drawn = 0;
 const fleet = {
@@ -148,13 +150,17 @@ POOL.vehicles = fleet; // ouvert et fermé à chaque image avec les autres rése
 const SHIRTS = ['#2c3e50', '#7f8c8d', '#e8e2d4', '#6b2f2a', '#3c5a47', '#22262b', '#8a7a5c'],
   SKINS = ['#f1c9a5', '#e0ac80', '#c68863', '#8d5a3b'];
 const someone = SHIRTS.flatMap((shirt) => SKINS.map((skin) => ({ shirt, skin, pants: '#2c3440' })));
+/** Tenue du joueur au volant, gardée tant qu'il n'en change pas ; casque à moto, béret à vélo. */
+const worn = new Map();
+function playerLook(m) {
+  const key = player.look + (m.scooter ? m.moto : '');
+  if (!worn.has(key)) worn.set(key, { ...plook(), helmet: m.scooter && m.moto !== 'velo' && '#1a1a1a' });
+  return worn.get(key);
+}
 /** Tenue de qui conduit : le joueur, le pilote d'un deux-roues, ou quelqu'un au hasard mais toujours le même. */
 const riderOf = (c) =>
-  c.player
-    ? { skin: PSKIN, ...LOOKS[player.look] }
-    : c.rider || someone[(c.id * 7) % someone.length] || someone[0];
+  c.player ? playerLook(c.m) : c.rider || someone[(c.id * 7) % someone.length] || someone[0];
 const hex = (c) => color(c).getHex();
-const GREY = '#1a1a1a';
 
 /** Place un véhicule dans l'image. */
 function drawCar(c, blink, night) {
@@ -179,12 +185,14 @@ function drawCar(c, blink, night) {
     tail = c.wreck ? 0 : c.brake ? 1.7 : night ? 0.35 : 0,
     head = lightsOn(c) ? (c.beam ? 2 : 1) : 0,
     rider = riderOf(c),
+    pitch = (c.pitch || 0) + (c.wheelie || 0),
+    pivotX = c.wheelie ? -c.m.l * 0.36 : 0, // en wheeling, la moto se cabre autour de sa roue arrière
     blur = spinWheels(c, ids[2]);
   data.set(
     [
       c.roll || 0,
-      (c.pitch || 0) + (c.wheelie || 0),
-      c.wheelie ? -c.m.l * 0.36 : 0, // en wheeling, la moto se cabre autour de sa roue arrière
+      pitch,
+      pivotX,
       c.m.scooter ? 0 : BODY.wheelR, // un deux-roues se couche autour de ses points de contact au sol
       c.spinShown,
       c.wheelSteer || 0,
@@ -203,12 +211,17 @@ function drawCar(c, blink, night) {
       hex(rider.shirt),
       hex(rider.pants),
       hex(rider.skin),
-      hex(rider.helmet || GREY),
       dirtOf(c),
       rider.stripes ? 1 : 0,
+      0,
     ],
     n++ * COLS * 4,
   );
+  if (c.m.scooter && !c.wreck && (c.driver || c.player)) {
+    // le pilote suit la machine : mêmes roulis et cabrage que dans vehicleMaterials.js
+    _lean.makeRotationFromEuler(_e.set(c.roll || 0, 0, pitch)).setPosition(pivotX, 0, 0);
+    drawRider(c, _base.multiply(_lean).multiply(_lean.makeTranslation(-pivotX, 0, 0)), rider, seatOf(c.m));
+  }
 }
 /** Saleté, de 0 à 1 : stable pour une même voiture, moindre sur les belles autos, pire avec les chocs. */
 const dirtOf = (c) =>

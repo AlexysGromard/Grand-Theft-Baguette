@@ -3,7 +3,7 @@
 import * as T from 'three';
 
 /** D'où vient la couleur d'un sommet : la sienne, ou une couleur propre à chaque véhicule. */
-const SLOT = { own: 0, paint: 1, paint2: 2, shirt: 3, pants: 4, skin: 5, helmet: 6, seam: 7 };
+const SLOT = { own: 0, paint: 1, paint2: 2, shirt: 3, pants: 4, skin: 5, seam: 6 };
 /** Ce qui allume un sommet. */
 const EMIT = { none: 0, head: 1, tail: 2, sigL: 3, sigR: 4, blue: 5, red: 6, sign: 7 };
 /** Comment un sommet bouge : avec la caisse, avec une roue, posé au sol, ou présent seulement dans certains cas. */

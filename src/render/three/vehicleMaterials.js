@@ -16,7 +16,7 @@ const uniforms = { uCars: { value: carTex }, uCarNoise: { value: noiseTex } };
 /*
  * Colonnes : 0 roulis, tangage, pivot x, pivot y ; 1 rotation des roues, braquage, flou des roues, épave ;
  * 2 phares, feux arrière, clignotants gauche et droit ; 3 bleu, rouge, conducteur, tuning ;
- * 4 peinture, seconde peinture, haut, pantalon ; 5 peau, casque, saleté, rayures du haut (couleurs 0xrrggbb).
+ * 4 peinture, seconde peinture, haut, pantalon ; 5 peau, saleté, rayures du haut (couleurs 0xrrggbb).
  */
 const POSE = `
 attribute vec4 aTint;
@@ -79,11 +79,10 @@ varying vec3 vOwn;`,
     vec4 paints = carAt(4), more = carAt(5), lamps = carAt(2), state = carAt(3), spin = carAt(1);
     vec3 own = carLinear(aTint.rgb);
     vTint.rgb = slot == 0 ? own : slot == 1 ? carColor(paints.x) : slot == 2 ? carColor(paints.y) :
-      slot == 3 ? carColor(paints.z) : slot == 4 ? carColor(paints.w) : slot == 5 ? carColor(more.x) :
-      slot == 6 ? carColor(more.y) : mix(own, carColor(paints.x), smoothstep(90.0, 420.0, -mvPosition.z));
-    vTint.a = more.z;
+      slot == 3 ? carColor(paints.z) : slot == 4 ? carColor(paints.w) : slot == 5 ? carColor(more.x) : mix(own, carColor(paints.x), smoothstep(90.0, 420.0, -mvPosition.z));
+    vTint.a = more.y;
     vSurf = vec4(aSurf.yzw, 0.0);
-    if (slot == 3) vSurf.w = more.w;
+    if (slot == 3) vSurf.w = more.z;
     if (slot == 1) {
       // les gris et les teintes sombres sont métallisés, le blanc et les couleurs vives sont unis
       float hi = max(vTint.r, max(vTint.g, vTint.b)), lo = min(vTint.r, min(vTint.g, vTint.b)),

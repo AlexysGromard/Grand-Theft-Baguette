@@ -1,114 +1,161 @@
-// Personnages : joueur, passants, police, manifestants. Pièces de chaque tenue, gestes et arme en main.
+// Personnages : joueur, passants, police, manifestants. Fait le lien entre leur état dans la simulation et ce
+// qu'on dessine : le corps (motion.js, crowd.js), l'arme en main, les boucliers et les pancartes.
 import * as T from 'three';
-import { player } from '../../core/state.js';
+import { S, player } from '../../core/state.js';
 import { PI, clamp } from '../../core/utils.js';
 import { feetOf } from '../../entities/jump.js';
 import { LOOKS } from '../../systems/poi.js';
-import { ctex } from './engine.js';
-import { color } from './instancing.js';
+import { addPerson, beginCrowd, endCrowd, theRig } from './crowd.js';
+import { ctex, scene } from './engine.js';
+import { carry, holdWeapon, makeHands, steer, weaponAt } from './hands.js';
+import { UNIT_BOX, color } from './instancing.js';
+import { lit, patchShader } from './materials.js';
+import { animate, makeBody, ride } from './motion.js';
+import { dress } from './outfits.js';
 import { POOL, local } from './pools.js';
-import { GUNS, MAX_ARM, SHOULDER_Y, SHOULDER_Z, partShift, weaponPose } from './weapons.js';
+import { axis, qmul, turn } from './rig.js';
+import { GUNS, partShift } from './weapons.js';
+
+const plook = () => ({ type: 'player', skin: '#f1c9a5', ...LOOKS[player.look] });
 
 const _p = new T.Vector3(),
   _s = new T.Vector3(),
   _q = new T.Quaternion(),
-  _e = new T.Euler(),
-  _base = new T.Matrix4(),
-  _pivot = new T.Matrix4(),
+  _root = new T.Matrix4(),
   _world = new T.Matrix4(),
-  WHITE = new T.Color(1, 1, 1);
+  _pivot = new T.Matrix4(),
+  _grip = new T.Matrix4(),
+  _shift = new T.Matrix4(),
+  at = { q: new Float32Array(4), p: [0, 0, 0], k: 1 };
 
-const PSKIN = '#f1c9a5';
-const plook = () => ({ type: 'player', skin: PSKIN, ...LOOKS[player.look] });
+/* ----- pancartes et boucliers : une seule réserve chacun, l'image de chaque pièce dans une planche */
 
-function pedParts(p) {
-  const parts = [],
-    shirtPool = p.stripes ? 'stripe' : 'box',
-    shirt = p.stripes ? '#ffffff' : p.shirt;
-  const add = (pool, col, x, y, z, sx, sy, sz, rx, rz, extra) =>
-    parts.push({ pool, color: color(col), m: local(x, y, z, sx, sy, sz, rx, rz), ...extra });
-  // jambes : articulées à la hanche (y = 8), la pièce pend de 4 sous le pivot
-  for (const s of [-1, 1]) add('box', p.pants || '#2c3440', 0, -4, 0, 3, 8, 3, 0, 0, { leg: s });
-  add(shirtPool, shirt, 0, 12.5, 0, 5, 9, 10);
-  for (const s of [-1, 1]) add(shirtPool, shirt, 0, 12.5, s * SHOULDER_Z, 2.6, 8, 2.6, 0, 0, { arm: s });
-  parts.skin = color(p.skin);
-  add('sphere', p.skin, 0, 20.5, 0, 3.6, 3.6, 3.6);
-  if (p.type === 'crs') {
-    add('sphere', '#1b2740', 0, 21.3, 0, 4.6, 4.6, 4.6);
-    add('shield', '#aac4dc', 6, 12, 0, 1, 15, 11);
-  } else if (p.type === 'cop') {
-    add('cyl', '#1a2547', 0, 23.6, 0, 3.9, 2.2, 3.9);
-    add('box', '#111', 3.6, 22.8, 0, 3, 0.8, 6);
-  } else if (p.type === 'mil') {
-    add('sphere', '#4f5a33', 0, 21.4, 0, 4.7, 4.4, 4.7); // casque
-    add('box', '#3e4530', 0, 13, 0, 5.8, 7, 10.8); // gilet de combat
-  } else if (p.type === 'raid') {
-    add('sphere', '#111', 0, 21.3, 0, 4.6, 4.6, 4.6); // casque
-    add('box', '#1c2a38', 3.6, 21, 0, 1, 2.2, 5.5); // visière
-    add('box', '#2b2b2b', 0, 13, 0, 5.6, 7, 10.6); // gilet pare-balles
-  } else if (p.hat === 'beret') add('cyl', p.hatColor || '#151515', -0.4, 23.6, 0, 4.3, 1.6, 4.3, 0, 0.15);
-  else if (p.hairStyle !== 'chauve') add('sphere', p.hair || '#2b1d12', -0.8, 21.4, 0, 3.8, 3.8 * 0.8, 3.8);
-  if (p.hairStyle === 'long' && !['crs', 'cop', 'raid', 'mil'].includes(p.type))
-    add('box', p.hair || '#2b1d12', -2.6, 18, 0, 2.6, 8, 7.2); // cheveux longs dans le dos
-  // accessoires des passants (+x = devant eux, z = sur le côté)
-  const ac = p.accColor;
-  if (p.acc === 'sac') add('box', ac, 0, 10, 7.6, 4.5, 5, 1.8);
-  else if (p.acc === 'sacados') add('box', ac, -4.2, 14, 0, 3.4, 8, 7);
-  else if (p.acc === 'poussette') {
-    add('box', ac, 13, 9, 0, 10, 6, 7); // nacelle
-    add('box', ac, 9.5, 12.5, 0, 3, 4, 7, 0, 0.5); // capote
-    add('box', '#222', 6, 12, 0, 1, 1, 8); // poignée
-    for (const [x, z] of [
-      [9, -3.6],
-      [9, 3.6],
-      [17, -3.6],
-      [17, 3.6],
-    ])
-      add('cyl', '#151515', x, 2, z, 2, 1, 2, PI / 2);
-  } else if (p.acc === 'chien') {
-    add('box', ac, 12, 6, 9, 9, 4, 3.6); // corps
-    add('box', ac, 17, 8.5, 9, 4, 4, 3.4); // tête
-    add('box', '#151515', 19.2, 8.2, 9, 0.8, 1.2, 1.2); // truffe
-    add('box', ac, 7.2, 8.5, 9, 3, 1, 1, 0, 0.7); // queue
-    for (const [x, z] of [
-      [8.5, 7.6],
-      [8.5, 10.4],
-      [15.5, 7.6],
-      [15.5, 10.4],
-    ])
-      add('box', ac, x, 2, z, 1.2, 4, 1.2);
-  }
-  if (p.rod) {
-    // canne à pêche, sa ligne dans l'eau
-    add('cyl', '#7a4a1f', 17, 22, 5, 0.5, 30, 0.5, 0, -1.05);
-    add('box', '#dfe4e8', 30, -1, 5, 0.25, 62, 0.25);
-    add('sphere', '#e74c3c', 30, -19, 5, 1.1, 1.1, 1.1);
-  }
-  if (p.baguette) add('cyl', '#d39b4a', 4, 11, 6.6, 1.1, 18, 1.1, 0, PI / 2);
-  if (p.sign) add('cyl', '#6b4a2a', 1, 27, 0, 0.6, 16, 0.6);
-  return parts;
+/** Réserve d'instances d'une même forme, avec le numéro de l'image de chacune dans une planche cols x rows. */
+function sheetPool(geometry, material, max, [cols, rows], shadow) {
+  const mesh = new T.InstancedMesh(geometry, material, max),
+    slot = new T.InstancedBufferAttribute(new Float32Array(max), 1);
+  geometry.setAttribute('aSlot', slot);
+  patchShader(material, `sheet ${cols} ${rows}`, (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aSlot;')
+      .replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+vMapUv = (vMapUv + vec2(mod(aSlot, ${cols}.0), floor(aSlot / ${cols}.0))) / vec2(${cols}.0, ${rows}.0);`,
+      );
+  });
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  let n = 0;
+  return {
+    begin: () => (n = 0),
+    push(matrix, i) {
+      if (n >= max) return;
+      slot.setX(n, i);
+      mesh.setMatrixAt(n++, matrix);
+    },
+    end() {
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = slot.needsUpdate = n > 0;
+    },
+  };
 }
 
-/** Texture d'un panneau de manif (une par slogan). */
-const SIGNM = {};
-const signMat = (s) =>
-  SIGNM[s] ||
-  (SIGNM[s] = new T.SpriteMaterial({
-    map: ctex(s.length * 15 + 24, 44, (g, w, h) => {
-      g.fillStyle = '#fdfdf6';
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#999';
-      g.lineWidth = 3;
-      g.strokeRect(1, 1, w - 2, h - 2);
-      g.fillStyle = '#c0392b';
-      g.font = 'bold 24px system-ui';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(s, w / 2, h / 2 + 1);
-    }),
-  }));
+// pancartes : un carton peint à la main par slogan, dessiné la première fois qu'on le voit
+const CELL = [256, 192],
+  SHEET = [4, 4],
+  BOARDS = ['#f4f0e4', '#d9b98a', '#f3e27a', '#f4f0e4'],
+  PAINTS = ['#b3261e', '#1b1b1b', '#1d3f8f', '#7a1f6b'];
+let ink = null;
+const signTex = ctex(CELL[0] * SHEET[0], CELL[1] * SHEET[1], (g, w, h) => {
+  ink = g;
+  g.fillStyle = '#f4f0e4';
+  g.fillRect(0, 0, w, h);
+});
+const slogans = [];
+/** Case de la planche où est peint ce slogan ; au-delà de seize, les plus anciens laissent leur place. */
+let painted = 0;
+function signSlot(text) {
+  const known = slogans.indexOf(text);
+  if (known >= 0) return known;
+  const i = painted++ % (SHEET[0] * SHEET[1]),
+    [w, h] = CELL,
+    g = ink;
+  slogans[i] = text;
+  // trois lignes au plus, coupées entre les mots, aussi grandes que possible
+  let lines = [],
+    size = 84;
+  for (; size > 20; size -= 4) {
+    g.font = `900 ${size}px "Arial Black", Impact, system-ui`;
+    lines = [''];
+    for (const word of text.split(' ')) {
+      const line = `${lines.at(-1)} ${word}`.trim();
+      if (g.measureText(line).width < w - 30) lines[lines.length - 1] = line;
+      else lines.push(word);
+    }
+    if (lines.length * size * 1.02 < h - 24 && lines.every((l) => g.measureText(l).width < w - 24)) break;
+  }
+  g.save();
+  g.translate((i % SHEET[0]) * w, (SHEET[1] - 1 - Math.floor(i / SHEET[0])) * h);
+  g.fillStyle = BOARDS[i % BOARDS.length];
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = PAINTS[(i * 3 + 1) % PAINTS.length];
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  lines.forEach((l, j) => {
+    g.save();
+    g.translate(w / 2, h / 2 + (j - (lines.length - 1) / 2) * size * 1.02);
+    g.rotate((((i * 7 + j * 5) % 5) - 2) * 0.012);
+    g.fillText(l, 0, 0);
+    g.restore();
+  });
+  g.restore();
+  signTex.needsUpdate = true;
+  return i;
+}
+const boards = sheetPool(UNIT_BOX.clone().rotateY(PI / 2), lit({ map: signTex }), 96, SHEET, true),
+  BOARD = local(0.25, 12.6, 0, 0.18, 9.2, 12.4);
 
-/* armes en main (formes et gestes dans weapons.js) */
+// plexiglas : le même panneau cintré sert de bouclier et de visière
+const PANEL = new T.CylinderGeometry(1, 1, 1, 14, 1, true, PI / 2 - 1.3, 2.6),
+  glassTex = ctex(512, 256, (g) => {
+    // bouclier : cadre sombre, poignées en transparence, bandeau
+    g.fillStyle = 'rgba(196,212,222,.2)';
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(18,20,24,.95)';
+    g.lineWidth = 14;
+    g.strokeRect(5, 5, 246, 246);
+    g.fillStyle = 'rgba(18,20,24,.85)';
+    g.fillRect(96, 128, 64, 20);
+    g.fillStyle = 'rgba(16,24,48,.92)';
+    g.fillRect(28, 56, 200, 44);
+    g.fillStyle = '#eef1f4';
+    g.font = 'bold 40px Arial, Helvetica, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('POLICE', 128, 79, 190);
+    // visière : claire, plus sombre sur son bord
+    g.fillStyle = 'rgba(150,170,182,.2)';
+    g.fillRect(256, 0, 256, 256);
+    g.fillStyle = 'rgba(14,16,20,.9)';
+    g.fillRect(256, 0, 256, 34);
+    g.fillRect(256, 238, 256, 18);
+  }),
+  glass = sheetPool(
+    PANEL,
+    lit({ map: glassTex, transparent: true, side: T.DoubleSide, roughness: 0.12 }),
+    64,
+    [2, 1],
+    false,
+  ),
+  SHIELD = local(3.9, 10.6, -0.7, 1.5, 14.5, 4.3),
+  VISOR = local(0.1, 0.55, 0, 1.95, 1.75, 1.55);
+
+/* ----- armes */
+
 const gunParts = {};
 for (const w in GUNS)
   gunParts[w] = GUNS[w].parts.map(([pool, col, x, y, z, sx, sy, sz, rx, rz, move]) => ({
@@ -117,55 +164,23 @@ for (const w in GUNS)
     m: local(x, y, z, sx, sy, sz, rx, rz),
     move,
   }));
-const _grip = new T.Matrix4(),
-  _shift = new T.Matrix4(),
-  _from = new T.Vector3(),
-  _dir = new T.Vector3(),
-  DOWN = new T.Vector3(0, -1, 0),
-  FLASH_IN = color('#fffbe0'),
-  FLASH_OUT = color('#ffb640'),
-  AIM_HAND = [7.9, 15.5, SHOULDER_Z], // bras tendu devant soi, sans arme
-  HOLD_AIM = 45; // images pendant lesquelles on garde l'arme épaulée après un tir
-/** Fait avancer le geste du personnage (état gardé dans h) et renvoie sa pose, ou null s'il a les bras ballants. */
-function gesture(h, pose) {
-  const n = pose.n || 0;
-  if (h.__gun !== pose.gun || h.__n === undefined) {
-    h.__gun = pose.gun;
-    h.__n = n;
-    h.__f = 999;
-  } else if (h.__n !== n) {
-    h.__n = n;
-    h.__f = 0;
-  } else h.__f += frameK;
-  const G = GUNS[pose.gun],
-    fired = h.__f < HOLD_AIM && (G?.tip || G?.hold === 'sky');
-  h.__aim = clamp((h.__aim || 0) + (pose.aim || fired ? 0.2 : -0.1) * frameK, fired ? 0.6 : 0, 1);
-  h.__up = (h.__up || 0) + ((pose.up || 0) - (h.__up || 0)) * Math.min(1, 0.35 * frameK);
-  if (G) return weaponPose(pose.gun, h.__aim, h.__f, n, h.__up);
-  return pose.aim ? { right: AIM_HAND, left: null } : null;
-}
-/** Bras tendu de l'épaule (side : -1 gauche, 1 droite) vers la main : matrice locale dans _pivot, bout du bras dans _p. */
-function reach(side, hand, from) {
-  if (from) _from.fromArray(from);
-  else _from.set(0, SHOULDER_Y, side * SHOULDER_Z);
-  _dir.set(hand[0], hand[1], hand[2]).sub(_from);
-  const len = clamp(_dir.length(), 5, MAX_ARM);
-  _q.setFromUnitVectors(DOWN, _dir.normalize());
-  _pivot.compose(_p.copy(_from).addScaledVector(_dir, len / 2), _q, _s.set(2.6, len, 2.6));
-  _p.copy(_from).addScaledVector(_dir, len);
-}
-/** L'arme dans la main droite, avec ses pièces mobiles et la flamme de bouche (_base : le personnage). */
-function drawGun(w, g, f) {
-  _grip.multiplyMatrices(_base, local(g.right[0], g.right[1], g.right[2], 1, 1, 1, 0, g.tilt, _pivot));
+const FLASH_IN = color('#fffbe0'),
+  FLASH_OUT = color('#ffb640');
+/** L'arme dans la main droite, avec ses pièces mobiles et la flamme de bouche. */
+function drawGun(w, h) {
+  const f = h.shot,
+    size = GUNS[w].size || 1;
+  _grip.multiplyMatrices(_root, _pivot.compose(_p.fromArray(h.at), _q.fromArray(h.q), _s.setScalar(size)));
   for (const part of gunParts[w]) {
     const dx = partShift(part.move, f);
     _world.copy(_grip);
     if (dx) _world.multiply(_shift.makeTranslation(dx, 0, 0));
     POOL[part.pool].push(_world.multiply(part.m), part.color);
   }
-  if (!g.flash) return;
+  const { flash } = h.pose;
+  if (!flash) return;
   const [x, y] = GUNS[w].tip,
-    k = 0.5 + g.flash,
+    k = 0.5 + flash,
     put = (sx, sy, sz, rx, col) =>
       POOL.light.push(
         _world.multiplyMatrices(_grip, local(x + sx / 2, y, 0, sx, sy, sz, rx, 0, _pivot)),
@@ -176,77 +191,202 @@ function drawGun(w, g, f) {
   put(1.2 * k, 4 * k, 0.5 * k, turn, FLASH_OUT);
   put(1.2 * k, 4 * k, 0.5 * k, turn + PI / 2, FLASH_OUT);
 }
-
-/**
- * Un personnage. pose : hold, l'objet qui garde l'état de l'animation d'une image à l'autre (o est parfois
- * recréé à chaque image) ; gun, l'arme en main ; aim, il vise ; n, son compteur de tirs et de coups ; flinch,
- * sursaut d'un coup léger (0 à 1) ; crouch, recroquevillé ; sit, assis (sur une chaise de Notre-Dame : les
- * hanches à hauteur d'assise, les jambes vers l'avant).
- */
-function drawPed(o, parts, t, moving, down, pose = NO_POSE) {
-  const h = pose.hold || o;
-  // chute et relevé progressifs, plutôt qu'une bascule d'une image à l'autre ; un corps déjà au sol quand
-  // il entre dans la vue y reste
-  if (h.__fall === undefined) h.__fall = down ? 1 : 0;
-  h.__fall = clamp(h.__fall + (down ? 0.1 : -0.07) * frameK, 0, 1);
-  const fall = h.__fall * h.__fall * (3 - 2 * h.__fall),
-    flinch = pose.flinch || 0;
-  _q.setFromEuler(_e.set(0, -o.a, -(PI / 2) * fall - flinch * 0.35));
-  const k = o.size || 1;
-  // quais bas, pont d'un bateau, et saut
-  const gy = feetOf(o);
-  _base.compose(
-    _p.set(o.x, 2.6 * fall + gy - (pose.sit ? 1.5 * k : 0), o.y),
-    _q,
-    _s.set(k, pose.crouch ? k * 0.68 : k, k),
-  );
-  const sw = moving && fall < 0.5 ? Math.sin(t * 0.35) * 0.6 : 0,
-    sit = pose.sit && fall < 0.5,
-    air = pose.air && fall < 0.5,
-    act = gesture(h, pose),
-    g = fall < 0.5 ? act : null;
-  for (const part of parts) {
-    const hand = part.arm && g && (part.arm > 0 ? g.right : g.left);
-    if (part.leg) {
-      // pivot de la hanche, puis la jambe
-      local(
-        0,
-        8,
-        part.leg * 2.4,
-        1,
-        1,
-        1,
-        0,
-        sit ? 1.45 : air ? (part.leg < 0 ? 0.85 : -0.45) : part.leg < 0 ? sw : -sw,
-        _pivot,
-      );
-      _world.multiplyMatrices(_base, _pivot).multiply(part.m);
-    } else if (hand) {
-      reach(part.arm, hand, part.arm < 0 ? g.from : null);
-      _world.multiplyMatrices(_base, _pivot);
-      _shift.makeScale(1.5, 1.5, 1.5).setPosition(_p);
-      POOL.sphere.push(_grip.multiplyMatrices(_base, _shift), parts.skin);
-    } else _world.multiplyMatrices(_base, part.m);
-    // un coup encaissé fait pâlir le personnage un court instant
-    POOL[part.pool].push(_world, flinch > 0 ? _flash.copy(part.color).lerp(WHITE, flinch * 0.6) : part.color);
-  }
-  if (g?.shown) drawGun(pose.gun, g, h.__f);
-}
 /** Arme d'un passant ou d'un agent : le policier ne sort la sienne que pour viser. */
 function gunOf(p) {
   if (p.type === 'mil') return p.rocket ? 'lrac' : 'famas';
   if (p.type === 'raid') return 'hk416';
   return p.type === 'cop' && p.aim ? 'pistol' : undefined;
 }
+
+/* ----- objets des passants */
+
+const _r = new Float32Array(4),
+  LAID = new Float32Array(4),
+  LEASH = color('#3a2a20'),
+  BATON = color('#17181a');
+axis(LAID, 0, 0, 0, 1, -PI / 2);
+/** Place les os ajoutés : poussette et canne devant soi, chien qui trotte à côté, objet en main. */
+function placeProps(rig, b, h, kind, down) {
+  const { Q, P } = b.pose,
+    n = rig.bones.length,
+    slot = (i, x, y, z, q = null) => {
+      P.set([x, y, z], (n + i) * 3);
+      Q.set(q || [0, 0, 0, 1], (n + i) * 4);
+    };
+  slot(0, kind === 'stroller' ? -1.4 : -1.6, 0, 0);
+  if (kind === 'dog') {
+    const swing = b.phase * 2 * PI * 2,
+      go = b.walk * 0.55,
+      bob = 0.18 * go * Math.sin(swing * 2);
+    slot(1, 8.5, bob, 6.2);
+    [
+      [-2.7, -0.8, 0],
+      [-2.7, 0.8, PI],
+      [2.7, -0.8, PI],
+      [2.7, 0.8, 0],
+    ].forEach(([x, z, late], i) => {
+      axis(_r, 0, 0, 0, 1, go * Math.sin(swing + late));
+      slot(2 + i, 8.5 + x, 4.4 + bob, 6.2 + z, _r);
+    });
+  }
+  if (kind === 'sign') down ? slot(6, 0, -400, 0) : slot(6, ...h.at, h.q);
+  if (kind === 'baguette') {
+    weaponAt(rig, b, Object.assign(h, { crosse: false }));
+    qmul(_r, 0, h.q, 0, LAID, 0);
+    slot(6, ...h.at, _r);
+  }
+}
+const _a = new T.Vector3(),
+  _b = new T.Vector3(),
+  UP = new T.Vector3(0, 1, 0);
+/** Tige fine entre deux points du repère du personnage : laisse, matraque. */
+function rod(from, to, r, col) {
+  _a.fromArray(from);
+  _b.fromArray(to).sub(_a);
+  const len = _b.length();
+  _q.setFromUnitVectors(UP, _b.divideScalar(len));
+  _pivot.compose(_a.addScaledVector(_b, len / 2), _q, _s.set(r, len, r));
+  POOL.cyl.push(_world.multiplyMatrices(_root, _pivot), col);
+}
+
+/* ----- un personnage */
+
 const NO_POSE = {},
-  _flash = new T.Color();
-let frameK = 1, // images de 60 i/s écoulées depuis la précédente : l'animation ne dépend pas de l'écran
-  lastFrame = 0;
-/** À chaque image, avant de placer les personnages. */
+  act = {};
+/** Tenue de h, refaite si son apparence change (le joueur au vestiaire). */
+function wearOf(rig, h, look, key) {
+  if (h.__wearKey !== key || !h.__wear) {
+    h.__wear = dress(look, rig.parts);
+    h.__wearKey = key;
+    h.__body = undefined;
+  }
+  h.__body ??= makeBody(rig, h.__wear.sex, h.__wear.seed);
+  h.__hands ??= makeHands();
+  return h.__wear;
+}
+/**
+ * Un personnage o, d'apparence look. pose : hold, l'objet qui garde l'état de l'animation d'une image à l'autre
+ * (o est parfois recréé à chaque image) ; key, à changer avec l'apparence ; gun, l'arme en main ; aim, il vise ;
+ * n, son compteur de tirs et de coups ; flinch, sursaut d'un coup léger (0 à 1) ; crouch, recroquevillé ; sit,
+ * assis ; air, en l'air.
+ */
+function drawPed(o, look, moving, down, pose = NO_POSE) {
+  const rig = theRig();
+  if (!rig) return;
+  const hold = pose.hold || o,
+    wear = wearOf(rig, hold, look, pose.key),
+    b = hold.__body,
+    h = hold.__hands,
+    kind = pose.sit || pose.crouch ? null : wear.carry,
+    k = wear.size;
+  if (kind && !pose.gun) carry(h, kind, b.clock);
+  else holdWeapon(h, pose, dt);
+  if (pose.crouch) cover(rig, b, h);
+  act.moving = moving;
+  act.down = down;
+  act.sit = pose.sit;
+  act.crouch = pose.crouch;
+  act.air = pose.air;
+  act.flinch = pose.flinch || 0;
+  act.size = k;
+  act.steady = pose.aim;
+  act.idle = kind || pose.gun || wear.glass ? 'idle' : null;
+  act.hands = h;
+  act.grip = kind || pose.gun ? 1 : 0;
+  act.lean = h.lean;
+  act.twist = h.twist;
+  act.up = h.up;
+  animate(rig, b, o, act, dt);
+  axis(at.q, 0, 0, 1, 0, -o.a);
+  at.p[0] = o.x;
+  at.p[1] = feetOf(o); // quais bas, pont d'un bateau, et saut
+  at.p[2] = o.y;
+  at.k = k;
+  _root.compose(_p.fromArray(at.p), _q.fromArray(at.q), _s.setScalar(k));
+  if (wear.carry) placeProps(rig, b, h, wear.carry, down || !kind);
+  addPerson(wear, b, at, act.flinch);
+  const up = b.fall < 0.5;
+  if (h.pose?.shown && up) {
+    weaponAt(rig, b, h);
+    drawGun(pose.gun, h);
+  }
+  if (wear.glass) drawVisor(rig, b);
+  if (kind === 'sign' && up)
+    boards.push(
+      _world
+        .multiplyMatrices(_root, _pivot.compose(_p.fromArray(h.at), _q.fromArray(h.q), _s.setScalar(1)))
+        .multiply(BOARD),
+      signSlot(look.sign),
+    );
+  else if (kind === 'dog') rod(palm3(rig, b, 'hand_r'), [11.6, 6.3, 6.2], 0.07, LEASH);
+  else if (kind === 'shield' && up) {
+    glass.push(_world.multiplyMatrices(_root, SHIELD), 0);
+    const [x, y, z] = palm3(rig, b, 'hand_r');
+    rod([x + 0.3, y - 0.4, z], [x + 7, y + 1.2, z + 0.3], 0.22, BATON);
+  }
+}
+const palm3 = (rig, b, bone) => b.pose.P.subarray(rig.index[bone] * 3, rig.index[bone] * 3 + 3);
+function drawVisor(rig, b) {
+  const i = rig.index.head;
+  _pivot.compose(_p.fromArray(b.pose.P, i * 3), _q.fromArray(b.pose.Q, i * 4), _s.setScalar(1));
+  glass.push(_world.multiplyMatrices(_root, _pivot).multiply(VISOR), 1);
+}
+/** Mains sur la tête, d'après sa place à l'image précédente : à plat sur le crâne, doigts vers le milieu. */
+function cover(rig, b, h) {
+  const i = rig.index.head,
+    { Q, P } = b.pose;
+  for (const [s, side] of [
+    ['r', 1],
+    ['l', -1],
+  ]) {
+    const g = h[s];
+    turn(g.at, 0, Q, i * 4, -0.45, 1.75, 0.6 * side, P, i * 3);
+    axis(_r, 0, 1, 0, 0, 0.55 * side);
+    qmul(_r, 0, Q, i * 4, _r, 0);
+    axis(g.q, 0, 0, 1, 0, PI - 0.5 * side);
+    qmul(g.q, 0, _r, 0, g.q, 0);
+    g.w = b.crouch;
+    g.out = 1.4;
+  }
+}
+
+/**
+ * Conducteur d'un deux-roues. h : objet qui garde sa pose d'une image à l'autre (l'engin) ; matrix : repère de
+ * l'engin dans le monde (x vers l'avant, y vers le haut, z à droite, inclinaison comprise) ; look : apparence
+ * ({ skin, shirt, pants, helmet... }) ; seat, voir ride() dans motion.js.
+ */
+function drawRider(h, matrix, look, seat) {
+  const rig = theRig();
+  if (!rig) return;
+  const wear = wearOf(rig, h, look, look);
+  steer(h.__hands, seat.bars);
+  ride(rig, h.__body, seat, h.__hands, dt);
+  matrix.decompose(_p, _q, _s);
+  _q.toArray(at.q);
+  _p.toArray(at.p);
+  at.k = _s.x;
+  addPerson(wear, h.__body, at, 0);
+}
+
+let frameK = 1, // images de 60 i/s écoulées depuis la précédente : l'effet ne dépend pas de l'écran
+  lastFrame = 0,
+  dt = 0, // temps écoulé dans la partie : en pause, les personnages se figent avec elle
+  lastTime = 0;
+/** À chaque image, avant de placer les personnages, puis après. */
 function beginPeople() {
   const now = performance.now();
   frameK = lastFrame ? clamp((now - lastFrame) / 16.67, 0, 4) : 1;
   lastFrame = now;
+  dt = clamp(S.time - lastTime, 0, 4);
+  lastTime = S.time;
+  beginCrowd();
+  boards.begin();
+  glass.begin();
+}
+function endPeople() {
+  endCrowd();
+  boards.end();
+  glass.end();
 }
 
-export { PSKIN, beginPeople, drawPed, frameK, gunOf, pedParts, plook, signMat };
+export { beginPeople, drawPed, drawRider, endPeople, frameK, gunOf, plook };

@@ -22,7 +22,7 @@ import { PROPS } from '../../world/props.js';
 import { daylight } from '../../systems/daynight.js';
 import { remotes } from '../../net/client.js';
 import { drawCar } from './cars3d.js';
-import { beginPeople, drawPed, frameK, gunOf, pedParts, plook, signMat } from './people3d.js';
+import { beginPeople, drawPed, endPeople, frameK, gunOf, plook } from './people3d.js';
 import { POOL, local } from './pools.js';
 import { Movers, hideKit } from './kit.js';
 import { BOAT_MODELS } from './boats3d.js';
@@ -350,24 +350,6 @@ const banner = new T.Mesh(
 );
 banner.visible = false;
 scene.add(banner);
-const dyn = new Set();
-let FR = 0;
-function syncObj(o, key, build) {
-  let g = o.__g;
-  if (!g || g.userData.key !== key || !dyn.has(g)) {
-    if (g) {
-      scene.remove(g);
-      dyn.delete(g);
-    }
-    g = build();
-    g.userData.key = key;
-    o.__g = g;
-    scene.add(g);
-    dyn.add(g);
-  }
-  g.userData.fr = FR;
-  return g;
-}
 
 /* bateaux qui naviguent */
 function drawBoats() {
@@ -387,8 +369,7 @@ function drawRemotes(blink) {
       drawCar(r.car, blink);
       continue;
     }
-    r.__parts ||= pedParts(r.look);
-    drawPed(s, r.__parts, r.walk, s.moving, s.dead, {
+    drawPed(s, r.look, s.moving, s.dead, {
       hold: r,
       gun: s.weapon,
       n: s.act,
@@ -400,7 +381,6 @@ function drawRemotes(blink) {
 }
 
 function sync3D() {
-  FR++;
   beginPeople();
   const blink = Math.floor(S.time / 8) % 2,
     night = daylight(S.clock).day < 0.45;
@@ -409,35 +389,11 @@ function sync3D() {
   drawBoats();
   for (const c of S.cars)
     if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink, night);
-  for (const p of S.peds) {
-    if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
-    if (!p.__parts) p.__parts = pedParts(p);
-    const down = p.state === 'dead' || p.state === 'knock';
-    drawPed(p, p.__parts, p.t, p.moving, down, {
-      gun: gunOf(p),
-      aim: p.aim,
-      flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
-      crouch: p.state === 'cower',
-      sit: p.state === 'sit',
-    });
-    if (p.sign && p.state === 'march') {
-      // panneau de manif : sprite à part (texte différent pour chacun)
-      const holder = p.__signHolder || (p.__signHolder = {});
-      const sp = syncObj(holder, p.sign, () => {
-        const s = new T.Sprite(signMat(p.sign));
-        s.scale.set(p.sign.length * 3.4 + 8, 10, 1);
-        return s;
-      });
-      sp.position.set(p.x, 38, p.y);
-    }
-  }
+  // les joueurs d'abord : dans une foule trop dense, ce sont des passants qui manquent
   if (!player.car) {
     const dead = S.over && S.over.type === 'dead';
-    if (player.__partsKey !== player.look) {
-      player.__parts = pedParts(plook());
-      player.__partsKey = player.look;
-    }
-    drawPed(player, player.__parts, player.walk, player.moving, dead, {
+    drawPed(player, plook(), player.moving, dead, {
+      key: player.look,
       gun: player.weapon,
       aim: player.cmd.aiming,
       n: player.actN,
@@ -447,6 +403,18 @@ function sync3D() {
     });
   }
   drawRemotes(blink);
+  for (const p of S.peds) {
+    if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
+    const down = p.state === 'dead' || p.state === 'knock';
+    drawPed(p, p, p.moving, down, {
+      gun: gunOf(p),
+      aim: p.aim,
+      flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
+      crouch: p.state === 'cower',
+      sit: p.state === 'sit',
+    });
+  }
+  endPeople();
   drawPigeons();
   drawBoules();
   drawFireworks();
@@ -462,11 +430,6 @@ function sync3D() {
     emoPool(e).put(k.x, 9 + Math.sin(k.t * 0.1) * 2.5, k.y, 15);
   }
   for (const p of Object.values(EMO)) p.end();
-  for (const g of dyn)
-    if (g.userData.fr !== FR) {
-      scene.remove(g);
-      dyn.delete(g);
-    }
   const bk = { fire: [], smoke: [], spark: [], gas: [], tire: [] };
   for (const p of S.parts) {
     const b = bk[p.type === 'muzzle' ? 'fire' : p.type];

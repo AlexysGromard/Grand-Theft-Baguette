@@ -1,5 +1,5 @@
-// Deux-roues (et la Lazareth à quatre roues), avec leur pilote : cadres en tubes, carénages galbés, roues à
-// bâtons ou à rayons. +x : l'avant. Tout penche avec la machine ; le pilote n'apparaît que si quelqu'un conduit.
+// Deux-roues (et la Lazareth à quatre roues) : cadres en tubes, carénages galbés, roues à bâtons ou à rayons.
+// +x : l'avant.
 import * as T from 'three';
 import { DETAIL, groundShade } from './carBody.js';
 import { MOVE, MeshBuilder } from './meshBuilder.js';
@@ -39,48 +39,6 @@ function bikeWheel({ solid: mesh, glass, lod }, x, r, w, kind, style, z = 0) {
     for (const side of [0, PI]) blurDisc(glass, place(x, r, z, side), [x, r, z, kind], r * 0.66, w / 2);
 }
 
-/** Pilote assis : bassin, mains (z : écart), pieds et inclinaison du buste vers l'avant. */
-function rider(mesh, { hip, hand, foot, lean = 0.1, open = false }, lod) {
-  const n = 10,
-    [hx, hy] = hip,
-    neck = [hx + sin(lean) * 8.6, hy + cos(lean) * 8.6],
-    mid = (k, bulge) => [hx + (neck[0] - hx) * k - cos(lean) * bulge, hy + (neck[1] - hy) * k + sin(lean) * bulge, 0]; // prettier-ignore
-  mesh.moving(0, 0, 0, MOVE.driver, () => {
-    mesh.loft(
-      [
-        [0, 1.9, 2.6, 0],
-        [0.3, 1.7, 2.5, 0.4],
-        [0.62, 2, 3, 0.7],
-        [0.86, 1.8, 3.2, 0.5],
-        [1.0, 0.9, 1.5, 0],
-      ].map(([k, dx, dz, b]) => {
-        // prettier-ignore
-        const [x, y] = mid(k, b);
-        return Array.from({ length: 12 }, (_, i) => {
-          const a = (i / 12) * PI * 2;
-          // section dans le plan perpendiculaire au dos
-          return [x - cos(a) * dx * cos(lean), y + cos(a) * dx * sin(lean), sin(a) * dz];
-        });
-      }),
-      MAT.shirt,
-    );
-    const head = [neck[0] + sin(lean * 0.4) * 2.2 + 0.5, neck[1] + 2.1];
-    mesh.tube([[neck[0], neck[1] - 0.8, 0], [head[0] - 0.2, head[1] - 0.6, 0]], 0.95, n, MAT.skin); // prettier-ignore
-    mesh.ball(head[0] + 0.25, head[1] + 0.2, 0, 1.45, 1.8, 1.3, n + 2, MAT.skin);
-    mesh.ball(head[0] - 0.15, head[1] + 0.75, 0, 2.15, 1.95, 1.95, n + 6, MAT.helmet, open ? -0.05 : -0.75);
-    if (!open) mesh.ball(head[0] + 0.45, head[1] + 0.55, 0, 1.72, 0.85, 1.7, n + 4, MAT.black); // visière
-    const from = mesh.mark();
-    const shoulder = [neck[0] - 0.4, neck[1] - 1.5, 3],
-      elbow = [(shoulder[0] + hand[0]) / 2 - 0.4, (shoulder[1] + hand[1]) / 2 - 1.5, hand[2] + 1];
-    mesh.tube([shoulder, [(shoulder[0] + elbow[0]) / 2, (shoulder[1] + elbow[1]) / 2 + 0.2, (shoulder[2] + elbow[2]) / 2 + 0.2], elbow, [hand[0] - 0.9, hand[1] + 0.2, hand[2]]], [1.25, 1.1, 0.95, 0.7], n, MAT.shirt); // prettier-ignore
-    mesh.ball(hand[0], hand[1] + 0.2, hand[2], 0.85, 0.65, 0.75, n, MAT.rubber);
-    const knee = [(hx + foot[0]) / 2 + 3.2, Math.max(foot[1] + 5.4, (hy + foot[1]) / 2 + 2), foot[2] + 0.8];
-    mesh.tube([[hx - 0.4, hy + 0.2, 1.4], [(hx + knee[0]) / 2, (hy + knee[1]) / 2 + 0.3, (1.6 + knee[2]) / 2], knee, [(knee[0] + foot[0]) / 2 - 0.2, (knee[1] + foot[1]) / 2, foot[2] + 0.2], [foot[0] - 0.6, foot[1] + 1.1, foot[2]]], [1.7, 1.55, 1.2, 1.05, 0.75], n, MAT.pants); // prettier-ignore
-    mesh.box(foot[0] + 0.4, foot[1] + 0.45, foot[2], 3.4, 1.2, 1.3, 0.45, MAT.rubber);
-    mesh.mirror(from);
-  });
-}
-
 /* pièces communes */
 const both = (mesh, fn) => {
   const from = mesh.mark();
@@ -116,7 +74,23 @@ const fork = (mesh, top, axle, z, r = 0.42, mat = MAT.chrome) =>
     mesh.tube([[top[0], top[1], z], [(top[0] + axle[0]) / 2, (top[1] + axle[1]) / 2, z]], r, 8, mat); // prettier-ignore
     mesh.tube([[(top[0] + axle[0]) / 2, (top[1] + axle[1]) / 2, z], [axle[0], axle[1], z]], r * 1.45, 8, MAT.darkAlloy); // prettier-ignore
   });
-const bars = (mesh, x, y, z, back = 1.6) => {
+/**
+ * Pilotage de chaque genre de machine. bars : guidon [centre x (part de la longueur), hauteur, demi-largeur, recul
+ * des poignées] ; seat : où l'on s'assoit [x (part de la longueur), hauteur] ; pegs : repose-pied droit ; lean :
+ * bascule du buste. Les bras d'un personnage portent à 7 unités : au-delà, ride() le penche davantage.
+ */
+const RIDING = {
+  scooter: { bars: [0.25, 16.8, 4.7, 2.6], seat: [-0.08, 12.1], pegs: [0.12, 5.4, 2], lean: 0.25 },
+  velo: { bars: [0.21, 15.6, 4.5, 3.4], seat: [-0.13, 12.7], pegs: [-0.04, 2.8, 2.2], lean: 0.25 },
+  moby: { bars: [0.225, 15.8, 4.5, 4], seat: [-0.13, 12.9], pegs: [-0.05, 3.4, 2.8], lean: 0.25 },
+  roadster: { bars: [0.23, 16.2, 5.3, 4.2], seat: [-0.11, 12.5], pegs: [-0.06, 4.8, 2.9], lean: 0.4 },
+  classic: { bars: [0.23, 16.2, 5.3, 5], seat: [-0.12, 12.3], pegs: [-0.06, 4.8, 2.9], lean: 0.3 },
+  sport: { bars: [0.24, 15.2, 4.7, 2.9], seat: [-0.1, 13.5], pegs: [-0.14, 4.8, 4.3], lean: 0.8 },
+  quad: { bars: [0.2, 17.4, 6, 4.2], seat: [-0.1, 14.5], pegs: [-0.06, 4.8, 5.6], lean: 0.5 },
+};
+const ridingOf = (m) => RIDING[m.moto || 'scooter'];
+const bars = (mesh, L, { bars: [k, y, z, back] }) => {
+  const x = L * k;
   mesh.tube([[x - back, y + 0.5, -z], [x, y + 0.2, -z * 0.45], [x, y, 0], [x, y + 0.2, z * 0.45], [x - back, y + 0.5, z]], 0.3, 6, MAT.rubber); // prettier-ignore
   both(mesh, () => {
     mesh.tube([[x - back * 0.5, y + 0.38, z * 0.74], [x - back - 0.3, y + 0.55, z + 0.4]], 0.48, 7, MAT.rubber); // prettier-ignore
@@ -129,7 +103,7 @@ const mudguard = (mesh, x, r, w, a0, a1, mat, gap = 0.5) =>
 
 /* ---------- modèles ---------- */
 function scooter(K) {
-  const { solid: mesh, L, lod } = K,
+  const { solid: mesh, L } = K,
     r = 3.35,
     xf = L * 0.36,
     xr = -L * 0.33;
@@ -169,22 +143,21 @@ function scooter(K) {
   fork(mesh, [L * 0.28, 9], [xf, r], 1.5, 0.35);
   mesh.pod([[L * 0.24, 16.4, 1.6, 0.9], [L * 0.29, 16.7, 2.4, 1.3], [L * 0.34, 16.4, 2, 1.3], [L * 0.375, 16.2, 1, 0.8]], MAT.paint); // prettier-ignore
   mesh.within(place(L * 0.345, 16.3, 0, PI / 2), () => mesh.ball(0, 0, 0.2, 1.3, 1, 0.75, 12, MAT.lamp));
-  bars(mesh, L * 0.28, 16.8, 5.4, 1.2);
+  bars(mesh, L, RIDING.scooter);
   both(mesh, () => {
     winker(mesh, L * 0.315, 12.2, 3.1);
     winker(mesh, -L * 0.43, 9.6, 2.4);
-    mirrorArm(mesh, L * 0.27, 17.2, 4.2);
+    mirrorArm(mesh, L * 0.23, 17.2, 3.4);
   });
   mesh.box(-L * 0.46, 9.7, 0, 0.8, 1.1, 2.6, 0.3, MAT.tail);
   bikePlate(mesh, -L * 0.48, 7);
   mudguard(mesh, xr, r, 1.7, PI * 0.35, PI * 1.05, MAT.plastic);
   mesh.pod([[-L * 0.42, 3.9, 0.8, 0.8], [-L * 0.36, 3.8, 1, 1], [-L * 0.2, 3.7, 1, 1], [-L * 0.12, 3.6, 0.5, 0.6]].map(([x, y, a, b]) => [x, y, a, b]), MAT.darkAlloy); // prettier-ignore
   both(mesh, () => mesh.tube([[xr, r, 1.9], [-L * 0.08, 4.4, 1.9]], 0.9, 8, MAT.darkAlloy)); // prettier-ignore
-  rider(mesh, { hip: [-L * 0.13, 12.6], hand: [L * 0.24, 17.2, 5.2], foot: [L * 0.12, 5.4, 2], lean: 0.06, open: true }, lod); // prettier-ignore
 }
 
 function velib(K) {
-  const { solid: mesh, L, W, lod } = K,
+  const { solid: mesh, L } = K,
     r = 4.2,
     xf = L * 0.35,
     xr = -L * 0.34,
@@ -205,23 +178,22 @@ function velib(K) {
   mudguard(mesh, xr, r, 0.85, PI * 0.12, PI * 1.05, MAT.paint, 0.35);
   mudguard(mesh, xf, r, 0.85, PI * 0.05, PI * 0.8, MAT.paint, 0.35);
   mesh.pod([[-L * 0.22, 12.1, 1.5, 0.45], [-L * 0.17, 12.3, 1.6, 0.5], [-L * 0.1, 12.2, 0.8, 0.4], [-L * 0.06, 12.1, 0.35, 0.3]], MAT.rubber); // prettier-ignore
-  mesh.tube([[L * 0.25, 11.4, 0], [L * 0.215, 14.6, 0]], 0.4, 8, dark); // prettier-ignore
-  bars(mesh, L * 0.21, 14.7, W * 0.62, 2.2);
-  mesh.box(L * 0.2, 15.2, 0, 1.4, 0.7, 1.8, 0.25, MAT.black);
+  mesh.tube([[L * 0.25, 11.4, 0], [L * 0.21, 15.5, 0]], 0.4, 8, dark); // prettier-ignore
+  bars(mesh, L, RIDING.velo);
+  mesh.box(L * 0.2, 16.1, 0, 1.4, 0.7, 1.8, 0.25, MAT.black);
   // panier
   mesh.prism([[L * 0.27, 10.6], [L * 0.44, 11], [L * 0.47, 15], [L * 0.26, 15]], -3.4, 3.4, MAT.grey); // prettier-ignore
   mesh.box(L * 0.365, 15.05, 0, L * 0.18, 0.2, 6.2, 0, MAT.under);
   mesh.within(place(L * 0.45, 10.4, 0, PI / 2), () => mesh.ball(0, 0, 0, 0.7, 0.6, 0.6, 10, MAT.lamp));
-  mesh.box(xr - 4.6, 9, 0, 0.5, 0.8, 1.6, 0.2, MAT.tail);
+  mesh.box(xr - 0.4, 9.2, 0, 0.5, 0.8, 2.4, 0.2, MAT.tail);
   mesh.lathe(bb[0], bb[1], 0.9, [[1.5, 0], [1.5, 0.3], [0, 0.35]], 14, dark); // prettier-ignore
   mesh.tube([[bb[0] + 0.4, bb[1] - 2, 1.4], bb, [bb[0] - 0.4, bb[1] + 2, -1.4]], 0.22, 5, MAT.steel); // prettier-ignore
   mesh.box(bb[0] + 0.4, bb[1] - 2, 2.2, 1.6, 0.4, 1.2, 0.15, MAT.rubber);
   mesh.box(bb[0] - 0.4, bb[1] + 2, -2.2, 1.6, 0.4, 1.2, 0.15, MAT.rubber);
-  rider(mesh, { hip: [-L * 0.14, 13.2], hand: [L * 0.13, 15.2, W * 0.6], foot: [bb[0] + 0.2, 2.6, 1.9], lean: 0.12, open: true }, lod); // prettier-ignore
 }
 
 function mobylette(K) {
-  const { solid: mesh, L, W, lod } = K,
+  const { solid: mesh, L } = K,
     r = 4,
     xf = L * 0.35,
     xr = -L * 0.33;
@@ -242,9 +214,10 @@ function mobylette(K) {
   mudguard(mesh, xr, r, 1.1, PI * 0.1, PI * 1.1, MAT.paint);
   mudguard(mesh, xf, r, 1.1, PI * 0.05, PI * 0.95, MAT.paint);
   fork(mesh, [L * 0.24, 13], [xf, r], 1.15, 0.34);
-  bars(mesh, L * 0.225, 14.6, W * 0.8, 2.4);
+  mesh.tube([[L * 0.24, 13, 0], [L * 0.225, 15.7, 0]], 0.36, 6, MAT.chrome); // prettier-ignore
+  bars(mesh, L, RIDING.moby);
   roundLamp(mesh, L * 0.3, 12.8, 1.25, MAT.paint);
-  mesh.box(xr - 4.6, 7.2, 0, 0.6, 1, 1.6, 0.25, MAT.tail);
+  mesh.box(xr - 3.5, 7.2, 0, 0.6, 1, 1.6, 0.25, MAT.tail);
   mesh.tube([[L * 0.02, 3.4, 1.5], [-L * 0.1, 2.9, 1.7], [-L * 0.42, 3.2, 1.9]], [0.35, 0.6, 0.75], 8, MAT.chrome); // prettier-ignore
   mesh.tube([[-L * 0.04, 2.4, -2.2], [-L * 0.06, 4.2, -1.8], [-L * 0.06, 4.2, 1.8], [-L * 0.08, 6, 2.2]], 0.2, 5, MAT.steel); // prettier-ignore
   both(mesh, () => {
@@ -252,12 +225,11 @@ function mobylette(K) {
     winker(mesh, L * 0.27, 12.6, 2.6);
     winker(mesh, xr - 3.6, 9.8, 2.2);
   });
-  rider(mesh, { hip: [-L * 0.16, 13.3], hand: [L * 0.13, 15.2, W * 0.78], foot: [-L * 0.03, 3.4, 2.6], lean: 0.05, open: true }, lod); // prettier-ignore
 }
 
 /** Motos : roadster (PM-01), classique (Brough) et sportive (Voxan) ; `quad` : la Lazareth. */
 function motorbike(K, kind) {
-  const { solid: mesh, L, W, lod } = K,
+  const { solid: mesh, L, W } = K,
     quad = kind === 'quad',
     classic = kind === 'classic',
     sport = kind === 'sport',
@@ -342,7 +314,6 @@ function motorbike(K, kind) {
     mesh.pod([[-L * 0.27, 13.4, 1.4, 0.5], [-L * 0.18, 12.8, 1.9, 0.7], [-L * 0.06, 12.9, 1.6, 0.8]], MAT.rubber); // prettier-ignore
   }
   /* éclairage, guidon, échappements */
-  const by = quad ? 17.2 : sport ? 15.2 : 16.2;
   if (sport) {
     mesh.within(place(L * 0.445, 13, 0, PI / 2), () => mesh.ball(0, 0, 0, 1.4, 0.6, 0.7, 12, MAT.lamp));
     // bulle
@@ -353,9 +324,11 @@ function motorbike(K, kind) {
       mesh.within(place(L * 0.355, 13, 1.35, PI / 2), () => mesh.ball(0, 0, 0, 0.9, 0.8, 0.7, 12, MAT.lamp)),
     );
   } else roundLamp(mesh, L * 0.325, 14.2, classic ? 1.75 : 1.5, classic ? MAT.chrome : MAT.paint);
-  bars(mesh, L * 0.24, by, W * (sport ? 0.52 : 0.66), sport ? 0.8 : 1.6);
+  const ride = RIDING[kind],
+    [barX, barY, barZ, back] = ride.bars;
+  bars(mesh, L, ride);
   both(mesh, () => {
-    if (!sport) mirrorArm(mesh, L * 0.21, by + 0.5, W * 0.5);
+    if (!sport) mirrorArm(mesh, L * barX - back * 0.4, barY + 0.5, barZ * 0.8);
     winker(mesh, L * 0.29, 13.2, sport ? 3.6 : 3);
     winker(mesh, -L * 0.4, h - 0.6, 2.6);
   });
@@ -365,20 +338,26 @@ function motorbike(K, kind) {
     mesh.tube([[L * 0.08, 8.8, 1.6], [L * 0.13, 5.4, 1.8], [L * 0.04, 2.8, 1.8], [-L * 0.14, 3, 2.6]], 0.6, 8, MAT.steel); // prettier-ignore
     mesh.tube([[-L * 0.14, 3, 2.6], [-L * 0.36, 5.4, 3.2]], [0.9, 1.2], 12, MAT.darkAlloy); // prettier-ignore
   }
-  const xt = sport ? -L * 0.475 : classic ? xr - 4.9 : -L * 0.44;
+  const xt = sport ? -L * 0.475 : classic ? xr - 4.2 : -L * 0.44;
   mesh.box(xt, classic ? 7.6 : h + (sport ? 1.2 : 1.4), 0, 0.7, 0.9, 2.4, 0.28, MAT.tail);
   if (!classic) both(mesh, () => mesh.tube([[-L * 0.33, h - 1.4, 0.7], [-L * 0.47, 8.6, 0.6]], 0.18, 4, MAT.rubber)); // prettier-ignore
   bikePlate(mesh, classic ? xr - 5 : -L * 0.475, classic ? 5.6 : 8.4);
-  rider(
-    mesh,
-    {
-      hip: [-L * (sport ? 0.16 : 0.13), h + (quad ? 0.4 : 1.2)],
-      hand: [L * (sport ? 0.2 : 0.17), by + 0.5, W * (sport ? 0.5 : 0.62)],
-      foot: [-L * (sport ? 0.14 : 0.06), 4.6, quad ? 5.6 : sport ? 4.3 : 2.9],
-      lean: { sport: 0.95, quad: 0.5, roadster: 0.4 }[kind] ?? 0.18,
-    },
-    lod,
-  );
+}
+
+/** Place du pilote dans le repère de l'engin, voir ride() dans motion.js. */
+function seatOf(m) {
+  const {
+    bars: [x, y, z, back],
+    seat,
+    pegs,
+    lean,
+  } = ridingOf(m);
+  return {
+    seat: [m.l * seat[0], seat[1]],
+    bars: [m.l * x - back, y + 0.5, z],
+    pegs: [m.l * pegs[0], pegs[1], pegs[2]],
+    lean,
+  };
 }
 
 /** Maillages d'un deux-roues, { solid, glass }. */
@@ -393,4 +372,4 @@ function buildBike(m, lod = 0) {
   return K;
 }
 
-export { buildBike };
+export { buildBike, seatOf };

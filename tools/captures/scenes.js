@@ -8,6 +8,7 @@ import { onVehicleChange, view } from '/src/game/view.js';
 import { enterCar } from '/src/entities/player.js';
 import { MODELS, makeCar } from '/src/entities/vehicles.js';
 import { makePed } from '/src/entities/peds.js';
+import { LOOKS } from '/src/systems/poi.js';
 import { RC, WORLD } from '/src/world/layout.js';
 import { RIVER_MID } from '/src/world/seine.js';
 import { BOATS } from '/src/systems/boats.js';
@@ -15,6 +16,7 @@ import { debris } from '/src/systems/effects.js';
 import { flocks } from '/src/systems/pigeons.js';
 import { render } from '/src/render/render.js';
 import { camLook, camera, renderer } from '/src/render/three/engine.js';
+import { peopleReady } from '/src/render/three/crowd.js';
 import { surfacesReady } from '/src/render/three/surfaces.js';
 import { treesReady } from '/src/render/three/trees.js';
 import { Object3D } from 'three';
@@ -23,7 +25,8 @@ const { PI } = Math;
 /**
  * Un lieu : x, y du joueur, son cap a, la vue, et le nombre d'images de simulation jouées avant de figer.
  * car : modèle conduit (touche avancer enfoncée). low : sur un quai bas. eye, look : caméra libre [x, altitude, y].
- * stage : ce qu'on pose devant la caméra une fois la ville vidée de ses voitures et passants.
+ * stage : ce qu'on pose devant la caméra une fois la ville vidée de ses voitures et passants ; act : images où la
+ * partie est arrêtée mais où l'on bouge soi-même ces personnages, [nombre, geste à chaque image].
  */
 const MAIN = {
   rue: { x: 4624, y: 5330, a: -PI / 2, pitch: 0.02, foot: 'shoulder' },
@@ -216,11 +219,92 @@ const DETAILS = {
   personnages: free([4300, 26, 3990], [4300, 14, 3920], {
     fov: 50,
     stage: () =>
-      ['civ', 'civ', 'civ', 'civ', 'manif', 'crs', 'cop', 'raid', 'mil'].forEach((t, i) => {
-        const p = makePed(t, 4244 + i * 14, 3925);
-        Object.assign(p, { a: PI / 2 + (i - 4) * 0.12, moving: i % 3 === 1 });
-        S.peds.push(p);
+      ['civ', 'civ', 'civ', 'civ', 'manif', 'crs', 'cop', 'raid', 'mil'].forEach((t, i) =>
+        addPed(t, 4244 + i * 14, 3925, PI / 2 + (i - 4) * 0.12),
+      ),
+    act: [30, () => {}],
+  }),
+  // les tenues du joueur
+  tenues: free([4300, 20, 3972], [4300, 13, 3920], {
+    fov: 45,
+    stage: () =>
+      Object.values(LOOKS).forEach((l, i) =>
+        addPed('player', 4276 + i * 12, 3925, PI / 2 - (i - 2) * 0.15, { ...l, skin: '#f1c9a5', size: 1 }),
+      ),
+    act: [30, () => {}],
+  }),
+  passants: free([4300, 24, 3990], [4300, 13, 3930], {
+    fov: 50,
+    stage: () => {
+      for (let i = 0; i < 24; i++)
+        addPed('civ', 4256 + (i % 8) * 12 + (i >> 3) * 4, 3935 - (i >> 3) * 16, PI / 2);
+    },
+    act: [30, () => {}],
+  }),
+  visage: free([4300, 22.5, 3938], [4300, 21.6, 3925], {
+    fov: 40,
+    stage: () => {
+      addPed('player', 4300, 3925, PI / 2, { ...LOOKS.mariniere, skin: '#f1c9a5', size: 1 });
+      addPed('civ', 4295, 3922, PI / 2);
+      addPed('civ', 4305, 3922, PI / 2);
+    },
+    act: [30, () => {}],
+  }),
+  // la même allure à six instants
+  ...Object.fromEntries(
+    [
+      ['pas', 33],
+      ['course', 126],
+      ['sprint', 198],
+    ].map(([name, speed]) => [
+      name,
+      free([4300, 12, 4000], [4300, 11, 3920], {
+        fov: 50,
+        stage: () => {
+          for (let i = 0; i < 6; i++) addPed('player', 4240, 3925, 0, { ...LOOKS.mariniere, size: 1 });
+        },
+        act: [
+          90,
+          (i) =>
+            S.peds.forEach((p, k) => {
+              p.moving = i > k * 5;
+              p.x = 4252 + 18 * k + (speed / 60) * (Math.max(0, i - k * 5) - 90 + k * 5);
+            }),
+        ],
       }),
+    ]),
+  ),
+  visee: free([4310, 22, 3985], [4304, 12, 3925], {
+    fov: 45,
+    stage: () =>
+      [
+        ['cop', {}],
+        ['raid', {}],
+        ['mil', { rocket: false }],
+        ['mil', { rocket: true }],
+      ].forEach(([t, o], i) => addPed(t, 4272 + i * 18, 3925, 0.5, { ...o, aim: true, size: 1 })),
+    act: [40, () => {}],
+  }),
+  // de dos : inscriptions, sacs, écharpes et capuches
+  dos: free([4300, 24, 3975], [4300, 13, 3930], {
+    fov: 50,
+    stage: () => {
+      for (let i = 0; i < 16; i++) addPed('manif', 4258 + (i % 8) * 12, 3935 - (i >> 3) * 16, -PI / 2);
+    },
+    act: [30, () => {}],
+  }),
+  gestes: free([4300, 20, 3985], [4300, 9, 3925], {
+    fov: 45,
+    stage: () =>
+      ['cower', 'cower', 'sit', 'sit', 'walk'].forEach((state, i) =>
+        addPed('civ', 4272 + i * 14, 3925, 0.6, { state, acc: null, flinch: i === 4 ? 9 : 0 }),
+      ),
+    act: [60, () => {}],
+  }),
+  chute: free([4300, 40, 3990], [4300, 6, 3925], {
+    fov: 48,
+    stage: () => [4, 12, 24, 70].forEach((_, i) => addPed('civ', 4264 + i * 24, 3925, 1.2)),
+    act: [80, (i) => S.peds.forEach((p, k) => (p.state = i >= 80 - [6, 16, 28, 75][k] ? 'knock' : 'walk'))],
   }),
 };
 const PLACES = { ...MAIN, ...DETAILS };
@@ -236,6 +320,11 @@ for (const k in MODELS)
   Object.entries(around(k)).forEach(([name, place]) => {
     if (!PLACES[name]) Object.defineProperty(PLACES, name, { value: place, enumerable: false });
   });
+function addPed(type, x, y, a, more) {
+  const p = makePed(type === 'player' ? 'civ' : type, x, y);
+  if (type === 'player') Object.assign(p, { baguette: false, acc: null, stripes: false, hat: null });
+  S.peds.push(Object.assign(p, { type, a, moving: false }, more));
+}
 function addCar(model, x, y, a, color) {
   S.cars.push(Object.assign(makeCar(model, x, y, a, color), { parked: true }));
 }
@@ -248,7 +337,7 @@ const clockOf = (hour) => {
 
 /** Place le joueur, repeuple la ville avec une graine fixe, joue quelques images puis fige la partie. */
 async function setup(name, step) {
-  await Promise.all([surfacesReady, treesReady]);
+  await Promise.all([surfacesReady, treesReady, peopleReady]);
   const p = PLACES[name];
   setSetting('footView', p.foot || 'shoulder');
   setSetting('carView', p.carView || 'chase');
@@ -276,6 +365,12 @@ async function setup(name, step) {
   step(p.stage ? 0 : (p.frames ?? 60));
   K.KeyW = false;
   S.paused = true; // la simulation s'arrête, le rendu continue
+  if (p.eye) freeCamera(p);
+  for (let i = 0; i < (p.act?.[0] ?? 0); i++) {
+    p.act[1](i);
+    S.time++;
+    step(1);
+  }
 }
 
 /** Caméra libre : cam3D finit par orienter la caméra vers sa cible, on la déplace à ce moment-là. */
