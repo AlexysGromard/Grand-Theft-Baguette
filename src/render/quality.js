@@ -8,7 +8,7 @@ import { refreshWalls } from './three/seeThrough.js';
 
 // pixels : plafond de l'image entière, pour qu'un très grand écran ne coûte pas plus qu'un autre
 const LEVELS = {
-  high: { label: 'Haute', pixelRatio: 1.5, pixels: 2.9e6, shadows: 2048 },
+  high: { label: 'Haute', pixelRatio: 1.5, pixels: 2.6e6, shadows: 2048 },
   medium: { label: 'Moyenne', pixelRatio: 1, pixels: 2.1e6, shadows: 1024 },
   low: { label: 'Basse', pixelRatio: 0.75, pixels: 1.2e6, shadows: 0 },
 };

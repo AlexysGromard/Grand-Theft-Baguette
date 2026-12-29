@@ -158,7 +158,7 @@ Un Paris réaliste, dessiné pour tenir 60 i/s sur une puce Apple M1 en qualité
 - **Qualité graphique** (menu pause) : Haute, Moyenne, Basse (sans ombres, ni lueur, ni anticrénelage) ou Auto, qui baisse d'un cran si le jeu passe sous 40 i/s. Chaque niveau plafonne le nombre de pixels calculés, pour les très grands écrans.
 - **`F3`** affiche les images par seconde, le temps par image, le temps GPU, les appels de dessin et les triangles.
 
-Ordre de grandeur en Haute, sur M1, pour une image de 2,9 millions de pixels : 9 à 11 ms de GPU et ~100 appels de dessin. `npm run captures` refait les mêmes images et les mêmes mesures à chaque lancement.
+Ordre de grandeur en Haute, sur M1, pour une image de 2,6 millions de pixels : 8 à 12 ms de GPU et ~100 appels de dessin. `npm run captures` refait les mêmes images et les mêmes mesures à chaque lancement.
 
 ## Contribuer
 
