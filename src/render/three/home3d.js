@@ -16,6 +16,7 @@ import {
 } from '../../world/homes.js';
 import { UNITS_PER_METER as M } from '../../world/layout.js';
 import { ctex, mat, scene } from './engine.js';
+import { glowing, lit } from './materials.js';
 import { occluders } from './city3d.js';
 
 const rngOf = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -193,19 +194,19 @@ const stripeTex = ctex(
   true,
 );
 
-const mParquet = new T.MeshLambertMaterial({ map: parquetTex }),
-  mMarble = new T.MeshLambertMaterial({ map: marbleTex }),
-  mTile = new T.MeshLambertMaterial({ map: tileTex }),
-  mConcrete = new T.MeshLambertMaterial({ map: concreteTex }),
-  mRug = new T.MeshLambertMaterial({ map: rugTex }),
+const mParquet = lit({ map: parquetTex }),
+  mMarble = lit({ map: marbleTex }),
+  mTile = lit({ map: tileTex }),
+  mConcrete = lit({ map: concreteTex }),
+  mRug = lit({ map: rugTex }),
   mRoofs = new T.MeshBasicMaterial({ map: roofsTex, transparent: true, fog: false }),
   mNum = new T.MeshBasicMaterial({ map: numTex, transparent: true }),
   mSortie = new T.MeshBasicMaterial({ map: sortieTex }),
-  mStripe = new T.MeshLambertMaterial({ map: stripeTex }),
+  mStripe = lit({ map: stripeTex }),
   mPaint = mat('#efe7d8'), // murs crème
   mWhite = mat('#f6f3ec'), // moulures, plinthes, plafond
-  mCeil = new T.MeshLambertMaterial({ color: '#f6f3ec', side: T.DoubleSide }),
-  mGCeil = new T.MeshLambertMaterial({ color: '#7d7f82', side: T.DoubleSide }),
+  mCeil = lit({ color: '#f6f3ec', side: T.DoubleSide }),
+  mGCeil = lit({ color: '#7d7f82', side: T.DoubleSide }),
   mGWall = mat('#a7a9ab'),
   mWood = mat('#6b4428'),
   mOak = mat('#b07c4a'),
@@ -219,8 +220,8 @@ const mParquet = new T.MeshLambertMaterial({ map: parquetTex }),
   mScreen = new T.MeshBasicMaterial({ color: '#203a5c' }),
   mGlass = new T.MeshBasicMaterial({ color: '#cfe6f5', transparent: true, opacity: 0.35, depthWrite: false }),
   mSky = new T.MeshBasicMaterial({ color: '#d8ecf7' }), // jour derrière les vitres
-  mLight = new T.MeshBasicMaterial({ color: '#fff4dc' }),
-  mNeon = new T.MeshBasicMaterial({ color: '#f4f8ff' }),
+  mLight = glowing('#fff4dc', 4),
+  mNeon = glowing('#f4f8ff', 4),
   mPlant = mat('#3f7a3a'),
   mPot = mat('#b0603a'),
   mStone = mat('#d9d3c6'),

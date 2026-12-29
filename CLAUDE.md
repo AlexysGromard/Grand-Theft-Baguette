@@ -13,6 +13,9 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `npm run build` : build de prod dans `dist/` (la CI vérifie la présence de la CSP)
 - `npm run test:prod` : site, serveur de jeu et nginx en conteneurs comme sur le VPS (http://localhost:8088) ;
   `npm run test:prod -- stop` pour arrêter
+- `npm run captures -- --out=<dossier>` : captures et mesures GPU reproductibles du rendu (Playwright, `tools/captures/`),
+  dans `captures/` (ignoré par git). `--places=tout` ajoute les vues de détail ; à comparer avant et après tout
+  changement graphique. Navigateur à installer une fois : `npx playwright install chromium --no-shell`
 - Commandes projet : `/issue`, `/issue-start <n>`, `/commit`, `/pr`, `/check`, `/release`
 
 ## Carte du code (`src/`)
@@ -75,10 +78,39 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 
 ## Pièges connus
 
-- Rendu : `ColorManagement` désactivé, sortie en `LinearSRGBColorSpace`, intensités des lumières x PI.
-  Les couleurs du code sont donc des couleurs d'écran directes.
+- Rendu : couleurs gérées par three.js (`#hex` et textures de couleur en sRGB, calculs en linéaire, tampons HDR).
+  Le tone mapping (AgX) n'est appliqué qu'une fois, dans `postfx.js` : jamais sur le `renderer` ni un matériau.
+  Une couleur du code n'est donc pas la couleur vue à l'écran : juger sur les captures.
+- Matériaux éclairés : `lit()` (`materials.js`), qui ajoute la lumière des réverbères (`lampLight.js`). Toute
+  retouche de shader passe par `patchShader`, sinon le matériau n'est ni fusionné ni éclairé la nuit.
+- Le jour, l'ambiance vient du ciel (`sky.js`, carte d'environnement refaite toutes les 15 s) ; la lumière
+  hémisphérique ne sert que la nuit et dans les intérieurs. Palette jour, crépuscule et nuit dans `daynight.js`.
+- Sol (`ground.js`) : le plan 2D de `draw2d.js` est un code de matières, pas un dessin. Gris neutre = bitume, clair =
+  peinture, beige = dalles, `PAVES` (violet) = pavés, vert = herbe, sable = gravier. Matières photographiées dans
+  `surfaces.js` (CC0, `CREDITS.md`), à l'échelle réelle ; `textured()` en habille un matériau.
+- Façades (`facadeMaterial.js`) : un seul shader dessine murs, fenêtres en retrait, volets et pièces derrière les vitres,
+  d'après les attributs `wall` et `look` posés par `facades.js`. Un style de plus = une entrée dans `WALL`. Seul ce qui
+  dépasse du mur est modélisé (corniches, balcons, devantures) ; toits dans `roofs.js`, Arc et Notre-Dame dans `landmarks3d.js`.
+- Mobilier (`kit.js`) : `place(nom, construction, repère)` ajoute un objet au lot commun (un seul appel de dessin pour
+  tout). Formes biseautées dans `shapes.js`, peintures dans `PAINT`, images dans `kitAtlas.js` ; `hideKit(id)` efface un
+  objet cassé. Objets mobiles : `Movers`. Arbres : `trees.js` et `treeModel.js` (3 niveaux de détail, fondus dans le shader).
+- Véhicules : `cars3d.js` les dessine tous en deux appels (tôle, vitres). Formes dans `carBody.js`, un style par modèle dans
+  `carStyles.js`, `vanStyles.js`, `trucks3d.js` et `bikes3d.js`, construits à l'avance par `vehicleWorker.js` (modules purs) ;
+  hauteurs dans `SHAPES`, que la simulation lit. `cars3d.js` écrit dans des champs internes de `BatchedMesh` : à revoir si
+  `three` change de version.
+- Personnages : `people3d.js` relie la simulation au dessin. Squelette et contacts au sol dans `rig.js` et `motion.js`
+  (purs : pose calculée sur le CPU, envoyée au GPU dans une texture d'os), mains et armes dans `hands.js` et `weapons.js`,
+  tenues dans `outfits.js`, rendu de la foule dans `crowd.js`. `public/people/` est fabriqué par `tools/people/build.py`.
+- Un shader qui fait `discard` coûte 2 à 3 ms sur les grandes surfaces : `seeThrough.js` ne rend les murs ajourables
+  que si l'un d'eux cache le joueur. Le sol, l'eau puis le ciel se dessinent en dernier (`renderOrder`).
 - Les deux passes finales du composer ont `renderToScreen = true` (sinon écran noir en qualité basse).
-- L'occlusion ambiante (N8AO) a été retirée : elle divisait les fps par deux. Pas d'ombres temps réel coûteuses.
+- Lueur (`postfx.js`) : ne brille que ce qui dépasse 2,4 en lumière linéaire, donc une lampe se règle par l'intensité de son
+  matériau. Fumées et flammes (un appel de dessin), traces de pneus : `particles3d.js`.
+- Le chronomètre GPU (F3, captures) compte double au-delà d'un certain nombre de passes sur Mac : un saut de 7 ms sans baisse
+  des i/s est faux. Le composer recopie la profondeur dès qu'un effet déclare `DEPTH` : l'éviter.
+- Qualité (`quality.js`) : chaque niveau plafonne aussi le nombre total de pixels, pour les très grands écrans.
+- L'occlusion ambiante (N8AO) a été retirée : elle divisait les fps par deux. Le MSAA coûte 4 ms de GPU de plus que
+  le SMAA. Ombres : deux cartes ajustées à la caméra (`SunLight`), éteintes la nuit.
 - Un test de snapshot de la ville existe : un changement de carte volontaire se met à jour avec
   `npx vitest -u`, en expliquant pourquoi dans le commit.
 - Tests dans le navigateur : relancer le serveur Vite après avoir modifié `src/`, le HMR peut dupliquer des modules.

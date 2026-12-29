@@ -1,6 +1,6 @@
 {
   "name": "grand-theft-baguette",
-  "version": "0.17.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Jeu d'action en vue de dessus, parodie version Hexagone.",
@@ -18,7 +18,8 @@
     "voices": "node tools/radio-voices.mjs",
     "server": "npm --prefix server run dev",
     "bot": "node server/bot.js",
-    "test:prod": "node tools/test-prod.mjs"
+    "test:prod": "node tools/test-prod.mjs",
+    "captures": "node tools/captures/run.mjs"
   },
   "dependencies": {
     "@colyseus/sdk": "^0.18.10",
@@ -35,6 +36,7 @@
     "eslint-config-prettier": "^10.1.9",
     "globals": "^17.15.0",
     "husky": "^9.1.7",
+    "playwright": "^1.66.1",
     "prettier": "^3.10.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

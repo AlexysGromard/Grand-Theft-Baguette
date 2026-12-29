@@ -121,35 +121,13 @@ function resetGroundRng() {
   gSeed = mulberry(4242);
 }
 
-/** Trottoir : dalles, bordure en pierre claire côté rue. */
+// Au sol, les couleurs du plan désignent des matières (three/ground.js) : gris neutre = bitume, blanc = peinture,
+// beige = dalles, violet = pavés, vert = pelouse, sable = allées. Les joints et le grain viennent des textures.
+const PAVES = '#a496c8';
+/** Trottoir ; la bordure en relief est construite en 3D. */
 function drawSidewalk(b) {
-  const I = b.in;
   ctx.fillStyle = '#bab5aa';
   ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-  // joints des dalles, perpendiculaires à la rue
-  ctx.strokeStyle = 'rgba(0,0,0,.08)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let x = b.x0 + 26; x < b.x1; x += 26) {
-    ctx.moveTo(x, b.y0);
-    ctx.lineTo(x, I.y0);
-    ctx.moveTo(x, I.y1);
-    ctx.lineTo(x, b.y1);
-  }
-  for (let y = b.y0 + 26; y < b.y1; y += 26) {
-    ctx.moveTo(b.x0, y);
-    ctx.lineTo(I.x0, y);
-    ctx.moveTo(I.x1, y);
-    ctx.lineTo(b.x1, y);
-  }
-  ctx.stroke();
-  // bordure : bande de pierre claire, puis l'arête sombre du caniveau
-  ctx.strokeStyle = '#d6d0c3';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(b.x0 + 4.5, b.y0 + 4.5, b.x1 - b.x0 - 9, b.y1 - b.y0 - 9);
-  ctx.strokeStyle = '#8c877d';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(b.x0 + 1, b.y0 + 1, b.x1 - b.x0 - 2, b.y1 - b.y0 - 2);
 }
 
 /** Rues : taches d'asphalte, caniveaux, bouches d'égout (dessiné une fois dans la texture du sol). */
@@ -163,22 +141,20 @@ function drawStreetDetails() {
           a1 = RC(sg + 1) - HALF_ROAD,
           c = RC(k);
         const pt = (along, across) => (horiz ? [along, c + across] : [c + across, along]);
+        const rect = (u, v, l, w) => (horiz ? ctx.fillRect(u, c + v, l, w) : ctx.fillRect(c + v, u, w, l));
+        // rustines : des rectangles de bitume plus frais ou plus pâle, et de longues tranchées rebouchées
         for (let i = 0; i < 7; i++) {
-          const [x, y] = pt(a0 + GR() * (a1 - a0), (GR() - 0.5) * HALF_ROAD * 1.6);
-          ctx.fillStyle = GR() < 0.6 ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.04)';
-          ctx.beginPath();
-          const r1 = 18 + GR() * 40,
-            r2 = 7 + GR() * 14;
-          ctx.ellipse(x, y, horiz ? r1 : r2, horiz ? r2 : r1, 0, 0, TAU);
-          ctx.fill();
+          ctx.fillStyle = GR() < 0.6 ? 'rgba(0,0,0,.2)' : 'rgba(255,255,255,.07)';
+          const l = 16 + GR() * (i ? 60 : 260),
+            w = i ? 10 + GR() * 26 : 11;
+          rect(a0 + GR() * (a1 - a0 - l), (GR() - 0.5) * HALF_ROAD * 1.6, l, w);
         }
-        // caniveaux le long des trottoirs
-        ctx.fillStyle = 'rgba(0,0,0,.18)';
-        for (const s of [-1, 1]) {
-          const [x, y] = pt(a0, s * (HALF_ROAD - 4));
-          if (horiz) ctx.fillRect(x, y - 1.5, a1 - a0, 3);
-          else ctx.fillRect(x - 1.5, y, 3, a1 - a0);
-        }
+        // traces de pneus : deux bandes à peine plus sombres par voie
+        ctx.fillStyle = 'rgba(0,0,0,.07)';
+        for (const s of [-1, 1]) for (const d of [-11, 11]) rect(a0, s * LANE + d - 4, a1 - a0, 8);
+        // poussière et eau sale le long des caniveaux
+        ctx.fillStyle = 'rgba(0,0,0,.14)';
+        for (const s of [-1, 1]) rect(a0, s * (HALF_ROAD - 12) - 5, a1 - a0, 10);
         // deux bouches d'égout sur les voies
         for (let i = 0; i < 2; i++) {
           const [x, y] = pt(a0 + 60 + GR() * (a1 - a0 - 120), (GR() < 0.5 ? -1 : 1) * LANE);
@@ -197,16 +173,9 @@ function drawStreetDetails() {
       }
 }
 
-/** Pavés en rangées décalées, teintes légèrement variées. */
 function drawPaves(x0, y0, x1, y1) {
-  ctx.fillStyle = '#bdb4a2';
+  ctx.fillStyle = PAVES;
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-  const PAVES = ['#d6cfbf', '#d1c9b8', '#dbd4c5', '#cec5b2'];
-  for (let y = y0, row = 0; y < y1; y += 7, row++)
-    for (let x = x0 - (row % 2) * 6; x < x1; x += 12) {
-      ctx.fillStyle = PAVES[Math.floor(GR() * PAVES.length)];
-      ctx.fillRect(Math.max(x, x0), y, Math.min(11, x1 - x), Math.min(6, y1 - y));
-    }
 }
 
 /** Quais et tabliers des ponts, peints avant le marquage des rues. */
@@ -219,8 +188,6 @@ function drawQuays() {
   ]) {
     ctx.fillStyle = '#bab5aa';
     ctx.fillRect(-200, y0, WORLD + 400, y1 - y0);
-    ctx.fillStyle = '#d6d0c3'; // bordure côté rue
-    ctx.fillRect(-200, y0 === qy0 ? y0 : y1 - 5, WORLD + 400, 5);
   }
   for (const br of BRIDGES) {
     if (br.kind === 'periph') continue; // peint avec le périph
@@ -374,7 +341,7 @@ function drawEtoile() {
   ctx.arc(x, y, RO - 6, 0, TAU);
   ctx.stroke();
   // terre-plein pavé, rayons de l'étoile
-  ctx.fillStyle = '#cfc6b3';
+  ctx.fillStyle = PAVES;
   circ(x, y, ISLAND);
   ctx.strokeStyle = '#b3aa96';
   ctx.lineWidth = 4;

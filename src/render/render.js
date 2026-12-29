@@ -15,7 +15,7 @@ import { renderPost } from './three/postfx.js';
 import { remotes } from '../net/client.js';
 import { updateSky } from './three/sky.js';
 import { updateDayNight } from './three/daynight.js';
-import { cullStatic } from './three/city3d.js';
+import { cullStatic } from './three/nearOnly.js';
 import { syncHomes } from './three/home3d.js';
 
 function bubbleS(x, y, s, col) {
@@ -40,16 +40,17 @@ function render() {
   sun.shadow.autoUpdate = false;
   sun.shadow.needsUpdate = !sun.shadow.map || (sun.shadow.intensity > 0 && (frameNo++ & 1) === 0);
   const t0 = performance.now();
-  sync3D();
+  renderer.info.reset();
+  const q = gpuBegin();
   syncGps3D();
   syncHomes(camera.position.y);
   updateDayNight(); // avant cam3D, qui place le soleil selon SUN_DIR
   cam3D();
+  camera.updateMatrixWorld();
+  sync3D(); // après la caméra : véhicules et personnages hors champ sont écartés d'après elle
   cullStatic(camera.position.x, camera.position.z);
   occlude();
   updateSky();
-  renderer.info.reset();
-  const q = gpuBegin();
   renderPost();
   gpuEnd(q);
   recordRenderInfo();
