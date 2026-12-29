@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as T from 'three';
-import { materialKey, patchShader } from '../src/render/three/materials.js';
+import { cloneMaterial, materialKey, patchShader } from '../src/render/three/materials.js';
 
 const std = (p) => new T.MeshStandardMaterial(p);
 
@@ -33,6 +33,17 @@ describe('clé des matériaux (fusion du décor)', () => {
     const patched = (name) => patchShader(std(), name, () => {});
     expect(materialKey(patched('a'))).toBe(materialKey(patched('a')));
     expect(materialKey(patched('a'))).not.toBe(materialKey(patched('b')));
+  });
+  it('copie un matériau avec les retouches choisies, sans toucher à l’original', () => {
+    const m = patchShader(
+        patchShader(std({ emissive: '#fff' }), 'a', () => {}),
+        'b',
+        () => {},
+      ),
+      c = cloneMaterial(m, (p) => p.name !== 'b');
+    expect(c.customProgramCacheKey()).toBe('a');
+    expect(m.customProgramCacheKey()).toBe('a+b');
+    expect(c.emissive).toBe(m.emissive);
   });
   it('cumule les retouches, une fois chacune', () => {
     const m = std(),

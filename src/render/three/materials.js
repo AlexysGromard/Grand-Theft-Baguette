@@ -26,6 +26,19 @@ function patchShader(material, name, edit) {
   return material;
 }
 
+/**
+ * Copie d'un matériau avec ses retouches (clone() les perd : userData passe par du JSON). `keep` choisit celles
+ * qu'on garde. La copie partage la couleur de l'émission : ce qui s'allume la nuit s'allume dans les deux.
+ */
+function cloneMaterial(m, keep = () => true) {
+  const patches = m.userData.patches || [],
+    c = m.clone();
+  delete c.userData.patches;
+  if (m.emissive) c.emissive = m.emissive;
+  for (const p of patches) if (keep(p)) patchShader(c, p.name, p.edit);
+  return c;
+}
+
 /** Vrai si le shader est celui de three.js, ou s'il n'a été retouché que par patchShader. */
 const knownShader = (m) => !!m.userData.patches || m.onBeforeCompile === T.Material.prototype.onBeforeCompile;
 
@@ -50,4 +63,4 @@ function materialKey(m) {
   return out.join('|') + '|' + (m.userData.patches || []).map((p) => p.name).join('+');
 }
 
-export { glowing, knownShader, lit, materialKey, patchShader };
+export { cloneMaterial, glowing, knownShader, lit, materialKey, patchShader };

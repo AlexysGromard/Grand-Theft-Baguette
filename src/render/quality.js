@@ -4,6 +4,7 @@ import { S } from '../core/state.js';
 import { toast } from '../game/objectives.js';
 import { renderer, scene, setMaxPixelRatio, sun } from './three/engine.js';
 import { resizePost, setPostQuality } from './three/postfx.js';
+import { refreshWalls } from './three/seeThrough.js';
 
 const LEVELS = {
   high: { label: 'Haute', pixelRatio: 1.5, shadows: 2048 },
@@ -81,10 +82,12 @@ function apply(name) {
     sun.shadow.map = null; // recréée à la bonne taille au prochain rendu
   }
   // activer/désactiver les ombres change les shaders : on les recompile
-  if (shadowsChanged)
+  if (shadowsChanged) {
     scene.traverse((o) => {
       if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true;
     });
+    refreshWalls();
+  }
 }
 
 /** Niveau effectif (le réglage, ou celui choisi par le mode Auto). */

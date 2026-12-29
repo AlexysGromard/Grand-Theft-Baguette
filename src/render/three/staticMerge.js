@@ -3,7 +3,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sun } from './engine.js';
-import { knownShader, materialKey, patchShader } from './materials.js';
+import { cloneMaterial, knownShader, materialKey } from './materials.js';
+import { watchWalls } from './seeThrough.js';
 import { SEG } from '../../world/layout.js';
 
 // sommets de chaque objet cassable (userData.breakId) dans les maillages fusionnés
@@ -34,12 +35,9 @@ const WHITE = new T.Color(1, 1, 1),
   plain = new Map();
 function plainMaterial(m) {
   if (!plain.has(m)) {
-    const w = m.clone();
+    const w = cloneMaterial(m);
     w.color.copy(WHITE);
     w.vertexColors = true;
-    // clone() copie userData en JSON, sans les fonctions : les retouches de shader sont à reposer
-    delete w.userData.patches;
-    for (const p of m.userData.patches || []) patchShader(w, p.name, p.edit);
     plain.set(m, w);
   }
   return plain.get(m);
@@ -123,9 +121,16 @@ function mergeStatic(scene, objects) {
         const proxy = m.castShadow && plainDepth(mat),
           s = materialKey(mat);
         // les pièces sans ombre (ou qui en ont une dans le maillage d'ombre) partagent le même maillage
-        const key = `${s}|${m.receiveShadow}|${m.castShadow && !proxy}`;
+        const key = `${s}|${m.receiveShadow}|${m.castShadow && !proxy}|${m.renderOrder}`;
         if (!buckets.has(key))
-          buckets.set(key, { mat, cast: m.castShadow && !proxy, receive: m.receiveShadow, pieces: [], n: 0 });
+          buckets.set(key, {
+            mat,
+            cast: m.castShadow && !proxy,
+            receive: m.receiveShadow,
+            order: m.renderOrder,
+            pieces: [],
+            n: 0,
+          });
         const bk = buckets.get(key);
         bk.n += gr.count;
         bk.pieces.push(piece);
@@ -187,6 +192,8 @@ function mergeStatic(scene, objects) {
     const mesh = add(b, b.mat);
     mesh.castShadow = b.cast;
     mesh.receiveShadow = b.receive;
+    mesh.renderOrder = b.order;
+    watchWalls(mesh);
   }
   for (const b of shadows.values()) {
     const mesh = add(b, new T.MeshBasicMaterial({ shadowSide: b.side }));

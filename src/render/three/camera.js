@@ -170,12 +170,22 @@ const RAY = new T.Raycaster();
 // n'ajoure que ce qui coupe vraiment la ligne de vue (sinon les façades voisines seraient tramées).
 const SEE_THROUGH_TOP = 40,
   SEE_THROUGH_TPS = 10;
+const HALF_BODY = 5; // un angle de mur qui ne cache que la moitié du corps compte aussi
+/** Un immeuble coupe-t-il la ligne de vue vers le joueur (TV), décalée de `side` ? */
+function blocked(side) {
+  const dx = TV.x - camera.position.x,
+    dz = TV.z - camera.position.z,
+    k = side / Math.max(1, Math.hypot(dx, dz)),
+    d = TV2.set(dx - dz * k, TV.y - camera.position.y, dz + dx * k).length();
+  return freeDistance(camera.position, TV2.divideScalar(d), d) < d;
+}
 /** Rend ajourés les murs entre la caméra et le joueur (voir seeThrough.js). */
 function occlude() {
   if (!S.running) return setSeeThrough(camera.position, camera.position, 0);
   const P = pp();
   TV.set(P.x, 12, P.y);
-  setSeeThrough(camera.position, TV, isThirdPerson() ? SEE_THROUGH_TPS : SEE_THROUGH_TOP);
+  if (!isThirdPerson()) return setSeeThrough(camera.position, TV, SEE_THROUGH_TOP);
+  setSeeThrough(camera.position, TV, SEE_THROUGH_TPS, [-HALF_BODY, 0, HALF_BODY].some(blocked));
 }
 const PLANE = new T.Plane(new T.Vector3(0, 1, 0), -10),
   NDC = new T.Vector2(),

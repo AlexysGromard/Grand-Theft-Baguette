@@ -20,7 +20,7 @@ const domeMaterial = (env) =>
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    depthTest: false,
+    depthFunc: T.LessEqualDepth,
     fog: false,
     defines: env ? { ENV: 1 } : {},
     uniforms,
@@ -28,7 +28,7 @@ const domeMaterial = (env) =>
       varying vec3 vDir;
       void main() {
         vDir = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; // au fond
       }`,
     fragmentShader: `
       uniform vec3 uZenith, uHorizon, uGround, uSun, uCloud, uSunDir;
@@ -67,7 +67,7 @@ const domeMaterial = (env) =>
 const sphere = new T.SphereGeometry(6000, 32, 16);
 const dome = new T.Mesh(sphere, domeMaterial(false));
 dome.frustumCulled = false;
-dome.renderOrder = -1; // dessiné en premier, derrière tout
+dome.renderOrder = 2; // après le décor : on ne calcule que le ciel visible
 scene.add(dome);
 
 /* carte d'environnement : le ciel préfiltré selon la rugosité, refait quand l'heure a assez changé */
@@ -77,6 +77,7 @@ const envScene = new T.Scene().add(new T.Mesh(sphere, domeMaterial(true))),
 let envTarget = null,
   envHour = -1,
   envLight = 1;
+renderer.domElement.addEventListener('webglcontextrestored', () => (envHour = -1)); // carte perdue : à refaire
 /** Clarté moyenne du ciel, pour suivre l'heure entre deux cartes : sinon l'aube avance par à-coups. */
 const skyLight = () => {
   const { uZenith, uHorizon, uCloud } = uniforms,
