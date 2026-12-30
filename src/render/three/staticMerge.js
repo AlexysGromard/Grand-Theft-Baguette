@@ -87,13 +87,18 @@ const batchable = (m) => BATCHABLE.has(m.type) && knownShader(m);
 /**
  * Remplace les maillages statiques de `objects` par un maillage fusionné par matériau.
  * Les objets marqués userData.keep (animés) et les maillages instanciés sont laissés tels quels.
+ * pause(k) est attendue de temps en temps, avec l'avancement de 0 à 1.
  * Renvoie { before, after } : nombre de maillages avant et après.
  */
-function mergeStatic(scene, objects) {
+async function mergeStatic(scene, objects, pause) {
   const buckets = new Map(),
     shadows = new Map(),
-    merged = [];
-  for (const root of objects) {
+    merged = [],
+    keys = new Map();
+  // les matériaux ne changent pas pendant la fusion : une seule clé à calculer pour chacun
+  const keyOf = (m) => keys.get(m) ?? keys.set(m, materialKey(m)).get(m);
+  for (const [i, root] of objects.entries()) {
+    await pause((i / objects.length) * 0.6);
     root.updateMatrixWorld(true);
     root.traverse((m) => {
       if (!m.isMesh || m.isInstancedMesh || m.userData.keep) return;
@@ -114,7 +119,7 @@ function mergeStatic(scene, objects) {
           mat = plainMaterial(mat);
         }
         const proxy = m.castShadow && plainDepth(mat),
-          s = materialKey(mat);
+          s = keyOf(mat);
         // les pièces sans ombre (ou qui en ont une dans le maillage d'ombre) partagent le même maillage
         const key = `${s}|${m.receiveShadow}|${m.castShadow && !proxy}|${m.renderOrder}`;
         if (!buckets.has(key))
@@ -142,7 +147,12 @@ function mergeStatic(scene, objects) {
       merged.push(m);
     });
   }
-  for (const m of merged) m.removeFromParent();
+  // un par un, removeFromParent() relirait toute la scène pour chaque maillage
+  const gone = new Set(merged);
+  for (const p of new Set(merged.map((m) => m.parent))) p.children = p.children.filter((c) => !gone.has(c));
+  for (const m of merged) m.parent = null;
+  let built = 0;
+  const step = () => pause(0.6 + (0.4 * built++) / (buckets.size + shadows.size));
   const add = (b, material) => {
     sameAttributes(b.pieces);
     const tiles = new Map();
@@ -168,6 +178,7 @@ function mergeStatic(scene, objects) {
     return mesh;
   };
   for (const b of buckets.values()) {
+    await step();
     const mesh = add(b, b.mat);
     mesh.castShadow = b.cast;
     mesh.receiveShadow = b.receive;
@@ -175,6 +186,7 @@ function mergeStatic(scene, objects) {
     watchWalls(mesh);
   }
   for (const b of shadows.values()) {
+    await step();
     const mesh = add(b, new T.MeshBasicMaterial({ shadowSide: b.side }));
     mesh.castShadow = true;
     mesh.layers.set(SHADOW_LAYER);

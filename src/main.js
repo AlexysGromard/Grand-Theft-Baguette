@@ -1,12 +1,16 @@
-// Point d'entrée : peuple le monde et lance la boucle de jeu.
-import '@fontsource/anton/400.css'; // police hébergée avec le jeu (pas d'appel à Google Fonts)
-import './style.css';
+// Le jeu : peuple le monde, attend que tout soit prêt et lance la boucle (appelé par boot.js).
+import { prepareAudio } from './audio/audio.js';
 import { updRadio } from './audio/radio.js';
 import { S } from './core/state.js';
 import { loadGame } from './game/save.js';
 import { advance, respawnWorld } from './game/update.js';
+import { toast } from './game/objectives.js';
 import { initTitle, showError } from './ui/menu.js';
-import { render } from './render/render.js';
+import { render, warmUp } from './render/render.js';
+import { stockVehicles } from './render/three/cars3d.js';
+import { peopleReady, theRig } from './render/three/crowd.js';
+import { surfacesReady } from './render/three/surfaces.js';
+import { treesReady } from './render/three/trees.js';
 import { updPad } from './gamepad.js';
 import { syncPointer } from './input.js';
 import { timeScale } from './ui/wheel.js';
@@ -22,10 +26,23 @@ import { predict, readInput, updLocal } from './game/local.js';
 // raccourcis de test dans la console (gtb.give()), seulement avec le serveur de dev
 if (import.meta.env.DEV) import('./dev.js');
 
-applyQualitySetting();
-initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
-respawnWorld();
-let last = performance.now();
+const PATIENCE = 20000; // ms : au-delà, on joue avec ce qui est arrivé, le reste se mettra en place
+async function start() {
+  applyQualitySetting();
+  initTitle(loadGame()); // avant respawnWorld : le trafic apparaît autour de la position sauvegardée
+  respawnWorld();
+  await Promise.race([
+    Promise.all([surfacesReady, treesReady, peopleReady, stockVehicles()]),
+    new Promise((ok) => setTimeout(ok, PATIENCE)),
+  ]);
+  prepareAudio();
+  await warmUp();
+  if (!theRig())
+    toast("Les personnages n'ont pas pu se charger. Vérifie ta connexion, puis recharge la page.");
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+let last = 0;
 let wait = 0; // limiteur : temps accumulé depuis la dernière image dessinée
 function frame(now) {
   const cap = Number(settings.fpsCap);
@@ -37,8 +54,9 @@ function frame(now) {
     if (wait < step - 1) return requestAnimationFrame(frame);
     wait = Math.min(wait - step, step);
   }
-  qualityTick(Math.max(0, now - last)); // la première image peut dater d'avant le chargement du module
-  const dt = Math.min(3, (now - last) / 16.667);
+  const spent = Math.max(0, now - last); // la première image peut dater d'avant la fin du chargement
+  qualityTick(spent);
+  const dt = Math.min(3, spent / 16.667);
   last = now;
   try {
     const t0 = performance.now();
@@ -73,4 +91,5 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+export { start };

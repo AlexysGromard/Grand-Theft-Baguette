@@ -104,4 +104,12 @@ function renderPost() {
   composer.render();
 }
 
-export { renderPost, resizePost, setPostQuality };
+/** Compile les shaders de la scène sans figer la page, dans l'état où renderPost les demandera. */
+async function compileScene() {
+  renderer.setRenderTarget(composer.inputBuffer); // le programme dépend du tampon visé
+  const compiled = renderer.compileAsync(scene, camera);
+  renderer.setRenderTarget(null);
+  await compiled;
+}
+
+export { compileScene, renderPost, resizePost, setPostQuality };

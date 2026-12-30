@@ -3,10 +3,12 @@
 // ceux qui la portent ; toutes celles d'un maillage partent en un seul appel (WEBGL_multi_draw), quel que soit le
 // nombre de personnages. Fichiers préparés par tools/people/ (public/people/, voir CREDITS.md).
 import * as T from 'three';
+import { follow } from '../../core/loading.js';
 import { MAXANI, camLook, camera, renderer, scene } from './engine.js';
 import { lit, patchShader } from './materials.js';
 import { noiseTex } from './noise.js';
 import { ROW } from './outfits.js';
+import { pixels } from './pixels.js';
 import { EXTRA, openPeople, qmul, turn } from './rig.js';
 
 const MAX = 256, // personnages affichés au plus
@@ -20,8 +22,8 @@ const data = new Float32Array(MAX * WIDTH * 4),
   poseTex = new T.DataTexture(data, WIDTH, MAX, T.RGBAFormat, T.FloatType);
 poseTex.generateMipmaps = false;
 /** Texture en couches ; d'ici la fin du chargement, un seul texel par couche. */
-function layers(size, depth, pixels, space) {
-  const t = new T.DataArrayTexture(pixels, size, size, depth);
+function layers(size, depth, bytes, space) {
+  const t = new T.DataArrayTexture(bytes, size, size, depth);
   t.colorSpace = space;
   t.magFilter = T.LinearFilter;
   t.minFilter = T.LinearMipmapLinearFilter;
@@ -382,19 +384,6 @@ function build(file) {
   rig = file;
 }
 
-const url = (name) => `${import.meta.env?.BASE_URL ?? '/'}people/${name}`;
-/** Pixels d'une image faite de `tiles` carrés côte à côte. */
-async function pixels(name, tiles) {
-  const img = new Image();
-  img.src = url(name + '.webp');
-  await img.decode();
-  const c = document.createElement('canvas');
-  c.width = SIZE * tiles;
-  c.height = SIZE;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(img, 0, 0, SIZE * tiles, SIZE);
-  return g.getImageData(0, 0, SIZE * tiles, SIZE).data;
-}
 async function loadLooks(names) {
   const N = SIZE * SIZE * 4,
     relief = new Uint8Array(N * names.length).fill(128),
@@ -407,18 +396,19 @@ async function loadLooks(names) {
       console.warn(`Texture ${name} illisible`, e);
     }
   };
-  await Promise.all([
-    ...names.map((name, i) =>
-      attempt(name, async () => {
-        // x et y de la normale, occlusion, teinte : quatre images grises
-        const src = await pixels(name + '-n', 4);
-        for (let y = 0, d = N * i; y < SIZE; y++)
-          for (let x = 0; x < SIZE; x++, d += 4)
-            for (let k = 0; k < 4; k++) relief[d + k] = src[(y * SIZE * 4 + x + k * SIZE) * 4];
-      }),
-    ),
-    ...skins.map((name, i) => attempt(name, async () => skin.set(await pixels(name, 1), N * i))),
-  ]);
+  await Promise.all(
+    follow('people', [
+      ...names.map((name, i) =>
+        attempt(name, async () => {
+          // x et y de la normale, occlusion, teinte
+          relief.set(await pixels(`people/${name}-n.webp`, SIZE, SIZE, 4), N * i);
+        }),
+      ),
+      ...skins.map((name, i) =>
+        attempt(name, async () => skin.set(await pixels(`people/${name}.webp`, SIZE, SIZE), N * i)),
+      ),
+    ]),
+  );
   for (const [name, depth, bytes, space] of [
     ['uRelief', names.length, relief, T.NoColorSpace],
     ['uSkin', skins.length, skin, T.SRGBColorSpace],
@@ -432,7 +422,7 @@ async function loadLooks(names) {
 }
 async function loadPeople(tries = 4) {
   try {
-    const res = await fetch(url('people.bin'));
+    const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}people/people.bin`);
     if (!res.ok) throw new Error(res.status);
     const file = openPeople(await res.arrayBuffer());
     build(file);

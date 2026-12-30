@@ -20,6 +20,9 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 
 ## Carte du code (`src/`)
 
+- `boot.js` : premier fichier chargé, il montre l'écran de chargement (`ui/loader.js`) puis importe `main.js`. La ville se
+  construit par morceaux (`await pause()` dans `city3d.js`, `breathe()` de `core/loading.js`) : pas de long calcul d'un bloc
+  au chargement. Une étape longue de plus = une part dans `WEIGHTS`. Images lues hors de la page : `render/three/pixels.js`
 - `core/` : état global (`state.js`), réglages, utilitaires (`mulberry` pour l'aléatoire déterministe)
 - `world/` : la ville. **Modules purs** (ni DOM ni three.js) donc testables : `layout.js` (dimensions),
   `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`,

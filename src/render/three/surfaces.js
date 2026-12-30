@@ -1,9 +1,11 @@
 // Matières photographiées (public/textures, voir CREDITS.md) : deux textures en couches partagées par toute la
 // ville, une pour la couleur, une pour le relief et la rugosité. Un shader pioche sa couche avec `surface()`.
 import * as T from 'three';
+import { follow } from '../../core/loading.js';
 import { MAXANI, renderer } from './engine.js';
 import { lit, patchShader } from './materials.js';
 import { noiseTex } from './noise.js';
+import { pixels } from './pixels.js';
 
 const SIZE = 1024;
 // nom, taille réelle d'un motif en unités (14 = 1 m), couleur moyenne de la texture
@@ -122,35 +124,24 @@ const cache = {};
 /** Pierre d'une couleur donnée (quais, ponts, monuments) : un seul matériau par couleur. */
 const stoneOf = (color) => (cache[color] ??= textured('stone', { color }));
 
-async function pixels(file, w, h) {
-  const img = new Image();
-  img.src = `${import.meta.env?.BASE_URL ?? '/'}textures/${file}.webp`;
-  await img.decode();
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(img, 0, 0, w, h);
-  return g.getImageData(0, 0, w, h).data;
-}
 /** Charge les matières et les met en place d'un coup ; si une image manque, sa couche reste grise. */
 async function loadSurfaces() {
   const N = SIZE * SIZE * 4,
     albedo = new Uint8Array(N * COUNT).fill(128),
     relief = new Uint8Array(N * COUNT).fill(128);
   await Promise.all(
-    Object.values(LAYER).map(async ({ i, file }) => {
-      try {
-        albedo.set(await pixels(file, SIZE, SIZE), N * i);
-        // relief : x, y de la normale et rugosité, trois images grises côte à côte (la compression les garde nets)
-        const src = await pixels(file + '-n', SIZE * 3, SIZE);
-        for (let y = 0, d = N * i; y < SIZE; y++)
-          for (let x = 0; x < SIZE; x++, d += 4)
-            for (let k = 0; k < 3; k++) relief[d + k] = src[(y * SIZE * 3 + x + k * SIZE) * 4];
-      } catch (e) {
-        console.warn(`Texture ${file} illisible`, e);
-      }
-    }),
+    follow(
+      'images',
+      Object.values(LAYER).map(async ({ i, file }) => {
+        try {
+          albedo.set(await pixels(`textures/${file}.webp`, SIZE, SIZE), N * i);
+          // relief : x, y de la normale et rugosité
+          relief.set(await pixels(`textures/${file}-n.webp`, SIZE, SIZE, 3), N * i);
+        } catch (e) {
+          console.warn(`Texture ${file} illisible`, e);
+        }
+      }),
+    ),
   );
   for (const [name, data, space] of [
     ['uAlbedo', albedo, T.SRGBColorSpace],
@@ -168,4 +159,4 @@ const surfacesReady = loadSurfaces();
 // les pixels ne sont gardés que sur la carte graphique : on les relit si elle les a perdus
 renderer.domElement.addEventListener('webglcontextrestored', loadSurfaces);
 
-export { LAYER, SURFACE_GLSL, WORLD_POS, pixels, stoneOf, textured, surfaceUniforms, surfacesReady };
+export { LAYER, SURFACE_GLSL, WORLD_POS, stoneOf, textured, surfaceUniforms, surfacesReady };

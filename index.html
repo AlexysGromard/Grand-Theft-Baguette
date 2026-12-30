@@ -10,6 +10,45 @@
     <canvas id="gl"></canvas>
     <canvas id="game"></canvas>
 
+    <div id="loader">
+      <div class="loadcard">
+        <div class="flag"><span></span><span></span><span></span></div>
+        <h1>Grand Theft<br /><span class="bag">Baguette</span></h1>
+        <div
+          id="loadbar"
+          role="progressbar"
+          aria-label="Chargement du jeu"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <svg class="dough" viewBox="0 0 420 56" aria-hidden="true"><use href="#baguette" /></svg>
+          <div id="loadcrust">
+            <svg class="crust" viewBox="0 0 420 56" aria-hidden="true"><use href="#baguette" /></svg>
+          </div>
+        </div>
+        <p id="loadline" role="status">On sort la pâte du frigo...</p>
+        <button id="loadretry" class="ghost">Recharger la page</button>
+        <noscript><p>Le jeu a besoin de JavaScript : active-le, puis recharge la page.</p></noscript>
+      </div>
+      <svg width="0" height="0" aria-hidden="true">
+        <symbol id="baguette" viewBox="0 0 420 56">
+          <path
+            class="loaf"
+            d="M4 30C10 14 40 6 90 5C170 2 260 2 335 6C382 9 410 17 416 28C411 42 380 50 330 52C250 55 165 55 88 52C38 49 10 43 4 30Z"
+          />
+          <path
+            class="shade"
+            d="M4 30C10 43 38 49 88 52C165 55 250 55 330 52C380 50 411 42 416 28C404 37 370 42 325 43C245 46 165 46 92 43C44 41 14 37 4 30Z"
+          />
+          <path
+            class="cuts"
+            d="M52 34Q78 12 112 13Q92 24 84 38ZM122 37Q148 12 184 12Q162 24 154 39ZM194 38Q220 12 256 12Q234 24 226 39ZM266 38Q292 12 328 13Q306 24 298 38ZM338 36Q358 15 386 19Q368 26 362 37Z"
+          />
+        </symbol>
+      </svg>
+    </div>
+
     <div id="start" class="ov title">
       <div class="titlecard">
         <div class="flag"><span></span><span></span><span></span></div>
@@ -275,6 +314,6 @@
       <button id="errreload" class="ghost">Recharger</button>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/boot.js"></script>
   </body>
 </html>

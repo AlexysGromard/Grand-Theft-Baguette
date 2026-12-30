@@ -5,7 +5,7 @@ import { TAU, mulberry } from '../../core/utils.js';
 import { MAXANI, renderer, scene } from './engine.js';
 import { lit, patchShader } from './materials.js';
 import { NEAR_R, NEAR_STEP, nearOnly, whenMoved } from './nearOnly.js';
-import { pixels } from './surfaces.js';
+import { pixels } from './pixels.js';
 import { HEIGHT, LOD, RADIUS, bushGeometry, ivyGeometry, treeGeometry, treeShadow } from './treeModel.js';
 
 const SEEDS = [1601, 1789, 1853, 1968];
@@ -40,7 +40,7 @@ async function loadTrees() {
   try {
     await Promise.all(
       ['leaves', 'bark'].map(async (file, i) => {
-        const src = await pixels(file, SIZE * 2, SIZE);
+        const src = await pixels(`textures/${file}.webp`, SIZE * 2, SIZE);
         // la première ligne d'une texture est celle du bas de l'image
         for (let y = 0; y < SIZE; y++)
           for (let x = 0; x < SIZE; x++) {
