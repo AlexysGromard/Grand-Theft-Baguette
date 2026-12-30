@@ -14,24 +14,37 @@ const INV_MAX = 64,
   STACK_MAX = 99,
   FLAGS_MAX = 32;
 
-/** Progression de la campagne : seules les missions connues, des délais bornés et des choix simples. */
+const KEY = /^(?!__)[A-Za-z0-9_]{1,40}$/; // étapes et variables d'une mission
+const VARS_MAX = 24;
+const simple = (v, key) =>
+  typeof v === 'boolean' ||
+  (Number.isInteger(v) && Math.abs(v) <= 1e6) ||
+  (typeof v === 'string' && key.test(v));
+/** Table clé -> valeur simple (booléen, entier, identifiant), au plus `max` entrées. */
+function simpleTable(raw, key, max) {
+  const o = {};
+  if (isPlainObject(raw))
+    for (const [k, v] of Object.entries(raw).slice(0, max)) if (key.test(k) && simple(v, key)) o[k] = v;
+  return o;
+}
+/** Variables d'une mission gardées à un point de reprise : les valeurs simples seulement. */
+const plainVars = (raw) => simpleTable(raw, KEY, VARS_MAX);
+
+/**
+ * Progression de la campagne : seules les missions connues, des délais bornés, des choix simples et les points de
+ * reprise ({ step, vars }).
+ */
 function sanitizeStory(raw, missions) {
   const r = isPlainObject(raw) ? raw : {},
-    story = { done: {}, cd: {}, flags: {} };
+    story = { done: {}, cd: {}, flags: simpleTable(r.flags, ID, FLAGS_MAX), at: {} };
   for (const id of missions) {
     if (r.done?.[id] === true) story.done[id] = true;
     const cd = int(r.cd?.[id], 0, CD_MAX, 0);
     if (cd) story.cd[id] = cd;
+    const at = r.at?.[id];
+    if (isPlainObject(at) && typeof at.step === 'string' && KEY.test(at.step))
+      story.at[id] = { step: at.step, vars: plainVars(at.vars) };
   }
-  const flags = isPlainObject(r.flags) ? Object.entries(r.flags) : [];
-  for (const [k, v] of flags.slice(0, FLAGS_MAX))
-    if (
-      ID.test(k) &&
-      (typeof v === 'boolean' ||
-        (Number.isInteger(v) && Math.abs(v) <= 1e6) ||
-        (typeof v === 'string' && ID.test(v)))
-    )
-      story.flags[k] = v;
   return story;
 }
 
@@ -236,4 +249,4 @@ function sanitizeAccount(raw) {
   return name ? { key: raw.key, name } : null;
 }
 
-export { AMMO_MAX, sanitizeAccount, sanitizeInv, sanitizeName, sanitizeSave, sanitizeStory };
+export { AMMO_MAX, plainVars, sanitizeAccount, sanitizeInv, sanitizeName, sanitizeSave, sanitizeStory };
