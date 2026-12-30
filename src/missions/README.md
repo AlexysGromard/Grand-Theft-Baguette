@@ -43,7 +43,7 @@ export default {
       time: 4 * 60 * 60, // facultatif : échec à zéro
       enter(m) {},
       update(m, dt) {}, // rien, m.next('clé'), m.fail('raison') ou m.win()
-      use: { at: (m) => ({ x, y }), hint: 'E - Charger', hold: 90, do: (m) => m.next('livrer') }, // E maintenue
+      use: { at: (m) => ({ x, y }), hint: 'E - Charger', hold: 90, do: (m, pl) => m.next('livrer') }, // E maintenue (r : 30)
       gauge: (m) => ({ label: 'Repéré', value: m.spotted('garde') }), // facultatif, ou null
     },
   },
@@ -68,13 +68,20 @@ export default {
 - Lancement à pied, E près du personnage, sans étoiles ni boulot ; une partie par histoire à la fois.
 - Échec : mort ou arrestation du meneur, temps écoulé, déconnexion du seul joueur, abandon. Un équipier mort ou
   arrêté quitte l'équipe ; un meneur déconnecté cède la place.
-- Délais : 3 min posées au lancement, 3 min après un échec, 10 min après une réussite (finale : 30).
-- Paie : meneur 100 %, équipiers 50 % (s'ils n'étaient pas en délai). Déjà réussie : 40 % (finale : 15 000).
+- Délais : 3 min posées au lancement, 3 min après un échec, 10 min après une réussite (finale : 30). Une partie en
+  cours est enregistrée comme un échec (rechargement, coupure, arrêt du serveur).
+- Paie : meneur 100 %, équipiers 50 % (s'ils n'étaient pas en délai). Pleine prime et progression seulement pour qui
+  c'est la prochaine mission d'une histoire débloquée ; sinon 40 % (finale : 15 000).
 - GPS et repère : `target` (via `pl.job`).
 
 ## Côté interface
 
 `pl.mission`, `pl.talk`, `pl.choice`, `pl.invite` (équipe à rejoindre ici), `pl.busy` ; marqueurs et liste :
 `missionMarkers(pl)` et `missionList(pl)` (`progress.js`) ; touche E : `missionSpot(pl)` (`systems/missions.js`).
-Actions : `act('mission', { k: 'start' | 'join' | 'replay' | 'abort' | 'choose', id, n })`. `replay` renvoie
-`{ x, y, label }` (poser le GPS) si le personnage est loin.
+Actions : `act('mission', { k: 'start' | 'join' | 'replay' | 'abort' | 'choose', id, n })` : `id` de mission
+(`choose` : id de l'option et `n` de la question). `replay` renvoie `{ x, y, label }`, où poser le GPS.
+
+## Tester
+
+`tests/campagne.test.js` : une mission d'essai ajoutée à une histoire, jouée par `server/world.js` sans
+navigateur. Voitures et passants créés pour une mission : `.mission = m` (jamais nettoyés par la ville).
