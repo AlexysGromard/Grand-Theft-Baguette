@@ -115,9 +115,15 @@ function pedRow(p) {
       (p.flinch > 0 ? FLINCHING | ((p.hitDir || 0) << HIT_DIR) : 0) |
       (p.low ? BELOW : 0),
   ];
-  // personnage de mission : ses gestes, sa place en voiture et la portée de son champ de vision
+  // personnage de mission : ses gestes, sa place en voiture et son champ de vision (portée, demi-angle en centièmes)
   if (p.type === 'actor')
-    row.push([p.actN || 0, p.seat || 0, p.actor?.car?.id || 0, Math.round(p.cone || 0)]);
+    row.push([
+      p.actN || 0,
+      p.seat || 0,
+      p.actor?.car?.id || 0,
+      Math.round(p.cone || 0),
+      Math.round((p.coneHalf || 0) * 100),
+    ]);
   return row;
 }
 /** Objet de mission : [id, x, y, cap, sorte, points de vie en centièmes, détruit]. */
@@ -254,8 +260,8 @@ function readRow(r, isCar) {
       low: !!(g & BELOW),
     });
     const x = r[8];
-    if (Array.isArray(x) && x.length === 4 && x.every(int))
-      Object.assign(o, { actN: x[0], seat: x[1], carId: x[2], cone: x[3] });
+    if (Array.isArray(x) && x.length === 5 && x.every(int))
+      Object.assign(o, { actN: x[0], seat: x[1], carId: x[2], cone: x[3], coneHalf: x[4] / 100 });
   }
   return o;
 }

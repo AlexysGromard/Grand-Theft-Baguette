@@ -41,8 +41,10 @@ function roadPath(from, points) {
       lane = laneOffset(road);
     if (lane.length > 1) lane.shift(); // le départ, au milieu de la rue
     out.push(...lane);
-    if (hyp(q.x - end.x, q.y - end.y) > HALF_ROAD || !out.length) out.push({ x: q.x, y: q.y });
-    else out[out.length - 1] = { x: q.x, y: q.y };
+    if (hyp(q.x - end.x, q.y - end.y) > HALF_ROAD || !out.length) {
+      // un point hors chaussée qu'un mur sépare de la rue : on s'arrête au bord
+      if (los(end.x, end.y, q.x, q.y) || !out.length) out.push({ x: q.x, y: q.y });
+    } else out[out.length - 1] = { x: q.x, y: q.y };
     cur = q;
   }
   return out.filter(
@@ -118,6 +120,9 @@ function steerTo(c, T, v, dt, ignore = null) {
     A.rev -= dt;
     thr = -1;
     steer = -steer;
+  } else if (Math.abs(diff) > 2.2 && Math.abs(c.fwd) < 2.5) {
+    // la cible est derrière : on manoeuvre en marche arrière plutôt que de râcler le trottoir
+    A.rev = 40;
   } else if (v > 0.5 && thr > 0 && Math.abs(c.fwd) < 0.35) {
     if ((A.stuck += dt) > 60) {
       A.stuck = 0;
@@ -159,20 +164,23 @@ function drivePath(c, vmax, dt, ignore) {
       prev = path[A.i - 1] || c,
       d = hyp(p.x - c.x, p.y - c.y),
       passed = (c.x - p.x) * (p.x - prev.x) + (c.y - p.y) * (p.y - prev.y) > 0;
-    if (d < 40 + Math.abs(c.fwd) * 8 || (passed && d < 200)) A.i++;
+    if (d < 24 + Math.abs(c.fwd) * 10 || (passed && d < 200)) A.i++;
     else break;
   }
   const p = path[A.i],
     next = path[A.i + 1],
     d = hyp(p.x - c.x, p.y - c.y),
     last = A.i === path.length - 1;
-  if (last && d < 36) return true;
+  // arrivé, ou tout près d'un point qu'il n'arrive pas à atteindre
+  if (last && (d < 36 || (A.jams >= 2 && d < 600))) return true;
   let v = vmax;
   if (last) v = Math.min(v, Math.sqrt(2 * 0.04 * d) + 0.4);
   else if (next) {
     const bend = angDiff(Math.atan2(p.y - c.y, p.x - c.x), Math.atan2(next.y - p.y, next.x - p.x));
-    if (Math.abs(bend) > 0.5) v = Math.min(v, Math.sqrt(4 + 2 * 0.05 * d));
+    if (Math.abs(bend) > 0.5) v = Math.min(v, Math.sqrt(4 + 2 * 0.04 * Math.max(0, d - 50)));
   }
+  // encore en train de tourner : pas d'accélération
+  if (Math.abs(angDiff(c.a, Math.atan2(p.y - c.y, p.x - c.x))) > 0.4) v = Math.min(v, 2.2);
   steerTo(c, p, v, dt, ignore);
   // poussé loin de sa route : on recalcule d'ici
   A.lost = d > 1100 ? (A.lost || 0) + dt : 0;
@@ -218,9 +226,9 @@ function chase(c, dt) {
   A.ramCd -= dt;
   if (car && A.ramCd <= 0 && d < (c.m.l + car.m.l) / 2 + 8 && hyp(c.vx - car.vx, c.vy - car.vy) > 0.6) {
     // coup d'aile : le pare-chocs fait mal même avec peu d'écart de vitesse
-    A.ramCd = 90;
+    A.ramCd = 150;
     A.rams++;
-    carDamage(car, c.m.scooter ? 4 : 7);
+    carDamage(car, c.m.scooter ? 2 : 5);
     car.vx += c.vx * 0.25;
     car.vy += c.vy * 0.25;
     if (car.player) car.player.shake = Math.max(car.player.shake, 5);
