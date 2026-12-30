@@ -7,7 +7,17 @@ import { makePed, say } from '../entities/peds.js';
 import { CHAIRS, CY, LENGTH, WALKS, wx, wy } from '../world/notredame.js';
 import { DOORS, crossPortal, guests, portalOf, stroller } from './venues.js';
 
-const PORTAL = DOORS.find((d) => d.id === 'in'); // vu du parvis
+// Le portail, vu du parvis. Cherché à la demande : selon le premier module chargé, venues.js n'a pas encore
+// ses portes quand celui-ci est évalué (import en boucle par les passants).
+const front = () => DOORS.find((d) => d.id === 'in');
+const PORTAL = {
+  get x() {
+    return front().x;
+  },
+  get y() {
+    return front().y;
+  },
+};
 const CENTER = { x: wx(LENGTH / 2), y: CY };
 
 const VISITORS = 18,
