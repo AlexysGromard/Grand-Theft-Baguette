@@ -8,7 +8,8 @@ import { updEngine } from '../entities/carPhysics.js';
 import { inCathedral } from '../world/notredame.js';
 
 /* ================= AUDIO ================= */
-let AC = null,
+let spare = null, // contexte créé d'avance
+  AC = null,
   MG = null,
   sirenO,
   sirenG,
@@ -32,9 +33,20 @@ function vaultEcho() {
   }
   return ir;
 }
+const makeContext = () => new (window.AudioContext || window.webkitAudioContext)();
+/** Pendant le chargement : le premier contexte réveille le service audio du navigateur, un quart de seconde. */
+function prepareAudio() {
+  try {
+    spare = makeContext();
+  } catch {
+    // pas de son : initAudio s'en accommode
+  }
+}
 function initAudio() {
   try {
-    AC = new (window.AudioContext || window.webkitAudioContext)();
+    AC = spare || makeContext();
+    spare = null;
+    AC.resume();
     MG = AC.createGain();
     MG.gain.value = S.muted ? 0 : settings.volume;
     MG.connect(AC.destination);
@@ -460,6 +472,7 @@ export {
   MG,
   applyVolume,
   initAudio,
+  prepareAudio,
   pauseAudio,
   sfxAlert,
   sfxBeep,

@@ -865,5 +865,7 @@ const cityStats = await mergeStatic(scene, decor, (k) => {
   progress('city', 0.65 + 0.35 * k);
   return breathe();
 });
+decor.length = 0; // sinon la ville d'avant la fusion reste en mémoire (~145 Mo)
+known = null;
 
 export { ENTRANCES, cityStats, entranceHalos, ndVaults, occluders };

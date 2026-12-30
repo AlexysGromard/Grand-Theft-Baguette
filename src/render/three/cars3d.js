@@ -89,7 +89,7 @@ function shapeOf(model, m, lod) {
     parts = ready.get(key),
     stock = MODELS[model];
   if (shapes.has(key)) return shapes.get(key);
-  if (!parts && m.spoiler && !stock.spoiler) {
+  if (!parts && m.spoiler && !stock.spoiler && !broken) {
     // voiture tunée : on la montre d'origine le temps que son kit soit construit à côté
     order(model, m);
     return shapeOf(model, stock, lod);
@@ -111,10 +111,16 @@ function keep(key, parts) {
 const worker = new Worker(new URL('./vehicleWorker.js', import.meta.url), { type: 'module' });
 const ordered = new Set();
 let received = 0,
+  broken = false, // le constructeur n'a pas pu démarrer : les maillages sont faits ici, au premier besoin
   onShape = null; // attente de stockVehicles
 worker.onmessage = ({ data: { key, parts } }) => {
   received++;
   if (!shapes.has(key)) ready.set(key, parts);
+  onShape?.();
+};
+worker.onerror = (e) => {
+  console.warn('Véhicules : construction à part impossible', e.message);
+  broken = true;
   onShape?.();
 };
 function order(model, m) {
@@ -126,7 +132,7 @@ for (const model in MODELS) order(model, MODELS[model]);
 /** Pendant le chargement : range tous les modèles d'origine, au lieu d'un par image. */
 async function stockVehicles() {
   const all = ordered.size * 3; // niveaux de détail
-  while (received < all || ready.size) {
+  while ((received < all && !broken) || ready.size) {
     const [next] = ready;
     if (next) keep(...next);
     else await new Promise((ok) => (onShape = ok));

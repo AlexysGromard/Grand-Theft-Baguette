@@ -1,12 +1,14 @@
 // Le jeu : peuple le monde, attend que tout soit prêt et lance la boucle (appelé par boot.js).
+import { prepareAudio } from './audio/audio.js';
 import { updRadio } from './audio/radio.js';
 import { S } from './core/state.js';
 import { loadGame } from './game/save.js';
 import { advance, respawnWorld } from './game/update.js';
+import { toast } from './game/objectives.js';
 import { initTitle, showError } from './ui/menu.js';
 import { render, warmUp } from './render/render.js';
 import { stockVehicles } from './render/three/cars3d.js';
-import { peopleReady } from './render/three/crowd.js';
+import { peopleReady, theRig } from './render/three/crowd.js';
 import { surfacesReady } from './render/three/surfaces.js';
 import { treesReady } from './render/three/trees.js';
 import { updPad } from './gamepad.js';
@@ -33,7 +35,10 @@ async function start() {
     Promise.all([surfacesReady, treesReady, peopleReady, stockVehicles()]),
     new Promise((ok) => setTimeout(ok, PATIENCE)),
   ]);
+  prepareAudio();
   await warmUp();
+  if (!theRig())
+    toast("Les personnages n'ont pas pu se charger. Vérifie ta connexion, puis recharge la page.");
   last = performance.now();
   requestAnimationFrame(frame);
 }
