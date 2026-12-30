@@ -19,7 +19,8 @@
     "server": "npm --prefix server run dev",
     "bot": "node server/bot.js",
     "test:prod": "node tools/test-prod.mjs",
-    "captures": "node tools/captures/run.mjs"
+    "captures": "node tools/captures/run.mjs",
+    "essai": "node tools/missions/joconde.mjs"
   },
   "dependencies": {
     "@colyseus/sdk": "^0.18.10",
