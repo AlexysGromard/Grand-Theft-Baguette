@@ -46,22 +46,37 @@ function follow(m) {
   if (key !== m.step) m.next(key);
 }
 
+/** La réaction à la méthode : le silence, le vacarme, et les dégâts en plus. */
 function finish(m, quiet) {
-  m.vars.won = true;
-  m.pl.story.flags.r1 = quiet ? 'discret' : 'force';
+  const { civHits, wantedMax } = m.stats;
   m.say(
     'rocco',
     quiet
       ? 'Sans un bruit. J’en pleurerais, si je savais pleurer gratuitement.'
       : 'Tout Paris est au courant. Le prix ne change pas, ma considération, un peu.',
   );
+  if (civHits) m.say('rocco', 'Vous avez bousculé du public. Le Louvre vous enverra la note, pas moi.');
+  else if (wantedMax >= 4) m.say('rocco', 'Quatre étoiles pour 53 centimètres de peinture. Du grand art.');
   m.news(
     quiet
       ? 'Le Louvre découvre un mur vide et parle d’un « prêt non prévu ».'
       : 'La Joconde enlevée dans un vacarme : « on a tout entendu », disent les voisins.',
   );
-  m.win({ bonus: quiet ? QUIET_BONUS : 0, note: quiet ? 'Prime de discrétion comprise' : '' });
+  m.win({
+    bonus: quiet ? QUIET_BONUS : 0,
+    flags: { r1: quiet ? 'discret' : 'force' },
+    note: quiet ? 'Prime de discrétion comprise' : '',
+  });
 }
+
+// selon la fin de la partie (cleanup)
+const FAILED = {
+  death: 'Mort pour un sourire. Je garderai votre part, en souvenir.',
+  arrest: 'Arrêté ? Si on vous demande, je vends des parapluies.',
+  timeout: 'J’ai attendu, j’ai vieilli, je suis parti. Repassez.',
+  abort: 'Je ne vous connais pas. Je ne vous ai jamais connu. Repassez dans trois minutes.',
+  fail: 'La toile retourne au mur. Moi, au café.',
+};
 
 const step = (n, key, text, hint, label, extra = {}) => ({
   n,
@@ -89,15 +104,17 @@ export default {
   first: 'entrer',
   job: false, // le casse pose lui-même le GPS (pl.job)
   setup(m) {
-    if (!m.startHeist()) return m.fail('Le musée n’est pas prêt.');
+    if (!m.startHeist()) {
+      m.vars.closed = true;
+      return m.fail('Le musée n’est pas prêt.');
+    }
     m.say(
       'rocco',
       'Bonsoir. Ou bonjour, je ne juge pas. 53 centimètres, elle sourit, 25 000 euros. Entrez comme tout le monde.',
     );
   },
-  cleanup(m) {
-    if (!m.vars.won)
-      m.say('rocco', 'Je ne vous connais pas. Je ne vous ai jamais connu. Repassez dans trois minutes.');
+  cleanup(m, issue) {
+    if (FAILED[issue] && !m.vars.closed) m.say('rocco', FAILED[issue]);
   },
   steps: {
     entrer: step(

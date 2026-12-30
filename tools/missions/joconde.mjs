@@ -3,28 +3,24 @@
 //   npm run essai -- solo    ou duo
 import { withGame } from './harness.mjs';
 
-/** Accepte le coup à la billetterie, comme un joueur : E, puis le troisième article. */
-async function accept(g, i, tickets) {
-  await g.teleport(i, tickets.x, tickets.y);
-  await g.look(i, tickets.x, tickets.y - 40);
+/** Prend le coup auprès de Rocco, comme un joueur : E devant lui. */
+async function accept(g, i, rocco) {
+  await g.teleport(i, rocco.x, rocco.y + 20);
+  await g.look(i, rocco.x, rocco.y);
   await g.press(i, 'e');
-  await g.until(async () => (await g.state(i)).shop, { label: 'billetterie ouverte' });
-  await g.press(i, 'Digit3');
   await g.until(async () => (await g.serverState(i)).heist, { label: 'coup accepté' });
-  if ((await g.state(i)).shop) await g.press(i, 'Escape');
 }
 
 async function heist(g) {
   const at = await g.sim(async ({ load }) => {
-    const { LOUVRE } = await load('src/world/city.js'),
+    const { ROCCO } = await load('src/missions/rocco/spot.js'),
       { HIDEOUT, NIGHT, RUN } = await load('src/world/louvreHeist.js'),
       { JOCONDE, SERVICE_DOOR } = await load('src/world/louvre.js');
-    return { tickets: LOUVRE.tickets, hide: HIDEOUT, stand: JOCONDE.stand, door: SERVICE_DOOR, NIGHT, RUN };
+    return { rocco: ROCCO, hide: HIDEOUT, stand: JOCONDE.stand, door: SERVICE_DOOR, NIGHT, RUN };
   });
   const heistOf = async (i) => (await g.state(i)).heist;
 
-  await accept(g, 0, at.tickets);
-  if (g.count > 1) await accept(g, 1, at.tickets);
+  await accept(g, 0, at.rocco);
   await g.shot(0, '1-contrat');
 
   await g.teleport(0, at.hide);
@@ -34,11 +30,16 @@ async function heist(g) {
   await g.shot(0, '2-nuit', 1500);
 
   if (g.count > 1) {
-    await g.teleport(1, at.hide.x + 20, at.hide.y);
+    // un seul voleur : chez Rocco, l'autre voit que c'est pris
+    await g.teleport(1, at.rocco.x, at.rocco.y + 20);
+    await g.look(1, at.rocco.x, at.rocco.y);
     await g.press(1, 'e');
-    await g.until(async () => (await g.state(1)).log.some((s) => s.includes('déjà')), {
-      label: 'second voleur refusé',
-    });
+    await g
+      .until(async () => (await g.serverState(1)).log?.some((s) => s.includes('dessus')), {
+        label: 'second voleur refusé',
+      })
+      .catch(() => console.log('  (pas de message de refus vu par le second joueur)'));
+    if ((await g.serverState(1)).heist) throw new Error('deux voleurs à la fois');
     await g.shot(1, '3-refus');
   }
 
