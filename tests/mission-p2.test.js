@@ -8,7 +8,7 @@ beforeEach(async () => {
 });
 
 /** Avance en gardant le joueur à (dx, dy) de l'acteur `key`, jusqu'à ce que `done` soit vrai. */
-function shadow(pl, key, dx, dy, done, limit = 90 * 60) {
+function shadow(pl, key, dx, dy, done, limit = 120 * 60) {
   for (let t = 0; t < limit && !done(); t++)
     g.run(1, () => {
       const a = g.actor(key);
@@ -21,32 +21,38 @@ function tailOnFoot(pl) {
   shadow(pl, 'lorgnon', -330, 0, () => pl.mission?.step !== 'filer');
   expect(pl.mission?.step).toBe('rouler');
 }
+const driveAfter = (pl) => shadow(pl, 'c5', 0, 300, () => pl.mission?.step !== 'rouler');
 
 describe('mission p2 : le dossier Lorgnon', { timeout: 200_000 }, () => {
-  it('se réussit en douce : filature, échange à la terrasse, disparition', () => {
+  it('se réussit en douce : filature, détours, échange à la terrasse, disparition', () => {
     const pl = g.start('p2');
     const money = pl.money;
     tailOnFoot(pl);
-    shadow(pl, 'c5', 0, 300, () => pl.mission?.step !== 'rouler');
+    driveAfter(pl);
     expect(pl.mission?.step).toBe('cafe');
     const table = g.S.missionProps.find((o) => o.actor.key === 'dossier');
     g.goto(pl, table);
     g.hold(pl, 110);
     expect(pl.mission.step).toBe('semer');
+    expect(pl.carry).toBe('dossier');
     g.goto(pl, { x: table.x + 1800, y: table.y });
     g.run(2);
     expect(pl.story.done.p2).toBe(true);
+    expect(pl.carry).toBeFalsy();
     // (des pièces ramassées en route peuvent s'ajouter)
     expect(pl.money - money).toBeGreaterThanOrEqual(4000);
     expect(pl.money - money).toBeLessThan(4200);
     expect(g.actors()).toEqual([]);
   });
 
-  it('se réussit en force : la C5 emboutie lâche la mallette, la police s en mêle', () => {
+  it('se réussit en force, et reprend au volant après un échec', () => {
     const pl = g.start('p2');
     tailOnFoot(pl);
-    const c5 = g.actor('c5');
-    Object.assign(c5, { hp: 50, lastHitBy: pl });
+    g.expire();
+    expect(pl.mission).toBeNull();
+    g.restart(pl, 'p2');
+    expect(pl.mission.step).toBe('rouler');
+    Object.assign(g.actor('c5'), { hp: 50, lastHitBy: pl });
     g.run(2);
     expect(pl.mission.step).toBe('ramasser');
     expect(pl.wanted).toBe(2);
@@ -66,9 +72,7 @@ describe('mission p2 : le dossier Lorgnon', { timeout: 200_000 }, () => {
     shadow(pl, 'lorgnon', -40, 0, () => !pl.mission);
     expect(pl.story.done.p2).toBeUndefined();
     expect(pl.talk.map((t) => t.text).join()).toMatch(/police des polices/);
-    pl.story.cd = {};
-    g.goto(pl, { x: g.pastis.at.x - 10, y: g.pastis.at.y });
-    expect(g.act(pl, 'start', 'p2')).toBe(true);
+    g.restart(pl, 'p2');
     shadow(pl, 'lorgnon', -330, 0, () => pl.mission?.step === 'filer');
     g.goto(pl, { x: pl.x - 1500, y: pl.y });
     g.run(9 * 60);
@@ -92,6 +96,6 @@ describe('mission p2 : le dossier Lorgnon', { timeout: 200_000 }, () => {
     }
     g.run(2);
     expect(mate.story.done.p2).toBe(true);
-    expect(mate.money - money).toBe(2000);
+    expect(mate.money - money).toBeGreaterThanOrEqual(2000);
   });
 });

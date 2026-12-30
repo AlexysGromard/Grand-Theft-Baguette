@@ -6,15 +6,39 @@ import { dist, posOf, teamDist } from './common.js';
 
 const PREF = SHOPS.find((s) => s.kind === 'prefecture');
 const ZINC = SHOPS.find((s) => s.name.includes('Le Zinc'));
+const { x0, y1 } = PREF.b;
 const EXIT = { x: PREF.dx - 10, y: PREF.dy + 4 };
-// elle longe la préfecture jusqu'au coin, puis rejoint sa C5 garée au sud
-const PATH = [
-  { x: EXIT.x, y: PREF.b.y1 - 20 },
-  { x: PREF.b.x0 + 332, y: PREF.b.y1 - 20 },
+/** Son trajet à pied : des haltes, des demi-tours et une traversée, avant de rejoindre sa C5 au sud. */
+const LEGS = [
+  { path: [{ x: x0 + 20, y: y1 - 140 }], wait: 3 * 60, say: 'Mince, mon parapluie !' },
+  { path: [{ x: x0 + 20, y: y1 - 240 }], wait: 2 * 60, say: 'Ah non, il fait beau.', speed: 0.9 },
+  {
+    path: [
+      { x: x0 + 20, y: y1 - 20 },
+      { x: x0 + 182, y: y1 - 20 },
+    ],
+    wait: 4 * 60,
+    say: 'Une religieuse ou un éclair ? Les deux. Non.',
+  },
+  {
+    path: [
+      { x: x0 + 182, y: y1 + 180 },
+      { x: x0 + 432, y: y1 + 180 },
+    ],
+    wait: 4 * 60,
+    say: 'Allô maman ? Non, je travaille.',
+  },
+  { path: [{ x: x0 + 312, y: y1 + 180 }], wait: 90, say: 'J’ai oublié quoi, déjà ?', speed: 0.9 },
+  { path: [{ x: x0 + 332, y: y1 + 48 }], wait: 0 }, // à sa portière
 ];
-const C5 = { x: PREF.b.x0 + 332, y: PREF.b.y1 + 18, a: Math.PI };
+const C5 = { x: x0 + 332, y: y1 + 18, a: Math.PI };
 const SCOOTER = { x: C5.x + 170, y: C5.y, a: Math.PI };
 const PARK_AT = curbSpot(ZINC);
+// en voiture : un détour par la boulangerie, puis demi-tour vers l'Opéra
+const DRIVES = [
+  { to: { x: PREF.b.x1 + 300, y: y1 + 80 }, wait: 6 * 60, say: 'Une tradition bien cuite, vite !' },
+  { to: PARK_AT },
+];
 const TABLE = { x: ZINC.dx + 56, y: ZINC.dy - 6 };
 const SEAT = { x: TABLE.x + 18, y: TABLE.y };
 
@@ -22,8 +46,8 @@ const LORGNON = { name: 'Inspectrice Lorgnon', emoji: '🕵️', color: '#6b4c9a
 const FOLDER = { name: 'Dossier Lorgnon', emoji: '📁', color: '#8a6d3b' };
 const LOOK = { shirt: '#6b4c9a', pants: '#20202a', hair: '#222', hairStyle: 'long', size: 0.98 };
 const LOOKBACK = [
-  'Ça sent la baguette chaude derrière moi...',
-  'Je vérifie ma coiffure. Et mes arrières.',
+  'Ça sent la baguette chaude...',
+  'Je vérifie mes arrières.',
   'Tiens, encore le même type ?',
 ];
 const WALK = 0.7; // unités par image
@@ -55,13 +79,29 @@ function stopped(m, w) {
   const p = m.vars.prev;
   m.vars.still = p && dist(p, w) < 0.05 ? m.vars.still + 1 : 0;
   m.vars.prev = { x: w.x, y: w.y };
-  return m.vars.still > 4 && !w.arrived;
+  return m.vars.still > 4;
 }
 
 function intact(m, w) {
   if (w.alive && w.hp >= w.maxHp) return true;
   m.fail('Tu as agressé une inspectrice. Même Pastis trouve ça trop.');
   return false;
+}
+
+/** La suite de son trajet à pied : halte, puis l'étape suivante ; faux quand elle est au volant. */
+function walkOn(m, w, dt) {
+  const leg = LEGS[m.vars.leg];
+  if (!w.arrived) return true;
+  if (m.vars.waiting === null) {
+    m.vars.waiting = leg.wait;
+    if (leg.say) m.order('lorgnon', { say: leg.say });
+  }
+  if ((m.vars.waiting -= dt) > 0) return true;
+  const next = LEGS[++m.vars.leg];
+  if (!next) return false;
+  m.vars.waiting = null;
+  m.order('lorgnon', { path: next.path, speed: next.speed || WALK });
+  return true;
 }
 
 const folderAt = (m) => m.get('dossier') || TABLE;
@@ -84,8 +124,9 @@ function drop(m, c, stolen) {
 function takeFolder(m, rammed) {
   m.vars.rammed = rammed;
   const f = folderAt(m);
-  m.vars.from = { x: f.x, y: f.y };
+  Object.assign(m.vars, { fromX: Math.round(f.x), fromY: Math.round(f.y) });
   m.remove('dossier');
+  m.carry('dossier');
   m.next('semer');
 }
 
@@ -100,14 +141,26 @@ export default {
   first: 'rejoindre',
   setup(m) {
     Object.assign(m.vars, { sus: 0, lost: 0, lookT: 0, looking: false, wait: 0, still: 0, rammed: false });
+    m.car('scooter', { model: 'scooter', at: SCOOTER, angle: SCOOTER.a, driver: false });
+    if (m.resume) return m.say('pastis', 'Elle n’a pas fini de le lire. Retourne-y, et fais mieux.');
     m.walker('lorgnon', { at: EXIT, speed: WALK, look: LOOK });
     m.car('c5', { model: 'c5', at: C5, angle: C5.a, driver: false, locked: true });
-    m.car('scooter', { model: 'scooter', at: SCOOTER, angle: SCOOTER.a, driver: false });
-    m.say('pastis', 'L’inspectrice Lorgnon a un dossier sur moi. Un tissu de mensonges, évidemment.');
-    m.say('pastis', 'Suis-la. Pas trop près, elle a du flair. Et prends-lui ce dossier.');
+    m.call('pastis', [
+      'L’inspectrice Lorgnon a un dossier sur moi. Un tissu de mensonges, évidemment.',
+      'Suis-la. Pas trop près, elle a du flair. Et prends-lui ce dossier.',
+    ]);
   },
-  cleanup(m) {
-    if (!m.vars.won) m.say('pastis', 'Raté ? Bon. Je vais brûler mes relevés de compte. Tous.');
+  cleanup(m, issue) {
+    if (issue === 'win') return;
+    const holding = m.step === 'semer';
+    m.sms(
+      'pastis',
+      issue === 'arrest'
+        ? 'Arrêté par ses collègues ? Ne prononce pas mon nom. Ni mon grade.'
+        : holding
+          ? 'Tu avais le dossier. TU L’AVAIS. Je vais brûler mes relevés de compte.'
+          : 'Raté ? Bon. Je vais brûler mes relevés de compte. Tous. Un par un.',
+    );
   },
   steps: {
     rejoindre: {
@@ -122,7 +175,7 @@ export default {
         m.vars.wait += dt;
         if (teamDist(m, w) < 400 || m.vars.wait > 90 * 60) {
           // elle raccroche et se met en route, sur ses gardes
-          m.walker('lorgnon', { at: w, path: PATH, speed: WALK, look: LOOK, wary: true });
+          m.walker('lorgnon', { at: w, path: LEGS[0].path, speed: WALK, look: LOOK, wary: true });
           m.say(LORGNON, 'Oui, le dossier Pastis. Je passe au Zinc le relire avec un café.');
           m.next('filer');
         }
@@ -135,30 +188,30 @@ export default {
           ? 'Elle se retourne : sors de sa vue !'
           : m.vars.far
             ? 'Rapproche-toi, tu vas la perdre'
-            : 'File l’inspectrice à pied',
-      hint: 'Reste derrière, ni collé ni loin. Un scooter attend près de sa C5 pour la suite.',
+            : m.vars.waiting > 0
+              ? 'Elle s’arrête : garde tes distances'
+              : 'File l’inspectrice à pied',
+      hint: 'Reste derrière : elle flâne, revient sur ses pas, se retourne. Un scooter attend près de sa C5.',
       target: (m) => {
         const w = m.get('lorgnon');
         return w && { x: w.x, y: w.y, label: 'Inspectrice Lorgnon' };
       },
       gauge,
-      time: 4 * 60 * 60,
+      time: 5 * 60 * 60,
       enter(m) {
-        Object.assign(m.vars, { lost: 0, still: 0, prev: null });
+        Object.assign(m.vars, { lost: 0, still: 0, prev: null, leg: 0, waiting: null });
       },
       update(m, dt) {
         const w = m.get('lorgnon');
         if (!w || !intact(m, w)) return;
         const d = teamDist(m, w);
-        const looking = stopped(m, w);
-        if (looking && !m.vars.looking && d < 340) {
-          const line = LOOKBACK[m.vars.lookT++ % LOOKBACK.length];
-          m.order('lorgnon', { say: '👀' });
-          m.say(LORGNON, line);
-        }
+        const looking = stopped(m, w) && !(m.vars.waiting > 0) && !w.arrived;
+        // en bulle : la file des répliques aurait du retard sur son coup d'oeil
+        if (looking && !m.vars.looking && d < 340)
+          m.order('lorgnon', { say: LOOKBACK[m.vars.lookT++ % LOOKBACK.length] });
         m.vars.looking = looking;
         if (suspect(m, dt, d < 70 ? 1 / 120 : 0) || lost(m, dt, d, 650)) return;
-        if (w.arrived) {
+        if (!walkOn(m, w, dt)) {
           m.remove('lorgnon');
           m.car('c5', { model: 'c5', at: C5, angle: C5.a, driver: true });
           m.next('rouler');
@@ -167,6 +220,7 @@ export default {
     },
     rouler: {
       n: 2,
+      checkpoint: true,
       text: (m) => (m.vars.far ? 'Ne perds pas la C5 !' : 'Suis sa C5 sans la coller'),
       hint: 'En douce : reste à distance. En force : emboutis la C5 jusqu’à ce que la mallette tombe.',
       target: (m) => {
@@ -176,7 +230,9 @@ export default {
       gauge,
       time: 5 * 60 * 60,
       enter(m) {
-        Object.assign(m.vars, { lost: 0, wait: 0, going: false, far: false });
+        Object.assign(m.vars, { lost: 0, wait: 0, going: false, far: false, drive: 0, stop: null, sus: 0 });
+        // au point de reprise, elle est déjà au volant
+        if (!m.get('c5')) m.car('c5', { model: 'c5', at: C5, angle: C5.a, driver: true });
       },
       update(m, dt) {
         const c = m.get('c5');
@@ -186,18 +242,24 @@ export default {
           m.vars.wait += dt;
           if (m.vars.wait > 25 * 60 || (m.vars.wait > 4 * 60 && m.team.some((pl) => pl.car))) {
             m.vars.going = true;
-            m.order('c5', { route: [PARK_AT], mode: 'route', speed: DRIVE });
+            m.order('c5', { route: [DRIVES[0].to], mode: 'route', speed: DRIVE });
           }
         }
         if (!c.alive) return drop(m, c, !c.car.wreck);
         if (c.hp < 65 && m.team.includes(c.car.lastHitBy)) return drop(m, c, false);
         const d = teamDist(m, c);
         if (suspect(m, dt, m.vars.going && d < 120 ? 1 / 180 : 0)) return;
-        if (m.vars.going && lost(m, dt, d, 1100)) return;
-        if (m.vars.going && c.arrived) {
+        if (!m.vars.going || lost(m, dt, d, 1100)) return;
+        const leg = DRIVES[m.vars.drive];
+        if (m.vars.stop !== null) {
+          if ((m.vars.stop -= dt) > 0) return;
+          m.vars.stop = null;
+          m.order('c5', { route: [DRIVES[++m.vars.drive].to], mode: 'route' });
+        } else if (c.arrived && leg.wait) {
+          m.vars.stop = leg.wait;
+          m.order('c5', { stop: true, say: leg.say });
+        } else if (c.arrived) {
           m.order('c5', { stop: true });
-          m.walker('lorgnon', { at: SEAT, path: [SEAT], look: LOOK });
-          m.prop('dossier', { at: TABLE, kind: 'briefcase' });
           m.say(LORGNON, 'Un allongé, s’il vous plaît. Et qu’on me fiche la paix.');
           m.next('cafe');
         }
@@ -205,6 +267,7 @@ export default {
     },
     cafe: {
       n: 3,
+      checkpoint: true,
       text: (m) =>
         m.vars.looking ? 'Elle lève le nez : ne t’approche pas !' : 'Échange le dossier pendant qu’elle lit',
       hint: 'À pied, maintiens E à sa table quand elle a le nez dans son café.',
@@ -213,6 +276,8 @@ export default {
       time: 3 * 60 * 60,
       enter(m) {
         Object.assign(m.vars, { lookT: 0, looking: false, far: false, sus: 0 });
+        m.walker('lorgnon', { at: SEAT, path: [SEAT], look: LOOK });
+        m.prop('dossier', { at: TABLE, kind: 'briefcase' });
       },
       update(m, dt) {
         const w = m.get('lorgnon');
@@ -221,10 +286,7 @@ export default {
         m.vars.lookT += dt;
         const looking = m.vars.lookT % (6 * 60) > 4 * 60;
         const close = m.team.some((pl) => dist(posOf(pl), TABLE) < 100);
-        if (looking && !m.vars.looking) {
-          m.order('lorgnon', { say: '👀' });
-          if (close) m.say(LORGNON, 'Hum ? C’est pour l’addition ?');
-        }
+        if (looking && !m.vars.looking) m.order('lorgnon', { say: close ? 'C’est pour l’addition ?' : '👀' });
         m.vars.looking = looking;
         suspect(m, dt, looking && close ? 1 / 60 : 0);
       },
@@ -233,7 +295,7 @@ export default {
         hint: 'E - Échanger le dossier',
         hold: 100,
         do(m) {
-          m.say('pastis', 'Tu l’as échangé ? Contre quoi ? Un menu de grec ? Parfait.');
+          m.call('pastis', ['Tu l’as échangé ? Contre quoi ?', 'Un menu de grec ? Parfait. Parfait !']);
           takeFolder(m, false);
         },
       },
@@ -261,23 +323,24 @@ export default {
         m.remove('lorgnon');
         m.say(FOLDER, 'Pièce 12 : le commandant Pastis trinquant avec les frères Moretti, rois du racket.');
         m.say(FOLDER, 'Pièce 13 : virements mensuels, libellé « retraite à La Baule ».');
-        m.say('pastis', 'Tu ne l’as pas lu, hein ? Dis-moi que tu ne l’as pas lu.');
+        m.call('pastis', ['Tu ne l’as pas lu, hein ?', 'Dis-moi que tu ne l’as pas lu.']);
       },
       update(m) {
-        if (teamDist(m, m.vars.from) < 1300 || m.pl.wanted > 0) return;
+        if (teamDist(m, { x: m.vars.fromX, y: m.vars.fromY }) < 1300 || m.pl.wanted > 0) return;
         const { rammed } = m.vars;
         m.news(
           rammed
             ? 'Une C5 de l’IGPN emboutie en plein Paris. « Aucun dossier à bord », jure le commissariat.'
             : 'Au tribunal, l’IGPN lit un menu de grec à voix haute. Affaire classée.',
         );
-        m.say(
+        m.sms(
           'pastis',
-          rammed
-            ? 'Bon travail, un peu bruyant. Mes amis Moretti ont apprécié le spectacle.'
-            : 'Du grand art. Mes amis... mes relations te remercient. On reparle bientôt.',
+          m.stats?.civHits > 0
+            ? 'Des passants renversés pour un dossier ? Tu es pire que moi.'
+            : rammed
+              ? 'Bon travail, un peu bruyant. Mes amis Moretti ont apprécié le spectacle.'
+              : 'Du grand art. Mes amis... mes relations te remercient. On reparle bientôt.',
         );
-        m.vars.won = true;
         m.win({ note: rammed ? 'Dossier arraché à la tôle' : 'Ni vu ni connu' });
       },
     },
