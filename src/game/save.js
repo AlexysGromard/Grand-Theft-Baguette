@@ -6,6 +6,7 @@ import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { ORIGIN } from '../world/layout.js';
 import { sanitizeSave } from './saveFormat.js';
 import { KNOWN, readWanted, restoreWanted } from './progress.js';
+import { storyToSave } from '../missions/progress.js';
 import { patronLoad, patronSave } from './casino.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { freshFisc } from '../systems/fisc.js';
@@ -101,7 +102,7 @@ function snapshot() {
     vanT: Math.round(player.vanT || 0),
     fenceT: Math.round(player.fenceT || 0),
     wanted: Math.round(player.wanted || 0),
-    story: player.story,
+    story: storyToSave(player),
     inv: player.inv,
     tuto: player.tuto,
     frigo: player.frigo,
