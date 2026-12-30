@@ -38,6 +38,9 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `systems/` : effets, ramassables, livraisons, boutiques (catalogue et achats ; l'interface est dans `ui/shop.js`), pigeons, bateaux
 - `game/` : boucle de mise à jour, vues et caméra, sauvegarde, objectifs
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
+- Campagne à l'écran : `render/missionHud.js` (panneau d'étape, repères, répliques, choix), `ui/story.js` (lit
+  `pl.mission`, envoie les actions), `ui/missionView.js` (pur, testé), `ui/missionMap.js` (grande carte),
+  `render/three/mission3d.js` (colonne de lumière et halos, un seul appel de dessin)
 - Entrées : `input.js` (clavier, souris) et `gamepad.js` (manette, lue à chaque image ; lecture et noms des boutons,
   purs, dans `core/pad.js` ; menus dans `ui/padMenu.js`). Un texte qui cite une touche passe par `keyName`, par
   `padText` s'il vient de la simulation, ou par l'attribut `data-pad` dans `index.html`
