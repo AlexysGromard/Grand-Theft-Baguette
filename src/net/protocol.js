@@ -59,6 +59,7 @@ function sanitizeState(m) {
     weapon: typeof m.weapon === 'string' && WEAPON_RE.test(m.weapon) ? m.weapon : 'fists',
     moving: m.moving === true,
     fire: m.fire === true,
+    use: m.use === true, // E maintenue (action d'une étape de mission)
     // distance du point visé, pour les armes de jet (0 : le joueur ne vise pas)
     aim: num(m.aim) ? Math.min(MAX_AIM, Math.max(0, m.aim)) : 0,
     // montée du tir, en radians (null : vue du dessus, on ne vise pas en hauteur)

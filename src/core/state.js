@@ -62,6 +62,7 @@ const idleCmd = () => ({
   lookY: 0,
   up: null, // montée du tir (3e personne) ; null : à plat
   fire: false,
+  use: false, // E maintenue (action d'une étape de mission)
   brake: false,
   jump: false,
   yaw: 0,
