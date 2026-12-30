@@ -16,7 +16,7 @@ import {
   lockReason,
   nextOf,
   offered,
-  rewardFor,
+  replayReward,
 } from '../missions/progress.js';
 import { ALL, FINALE, findMission, storyById } from '../missions/registry.js';
 import { nearestBlock } from '../world/city.js';
@@ -166,8 +166,6 @@ function leaveMission(pl, gone = false) {
   else if (gone && run.team.length > 1) {
     drop(run, pl);
     run.leader = run.team[0];
-    run.eligible.add(run.leader);
-    run.choice = null;
     toast('👑 Le meneur est parti : tu prends la tête de la mission.', run.leader);
   } else failRun(run, 'Mission abandonnée.');
   return true;
@@ -212,13 +210,13 @@ function winRun(run, { bonus = 0, note = '' } = {}) {
   const { story, mission } = run,
     cd = story === FINALE ? FINALE_CD : WIN_CD;
   for (const pl of run.team) {
-    const replay = !!pl.story.done[mission.id],
+    // pleine prime et progression seulement pour qui c'est la prochaine mission d'une histoire débloquée,
+    // meneur promu compris
+    const fresh = story.unlock(pl.story.done) && nextOf(story, pl.story.done) === mission,
+      full = fresh ? mission.reward : replayReward(story, mission),
       share = pl === run.leader ? 1 : 0.5,
-      n = run.eligible.has(pl)
-        ? Math.round((rewardFor(pl, story, mission) + bonus * (replay ? REPLAY_RATE : 1)) * share)
-        : 0;
-    // un équipier avance dans l'histoire seulement si c'est aussi sa prochaine mission
-    if (pl === run.leader || nextOf(story, pl.story.done) === mission) pl.story.done[mission.id] = true;
+      n = run.eligible.has(pl) ? Math.round((full + bonus * (fresh ? 1 : REPLAY_RATE)) * share) : 0;
+    if (fresh) pl.story.done[mission.id] = true;
     pl.story.cd[mission.id] = cd;
     pl.money += n;
     pl.big = {
