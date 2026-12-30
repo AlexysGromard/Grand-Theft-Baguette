@@ -532,7 +532,7 @@ function thinkFoe(p, dt) {
       retarget(p);
       if (!A.engaged && A.aggressive && A.target) {
         const P = spotOf(A.target);
-        if (hyp(P.x - p.x, P.y - p.y) < A.engageR && sight(p.x, p.y, P.x, P.y)) engage(p, A.target, 200);
+        if (hyp(P.x - p.x, P.y - p.y) < A.engageR && sight(p.x, p.y, P.x, P.y)) engage(p, A.target);
       }
     }
   }

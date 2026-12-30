@@ -1,0 +1,206 @@
+// Acteurs des missions (systems/actors.js) : ils se battent, suivent, roulent et disparaissent avec leur partie.
+import { describe, expect, it, vi } from 'vitest';
+import { LANE, RC } from '../src/world/layout.js';
+
+/** Ville neuve seedée, une partie `m` menée par le joueur, placé au milieu d'une rue. */
+async function world(seed = 1) {
+  vi.resetModules();
+  const utils = await import('../src/core/utils.js');
+  utils.setRandom(utils.mulberry(seed));
+  const sim = await import('../src/game/update.js');
+  const { S, player, makePlayer } = await import('../src/core/state.js');
+  const actors = await import('../src/systems/actors.js');
+  const act = await import('../src/entities/player.js');
+  sim.respawnWorld();
+  S.running = true;
+  const x = RC(8) - 300,
+    y = RC(6);
+  Object.assign(player, { x, y });
+  const m = { pl: player, team: [player] };
+  /** Fait tourner `seconds` secondes ; s'arrête dès que `until` est vrai. */
+  const run = (seconds, until = () => false) => {
+    for (let i = 0; i < seconds * 120; i++) {
+      sim.update(sim.STEP);
+      actors.update(m, sim.STEP);
+      if (until()) return true;
+    }
+    return false;
+  };
+  // la rue devant le joueur, sans passants ni circulation qui gênent la mesure
+  const clearStreet = () => {
+    S.peds = S.peds.filter((p) => p.mission || Math.hypot(p.x - x, p.y - y) > 700);
+    S.cars = S.cars.filter((c) => c.mission || Math.hypot(c.x - x, c.y - y) > 700);
+  };
+  return { S, player, makePlayer, actors, act, sim, m, x, y, run, clearStreet };
+}
+
+describe('acteurs de mission', { timeout: 60_000 }, () => {
+  it('un ennemi armé tire sur le meneur, sans toucher les passants, et ne laisse rien en mourant', async () => {
+    const { S, player, actors, m, x, y, run, clearStreet } = await world();
+    clearStreet();
+    const civ = (await import('../src/entities/peds.js')).makePed('civ', x + 90, y);
+    civ.state = 'sit';
+    S.peds.push(civ);
+    actors.foe(m, 'gars', { at: { x: x + 180, y }, weapon: 'pistol' });
+    run(10, () => player.hp < 90);
+    expect(player.hp).toBeLessThan(90);
+    expect(civ.hp).toBe(40);
+    expect(actors.spotted(m, 'gars')).toBe(0);
+
+    const foe = S.peds.find((p) => p.mission === m),
+      pickups = S.pickups.length;
+    const { hitPed } = await import('../src/entities/peds.js');
+    hitPed(foe, 999, 3, 0, 'player', 0, player);
+    run(2);
+    expect(actors.alive(m)).toBe(0);
+    expect(actors.get(m, 'gars').alive).toBe(false);
+    expect(S.pickups.length).toBe(pickups);
+    expect(player.wanted).toBe(0);
+  });
+
+  it('un ennemi au corps à corps vient jusqu’au joueur et le frappe', async () => {
+    const { player, actors, m, x, y, run, clearStreet } = await world(2);
+    clearStreet();
+    actors.foe(m, 'costaud', { at: { x: x + 260, y: y + 30 }, weapon: 'bat' });
+    run(8, () => player.hp < 100);
+    expect(player.hp).toBeLessThan(100);
+    const g = actors.get(m, 'costaud');
+    expect(Math.hypot(g.x - player.x, g.y - player.y)).toBeLessThan(45);
+  });
+
+  it('un gardien ne voit que devant lui, et donne l’alerte quand il vous voit', async () => {
+    const { actors, m, x, y, run, clearStreet } = await world(3);
+    clearStreet();
+    // dos tourné au joueur
+    actors.foe(m, 'vigile', { at: { x: x + 120, y, a: 0 }, guard: { range: 200 } });
+    run(0.5);
+    expect(actors.spotted(m, 'vigile')).toBe(0);
+    actors.foe(m, 'vigile', { at: { x: x + 120, y, a: Math.PI }, guard: { range: 200 } });
+    run(0.3);
+    const some = actors.spotted(m, 'vigile');
+    expect(some).toBeGreaterThan(0);
+    expect(some).toBeLessThan(1);
+    run(4);
+    expect(actors.spotted(m, 'vigile')).toBe(1);
+  });
+
+  it('un allié suit à pied, monte avec le meneur, descend avec lui, et les joueurs ne le blessent pas', async () => {
+    const { S, player, makePlayer, actors, act, m, x, y, run, clearStreet } = await world(4);
+    clearStreet();
+    actors.ally(m, 'gege', { at: { x: x - 60, y } });
+    player.cmd.mx = 1;
+    run(3);
+    player.cmd.mx = 0;
+    run(3);
+    let g = actors.get(m, 'gege');
+    expect(player.x).toBeGreaterThan(x + 300);
+    expect(Math.hypot(g.x - player.x, g.y - player.y)).toBeLessThan(70);
+
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const car = makeCar('clio', player.x + 30, player.y, 0);
+    S.cars.push(car);
+    act.enterCar(player, car);
+    expect(run(5, () => actors.get(m, 'gege').car === car)).toBe(true);
+    player.cmd.fwd = 1;
+    run(2);
+    player.cmd.fwd = 0;
+    g = actors.get(m, 'gege');
+    expect(Math.hypot(g.x - car.x, g.y - car.y)).toBeLessThan(1);
+
+    player.cmd.brake = true;
+    run(3);
+    act.exitCar(player);
+    expect(run(2, () => !actors.get(m, 'gege').car)).toBe(true);
+
+    const outsider = makePlayer(player.x, player.y);
+    S.players.push(outsider);
+    const ped = S.peds.find((p) => p.mission === m),
+      { hitPed } = await import('../src/entities/peds.js');
+    hitPed(ped, 500, 0, 0, 'player', 0, outsider);
+    expect(ped.hp).toBe(100);
+  });
+
+  it('un véhicule suit son itinéraire par les rues jusqu’à destination', async () => {
+    const { actors, m, run } = await world(5);
+    const end = { x: RC(11) - 200, y: RC(9) + LANE };
+    actors.car(m, 'fourgon', {
+      model: 'trafic',
+      at: { x: RC(8) + 100, y: RC(5) + LANE },
+      angle: 0,
+      route: [end],
+      speed: 60,
+    });
+    expect(run(60, () => actors.get(m, 'fourgon').arrived)).toBe(true);
+    const c = actors.get(m, 'fourgon');
+    expect(Math.hypot(c.x - end.x, c.y - end.y)).toBeLessThan(60);
+  });
+
+  it('un poursuivant rattrape la voiture du meneur et l’abîme', async () => {
+    const { S, player, actors, act, m, x, y, run, clearStreet } = await world(6);
+    clearStreet();
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const car = makeCar('clio', x, y + LANE, 0);
+    S.cars.push(car);
+    act.enterCar(player, car);
+    actors.car(m, 'chien', { model: 'golfgti', at: { x: x - 600, y: y + LANE }, angle: 0, mode: 'chase' });
+    expect(run(20, () => car.hp < 100)).toBe(true);
+  });
+
+  it('un scooter est couché à coups de baguette, les objets se cassent', async () => {
+    const { S, player, actors, m, x, y, run, clearStreet } = await world(7);
+    clearStreet();
+    actors.car(m, 'scooter', { model: 'scooter', at: { x: x + 24, y }, angle: 0 });
+    actors.prop(m, 'caisse', { at: { x, y: y + 24 }, kind: 'crate', hp: 20 });
+    player.a = 0;
+    player.owned.baguette = true;
+    player.weapon = 'baguette';
+    player.bagDur = 10;
+    player.cmd.fire = true;
+    run(0.2);
+    expect(actors.get(m, 'scooter').alive).toBe(false);
+    player.a = Math.PI / 2;
+    run(1);
+    player.cmd.fire = false;
+    expect(actors.get(m, 'caisse').alive).toBe(false);
+    expect(S.missionProps[0].broken).toBe(true);
+  });
+
+  it('plafonne les acteurs, les garde loin des joueurs et les retire tous avec clear', async () => {
+    const { S, player, actors, m, run } = await world(8);
+    const far = { x: RC(2), y: RC(2) };
+    for (let i = 0; i < actors.MAX_ACTORS + 5; i++) actors.foe(m, 'f' + i, { at: far, aggressive: false });
+    actors.car(m, 'trop', { model: 'clio', at: far });
+    expect(actors.alive(m)).toBe(actors.MAX_ACTORS);
+    actors.remove(m, 'f0');
+    actors.car(m, 'loin', { model: 'clio', at: { x: RC(3) + 200, y: RC(3) } });
+    run(1);
+    expect(actors.alive(m, 'f')).toBe(actors.MAX_ACTORS - 1);
+    expect(actors.alive(m, 'loin')).toBe(1);
+    actors.clearActors(player);
+    expect(S.peds.some((p) => p.mission)).toBe(false);
+    expect(S.cars.some((c) => c.mission)).toBe(false);
+    expect(S.missionProps).toEqual([]);
+  });
+
+  it('en ligne, les autres voient les passagers, les armes et les objets', async () => {
+    const { S, actors, m, x, y, run, clearStreet } = await world(9);
+    clearStreet();
+    const { makeView, readRow, readProp, readPedLook, snapshotFor } = await import('../src/net/snapshot.js');
+    actors.foe(m, 'tireur', { at: { x: x + 500, y }, weapon: 'shotgun', aggressive: false });
+    actors.prop(m, 'froid', { at: { x, y: y + 80 }, kind: 'coldunit' });
+    run(0.1);
+    const view = makeView(),
+      out = snapshotFor(view, { x, y }, S, [], 1),
+      id = S.peds.find((p) => p.mission).id,
+      look = readPedLook(out.np.find((l) => l.id === id)),
+      row = readRow(
+        out.p.find((r) => r[0] === id),
+        false,
+      );
+    expect(look).toMatchObject({ type: 'actor', weapon: 'shotgun' });
+    expect(row).toMatchObject({ actN: 0, seat: 0 });
+    expect(out.o.map(readProp)).toMatchObject([{ kind: 'coldunit', broken: false }]);
+    actors.order(m, 'froid', { sabotage: true });
+    expect(snapshotFor(view, { x, y }, S, [], 2).o.map(readProp)).toMatchObject([{ broken: true }]);
+  });
+});
