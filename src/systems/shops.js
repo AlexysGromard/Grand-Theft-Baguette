@@ -3,7 +3,7 @@ import { sfxFor } from '../core/sfx.js';
 import { S, posOf } from '../core/state.js';
 import { fmt, pick, ri, rnd, shade } from '../core/utils.js';
 import { WDEF, exitCar, heal, nearDoor } from '../entities/player.js';
-import { copsNear } from '../entities/peds.js';
+import { copSees, copsNear } from '../entities/peds.js';
 import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { AMMO_MAX } from '../game/saveFormat.js';
@@ -58,12 +58,14 @@ function booze(pl, n, msg) {
   const s = stageOf(pl.drunk.alc);
   return s ? `${msg} ${DRUNK_SAY[s]}` : msg;
 }
-/** Change de tenue : sans flic en vue, la police perd ta trace (-2 étoiles). */
+/** Change de tenue. Une tenue neuve, sans flic en vue : la police perd ta trace (-2 étoiles). */
 function wear(pl, k) {
   if (pl.look === k) return '!Tu la portes déjà.';
+  // remettre une tenue de l'armoire ne fait rien perdre : sinon deux tenues effaçaient toutes les étoiles
+  const fresh = !pl.looks.includes(k);
   pl.look = k;
-  if (!pl.looks.includes(k)) pl.looks.push(k); // rangée dans l'armoire de l'appartement
-  if (pl.wanted > 0 && !copsNear(posOf(pl), 650)) {
+  if (fresh) pl.looks.push(k); // rangée dans l'armoire de l'appartement
+  if (fresh && pl.wanted > 0 && !copsNear(posOf(pl), 650)) {
     pl.wanted = Math.max(0, pl.wanted - 2);
     pl.calm = 0;
     return "Méconnaissable ! Les flics cherchent quelqu'un d'autre.";
@@ -74,11 +76,8 @@ function scratch(pl) {
   const w = drawScratch(rnd());
   if (!w) return 'Perdu ! Retente ta chance... ou pas.';
   pl.money += w;
-  return w >= 500
-    ? `🎉 JACKPOT : ${fmt(w)} € !`
-    : w === SCRATCH_PRICE
-      ? 'Remboursé : 5 € !'
-      : `Gagné : ${w} € !`;
+  if (w >= 500) return `🎉 JACKPOT : ${fmt(w)} € !`;
+  return w === SCRATCH_PRICE ? `Gagné : ${w} €. Presque de quoi racheter un ticket.` : `Gagné : ${w} € !`;
 }
 /** Ajoute n munitions de l'arme w, sans dépasser ce que garde la sauvegarde ; renvoie un refus sinon. */
 function addAmmo(pl, w, n) {
@@ -221,7 +220,7 @@ const ITEMS = {
       return {
         l: '👕 ' + o.l,
         d: mine
-          ? 'Déjà à toi : la vendeuse te la ressort. Sans flic en vue, changer de tenue fait perdre 2 étoiles.'
+          ? 'Déjà à toi : la vendeuse te la ressort.'
           : 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
         p: mine ? 0 : o.p,
         look: k,
@@ -518,7 +517,7 @@ const ITEMS = {
   velib: [
     {
       l: "🚲 Vélib' électrique",
-      d: 'Location 3 €. Silencieux, discret, parfait pour semer les flics dans les petites rues.',
+      d: 'Silencieux, discret, parfait pour semer les flics dans les petites rues.',
       p: 3,
       f: (pl, sh) => {
         if (S.cars.some((c) => c.rentedBy === pl && c.parked && !c.player && !c.remove))
@@ -686,10 +685,12 @@ const ITEMS = {
   garage: [
     {
       l: '🎨 Repeinture express',
-      d: 'Nouvelle couleur, nouvelle vie : efface tous tes gyrophares.',
+      d: 'Nouvelle couleur : efface jusqu’à 3 étoiles, si aucun flic ne te regarde.',
       p: 200,
       car: true,
       f: (pl, sh) => {
+        if (pl.wanted > 3) return '!« Avec un avis de recherche pareil ? Je ne touche à rien. »';
+        if (pl.wanted > 0 && copSees(posOf(pl))) return '!« Un flic te regarde ! Sème-le d’abord. »';
         const c = pl.car;
         let col;
         do {
@@ -798,7 +799,7 @@ const ITEMS = {
       .filter(([k]) => pl.looks.includes(k))
       .map(([k, o]) => ({
         l: '👕 ' + o.l,
-        d: 'Dans ton armoire. Sans flic en vue, changer de tenue fait perdre 2 étoiles.',
+        d: 'Dans ton armoire.',
         p: 0,
         look: k,
         f: (pl) => wear(pl, k),
