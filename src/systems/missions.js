@@ -348,7 +348,7 @@ function context(run) {
     /** opts : { default: id de l'option prise seule, time: images avant de la prendre } (facultatif). */
     choice(prompt, options, cb, opts = {}) {
       if (run.ended || run.choice) return;
-      const list = options.slice(0, 4).map(({ id, label }) => ({ id, label }));
+      const list = options.slice(0, 3).map(({ id, label }) => ({ id, label })); // touches 1, 2, 3
       run.choice = {
         n: ++choiceSeq,
         prompt,

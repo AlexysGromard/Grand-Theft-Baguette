@@ -4,6 +4,7 @@ import {
   BANNER_FRAMES,
   STALL_FRAMES,
   choicePad,
+  dialogueBottom,
   edgePoint,
   keyParts,
   lineFrames,
@@ -72,6 +73,19 @@ it('découpe une consigne en texte et en touches, avec les boutons à la manette
   } finally {
     pad.on = false;
   }
+});
+
+it('en appel, laisse la croix du haut au téléphone', () => {
+  expect(choicePad(3)).toEqual(['left', 'up', 'right']);
+  expect(choicePad(3, true)).toEqual(['left', 'down', 'right']);
+});
+
+it('remonte les répliques au-dessus de la minimap et du compte-tours quand la place manque', () => {
+  const map = { w: 224, h: 228 },
+    dial = { w: 156, h: 200 };
+  expect(dialogueBottom(1440, 900, 400, 640, map, dial)).toBe(900 - 36);
+  expect(dialogueBottom(900, 700, 130, 640, map, dial)).toBe(700 - 228);
+  expect(dialogueBottom(1440, 900, 300, 1100, null, dial)).toBe(900 - 200);
 });
 
 it('range au bord de l écran un repère hors champ, du bon côté', () => {
