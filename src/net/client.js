@@ -626,6 +626,7 @@ function sendState(now) {
     vx: car ? car.vx : 0,
     vy: car ? car.vy : 0,
     fire: firing && !S.over,
+    use: cmd.use && !S.over,
     aim: !car && cmd.look ? Math.hypot(cmd.lookX - P.x, cmd.lookY - P.y) : 0,
     up: car ? null : cmd.up,
     dead: S.over?.type === 'dead',
