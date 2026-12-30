@@ -6,6 +6,7 @@ import { hyp } from '../core/utils.js';
 import { addActions } from '../game/actions.js';
 import { bigMsg } from '../game/objectives.js';
 import josiane from '../missions/josiane/index.js';
+import { say } from '../missions/talk.js';
 import { countOf } from './inventory.js';
 
 const TUTO_REWARD = 100;
@@ -21,11 +22,8 @@ function tutoSpot(pl) {
 /** Le repère (x, y) du GPS vise-t-il Josiane ? */
 const nearJosiane = (x, y) => hyp(x - josiane.at.x, y - josiane.at.y) < GPS_R;
 
-function josianeSays(pl, text) {
-  const n = (pl.talk?.at(-1)?.n || 0) + 1,
-    { name, emoji, color } = josiane;
-  pl.talk = [...(pl.talk || []), { n, name, emoji, color, text }].slice(-5);
-}
+// la même numérotation que les missions : l'interface ne saute aucune réplique
+const josianeSays = (pl, text) => say(pl, josiane, text);
 
 function talk(pl) {
   if (!tutoSpot(pl)) return false;

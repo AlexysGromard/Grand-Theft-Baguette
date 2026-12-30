@@ -24,7 +24,9 @@ describe('tutoriel « Premier jour à Paname »', () => {
     expect(pl.tutoStep).toBe('gps');
     runAction(pl, 'tutoGps');
     expect(pl.tutoStep).toBe('talk');
+    pl.talk = [{ n: 40, text: 'une réplique d’avant' }];
     expect(runAction(pl, 'tutoTalk')).toBe(true);
+    expect(pl.talk.at(-1).n).toBe(41); // même numérotation que les missions
     expect(pl.tutoStep).toBe('buy');
     expect(purchase(pl, bakery, croissant(pl)).ok).toBe(true);
     tick(pl);
