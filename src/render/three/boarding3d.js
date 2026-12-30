@@ -9,7 +9,8 @@ import { boardAt, boardPlan, leaveAt, onDoor, runOff, spotOf } from './boarding.
 import { entryDoor } from './cars3d.js';
 import { drawBoarding, elapsed, plook } from './people3d.js';
 
-const NEAR = 75, // plus loin d'une image à l'autre, c'est une téléportation
+const NEAR = 60, // plus loin du véhicule d'une image à l'autre, c'est une téléportation
+  FRESH = 12, // images : en ligne, le conducteur éjecté peut arriver un peu avant son voleur
   ROLLING = 0.35; // la voiture part : le geste s'abrège
 const going = new Map(), // personnage -> geste en cours
   touched = new Set(); // véhicules dont la portière ou le conducteur ont changé
@@ -50,12 +51,19 @@ function setDown(g, at) {
   g.off = [x - at.x, z - at.z];
   g.far = Math.hypot(...g.off);
 }
-function start(h, was, car) {
-  const old = going.get(h);
+/** Arrête le geste de h ; celui qu'il sortait de force peut finir le sien. */
+function drop(h) {
+  const g = going.get(h);
+  if (g) g.done = true;
   going.delete(h);
-  if (old && !old.done && (old.sit || 0) < 0.5 === !car) return; // il se ravise en chemin
+}
+function start(h, was, car) {
+  const old = going.get(h),
+    cut = old && !old.done && (old.sit || 0) < 0.5 === !car;
+  drop(h);
+  if (cut) return; // il se ravise en chemin
   const c = car || was.car,
-    from = inside(c, car ? was : h),
+    from = inside(c, car ? was : h.view || h),
     entry = c.wreck ? null : entryOf(c, from.z);
   if (!entry) return;
   const g = { c, entry, t: 0, sit: car ? 0 : 1, manned: c.__manned };
@@ -75,15 +83,17 @@ function track(h, o, car, gone) {
   const was = h.__was,
     P = car || o;
   h.__was = { car, x: P.x, y: P.y, a: P.a };
-  if (gone) return going.delete(h);
+  if (gone) return drop(h);
   if (was && !was.car !== !car) {
-    if (hyp(P.x - was.x, P.y - was.y) < NEAR) start(h, was, car);
-    else going.delete(h);
+    if (hyp(P.x - was.x, P.y - was.y) < NEAR + (car || was.car).m.l / 2) start(h, was, car);
+    else drop(h);
   }
 }
-/** Le conducteur qu'on sort de sa voiture : un passant qu'on n'a encore jamais vu, au pied de la portière. */
+/** Le conducteur qu'on sort de sa voiture : un passant tout juste apparu au pied de la portière. */
 function findOwner(g) {
-  const p = S.peds.find((p) => !p.__body && hyp(p.x - g.c.x, p.y - g.c.y) < g.c.m.w / 2 + 30);
+  const p = S.peds.find(
+    (p) => p.__seen < FRESH && !going.has(p) && hyp(p.x - g.c.x, p.y - g.c.y) < g.c.m.w / 2 + 30,
+  );
   if (!p) return;
   g.thief = true;
   const out = { c: g.c, entry: g.entry, t: 0, sit: 1, by: g };
@@ -98,15 +108,16 @@ function updPassages() {
   track(player, player, player.car, !!S.over);
   for (const r of remotes.values()) if (r.view) track(r, r.view, r.car, r.view.dead);
   const dt = elapsed();
+  for (const p of S.peds) p.__seen = (p.__seen ?? -dt) + dt;
   for (const [h, g] of going) {
     const { plan } = g;
     if (plan) {
       if (h.car) g.c = h.car;
-      if (!g.thief && g.t < plan.walk + 8) findOwner(g);
+      if (g.manned && !g.thief && g.t < plan.walk + 8) findOwner(g);
       g.t += dt * (hyp(g.c.vx, g.c.vy) > ROLLING ? 5 : 1);
       Object.assign(g, boardAt(plan, g.t, g.thief));
     } else if (g.by) {
-      g.sit = g.by.done ? 0 : g.by.owner;
+      g.sit = g.by.done ? Math.max(0, g.sit - dt / 10) : (g.by.owner ?? g.sit);
       if (g.sit <= 0) g.t += dt;
       Object.assign(g, runOff(g.t, g.far));
       g.done &&= g.sit <= 0;
