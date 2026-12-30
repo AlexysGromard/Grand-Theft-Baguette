@@ -340,10 +340,12 @@ class ParisRoom extends Room {
     }, 60_000);
     this.clock.setInterval(() => this.relayCalls(this.calls.tick(performance.now())), 1000);
     this.clock.setInterval(() => this.saveAll(), SAVE_EVERY);
-    // dormir chez soi enregistre la partie
-    on('slept', (pl) => {
+    // dormir chez soi enregistre la partie ; les délais et réussites de mission aussi, tout de suite
+    const save = (pl) => {
       for (const [sid, p] of this.sims) if (p === pl) this.saveOne(sid);
-    });
+    };
+    on('slept', save);
+    on('progress', save);
   }
 
   /** Enregistre la progression d'une session (pas pendant une mort ou une arrestation : elle va changer). */

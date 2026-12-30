@@ -49,6 +49,7 @@ import { HOURS_PER_FRAME } from '../systems/daynight.js';
 import { updDangers } from '../systems/danger.js';
 import { bells, updCathedral } from '../systems/cathedral.js';
 import { updHeist } from '../systems/heist.js';
+import { updMissions } from '../systems/missions.js';
 import { updMuseum } from '../systems/museum.js';
 import { updHomes } from '../systems/homes.js';
 import { declare, updTaxes } from './taxes.js';
@@ -287,6 +288,7 @@ function cleanup() {
   });
   S.peds = S.peds.filter((p) => {
     if (p.remove) return false;
+    if (p.mission) return true;
     if (p.state === 'dead' && p.deadT <= 0) return false;
     if (p.type === 'civ' && (p.state === 'walk' || p.folk) && nearestDist(p.x, p.y) > 1700) return false;
     return true;
@@ -624,6 +626,7 @@ function update(dt) {
   updHeist();
   updMuseum(dt);
   updHomes(dt);
+  if (S.running) updMissions(dt);
   bells();
   updRepair(dt);
   cleanup();

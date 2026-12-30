@@ -37,6 +37,7 @@ function readInput() {
   c.fwd = clamp(fwd + d.gas, -1, 1);
   c.strafe = clamp(strafe + d.steer, -1, 1);
   c.fire = mouse.down;
+  c.use = S.running && !S.over && !player.car && (!!K.KeyE || !!d.use);
   c.brake = !!K.Space || d.brake;
   c.run = !!(K.ShiftLeft || K.ShiftRight) || d.run;
   c.steering = settings.steering;
@@ -215,6 +216,14 @@ async function pushDoor() {
 }
 on('shop', async (shop, pl) => {
   if (pl === player && (await pushDoor())) openShop(shop);
+});
+// E près d'un personnage : la mission démarre ou on rejoint l'équipe (la simulation, ou le serveur, décide)
+on('mission', (spot, pl) => {
+  if (pl === player) act('mission', { k: spot.kind === 'join' ? 'join' : 'start', id: spot.id });
+});
+// délais et réussites : sauvegardés tout de suite, recharger la page ne les efface pas
+on('progress', (pl) => {
+  if (pl === player) saveGame();
 });
 // portes de Notre-Dame et du Louvre : la simulation (en ligne, le serveur) fait passer le joueur, puis fondu au noir
 on('portal', async (pl) => {

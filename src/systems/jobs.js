@@ -28,6 +28,7 @@ import { startHeist, stepHeist } from './heist.js';
 import { forgetCar, takeOut } from './homes.js';
 import { obj, toast } from '../game/objectives.js';
 import { salary } from '../game/taxes.js';
+import { runOf } from './missions.js';
 
 const MIN = 3600; // une minute, en images
 const RACE_STAKE = 500;
@@ -140,6 +141,7 @@ const nameOf = (k) => MODELS[k]?.name || k;
  */
 function startJob(pl, kind, sh = null) {
   if (pl.job) return "!T'as déjà un boulot en cours.";
+  if (runOf(pl)) return "!Finis d'abord ta mission.";
   if (kind === 'joconde') return startHeist(pl);
   const P = posOf(pl);
   if (kind === 'nuke') {
@@ -534,6 +536,7 @@ const STEP = {
   joconde(pl, j, P, near, dt) {
     stepHeist(pl, j, dt);
   },
+  mission() {}, // étape d'une mission de la campagne : systems/missions.js la conduit
   fourgon(pl, j) {
     const v = j.van;
     if (!S.cars.includes(v)) return fail(pl, '💰 Le fourgon a filé. Raté.');
