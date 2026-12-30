@@ -165,6 +165,49 @@ describe('campagne : moteur', { timeout: 60_000 }, () => {
     expect(c.story.done.test).toBe(true);
   });
 
+  it('enregistre le délai d échec d une partie en cours, même longtemps après le lancement', async () => {
+    const { progressOf, readProgress } = await import('../src/game/progress.js');
+    const pl = join('A');
+    act(pl, 'start', 'test');
+    delete pl.story.cd.test; // plus de 3 minutes de mission : le délai du lancement est écoulé
+    world.leaving(pl); // comme room.onLeave : départ, puis sauvegarde, puis removePlayer
+    expect(readProgress(progressOf(pl)).story.cd.test).toBe(progress.FAIL_CD);
+  });
+
+  it('paie au taux de rejeu qui joue hors de son ordre, même devenu meneur', () => {
+    josiane.missions = [mock(), { ...mock(), id: 'suite' }];
+    const a = join('A'),
+      b = join('B'),
+      c = join('C');
+    a.story.done = { test: true, suite: true };
+    a.replay = 'suite';
+    act(a, 'start', 'suite');
+    act(b, 'join', 'suite');
+    act(c, 'join', 'suite');
+    hold(a);
+    world.removePlayer(a);
+    run(1);
+    const [mb, mc] = [b.money, c.money];
+    answer(b);
+    expect([b.money - mb, c.money - mc]).toEqual([440, 220]);
+    expect([b.story.done, c.story.done]).toEqual([{}, {}]);
+  });
+
+  it('paie au rejeu et ne marque rien à l équipier dont l histoire est encore verrouillée', () => {
+    josiane.unlock = (done) => !!done.cle;
+    const a = join('A'),
+      b = join('B');
+    a.story.done.cle = true;
+    act(a, 'start', 'test');
+    act(b, 'join', 'test');
+    hold(a);
+    run(1);
+    const money = b.money;
+    answer(a);
+    expect(b.money - money).toBe(220);
+    expect(b.story.done).toEqual({});
+  });
+
   it('envoie la mission au navigateur du joueur et garde la progression', async () => {
     const pl = join('A');
     act(pl, 'start', 'test');
