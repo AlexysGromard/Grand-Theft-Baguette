@@ -566,7 +566,7 @@ function drawBigMap() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const to = {
-    job: player.mission?.target ? `à ${player.mission.target.label}` : 'à la livraison',
+    job: player.mission?.target ? `à ${player.mission.target.label || 'la mission'}` : 'à la livraison',
     waypoint: gps.waypoint?.label ? `à ${gps.waypoint.label}` : 'au repère',
     player: `à ${remotes.get(gps.follow)?.name}`,
   };

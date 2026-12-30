@@ -240,8 +240,10 @@ function playPad(s, now, dt) {
     closePhone();
     return openMap();
   }
-  // choix d'un dialogue : la croix répond (gauche, haut, droite), avant le téléphone et les armes
-  for (const b of ['left', 'up', 'right']) if (track.hit(b) && choosePad(b)) track.eat(b);
+  // choix d'un dialogue : la croix répond (gauche, haut, droite), avant les armes et l'ouverture du téléphone ;
+  // téléphone sorti, elle reste à lui
+  if (!phoneOpen() || phoneHandsFree())
+    for (const b of ['left', 'up', 'right']) if (track.hit(b) && choosePad(b)) track.eat(b);
   phoneButton(now);
   const phone = phonePad(now, walking);
   wheelPad(s, car);

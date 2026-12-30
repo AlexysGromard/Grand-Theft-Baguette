@@ -5,17 +5,12 @@ import { S, player, pp } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 import { act } from '../game/act.js';
 import { goToPlace } from '../game/gps.js';
-import { toast } from '../game/objectives.js';
-import { missionMarkers } from '../missions/progress.js';
-import { ALL, storyById } from '../missions/registry.js';
+import { storyById as storyOf } from '../missions/registry.js';
 import { clockText } from '../systems/daynight.js';
 import { streetPos } from '../systems/homes.js';
 import { missionSpot } from '../systems/missions.js';
 import { offMap } from '../world/interiors.js';
 import { choicePad, makeStepWatch, makeTalk, makeToastGate } from './missionView.js';
-
-const storyOf = storyById;
-const REPLAY_AT = 100; // distance au personnage où « Rejouer » se redemande
 
 const talk = makeTalk(),
   watch = makeStepWatch(),
@@ -23,9 +18,7 @@ const talk = makeTalk(),
 // ce que dit la dernière image : réplique en cours, bandeau, messages à montrer
 const view = { line: null, banner: null, toasts: [] };
 let lastTime = 0,
-  chosen = null, // numéro du choix auquel on vient de répondre : il disparaît sans attendre le serveur
-  replay = null, // « Rejouer » demandé de loin : { id, at }
-  folk = [];
+  chosen = null; // numéro du choix auquel on vient de répondre : il disparaît sans attendre le serveur
 
 /** Choix proposé au joueur, ou null. */
 const choice = () => {
@@ -60,7 +53,6 @@ function updStory() {
   view.banner = watch(m, missionTarget()?.dist ?? null, time, !!S.big || !!S.over);
   if (view.banner?.fresh) chime(view.banner.again);
   view.toasts = gate(S.toasts, !!view.line || !!choice(), dt);
-  updReplay();
 }
 
 /* ---------- choix ---------- */
@@ -73,10 +65,7 @@ function choose(i) {
   chosen = c.n;
   sfxBeep(880, 0.08, 'triangle', 0.12);
   act('mission', { k: 'choose', id: o.id, n: c.n }).then((r) => {
-    if (r?.ok === false) {
-      chosen = null; // refusé : on le repropose
-      if (r.msg) toast(r.msg);
-    }
+    if (!r) chosen = null; // pas pris en compte (réseau, refus) : on le repropose
   });
   return true;
 }
@@ -89,54 +78,20 @@ function choosePad(button) {
   return i >= 0 && choose(i);
 }
 
-/* ---------- personnages en ville ---------- */
+/* ---------- liste « Missions » ---------- */
 
-/**
- * Personnages à dessiner : ceux qui ont une mission sur la carte. Pendant sa mission, on garde les derniers
- * connus, sauf celui de l'histoire en cours quand il accompagne le joueur (il est alors un acteur).
- */
-function storyFolk() {
-  const m = player.mission;
-  if (!m) return (folk = missionMarkers(player));
-  const escorted = m.markers?.some((k) => k.kind === 'ally');
-  return folk.filter((f) => !(escorted && f.story === m.story));
-}
-
-/* ---------- missions déjà réussies ---------- */
-
-/**
- * « Rejouer » : le personnage repropose la mission. S'il est loin, le moteur renvoie sa place : on y met le GPS,
- * et on redemande en arrivant si le choix n'a pas été retenu. Renvoie le message à montrer.
- */
+/** « Rejouer » : le personnage repropose la mission ; on met le GPS sur lui. Renvoie le message à montrer. */
 async function askReplay(id) {
   const r = await act('mission', { k: 'replay', id });
-  if (!r) return 'Pas de réponse.';
-  if (r.ok === false) return r.msg || 'Impossible pour le moment.';
-  const story = ALL.find((s) => s.missions.some((m) => m.id === id));
-  if (Number.isFinite(r.x) && Number.isFinite(r.y)) {
-    replay = { id, at: { x: r.x, y: r.y } };
-    goToPlace({ x: r.x, y: r.y, label: r.label || story?.name });
-    return `Va voir ${story?.name ?? 'ton contact'}.`;
-  }
-  return r.msg || `${story?.name ?? 'Ton contact'} t'attend.`;
+  if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.y)) return 'Impossible pour le moment.';
+  goToPlace({ x: r.x, y: r.y, label: r.label });
+  return `Va voir ${r.label}.`;
 }
-
-/** Arrivé près du personnage à qui rejouer une mission : on la lui redemande. */
-function updReplay() {
-  if (!replay) return;
-  const P = pp();
-  if (player.mission || player.replay === replay.id) replay = null;
-  else if (!player.car && hyp(replay.at.x - P.x, replay.at.y - P.y) < REPLAY_AT) {
-    const { id } = replay;
-    replay = null;
-    act('mission', { k: 'replay', id });
-  }
-}
-
-/** Indice de la touche E devant un personnage (mission à lancer, à rejouer ou équipe à rejoindre). */
-const storyHint = () => missionSpot(player)?.hint ?? '';
 
 const abortMission = () => act('mission', { k: 'abort' });
+
+/** Indice de la touche E devant un personnage (mission à lancer ou à rejouer, équipe à rejoindre). */
+const storyHint = () => missionSpot(player)?.hint ?? '';
 
 /** Distance en unités d'un point à soi, pour les listes. */
 const distFrom = (p) => {
@@ -152,7 +107,6 @@ export {
   choosePad,
   distFrom,
   missionTarget,
-  storyFolk,
   storyHint,
   storyOf,
   talk,

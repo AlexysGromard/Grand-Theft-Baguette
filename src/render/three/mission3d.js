@@ -1,13 +1,13 @@
-// Campagne dans la ville : la colonne de lumière sur la destination de l'étape, et les personnages qui ont une
-// mission, avec un halo au sol. Colonne et halos : un seul pool, donc un seul appel de dessin.
+// Campagne dans la ville : la colonne de lumière sur la destination de l'étape, et le halo au sol des
+// personnages qui ont une mission (eux sont des passants de la simulation, voir systems/missions.js).
+// Colonne et halos : un seul pool, donc un seul appel de dessin.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, player, pp } from '../../core/state.js';
-import { PI, angDiff, hyp } from '../../core/utils.js';
-import { missionTarget, storyFolk, storyOf } from '../../ui/story.js';
-import { camLook } from './engine.js';
+import { PI, hyp } from '../../core/utils.js';
+import { missionMarkers } from '../../missions/progress.js';
+import { missionTarget } from '../../ui/story.js';
 import { InstancePool } from './instancing.js';
-import { drawPed } from './people3d.js';
 
 /** Anneau au sol et colonne de hauteur 1 ; la couleur et l'opacité baissent vers le haut. */
 function beamGeometry() {
@@ -44,34 +44,22 @@ function beam(x, y, radius, height, col) {
   beams.push(_m.makeScale(radius, height, radius).setPosition(x, 0.9, y), col);
 }
 
-// un « passant » par personnage, gardé d'une image à l'autre pour son animation
-const actors = new Map();
 /** La colonne monte avec l'éloignement : de près, elle ne voile ni le personnage, ni la porte, ni la cible. */
 const columnHeight = (d, max) => Math.min(max, Math.max(10, (d - 150) * 0.6));
-function drawFolk(f, pulse) {
-  const s = storyOf(f.story),
-    locked = !!f.locked,
-    P = pp(),
-    d = hyp(P.x - f.x, P.y - f.y);
-  beam(f.x, f.y, 1.3 * (locked ? 1 : pulse), locked ? 1 : columnHeight(d, 120), locked ? GREY : GOLD);
-  if (!s?.look || Math.abs(f.x - camLook.x) >= 1100 || Math.abs(f.y - camLook.z) >= 1100) return;
-  let o = actors.get(f.story);
-  if (!o) actors.set(f.story, (o = { x: f.x, y: f.y, a: PI / 2, moving: false }));
-  o.x = f.x;
-  o.y = f.y;
-  // il se tourne vers toi quand tu approches
-  if (d < 220) o.a += angDiff(o.a, Math.atan2(P.y - o.y, P.x - o.x)) * 0.08;
-  drawPed(o, s.look, false, false, { key: s.look });
-}
 
-/** À chaque image, entre beginPeople et endPeople (entities3d.js). */
+/** À chaque image (entities3d.js). */
 function drawStory3d() {
   beams.begin();
-  const pulse = 1 + 0.12 * Math.sin(S.time * 0.1);
-  for (const f of storyFolk()) drawFolk(f, pulse);
+  const pulse = 1 + 0.12 * Math.sin(S.time * 0.1),
+    P = pp();
+  for (const f of missionMarkers(player)) {
+    const d = hyp(P.x - f.x, P.y - f.y);
+    if (f.locked) beam(f.x, f.y, 1.3, 1, GREY);
+    else beam(f.x, f.y, 1.3 * pulse, columnHeight(d, 120), GOLD);
+  }
   const t = missionTarget();
   if (t && !S.over) {
-    const d = hyp(t.x - player.x, t.y - player.y);
+    const d = hyp(t.x - P.x, t.y - P.y);
     beam(t.x, t.y, 1.5 * pulse, Math.min(1100, Math.max(12, (d - 120) * 4)), GOLD);
   }
   beams.end();

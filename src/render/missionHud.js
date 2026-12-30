@@ -5,8 +5,9 @@ import { label as padLabel, pad as gamepad } from '../core/pad.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { TAU, clamp, hyp } from '../core/utils.js';
 import { distText } from '../game/gps.js';
+import { missionMarkers } from '../missions/progress.js';
 import { choicePad, edgePoint, keyParts, timeText } from '../ui/missionView.js';
-import { choice, missionTarget, storyFolk, storyOf, storyView } from '../ui/story.js';
+import { choice, missionTarget, storyOf, storyView } from '../ui/story.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
 
@@ -178,7 +179,7 @@ function drawStoryPanel(x, y) {
 
 /** Zone libre pour un repère : ni sur le panneau, ni sur la minimap, ni sous les répliques. */
 function place(p) {
-  const at = edgePoint(p, W, H, { l: 60, r: 60, t: 80, b: 170 });
+  const at = edgePoint(p, W, H, { l: 60, r: 60, t: 80, b: 190 });
   if (at.x < PANEL_W + 50 && at.y < panelBottom + 50) at.y = panelBottom + 50;
   if (at.x < 260 && at.y > H - 270) at.y = H - 270;
   return at;
@@ -292,21 +293,13 @@ function drawMarks(markers, target) {
   }
 }
 
-const BARK_EVERY = 9 * 60,
-  BARK_FOR = 3.5 * 60;
-/** Nom des personnages de mission, de près, et ce qu'ils lancent aux passants de temps en temps. */
+/** Nom des personnages de mission, de près (leurs phrases sont des bulles de passants). */
 function drawNames() {
   const P = pp();
-  for (const [i, f] of storyFolk().entries()) {
+  for (const f of missionMarkers(player)) {
     if (hyp(f.x - P.x, f.y - P.y) > 260) continue;
     const q = project(f.x, 38, f.y);
-    if (!q.ok) continue;
-    pill(q.x, q.y - 6, `${f.emoji} ${f.name}`, light(f.color), 'bold 13px system-ui');
-    // décalés d'un personnage à l'autre, sinon ils parleraient tous ensemble
-    const barks = storyOf(f.story)?.barks,
-      t = S.time + i * 2.5 * 60;
-    if (barks?.length && !player.mission && t % BARK_EVERY < BARK_FOR)
-      pill(q.x, q.y - 36, barks[Math.floor(t / BARK_EVERY) % barks.length], '#fff', '600 13px system-ui');
+    if (q.ok) pill(q.x, q.y - 24, `${f.emoji} ${f.name}`, light(f.color), 'bold 13px system-ui');
   }
 }
 
