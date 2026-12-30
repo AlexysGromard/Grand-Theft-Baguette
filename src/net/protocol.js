@@ -66,6 +66,7 @@ function sanitizeState(m) {
     dead: m.dead === true,
     low: m.low === true, // sur un quai bas
     z: !car && num(m.z) ? Math.min(MAX_Z, Math.max(0, m.z)) : 0, // pieds au-dessus du sol (saut)
+    door: Number.isInteger(m.door) ? m.door & 0xffff : 0, // compteur de portes ouvertes, pour le geste
     vx: speed(m.vx),
     vy: speed(m.vy),
   };

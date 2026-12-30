@@ -1,6 +1,7 @@
 // Combat entre joueurs en ligne : c'est le serveur qui juge les coups (arme, munitions, cadence, portée),
 // en tenant compte de la latence du tireur.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fromOctant } from '../src/core/utils.js';
 import { posAt, recordTrail, rewindOf, MAX_REWIND } from '../src/systems/rewind.js';
 
 describe('compensation de latence', () => {
@@ -110,9 +111,40 @@ describe('combat entre joueurs', { timeout: 30_000 }, () => {
     arm(a, 'fists');
     run(2, a);
     expect(b.hp).toBe(100 - 14);
+    const [x, y] = fromOctant(b.hitDir); // le coup vient d'Alice
+    expect(x * (b.x - a.x) + y * (b.y - a.y)).toBeGreaterThan(0);
     world.commandFromClient(a, { fire: false, weapon: 'fists' });
     blast(b.x, b.y + 30, 110, a);
     expect(b.hp).toBeLessThan(86 - 30);
+  });
+
+  it('un passant frappé sursaute dans le sens du coup, aussi chez les autres joueurs', async () => {
+    const { hitPed, makePed } = await import('../src/entities/peds.js');
+    const { readRow } = await import('../src/net/snapshot.js');
+    const pl = world.addPlayer(),
+      p = makePed('civ', pl.x + 40, pl.y);
+    S.peds.push(p);
+    hitPed(p, 1, 0, 1, 'player', 'fist', pl);
+    const seen = readRow(
+      world.snapshot(pl, 0).p.find((r) => r[0] === p.id),
+      false,
+    );
+    expect(seen.hurt).toBe(true);
+    expect(fromOctant(seen.hitDir)[1]).toBeCloseTo(1);
+  });
+
+  it('pousser une porte est un geste de piéton : au garage, en voiture, la main reste au volant', async () => {
+    const { interact } = await import('../src/entities/player.js');
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const { SHOPS } = await import('../src/world/places.js');
+    const pl = world.addPlayer(),
+      sh = SHOPS.find((s) => s.kind === 'garage');
+    Object.assign(pl, { x: sh.dx, y: sh.dy });
+    interact(pl);
+    expect(pl.doorN).toBe(1);
+    pl.car = makeCar('clio', pl.x, pl.y, 0);
+    interact(pl);
+    expect(pl.doorN).toBe(1);
   });
 
   it('un joueur tué lâche une partie de son argent, que le tueur ramasse ; le tueur prend une étoile', () => {
@@ -136,6 +168,7 @@ describe('combat entre joueurs', { timeout: 30_000 }, () => {
     a.y = cash.y;
     run(1);
     expect(a.money).toBe(before + 100);
+    expect(a.pickN).toBe(1); // il s'est baissé
   });
 
   it('le tueur gagne une étoile de plus à chaque élimination, jusqu à cinq', () => {

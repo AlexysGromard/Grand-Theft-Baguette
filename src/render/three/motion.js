@@ -11,6 +11,9 @@ const SEAT_Y = 8, // hauteur du bassin assis : fesses à 6,6, l'assise des chais
   RISE_SPEED = 1.3,
   HURRY = 3, // il se relève d'autant plus vite que la simulation le fait déjà marcher
   SOLE = 0.16, // un pied plus bas que cela porte le corps
+  LAND = 32, // images pour se redresser après un saut
+  TILT = 0.4, // bascule du corps quand il passe de l'arrêt au sprint, en radians
+  HIP_Y = 12,
   IDLES = ['arms', 'talk'];
 
 const ease = (k) => k * k * (3 - 2 * k);
@@ -18,14 +21,16 @@ const smoother = (v, to, k) => v + (to - v) * min(1, k);
 /** Nombre entre 0 et 1 tiré de la graine d'un personnage (0 à 1). */
 const draw = (seed, i) => (seed * 9301 + i * 0.618) % 1;
 
-const masks = new WeakMap();
+const LEGS = /pelvis|thigh|calf|foot|ball/,
+  masks = new WeakMap();
 /** Parts de chaque os : tout le haut du corps, ou les doigts seuls. */
 function masksOf(rig) {
   let m = masks.get(rig);
   if (!m) {
     const at = (test) => Float32Array.from(rig.bones, (b) => +test(b));
     m = {
-      upper: at((b) => !/pelvis|thigh|calf|foot|ball/.test(b)),
+      upper: at((b) => !LEGS.test(b)),
+      legs: at((b) => LEGS.test(b)),
       r: at((b) => /(arm|hand|clavicle)_r/.test(b)),
       l: at((b) => /(arm|hand|clavicle)_l/.test(b)),
       fingers: at((b) => /finger|thumb/.test(b)),
@@ -55,7 +60,17 @@ const makeBody = (rig, sex, seed) => ({
   sit: 0,
   crouch: 0,
   air: 0,
-  aim: 0,
+  airT: 0, // images passées en l'air
+  jumped: false, // il a sauté, il n'est pas tombé d'un rebord
+  y0: 0, // altitude des pieds à l'image précédente
+  vy: 0,
+  landT: Infinity, // images depuis qu'il a touché le sol
+  impact: 0, // force de cette réception, 0 à 1
+  // vitesse suivie de près et de loin : leur écart penche le corps au départ, à l'arrêt et en virage
+  vel: [0, 0],
+  lag: [0, 0],
+  hit: 0, // sursaut en cours à l'image précédente
+  jolt: { x: 0, z: 0, vx: 0, vz: 0 }, // buste rejeté par un coup : ressort
   fall: 0, // 0 debout, 1 par terre
   fallT: 0,
   riseT: Infinity,
@@ -83,6 +98,10 @@ function step(rig, b, o, act, dt) {
     b.riseT = Infinity;
   }
   const speed = real ? (d / dt) * 60 : 0;
+  for (let j = 0; j < 2; j++) {
+    b.vel[j] += (real ? ((j ? dy : dx) / dt) * 60 - b.vel[j] : -b.vel[j]) * min(1, 0.3 * dt);
+    b.lag[j] += (b.vel[j] - b.lag[j]) * min(1, 0.09 * dt);
+  }
   b.speed = smoother(b.speed, speed, (speed > b.speed ? 0.3 : 0.2) * dt);
   const going = b.speed > 4 && real;
   b.walk = clamp(b.walk + (going ? 0.12 : -0.1) * dt, 0, 1);
@@ -136,24 +155,104 @@ function tumble(rig, b, { down, moving }, dt, first) {
   }
 }
 
+/** Saut : l'impulsion, le vol, puis une réception d'autant plus basse qu'il tombait vite. */
+function leap(b, act, dt, first) {
+  const y = act.y || 0;
+  if (first) b.y0 = y;
+  if (!dt) return;
+  const vy = (y - b.y0) / dt;
+  b.y0 = y;
+  if (act.air) {
+    if (!b.airT) {
+      b.jumped = vy > 0;
+      b.vy = 0;
+    }
+    b.airT += dt;
+    b.vy = min(b.vy, vy); // chute la plus rapide : la dernière image est souvent raccourcie par le sol
+    b.landT = Infinity;
+  } else if (b.airT) {
+    b.impact = b.airT < 3 ? 0 : clamp(-b.vy / 7, 0.12, 1);
+    b.airT = 0;
+    b.landT = 0;
+  } else b.landT += dt;
+}
+
+/**
+ * Coup encaissé : le buste part dans le sens du coup (push, dans le monde) et revient. Sans push, le sens est celui
+ * du recul, sinon il est tiré au sort.
+ */
+function jolt(b, o, act, dt, dx, dy) {
+  const s = b.jolt,
+    hit = act.flinch || 0;
+  // une petite remontée n'est que la gigue du réseau
+  if (hit > b.hit + 0.15) {
+    let [x, y] = act.push || [dx, dy];
+    if (hypot(x, y) < 0.15) {
+      const a = draw(b.seed, b.clock) * 2 * PI;
+      x = cos(a);
+      y = sin(a);
+    }
+    const l = 0.15 / hypot(x, y),
+      c = cos(o.a),
+      n = sin(o.a);
+    s.vx += (x * c + y * n) * l;
+    s.vz += (y * c - x * n) * l;
+  }
+  b.hit = hit;
+  for (let t = dt; t > 0; t--) {
+    const k = min(1, t);
+    s.vx -= (s.x * 0.03 + s.vx * 0.17) * k;
+    s.vz -= (s.z * 0.03 + s.vz * 0.17) * k;
+    s.x += s.vx * k;
+    s.z += s.vz * k;
+  }
+}
+/** Bascule un os de a radians vers (x, z), dans le plan du sol. */
+function tip(pose, bone, x, z, a) {
+  const l = hypot(x, z);
+  if (l * abs(a) > 1e-4) twist(pose, bone, z / l, 0, -x / l, l * a);
+}
+
+/** Le corps penche vers où il accélère, autour de ses pieds qui restent en place ; en l'air, il garde son élan. */
+function leanOver(b, o, w) {
+  const c = cos(o.a),
+    n = sin(o.a),
+    k = (TILT / 198) * w,
+    vx = (b.vel[0] - b.lag[0]) * k,
+    vy = (b.vel[1] - b.lag[1]) * k,
+    tx = vx * c + vy * n,
+    tz = vy * c - vx * n;
+  tip(b.pose, 0, tx, tz, 1);
+  b.pose.hip[0] += tx * HIP_Y * 0.35;
+  b.pose.hip[2] += tz * HIP_Y * 0.35;
+}
+
 const ankles = new Float32Array(14); // cheville et rotation du pied, à gauche puis à droite
 /**
  * Pose d'un personnage pour cette image, dans b.pose (Q, P). act : moving, down, sit, crouch, air, flinch, size,
- * steady (les pieds suivent tout de suite le regard), idle (animation au repos), hands (hands.js) et lean, la
- * bascule du buste en visée (0 à 1), up (montée du regard).
+ * steady (les pieds suivent tout de suite le regard), idle (animation au repos), y (altitude des pieds), push (sens
+ * d'un coup encaissé, [x, y] du monde), hands (hands.js) avec lean, la bascule du buste en visée (0 à 1), dip, le
+ * corps qui se baisse (0 à 1), punch, le coup de poing en cours, et up (montée du regard).
  */
 function animate(rig, b, o, act, dt) {
   const { index: I } = rig,
     { pose, sex } = b,
     first = b.x === undefined,
-    m = masksOf(rig);
+    m = masksOf(rig),
+    dx = first ? 0 : o.x - b.x,
+    dy = first ? 0 : o.y - b.y;
   step(rig, b, o, act, dt);
   tumble(rig, b, act, dt, first);
+  leap(b, act, dt, first);
+  jolt(b, o, act, dt, dx, dy);
   const go = (k, on, v) => (b[k] = first ? +!!on : clamp(b[k] + (on ? v : -v) * dt, 0, 1));
   const sit = ease(go('sit', act.sit, 0.08)),
     crouch = ease(go('crouch', act.crouch, 0.12)),
-    air = ease(go('air', act.air, 0.16)),
-    lean = act.lean || 0;
+    air = ease(go('air', act.air, 0.25)),
+    lean = act.lean || 0,
+    dip = act.dip || 0,
+    punch = act.punch,
+    fight = punch ? punch.w * (1 - max(sit, crouch)) : 0;
   let walk = ease(max(b.walk, b.turning && !act.steady ? 0.45 : 0));
   walk *= 1 - max(sit, crouch);
 
@@ -175,11 +274,27 @@ function animate(rig, b, o, act, dt) {
   }
   if (crouch > 0) blend(rig, pose, 'crouch', b.clock, crouch);
   if (sit > 0) blend(rig, pose, b.seed < 0.5 ? 'sit' : 'chat', b.clock, sit);
-  if (air > 0) blend(rig, pose, 'air', b.clock, air);
-  if (act.flinch > 0) blend(rig, pose, 'chest', 2 + 4 * act.flinch, 0.9 * act.flinch, m.upper, 0);
+  // au sol il se reçoit, en l'air il quitte l'impulsion pour le vol
+  const landing = b.landT < LAND ? b.impact * ease(1 - b.landT / LAND) : 0;
+  if (landing > 0) blend(rig, pose, 'land', 3 + b.landT, min(1, landing * 1.6) * (1 - 0.75 * walk));
+  if (air > 0) {
+    const off = b.jumped ? clamp((34 - b.airT) / 8, 0, 1) : 0;
+    if (off < 1) blend(rig, pose, 'air', b.clock, air);
+    if (off > 0) blend(rig, pose, 'leap', min(40, 5 + b.airT * 1.1), air * off);
+  }
+  if (fight > 0) {
+    // en marchant, seul le haut du corps se bat
+    const legs = 1 - max(walk, air);
+    for (const [clip, frame, w, low] of punch.clips) {
+      blend(rig, pose, clip, frame, w * fight, m.upper, 0);
+      if (legs > 0) blend(rig, pose, clip, frame, w * fight * legs * low, m.legs);
+    }
+  }
+  if (act.flinch > 0)
+    blend(rig, pose, b.jolt.x > 0 ? 'head' : 'chest', 2 + 4 * act.flinch, 0.7 * act.flinch, m.upper, 0);
   const { hip, q, Q, P } = pose;
   if (act.grip) blend(rig, pose, 'aim', 5, 1, m.fingers, 0);
-  else
+  else if (fight < 0.5)
     for (let i = 0; i < m.fingers.length; i++)
       if (m.fingers[i]) {
         // doigts à demi ouverts : les animations de jeu serrent les poings
@@ -187,7 +302,7 @@ function animate(rig, b, o, act, dt) {
         const l = 1 / hypot(q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3]);
         for (let j = 0; j < 4; j++) q[i * 4 + j] *= l;
       }
-  const still = 1 - max(walk, crouch, air);
+  const still = 1 - max(walk, crouch, air, landing, fight);
   hip[0] += still * (1 - sit) * 0.3 + sit * SEAT_X;
   // allure propre à chacun : buste plus ou moins droit, tête plus ou moins haute
   const slouch = (draw(b.seed, 4) - 0.35) * 0.13;
@@ -198,14 +313,19 @@ function animate(rig, b, o, act, dt) {
     qmul(q, 0, tmp, 0, q, 0);
     for (const s of SPINE) twist(pose, I[s], 0, 1, 0, yaw / 3);
   }
-  const bow = lean * (0.42 - 0.35 * (act.up || 0)) + 0.05 * walk;
+  // réception : les genoux plient vite, puis il se redresse
+  const crush = b.landT < LAND ? b.impact * (b.landT / 5) * Math.exp(1 - b.landT / 5) : 0,
+    bow = lean * (0.42 - 0.35 * (act.up || 0)) + 0.05 * walk + 0.75 * dip + 0.4 * crush;
   // le buste se penche vers où il regarde, même quand les hanches vont de côté
   twist(pose, I.spine_01, sin(yaw), 0, cos(yaw), -(bow * 0.6 + slouch));
   twist(pose, I.spine_02, sin((yaw * 2) / 3), 0, cos((yaw * 2) / 3), -bow * 0.4);
   twist(pose, I.neck, 0, 0, 1, bow * 0.9 + slouch * 0.6 + 0.1 + (act.up || 0) * 0.4 * lean);
   if (act.twist) for (const s of SPINE) twist(pose, I[s], 0, 1, 0, act.twist / 3);
+  const { x: jx, z: jz } = b.jolt;
+  for (const s of SPINE) tip(pose, I[s], jx, jz, 0.4);
+  tip(pose, I.neck, jx, jz, -0.5); // la tête suit en retard
 
-  const drop = lean * 1.9 * (1 - max(sit, crouch, air)),
+  const drop = (lean * 1.9 + dip * 3.4 + crush * 2.6) * (1 - max(sit, crouch, air)),
     grounded = walk * (1 - air);
   place(rig, sex, pose);
   if (b.fall < 1 && air < 1) {
@@ -228,6 +348,7 @@ function animate(rig, b, o, act, dt) {
       if (sit > 0) ankles[o7 + 1] += (rig.joint[sex][k + 1] - ankles[o7 + 1]) * sit;
     }
     hip[1] -= drop;
+    leanOver(b, o, (1 - max(sit, b.fall)) / act.size);
     if (sit > 0) hip[1] += (SEAT_Y / act.size - P[1]) * sit;
     hip[0] -= drop * 0.35;
     hip[1] += 0.38 * still * (1 - sit) * (1 - lean);
@@ -255,9 +376,15 @@ function animate(rig, b, o, act, dt) {
       for (let j = 0; j < 4; j++) Q[k * 4 + j] = ankles[o7 + 3 + j];
       place(rig, sex, pose, k + 1, k + 2);
     }
+  } else if (air === 1) {
+    leanOver(b, o, (1 - b.fall) / act.size);
+    place(rig, sex, pose);
   }
   const loose =
-    0.65 * (1 - max(sit, crouch, air)) * clamp((110 - b.speed) / 60, 0, 1) * (rest === 'idle' ? 1 : walk);
+    0.65 *
+    (1 - max(sit, crouch, air, fight)) *
+    clamp((110 - b.speed) / 60, 0, 1) *
+    (rest === 'idle' ? 1 : walk);
   for (const s of SIDES) {
     const h = act.hands?.[s];
     if (h?.w > 0) hand(rig, b, s, h);

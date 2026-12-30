@@ -51,6 +51,12 @@ describe('état reçu d un joueur', () => {
     expect([bad.car, bad.color, bad.weapon]).toEqual(['', '', 'fists']);
     expect(sanitizeState({ t: 1, x: 0, y: 0, a: 0, moving: 'yes' }).moving).toBe(false);
   });
+  it('borne le compteur de portes', () => {
+    const door = (d) => sanitizeState({ t: 1, x: 0, y: 0, a: 0, door: d }).door;
+    expect([door(3), door(70000), door(-1), door('3'), door(1.5), door(undefined)]).toEqual([
+      3, 4464, 65535, 0, 0, 0,
+    ]);
+  });
 });
 
 describe('interpolation des autres joueurs', () => {

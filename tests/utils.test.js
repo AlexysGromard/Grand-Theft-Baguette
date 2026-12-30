@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PI, angDiff, clamp, fmt, mulberry, shade } from '../src/core/utils.js';
+import { PI, angDiff, clamp, fmt, fromOctant, mulberry, octant, shade } from '../src/core/utils.js';
 
 describe('utils', () => {
   it('clamp borne une valeur', () => {
@@ -28,6 +28,18 @@ describe('utils', () => {
     expect(fmt(1.2)).toBe('1,20');
     expect(fmt(7.5)).toBe('7,50');
     expect(fmt(15000).replace(/\s/g, ' ')).toBe('15 000');
+  });
+
+  it('octant garde le sens d’un coup à un huitième de tour près', () => {
+    expect(octant(0, 0)).toBe(0);
+    expect(fromOctant(0)).toBeNull();
+    for (let a = -PI; a <= PI; a += 0.1) {
+      const o = octant(Math.cos(a), Math.sin(a)),
+        [x, y] = fromOctant(o);
+      expect(o).toBeGreaterThan(0);
+      expect(o).toBeLessThan(9);
+      expect(Math.abs(angDiff(a, Math.atan2(y, x)))).toBeLessThanOrEqual(PI / 8 + 1e-9);
+    }
   });
 
   it('shade assombrit et éclaircit une couleur', () => {
