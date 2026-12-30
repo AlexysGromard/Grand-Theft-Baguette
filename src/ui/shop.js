@@ -1,6 +1,5 @@
 // Boutiques : l'interface (le catalogue et les achats sont dans systems/shops.js).
 import { sfxBeep, sfxDrink, sfxEat } from '../audio/audio.js';
-import { JOKES, NEWS } from '../audio/radioScript.js';
 import { on } from '../core/events.js';
 import { padText } from '../core/pad.js';
 import { S, player, releaseInput } from '../core/state.js';
@@ -49,7 +48,7 @@ const SHOPDESC = {
   offshore: () =>
     `Moquette épaisse, pas de plaque sur la porte. Ton compte aux Caïmans : ${fmt(player.fisc.offshore)} €. ${player.fisc.declared < 1 ? 'Déclaration « optimisée » en cours.' : ''}`,
   metro: 'Odeur de croissant tiède et de pneu chaud. Un accordéoniste attaque « Les Champs-Élysées ».',
-  musee: "Gardiens fatigués, alarmes approximatives. La Joconde, c'est tout droit, puis à gauche.",
+  musee: 'Entrée libre, par la Pyramide. La Joconde, c’est tout droit, puis à gauche.',
   // chez soi (systems/homes.js)
   lit: 'Draps propres, oreiller moelleux. Le monde peut bien attendre.',
   frigo: 'La lumière du frigo éclaire trois trucs et un pot de moutarde.',
@@ -292,13 +291,12 @@ function bite(id) {
   if (FOOD[id].drink) sfxDrink(0.6);
   else sfxEat(0.5);
 }
-const SAY = { news: () => '« ' + pick(NEWS) + ' »', joke: () => pick(JOKES) };
 const THANKS = ['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !'];
 
 /** Réponse du vendeur à un achat (fait ici en solo, par le serveur en ligne). */
 function answer(r) {
   if (!S.shop) return;
-  const msg = r.msg || (r.say && SAY[r.say] ? SAY[r.say]() : r.ok ? pick(THANKS) : '');
+  const msg = r.msg || (r.ok ? pick(THANKS) : '');
   if (r.ok && r.leave) {
     closeShop();
     toast(msg);

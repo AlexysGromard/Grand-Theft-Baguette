@@ -149,8 +149,8 @@ class ParisRoom extends Room {
         i = m?.i,
         l = m?.l;
       if (!pl || !Number.isInteger(i) || i < 0 || i > 200 || typeof l !== 'string' || l.length > 120) return;
-      const { ok, msg, say, leave, food, now } = buy(pl, i, l, m.n === true);
-      client.send('shop', { ok, msg, say, leave, food, now });
+      const { ok, msg, leave, food, now } = buy(pl, i, l, m.n === true);
+      client.send('shop', { ok, msg, leave, food, now });
     },
     // action du joueur (game/actions.js) : le nom et l'argument sont jugés par l'action elle-même
     a(client, m) {

@@ -7,7 +7,6 @@ import { copsNear } from '../entities/peds.js';
 import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { AMMO_MAX } from '../game/saveFormat.js';
-import { passTime } from '../game/metro.js';
 import { SHOPS } from '../world/places.js';
 import { PLACES, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
@@ -557,26 +556,6 @@ const ITEMS = {
   ],
   musee: [
     {
-      l: '🔺 Entrée par la Pyramide',
-      d: 'La grande file devant la Pyramide. Une heure, au moins.',
-      p: 17,
-      f: (pl, sh) => {
-        passTime(1);
-        return "Une heure de queue... à la mauvaise entrée. Un gardien t'envoie au Carrousel, où il n'y avait personne.";
-      },
-    },
-    {
-      l: "🎫 Billet d'entrée",
-      d: 'Culture. Il y a un peu de monde devant la Joconde.',
-      p: 17,
-      f: (pl, sh) =>
-        pick([
-          'Tu as vu la Joconde de loin, derrière 300 téléphones.',
-          'La Victoire de Samothrace te regarde de haut.',
-          'Tu as surtout vu la boutique de souvenirs.',
-        ]),
-    },
-    {
       l: '🕶️ Un type en imper te fait signe',
       d: "Vole la Joconde : 25 000 €, et 5 000 € de plus sans déclencher l'alarme.",
       p: 0,
@@ -597,7 +576,6 @@ const ITEMS = {
       p: SCRATCH_PRICE,
       f: scratch,
     },
-    { l: '📰 Le journal du jour', d: 'Les nouvelles de Paname.', p: 2.5, say: 'news', f: () => {} },
     food('🍬 Bonbon caramel', 'bonbon', 0.2, "Une blague nulle sur l'emballage."),
   ],
   armurerie: [
@@ -975,8 +953,8 @@ function closedWhy(kind, pl) {
 
 /**
  * Achat de l'article `i` (place dans shopItems) de la boutique `sh` par le joueur `pl`. Renvoie
- * { ok, msg, say, leave, food, now } : msg est la réponse du vendeur (absente : formule de politesse), say un texte
- * de la radio à piocher par l'interface, leave : la boutique se ferme (le boulot attend dehors), food : l'aliment
+ * { ok, msg, leave, food, now } : msg est la réponse du vendeur (absente : formule de politesse), leave : la
+ * boutique se ferme (on voit l'effet dehors), food : l'aliment
  * acheté. `label`, s'il est donné, doit être celui de l'article : la liste a pu changer depuis l'affichage.
  * now : la nourriture est avalée au comptoir au lieu d'aller dans le sac.
  */
@@ -1036,7 +1014,7 @@ function purchase(pl, sh, i, label, { phone = false, now = false } = {}) {
         .filter(Boolean)
         .join(', ')})`;
   sfxFor(pl, 'coin');
-  return { ok: true, msg: typeof r === 'string' ? r : undefined, say: it.say, leave: !!it.leave, food, now };
+  return { ok: true, msg: typeof r === 'string' ? r : undefined, leave: !!it.leave, food, now };
 }
 
 // achat d'une voiture depuis l'appli du téléphone : seulement une voiture neuve, livrée devant la concession

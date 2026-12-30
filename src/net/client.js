@@ -186,7 +186,6 @@ async function connect(token) {
     emit('shopAnswer', {
       ok: m.ok === true,
       msg: text(m.msg),
-      say: text(m.say),
       leave: m.leave === true,
       food: isFood(m.food) ? m.food : undefined,
       now: m.now === true,
