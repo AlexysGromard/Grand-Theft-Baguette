@@ -35,7 +35,7 @@ async function heist(g) {
     await g.look(1, at.rocco.x, at.rocco.y);
     await g.press(1, 'e');
     await g
-      .until(async () => (await g.serverState(1)).log?.some((s) => s.includes('dessus')), {
+      .until(async () => (await g.state(1)).log.some((s) => s.includes('dessus')), {
         label: 'second voleur refusé',
       })
       .catch(() => console.log('  (pas de message de refus vu par le second joueur)'));
