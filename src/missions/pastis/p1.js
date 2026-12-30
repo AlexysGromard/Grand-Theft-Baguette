@@ -135,7 +135,7 @@ export default {
     marchande: {
       n: 1,
       text: 'Réponds au commerçant',
-      hint: 'Choisis ta réponse : 1 ou 2',
+      hint: 'Choisis ta réponse à l’écran.',
       target: atShop,
       time: 3 * 60 * 60,
       enter(m) {
@@ -163,7 +163,7 @@ export default {
     bras: {
       n: 2,
       text: 'Réponds au commerçant',
-      hint: 'Choisis ta réponse : 1, 2 ou 3',
+      hint: 'Choisis ta réponse à l’écran.',
       target: atShop,
       time: 3 * 60 * 60,
       enter(m) {
@@ -203,7 +203,7 @@ export default {
     bagarre: {
       n: 2,
       text: 'Mets les gros bras au tapis',
-      hint: 'Clic gauche : frapper ou tirer',
+      hint: 'Frappe ou tire : ils ne partiront pas tout seuls.',
       target: atShop,
       time: 4 * 60 * 60,
       enter(m) {
@@ -219,7 +219,7 @@ export default {
     fusil: {
       n: 3,
       text: 'Réponds au commerçant',
-      hint: 'Choisis ta réponse : 1 ou 2',
+      hint: 'Choisis ta réponse à l’écran.',
       target: atShop,
       time: 3 * 60 * 60,
       enter(m) {
