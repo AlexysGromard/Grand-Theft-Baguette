@@ -318,6 +318,7 @@ function resetView(pl) {
   pl.view = makeView();
   pl.sharedSent = null;
   pl.assetsSent = null;
+  pl.liveSent = null;
 }
 
 /**

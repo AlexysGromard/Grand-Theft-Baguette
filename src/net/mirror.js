@@ -185,6 +185,7 @@ function applyPersonal(me) {
     Object.assign(pl, me.assets);
     if (pl.held && !countOf(pl, pl.held)) pl.held = ''; // mangé ou confisqué
   }
+  if (me.live) Object.assign(pl, me.live);
   pl.ringNames = me.rings; // visiteurs à l'interphone (le serveur garde les sonneries)
   for (const k of FADES) pl[k] = Math.max(pl[k], me[k]);
   // arme achetée à l'instant : on la prend en main, comme en solo
