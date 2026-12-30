@@ -102,6 +102,7 @@ export default {
   coop: false,
   total: 5,
   first: 'entrer',
+  place: 'louvre',
   job: false, // le casse pose lui-même le GPS (pl.job)
   setup(m) {
     if (!m.startHeist()) {
