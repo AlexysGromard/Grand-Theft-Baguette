@@ -44,13 +44,20 @@ const bridgesAhead = (b) =>
   BRIDGES.filter((br) => inParis(br.x) && (br.x - b.x) * b.dir > br.half).sort((u, v) => (u.x - v.x) * b.dir);
 /**
  * `pl` est-il sur la péniche ? Le serveur ignore pl.boat, et sous un pont la position seule le placerait sur le
- * tablier : qui était à bord le reste tant qu'il est dans les limites du bateau.
+ * tablier : qui était à bord le reste tant qu'il est près du bateau. La marge couvre le retard du bateau du
+ * serveur sur celui du navigateur, qui porte le joueur.
  */
 function onBoard(m, pl) {
   const b = BOATS[m.vars.boat],
+    was = m.vars.aboard.has(pl),
+    pad = was ? 90 : 0,
     within =
-      !pl.car && !pl.low && !pl.over && Math.abs(pl.x - b.x) < b.len / 2 && Math.abs(pl.y - b.y) < b.w / 2,
-    on = pl.boat === b || (within && (m.vars.aboard.has(pl) || !bridgeAt(pl.x, pl.y)));
+      !pl.car &&
+      !pl.low &&
+      !pl.over &&
+      Math.abs(pl.x - b.x) < b.len / 2 + pad &&
+      Math.abs(pl.y - b.y) < b.w / 2 + pad / 6,
+    on = pl.boat === b || (within && (was || !bridgeAt(pl.x, pl.y)));
   if (on) m.vars.aboard.add(pl);
   else m.vars.aboard.delete(pl);
   return on;
@@ -338,7 +345,7 @@ export default {
         at: (m) => canvasAt(m),
         hint: 'E - Reprendre la toile',
         hold: 45,
-        r: 100,
+        r: 200, // tout le pont, retard du bateau compris
         do(m) {
           m.remove('toile');
           m.carry('toile');

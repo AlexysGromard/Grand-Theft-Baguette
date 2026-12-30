@@ -159,6 +159,9 @@ describe('R2, Copie conforme', { timeout: 60_000 }, () => {
     sail(3536 - b.dir * 200);
     sail(3536); // sous le pont d'Iéna
     expect(pl.mission.text).toBe('Nettoie le pont de la péniche');
+    pl.x = b.x + b.dir * 150; // le bateau du navigateur en avance sur celui du serveur
+    runSafe(pl, 1);
+    expect(pl.mission.text).toBe('Nettoie le pont de la péniche');
     clearOut(pl);
     expect(pl.mission.step).toBe('toile');
     expect(S.missionProps.some((o) => o.kind === 'briefcase')).toBe(false);
