@@ -136,20 +136,37 @@ describe('D2 Le Siège du pont d Iéna', { timeout: 240_000 }, () => {
   });
 
   it('plafond d acteurs atteint : la vague attend au lieu d être vaincue d office', async () => {
-    const actors = await import('../src/systems/actors.js'),
-      crowd = { pl: null, team: [] };
+    const actors = await import('../src/systems/actors.js');
     const pl = join('A');
     run(2);
     prepare(pl);
-    crowd.pl = pl;
-    for (let i = 0; i < 60; i++) actors.foe(crowd, `x${i}`, { at: { x: 1600, y: 1600 }, aggressive: false });
+    const { m } = S.runs[0];
+    for (let i = 0; i < 60; i++) actors.foe(m, `x${i}`, { at: { x: 1600, y: 1600 }, aggressive: false });
     hold(pl, d2.DEDE, 70);
     run(20 * 60);
     expect(pl.mission.step).toBe('vague1');
     expect(S.peds.some((p) => p.actor?.key.startsWith('f1.'))).toBe(false);
-    actors.clear(crowd);
+    for (let i = 0; i < 60; i++) actors.remove(m, `x${i}`);
     run(60);
     expect(S.peds.some((p) => p.actor?.key.startsWith('f1.'))).toBe(true);
+  });
+
+  it('une vague perdue se reprend là, avec les mortiers et le matériel prêté', () => {
+    const pl = join('A');
+    run(2);
+    prepare(pl);
+    hold(pl, d2.DEDE, 70);
+    arrive(pl);
+    clearWave(pl, 'vague2');
+    act(pl, 'abort');
+    expect(pl.owned.grenade).toBeFalsy();
+    pl.story.cd = {};
+    Object.assign(pl, { x: dede.at.x, y: dede.at.y });
+    expect(act(pl, 'start', 'd2')).toBe(true);
+    run(2);
+    expect(pl.mission.step).toBe('vague2');
+    expect(S.missionProps).toHaveLength(3);
+    expect(pl.owned.grenade).toBe(true);
   });
 
   it('Dédé à terre : échec', () => {

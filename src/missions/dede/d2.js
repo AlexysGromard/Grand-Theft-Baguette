@@ -187,7 +187,7 @@ function spawnKevin(m) {
     path: QUAY_PATH,
   });
   if (!k) return false;
-  Object.assign(m.vars, { kevin: 'attend', asked: false, askT: 0 });
+  Object.assign(m.vars, { kevin: 'attend', asked: false });
   m.say(KEV, 'Salut patron ! Désolé, chez Vasselin y a la mutuelle et les tickets-resto !');
   m.say('dede', 'KEVIN ? Mon apprenti ? Le petit qui confondait la mèche et le lacet ?');
   return true;
@@ -223,7 +223,7 @@ function rally(m) {
   m.say('dede', "Mon petit ! Viens là. Non, pas là, à gauche, j'entends rien de ce côté.");
 }
 
-function kevinStep(m, dt) {
+function kevinStep(m) {
   const v = m.vars,
     k = m.get('kevin');
   if (v.kevin === 'absent' || v.kevin === 'rallie' || v.kevin === 'battu') return;
@@ -235,10 +235,7 @@ function kevinStep(m, dt) {
   }
   if (v.kevin !== 'attend') return;
   if (k.hp < KEVIN_HP) return fightKevin(m, "TU M'AS TIRÉ DESSUS ! La mutuelle va prendre cher !");
-  if (v.asked) {
-    if ((v.askT += dt) > 15 * 60) fightKevin(m, 'Vous répondez pas ? Comme à mon entretien annuel. Feu !');
-    return;
-  }
+  if (v.asked) return;
   if (m.near(k, 240) || hyp(k.x - DEDE.x, k.y - DEDE.y) < 160) {
     v.asked = true;
     m.order('kevin', { path: [{ x: k.x, y: k.y }] });
@@ -254,14 +251,28 @@ function kevinStep(m, dt) {
         if (id === 'rallie' && kev.hp >= KEVIN_HP) rally(ctx);
         else fightKevin(ctx, "Très bien. Moi aussi, j'ai appris à faire des étincelles !");
       },
+      // sans réponse, il se vexe
+      { default: 'battu', time: 15 * 60 },
     );
   }
+}
+
+/** Ce que Dédé retient de la manière. */
+function methodLine(v, st) {
+  if (st.civHits > 0) return 'Superbe. Les passants touchés sont priés de ne pas porter plainte.';
+  if (v.bouchon) return "Boucher un pont et attendre ? C'est ça, le génie parisien.";
+  if (st.damageTaken < 20) return "Pas une égratignure ? T'étais sûr d'être là ?";
+  if (st.kills >= 10)
+    return `${st.kills} gorilles au tapis ! HEIN ? Moi je n'en ai compté que trois et demi.`;
+  return 'Tu tiens un pont comme un taulier tient son comptoir. Chapeau.';
 }
 
 /* ---------- les vagues ---------- */
 function wave(n, label, spawn, next) {
   return {
     n: 3,
+    // une vague perdue se reprend là, mortiers en place
+    checkpoint: n > 1,
     text: `Vague ${n}/3 : ${label}`,
     hint: (m) =>
       m.vars.wave.wait > 0
@@ -289,7 +300,7 @@ function wave(n, label, spawn, next) {
       unload(m, dt);
       muster(m);
       onBridge(m);
-      if (n === 3) kevinStep(m, dt);
+      if (n === 3) kevinStep(m);
       // le temps ne compte qu'une fois la vague arrivée
       if (w.keys.length && (w.t += dt) > GIVE_UP) {
         w.keys.forEach((k) => m.remove(k));
@@ -314,6 +325,7 @@ export default {
   reward: 10000,
   risk: 'élevé',
   coop: true,
+  place: 'pont_iena',
   total: 4,
   first: 'poser',
   setup(m) {
@@ -339,14 +351,31 @@ export default {
         "Un feu d'artifice en plein jour ? HEIN ? On attend la nuit. ... Voilà, il est 22 heures.",
       );
     }
+    // de quoi tenir : le matériel de Dédé, repris à la fin
+    m.lend('pistol', 150);
+    m.lend('grenade', 4);
+    if (m.resume) {
+      // reprise : les mortiers sont restés sur le pont
+      m.vars.posed = 3;
+      MORTARS.forEach((at, i) => m.prop(`mortier${i}`, { at, kind: 'mortar', hp: MORTAR_HP }));
+      m.say('dede', 'Te revoilà ! Mes mortiers ont tenu, par miracle. Tiens, mon pétard. On reprend.');
+      return;
+    }
+    m.carry('mallette');
     m.say('dede', 'Ce soir, Vasselin répète son spectacle de drones. On va lui montrer un VRAI bouquet.');
-    m.say('dede', "Pose mes trois mortiers sur le pont. Les tubes vers le ciel, hein. J'insiste.");
+    m.say('dede', 'Pose mes trois mortiers sur le pont. Le pétard et les grenades, je les veux de retour.');
+  },
+  cleanup(m, issue) {
+    if (issue === 'win') return;
+    if (issue === 'death') m.sms('dede', 'Tu es mort pendant MON spectacle ? Quel manque de tenue.');
+    else if (issue === 'abort') m.sms('dede', "Tu te barres ? Même Kevin n'a pas fait ça. Enfin, si.");
+    else m.sms('dede', 'Raté. Les drones ont gagné. HEIN ? Ne me le répète pas, justement.');
   },
   steps: {
     poser: {
       n: 1,
       text: (m) => `Pose les mortiers sur le pont (${m.vars.posed}/3)`,
-      hint: 'E - Maintiens pour poser un mortier',
+      hint: 'Va sur le repère et maintiens E',
       target: (m) => ({ ...MORTARS[Math.min(2, m.vars.posed)], label: `Mortier ${m.vars.posed + 1}` }),
       use: {
         at: (m) => MORTARS[m.vars.posed],
@@ -356,7 +385,9 @@ export default {
           const i = m.vars.posed;
           if (!m.prop(`mortier${i}`, { at: MORTARS[i], kind: 'mortar', hp: MORTAR_HP })) return;
           m.vars.posed++;
-          if (i === 2) m.next('preparer');
+          if (i < 2) return;
+          m.carry(null);
+          m.next('preparer');
         },
       },
       update: (m) => {
@@ -405,7 +436,7 @@ export default {
     allumer: {
       n: 4,
       text: 'Allume les mortiers',
-      hint: 'E - Maintiens, juste devant les tubes',
+      hint: 'Place-toi juste devant les tubes',
       target: () => ({ x: MORTARS[1].x, y: MORTARS[1].y + 24, label: 'Allumage' }),
       use: {
         at: () => ({ x: MORTARS[1].x, y: MORTARS[1].y + 24 }),
@@ -447,11 +478,11 @@ export default {
         if (v.show < 6 * 60) return;
         const whole = m.alive('mortier') === 3,
           rallied = v.kevin === 'rallie';
-        // la finale relit ce choix
-        for (const pl of m.team) pl.story.flags.kevin = v.kevin;
+        m.say('dede', methodLine(v, m.stats));
         m.win({
           bonus: (whole ? 1000 : 0) + (rallied ? 500 : 0),
           note: `${whole ? 'Aucun mortier perdu' : 'Bouquet un peu dégarni'}, Kevin ${rallied ? 'est rentré au bercail' : 'est en arrêt maladie'}`,
+          flags: { kevin: v.kevin }, // la finale relit ce choix
         });
       },
     },
