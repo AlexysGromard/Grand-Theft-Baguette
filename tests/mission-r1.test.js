@@ -2,7 +2,7 @@
 // sont dans heist.test.js.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-let world, S, H, LV, update, venues, runAction, ROCCO;
+let world, S, H, LV, update, venues, runAction, ROCCO, missionMarkers, missionSpot;
 beforeEach(async () => {
   vi.resetModules();
   world = await import('../server/world.js');
@@ -13,6 +13,8 @@ beforeEach(async () => {
   ({ update } = await import('../src/game/update.js'));
   ({ runAction } = await import('../src/game/actions.js'));
   ({ ROCCO } = await import('../src/missions/rocco/spot.js'));
+  ({ missionMarkers } = await import('../src/missions/progress.js'));
+  ({ missionSpot } = await import('../src/systems/missions.js'));
   S.running = true;
 });
 
@@ -101,15 +103,24 @@ describe('R1, Le Sourire', { timeout: 60_000 }, () => {
     expect(runAction(b, 'mission', { k: 'join', id: 'r1' })).toBe(false);
   });
 
-  it('abandonnée ou refusée par le musée, elle ne laisse rien derrière elle', () => {
+  it('abandonnée, elle ne laisse rien derrière elle', () => {
     const pl = world.addPlayer();
     start(pl);
     runAction(pl, 'mission', { k: 'abort' });
     expect([pl.mission, pl.heist, pl.job]).toEqual([null, null, null]);
     expect(lines(pl)).toContain('Je ne vous connais pas');
-    pl.story.cd = {};
-    pl.louvreT = 1000;
+  });
+
+  it('musée encore fermé : marquée indisponible, E ne la lance pas et ne compte pas d’échec', () => {
+    const pl = world.addPlayer(),
+      marker = () => missionMarkers(pl).find((k) => k.id === 'r1');
+    pl.louvreT = 7 * 60 * 60;
+    expect(marker().locked).toBe('Le Louvre rouvre dans 7 min');
+    go(pl, ROCCO);
+    expect(missionSpot(pl)).toMatchObject({ kind: 'locked', hint: 'Rocco : Le Louvre rouvre dans 7 min' });
     expect(start(pl)).toBe(false);
-    expect([pl.mission, pl.heist, S.runs.length]).toEqual([null, null, 0]);
+    expect([pl.mission, pl.heist, S.runs.length, pl.story.cd.r1]).toEqual([null, null, 0, undefined]);
+    pl.louvreT = 0;
+    expect(marker().locked).toBe(null);
   });
 });

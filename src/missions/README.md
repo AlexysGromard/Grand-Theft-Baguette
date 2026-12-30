@@ -35,6 +35,7 @@ export default {
   cleanup(m, issue, reason) {}, // à la fin, quelle qu'en soit l'issue (les acteurs sont retirés seuls)
   // job: false,           // la mission gère elle-même pl.job (GPS), comme le casse de la Joconde
   // place: 'docks',       // lieu partagé : deux histoires n'y jouent pas en même temps
+  // locked: (pl) => null, // raison propre à la mission qui la rend indisponible (lieu fermé...), sans échec
   steps: {
     charger: {
       n: 1,
