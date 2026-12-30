@@ -165,12 +165,65 @@ describe('acteurs de mission', { timeout: 60_000 }, () => {
     expect(S.missionProps[0].broken).toBe(true);
   });
 
-  it('plafonne les acteurs, les garde loin des joueurs et les retire tous avec clear', async () => {
+  it('un ennemi abattu ne se relève pas, même s’il n’était pas encore en alerte', async () => {
+    const { S, player, actors, m, x, y, run, clearStreet } = await world(10);
+    clearStreet();
+    const { hitPed } = await import('../src/entities/peds.js');
+    actors.foe(m, 'calme', { at: { x: x + 200, y }, aggressive: false });
+    actors.foe(m, 'bouscule', { at: { x: x + 200, y: y + 60 }, aggressive: false });
+    const [dead, down] = S.peds.filter((p) => p.mission === m);
+    hitPed(dead, 999, 3, 0, 'player', 0, player);
+    hitPed(down, 10, 8, 0, 'player', 0, player);
+    expect([dead.state, down.state]).toEqual(['knock', 'knock']);
+    run(3);
+    expect(dead.state).toBe('dead');
+    expect(down.state).toBe('chase');
+    expect(actors.alive(m)).toBe(1);
+  });
+
+  it('un protégé armé abat les ennemis en alerte, sans toucher le meneur', async () => {
+    const { player, actors, m, x, y, run, clearStreet } = await world(11);
+    clearStreet();
+    actors.ally(m, 'dede', { at: { x: x - 40, y }, weapon: 'pistol', follow: false });
+    actors.foe(m, 'gorille', { at: { x: x + 150, y }, hp: 20 });
+    expect(run(15, () => !actors.alive(m, 'gorille'))).toBe(true);
+    expect(actors.get(m, 'dede').alive).toBe(true);
+    expect(player.wanted).toBe(0);
+  });
+
+  it('en légitime défense, la police ne s’en mêle que si la fusillade dure', async () => {
+    const { S, player, actors, m, x, y, run, clearStreet } = await world(12);
+    clearStreet();
+    const { makePed } = await import('../src/entities/peds.js');
+    S.peds.push(Object.assign(makePed('crs', x - 200, y + 60), { hx: x - 200, hy: y + 60 })); // un CRS en faction
+    actors.foe(m, 'gorille', { at: { x: x + 200, y }, hp: 1e6 });
+    run(2);
+    Object.assign(player, { weapon: 'pistol', owned: { fists: true, pistol: true }, a: -Math.PI / 2 });
+    player.ammo.pistol = 500;
+    const fire = (seconds) => {
+      for (let i = 0; i < seconds; i++) {
+        Object.assign(player, { x, y, hp: 100 });
+        player.cmd.fire = true;
+        run(1);
+      }
+    };
+    fire(5);
+    expect(player.wanted).toBe(0);
+    fire(6);
+    expect(player.wanted).toBeGreaterThan(0);
+  });
+
+  it('plafonne les acteurs de chaque partie, les garde loin des joueurs et les retire tous avec clear', async () => {
     const { S, player, actors, m, run } = await world(8);
     const far = { x: RC(2), y: RC(2) };
     for (let i = 0; i < actors.MAX_ACTORS + 5; i++) actors.foe(m, 'f' + i, { at: far, aggressive: false });
     actors.car(m, 'trop', { model: 'clio', at: far });
     expect(actors.alive(m)).toBe(actors.MAX_ACTORS);
+    // une partie pleine n'empêche pas les vagues d'une autre d'apparaître
+    const other = { pl: player, team: [player] };
+    actors.foe(other, 'vague', { at: far, aggressive: false });
+    expect(actors.alive(other, 'vague')).toBe(1);
+    actors.clear(other);
     actors.remove(m, 'f0');
     actors.car(m, 'loin', { model: 'clio', at: { x: RC(3) + 200, y: RC(3) } });
     run(1);
