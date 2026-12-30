@@ -1,7 +1,8 @@
-// Construction de la ville en 3D (statique, exécutée une fois au chargement).
+// Construction de la ville en 3D (statique, exécutée une fois au chargement, par morceaux pour ne pas figer la page).
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ctx, withCtx } from '../../core/canvas.js';
+import { breathe, progress } from '../../core/loading.js';
 import { PI, clamp, mulberry } from '../../core/utils.js';
 import {
   cutDips,
@@ -21,7 +22,7 @@ import { lit } from './materials.js';
 import { seeThrough } from './seeThrough.js';
 import { InstancePool } from './instancing.js';
 import { mergeStatic } from './staticMerge.js';
-import { blocks } from '../../world/city.js';
+import { LOUVRE, blocks } from '../../world/city.js';
 import { CELL, HALF_ROAD, SEG, WORLD } from '../../world/layout.js';
 import {
   AXIS,
@@ -49,9 +50,8 @@ import { ACCESSES, LOW_Y, OPENING, STRIPS, WATER_Y } from '../../world/quais.js'
 import { GUINGUETTES } from '../../world/berges.js';
 import { SHOPS, SHOPSTYLE } from '../../world/places.js';
 import { STATIONS } from '../../world/props.js';
-import { DOOR } from '../../world/notredame.js';
 import { HOME_SITES } from '../../world/homeSites.js';
-import { PORTAL } from '../../systems/cathedral.js';
+import { DOORS } from '../../systems/venues.js';
 import { buildBerges, buildBouquinistes } from './berges3d.js';
 import { buildProps, placeLamp } from './props3d.js';
 import {
@@ -70,8 +70,10 @@ import { buildChimneys, gravel, roofMats, sheet } from './roofs.js';
 import { asphaltMat, buildGround, cutGutters, grassMat } from './ground.js';
 import { stoneOf, textured } from './surfaces.js';
 import { waterMat } from './water.js';
+import { buildLouvre } from './louvre3d.js';
 import { buildNotreDame } from './notredame3d.js';
 import { buildArc, buildCathedral } from './landmarks3d.js';
+import { buildPalace } from './palace3d.js';
 import { nearOnly } from './nearOnly.js';
 import { buildTrees } from './trees.js';
 import { buildEiffel } from './eiffel3d.js';
@@ -89,8 +91,16 @@ import {
 } from './streetDecor.js';
 import { FLOOR, parcelsOf, streetSides } from '../../world/buildings.js';
 
-// tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
-const existing = new Set(scene.children);
+// tout ce que ce fichier ajoute à la scène est statique et sera fusionné à la fin. Pendant une pause, d'autres
+// modules peuvent y ajouter leurs objets animés : on ne les prend pas.
+const decor = [];
+let known = new Set(scene.children);
+async function pause(k) {
+  for (const o of scene.children) if (!known.has(o)) decor.push(o);
+  progress('city', k);
+  await breathe();
+  known = new Set(scene.children);
+}
 
 // Toits (1 m ~ 14 unités) ; la hauteur des immeubles vient de world/buildings.js
 const ROOF_H = 30,
@@ -162,6 +172,8 @@ function blockRoofTex(b) {
   });
 }
 
+progress('code');
+await pause(0.02);
 /* sol : le plan 2D dit quelle matière se trouve où (ground.js) */
 buildGround(() => {
   resetGroundRng();
@@ -446,8 +458,15 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
   });
 }
 
+await pause(0.18);
 buildArc();
 buildCathedral(blocks.flat().find((q) => q.type === 'notredame').nd);
+const palace = buildPalace(
+  LOUVRE,
+  SHOPS.find((s) => s.kind === 'velib' && s.b.louvre),
+  (x0, x1, z0, z1, h) => occluders.push(new T.Box3(new T.Vector3(x0, 0, z0), new T.Vector3(x1, h, z1))),
+);
+while (!palace.next().done) await pause(0.18);
 {
   for (const row of blocks) for (const q of row) for (const r of q.solids) if (r.bollard) buildBollard(r);
 }
@@ -483,7 +502,8 @@ const mShed = sheet('#8a929d'),
 const chims = [],
   dishes = [],
   allTrees = buildBerges(); // [x, y, taille, altitude du pied (0), hauteur du tronc (16)]
-for (const row of blocks)
+for (const row of blocks) {
+  await pause(0.2 + (0.2 * blocks.indexOf(row)) / blocks.length);
   for (const b of row) {
     const I = b.in;
     for (const t of b.trees) allTrees.push(t);
@@ -685,8 +705,11 @@ for (const row of blocks)
       buildEiffel(b.eif);
     }
   }
+}
 buildRounds();
+await pause(0.4);
 buildTrees(allTrees);
+await pause(0.45);
 {
   const M4 = new T.Matrix4();
   const di = new T.InstancedMesh(
@@ -702,6 +725,7 @@ buildTrees(allTrees);
   nearOnly(di);
 }
 buildChimneys(chims);
+await pause(0.5);
 buildDetails();
 buildFlag();
 buildRadars();
@@ -766,12 +790,11 @@ const haloMat = (opacity) =>
     depthWrite: false,
   });
 const HALO_H = 46;
-// partout où la touche E fait entrer : boutiques, bouches de métro, portail de Notre-Dame et sa sortie
+// partout où la touche E fait entrer : boutiques, bouches de métro, portes des monuments
 const ENTRANCES = [
   ...[...SHOPS, ...STATIONS].map((s) => ({ x: s.dx, y: s.dy, door: s })),
   ...GUINGUETTES.map((s) => ({ x: s.dx, y: s.dy, h: LOW_Y, door: s })),
-  { x: PORTAL.x, y: PORTAL.y, door: 'in' },
-  { x: DOOR.x, y: DOOR.y, door: 'out' },
+  ...DOORS.map((d) => ({ x: d.x, y: d.y, door: d.id })),
   ...Object.values(HOME_SITES).map((h) => ({ x: h.door.x, y: h.door.y, door: 'home:' + h.kind })),
 ];
 function haloGeometry() {
@@ -794,6 +817,7 @@ const HALO = haloGeometry(),
     far: new InstancePool(HALO, haloMat(0.6), ENTRANCES.length + 8, { shadow: false }), // + meubles de l'appartement
   };
 for (const s of SHOPS) {
+  if (s.b.louvre) continue; // billetterie et borne Vélib' : palace3d.js
   const I = s.kind === 'armurerie' ? rectOf(s.b.cite.shop) : s.b.in,
     f = sidesOf(I)[s.kind === 'armurerie' ? 'W' : s.side || 'E'],
     [nx, nz] = f.n,
@@ -835,15 +859,21 @@ for (const h of Object.values(HOME_SITES)) {
 }
 
 /* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro...) */
+await pause(0.55);
 buildProps();
+await pause(0.6);
 
-/* intérieur de Notre-Dame, hors de la carte */
+/* intérieurs de Notre-Dame et du Louvre, hors de la carte */
 const { vaults: ndVaults } = buildNotreDame(scene, occluders);
+const louvreCeilings = await buildLouvre(occluders, () => pause(0.63));
 
 /* fusion de tout le décor statique (un maillage par matériau) */
-const cityStats = mergeStatic(
-  scene,
-  scene.children.filter((o) => !existing.has(o)),
-);
+await pause(0.65);
+const cityStats = await mergeStatic(scene, decor, (k) => {
+  progress('city', 0.65 + 0.35 * k);
+  return breathe();
+});
+decor.length = 0; // sinon la ville d'avant la fusion reste en mémoire (~145 Mo)
+known = null;
 
-export { ENTRANCES, cityStats, entranceHalos, ndVaults, occluders };
+export { ENTRANCES, cityStats, entranceHalos, louvreCeilings, ndVaults, occluders };

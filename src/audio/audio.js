@@ -5,10 +5,11 @@ import { settings } from '../core/settings.js';
 import { hyp } from '../core/utils.js';
 import { createEngine } from './engineSound.js';
 import { updEngine } from '../entities/carPhysics.js';
-import { inCathedral } from '../world/notredame.js';
+import { venueAt } from '../world/interiors.js';
 
 /* ================= AUDIO ================= */
-let AC = null,
+let spare = null, // contexte créé d'avance
+  AC = null,
   MG = null,
   sirenO,
   sirenG,
@@ -19,21 +20,37 @@ let AC = null,
   conv,
   convOn = false,
   murmurG;
+/**
+ * Réverbération : réponse impulsionnelle synthétique, bruit qui décroît en ~6 s (une nef de 130 m). Préparée au
+ * premier passage sous les voûtes, pendant le fondu au noir : elle prend un quart de seconde.
+ */
+function vaultEcho() {
+  const len = AC.sampleRate * 6,
+    ir = AC.createBuffer(2, len, AC.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+  }
+  return ir;
+}
+const makeContext = () => new (window.AudioContext || window.webkitAudioContext)();
+/** Pendant le chargement : le premier contexte réveille le service audio du navigateur, un quart de seconde. */
+function prepareAudio() {
+  try {
+    spare = makeContext();
+  } catch {
+    // pas de son : initAudio s'en accommode
+  }
+}
 function initAudio() {
   try {
-    AC = new (window.AudioContext || window.webkitAudioContext)();
+    AC = spare || makeContext();
+    spare = null;
+    AC.resume();
     MG = AC.createGain();
     MG.gain.value = S.muted ? 0 : settings.volume;
     MG.connect(AC.destination);
-    // réverbération : réponse impulsionnelle synthétique, bruit qui décroît en ~6 s (une nef de 130 m)
-    const len = AC.sampleRate * 6,
-      ir = AC.createBuffer(2, len, AC.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = ir.getChannelData(c);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
-    }
     conv = AC.createConvolver();
-    conv.buffer = ir;
     revG = AC.createGain();
     revG.gain.value = 0;
     conv.connect(revG);
@@ -423,10 +440,14 @@ function updAudio(dt = 1) {
   const dop = siren ? doppler(siren, L) : 1;
   sirenO.frequency.setTargetAtTime((Math.floor(S.time / 34) % 2 ? 435 : 580) * dop, t, 0.02);
   updVoices(L, dt);
-  const inside = inCathedral(cam.x, cam.y);
-  revG.gain.setTargetAtTime(inside ? 0.55 : 0, t, 0.4);
+  const inside = venueAt(cam.x, cam.y)?.id;
+  // la nef résonne bien plus que les salles du Louvre
+  revG.gain.setTargetAtTime(inside ? (inside === 'louvre' ? 0.22 : 0.55) : 0, t, 0.4);
   // la convolution coûte cher : branchée seulement dedans (et le temps que la réverbération s'éteigne)
-  if (inside && !convOn) MG.connect(conv);
+  if (inside && !convOn) {
+    conv.buffer ||= vaultEcho();
+    MG.connect(conv);
+  }
   if (inside) convOn = t;
   else if (convOn && t - convOn > 8) {
     MG.disconnect(conv);
@@ -452,6 +473,7 @@ export {
   MG,
   applyVolume,
   initAudio,
+  prepareAudio,
   pauseAudio,
   sfxAlert,
   sfxBeep,

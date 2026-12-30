@@ -13,6 +13,7 @@ import { RC, WORLD } from '/src/world/layout.js';
 import { RIVER_MID } from '/src/world/seine.js';
 import { BOATS } from '/src/systems/boats.js';
 import { debris, fireball, updParts } from '/src/systems/effects.js';
+import { remotes } from '/src/net/client.js';
 import { flocks } from '/src/systems/pigeons.js';
 import { render } from '/src/render/render.js';
 import { camLook, camera, renderer } from '/src/render/three/engine.js';
@@ -119,7 +120,54 @@ const etats = (a) =>
     },
   });
 const TYPES = Object.keys(MODELS).filter((k) => !MODELS[k].body);
+/** Portière du conducteur ouverte, en quinconce : autos, puis utilitaires, blindés et bus (qui s'ouvre à droite). */
+const portieres = (models, [gx, gy], fov) =>
+  free([4300, fov, 4050], [4300, 8, 3922], {
+    fov,
+    stage: () =>
+      models.forEach((k, i) => {
+        const a = (i % 2 ? PI + 0.55 : PI - 0.45) + (k === 'bus' ? PI - 0.3 : 0);
+        addCar(
+          k,
+          4300 + (i - (models.length - 1) / 2) * gx - (k === 'bus' ? 34 : 0),
+          3920 + (i % 2 ? gy : -gy),
+          a,
+        );
+        Object.assign(S.cars.at(-1), { doorShown: 1, lights: false });
+      }),
+  });
+/** Une portière de près, sous quatre angles ; more : autre état du véhicule. */
+const doorViews = (model, more = {}, name = 'porte') => {
+  const x = 4300,
+    y = 3920,
+    { l, w, bh } = MODELS[model],
+    ahead = MODELS[model].body && !MODELS[model].army ? l / 2 - 20 : 0,
+    h = MODELS[model].body && bh > 24 ? 20 : 10,
+    k = bh > 24 ? 1.35 : 1,
+    side = model === 'bus' ? 1 : -1,
+    stage = () => {
+      addCar(model, x, y, 0);
+      Object.assign(S.cars.at(-1), { doorShown: 1, lights: false }, more);
+    },
+    view = (dx, up, dy) =>
+      free(
+        [x + ahead + dx * k, h + up * k, y + side * (w / 2 + dy * k)],
+        [x + ahead, h, y + side * w * 0.4],
+        {
+          stage,
+          fov: MODELS[model].body ? 40 : 30,
+        },
+      );
+  return {
+    [`${model}-${name}`]: view(-44, 16, 44),
+    [`${model}-${name}-face`]: view(-2, 6, 62),
+    [`${model}-${name}-avant`]: view(48, 16, 40),
+    [`${model}-${name}-haut`]: view(-16, 46, 30),
+  };
+};
 const DETAILS = {
+  portieres: portieres(['clio', 'twingo', 'p911', 'deuxcv', 'lambo', 'police'], [29, 24], 48),
+  'portieres-utilitaires': portieres(['bus', 'kangoo', 'vab', 'raid', 'porteur'], [44, 32], 66),
   facade: free([4640, 24, 5150], [4608, 34, 5080], { fov: 60 }),
   'facade-loin': free([4688, 60, 6200], [4640, 130, 4800], { fov: 40 }),
   vitrine: free([4650, 26, 5120], [4560, 28, 5060], { fov: 60 }),
@@ -138,8 +186,27 @@ const DETAILS = {
   chevet: free([6250, 120, 5400], [5950, 110, 5080], { fov: 55 }),
   portail: free([5640, 26, 5095], [5760, 42, 5070], { fov: 65 }),
   arc: free([2640, 50, 4080], [2400, 140, 3920], { fov: 65 }),
+  louvre: free([5072, 34, 5420], [5072, 78, 5100], { fov: 62 }),
+  'louvre-pyramide': free([4990, 24, 5262], [5080, 46, 5090], { fov: 65 }),
+  'louvre-haut': free([5290, 420, 5640], [5072, 60, 5060], { fov: 50 }),
+  'louvre-quai': free([4760, 40, 5560], [5060, 90, 5200], { fov: 60 }),
+  'louvre-rue': free([4690, 30, 4720], [4830, 80, 4960], { fov: 65 }),
+  'louvre-facade': free([5040, 60, 5010], [4990, 78, 4900], { fov: 60 }),
+  'louvre-bassin': free([5150, 26, 5206], [5150, 8, 5150], { fov: 60 }),
+  'louvre-roi': free([4950, 40, 5310], [4972, 40, 5248], { fov: 55 }),
+  'louvre-loin': free([4700, 60, 6240], [5040, 90, 5200], { fov: 42 }),
   toits: free([4688, 420, 5500], [4400, 180, 5000], { fov: 50 }),
   appartement: { x: 13376 + 60, y: 13376 + 60, a: 0.6, pitch: 0.05, foot: 'far' },
+  'louvre-hall': free([13376 + 400, 44, 8600 + 100], [13376 + 150, 64, 8600 - 10], { fov: 75 }),
+  'louvre-arrivee': { x: 13376 + 262, y: 8600, a: 0, pitch: 0, foot: 'far' },
+  'louvre-galerie': { x: 13376 + 640, y: 8600 + 30, a: 0, pitch: -0.05, foot: 'far' },
+  'louvre-joconde': { x: 13376 + 1090, y: 8600 - 214, a: -Math.PI / 2, pitch: 0.02, foot: 'shoulder' },
+  'louvre-dessus': { x: 13376 + 1090, y: 8600 - 200, a: 0, foot: 'top' },
+  'louvre-noces': free([13376 + 1180, 44, 8600 - 160], [13376 + 920, 58, 8600 - 250], { fov: 62 }),
+  'louvre-statues': free([13376 + 670, 40, 8600 + 34], [13376 + 730, 40, 8600], { fov: 60 }),
+  'louvre-tableau': free([13376 + 1090, 34, 8600 - 262], [13376 + 1090, 34, 8600 - 304], { fov: 50 }),
+  'louvre-couloir': { x: 13376 + 1500, y: 8600 - 140, a: 0, pitch: 0.05, foot: 'shoulder' },
+  'louvre-reserve': { x: 13376 + 1448, y: 8600 - 222, a: -Math.PI / 2, pitch: 0.1, foot: 'far' },
   nef: { x: WORLD + 4000 + 300, y: WORLD / 2, a: 0, pitch: -0.15, foot: 'far' },
   metro: free([2884, 32, 3112], [2934, 22, 3041], { fov: 55 }),
   // mobilier et arbres de près
@@ -331,6 +398,77 @@ const DETAILS = {
     act: [80, (i) => S.peds.forEach((p, k) => (p.state = i >= 80 - [6, 16, 28, 75][k] ? 'knock' : 'walk'))],
   }),
 };
+/**
+ * Un même geste du joueur à plusieurs instants : at, les images écoulées depuis le début du geste ; play(view, t),
+ * ce qui change ; walk, sa vitesse. Ce sont de faux joueurs en ligne, dessinés comme le nôtre.
+ */
+const instants = (at, play, { a = PI / 2 - 0.6, walk = 0, gap = 16 } = {}) => {
+  const cast = at.map((_, i) => ({ look: { ...LOOKS.mariniere, type: 'player', skin: '#f1c9a5' }, i })),
+    x0 = (i) => 4300 + (i - (at.length - 1) / 2) * gap,
+    n = 60 + Math.max(...at);
+  return free([4300, 24, 3925 + at.length * gap * 0.75], [4300, 13, 3925], {
+    fov: 50,
+    stage: () => {
+      remotes.delete = () => false; // inconnus du serveur, ils seraient retirés à chaque image
+      for (const r of cast) {
+        r.track = { sample: () => null };
+        r.view = { x: x0(r.i), y: 3925, a, z: 0, weapon: 'fists', moving: walk > 0 };
+        remotes.set('capture' + r.i, r);
+      }
+    },
+    act: [
+      n,
+      (k) =>
+        cast.forEach((r) => {
+          const t = k - (n - 1 - at[r.i]);
+          r.view.x = x0(r.i) + ((k - n + 1) * walk * Math.cos(a)) / 60;
+          r.view.y = 3925 + ((k - n + 1) * walk * Math.sin(a)) / 60;
+          play(r.view, t, r);
+        }),
+    ],
+  });
+};
+const hop = (v, t, r) => {
+  v.z = t <= 0 ? 0 : t < 15.5 ? 2.57 * t - 0.083 * t * t : Math.max(0, 20 - 0.125 * (t - 15.5) ** 2);
+  r.air = t > 0 && v.z > 0;
+};
+const punch = (v, t) => (v.act = t < 0 ? 0 : 1 + Math.floor(t / 20));
+Object.assign(DETAILS, {
+  saut: instants([2, 8, 15, 24, 29, 33, 40, 55], hop),
+  'saut-course': instants([2, 8, 15, 24, 29, 33, 40, 55], hop, { a: 0, walk: 126, gap: 18 }),
+  poings: instants([1, 4, 10, 22, 26, 42, 62, 66, 72, 100], punch, { a: 0.5 }),
+  'poings-marche': instants([4, 22, 42, 66], punch, { a: 0.5, walk: 60 }),
+  encaisse: instants(
+    [4, 10, 4, 10, 4, 10, 4, 10],
+    (v, t, r) => {
+      const s = (r.i >> 1) * 2 * (PI / 4);
+      r.push = [Math.cos(s), Math.sin(s)];
+      r.hitT = t < 0 ? 0 : Math.max(0, 14 - t);
+    },
+    { a: 0.5 },
+  ),
+  porte: instants([4, 10, 18, 28], (v, t) => (v.door = +(t >= 0))),
+  ramasse: instants([4, 8, 13, 20], (v, t) => (v.pick = +(t >= 0))),
+  'ramasse-course': instants([4, 8, 13, 20], (v, t) => (v.pick = +(t >= 0)), { a: 0, walk: 126 }),
+  elan: instants(
+    [3, 8, 16, 40],
+    (v, t, r) => {
+      v.x = 4300 + (r.i - 1.5) * 24 + (t > 0 ? t * 3.3 - 40 : -40);
+      v.y = 3925;
+      v.moving = t > 0;
+    },
+    { a: 0 },
+  ),
+  arret: instants(
+    [2, 6, 12, 30],
+    (v, t, r) => {
+      v.x = 4300 + (r.i - 1.5) * 24 + Math.min(0, t) * 3.3;
+      v.y = 3925;
+      v.moving = t < 0;
+    },
+    { a: 0 },
+  ),
+});
 const PLACES = { ...MAIN, ...DETAILS };
 /** Fait passer un bateau de ce type à l'abscisse x, côté rive nord. */
 function sail(kind, x) {
@@ -341,7 +479,11 @@ function sail(kind, x) {
 }
 // les quatre angles de n'importe quel modèle, à demander par leur nom (--places=twingo-avant) : pas dans « tout »
 for (const k in MODELS)
-  Object.entries(around(k)).forEach(([name, place]) => {
+  Object.entries({
+    ...around(k),
+    ...doorViews(k),
+    ...doorViews(k, { driver: true, doorShown: 0.5 }, 'demi'),
+  }).forEach(([name, place]) => {
     if (!PLACES[name]) Object.defineProperty(PLACES, name, { value: place, enumerable: false });
   });
 function addPed(type, x, y, a, more) {

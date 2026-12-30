@@ -240,7 +240,6 @@ const FOLLOW_AIM = new Set(['pistol', 'long', 'shoulder', 'sky']); // armes qui 
 // Main droite [x, y, z] et inclinaison de l'arme : idle au repos, aim en visée.
 // Coups et lancers : wind (élan), end (fin du geste) et time (durée en images).
 const HOLDS = {
-  fists: { wind: [2, 14, 6], end: [9.5, 15.5, 2], time: 13, jab: true },
   club: { idle: [2.5, 9.4, 6.3, 0.5], wind: [-2, 23, 7, 2.3], end: [7.5, 11, 1, -0.5], time: 16 },
   knife: { idle: [2.5, 9.4, 6, 0.2], wind: [1, 13, 7, 0], end: [9.5, 14.5, 1.5, 0], time: 11, jab: true },
   pistol: { idle: [2, 9, 6, -0.7], aim: [8, 13.4, 2, 0] },
@@ -283,13 +282,7 @@ function stroke(H, from, f) {
 function weaponPose(w, aim, f, n = 0, up = 0) {
   const G = GUNS[w] || GUNS.fists,
     H = HOLDS[G.hold];
-  if (G.hold === 'fists') {
-    if (f >= H.time) return { right: null, left: null, tilt: 0, shown: false, flash: 0 };
-    const p = stroke(H, [1, 10, SHOULDER_Z], f),
-      guard = [5, 15, 4];
-    const [right, left] = n % 2 ? [p, guard] : [guard, p];
-    return { right, left: [left[0], left[1], -left[2]], tilt: 0, shown: false, flash: 0 };
-  }
+  if (!H) return { right: null, left: null, tilt: 0, shown: false, flash: 0 }; // poings nus
   let p = H.aim ? mix(H.idle, H.aim, ease(aim)) : H.idle;
   if (H.time && f < H.time) p = stroke(H, p, f);
   let [x, y, z, tilt] = p;

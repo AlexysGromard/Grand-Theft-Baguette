@@ -8,7 +8,7 @@ import { buildHeavy } from './trucks3d.js';
 import { VANS } from './vanStyles.js';
 
 const OWN_WING = ['cliors', 'meganers', 'ferrari', 'lambo'];
-/** Maillages d'un modèle, { solid, glass } ; lod : 0 de près, 1 à quelques rues, 2 au loin. */
+/** Maillages d'un modèle et sa portière, { solid, glass, door } ; lod : 0 de près, 1 à quelques rues, 2 au loin. */
 function buildModel(model, m, lod) {
   if (m.scooter) return buildBike(m, lod);
   if (VANS[model]) return buildCar({ ...VANS[model](m), L: m.l, W: m.w, m }, lod);
@@ -24,10 +24,22 @@ function buildModel(model, m, lod) {
   return buildCar(spec, lod);
 }
 
+const doors = new Map(),
+  NO_DOOR = { hinge: [0, 0, 0], handle: [0, 0, 0], seat: [0, 0, 0], sill: 0, side: -1, kind: 'none' };
+/**
+ * Où monter dans un véhicule, dans son repère (x vers l'avant, y vers le haut, z vers la droite) : charnière,
+ * poignée (portière fermée), bassin du conducteur assis, hauteur du seuil, côté (-1 à gauche, 1 à droite) et façon
+ * dont la portière s'ouvre : 'swing' battante, 'up' en élytre, 'fold' à deux vantaux, 'none' sans portière.
+ */
+function doorOf(model, m) {
+  if (!doors.has(model)) doors.set(model, buildModel(model, m, 2).door || NO_DOOR);
+  return doors.get(model);
+}
+
 /** Les mêmes, en tableaux à envoyer à la carte graphique : [carrosserie, vitres]. */
 const buildParts = (...args) => {
   const { solid, glass } = buildModel(...args);
   return [solid.arrays(), glass.arrays()];
 };
 
-export { buildModel, buildParts };
+export { buildModel, buildParts, doorOf };

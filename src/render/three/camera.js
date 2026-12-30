@@ -1,6 +1,6 @@
 // Caméra 3D, transparence des bâtiments qui masquent le joueur, projections écran.
 import * as T from 'three';
-import { inCathedral } from '../../world/notredame.js';
+import { venueAt } from '../../world/interiors.js';
 import { CEIL, GARAGE_CEIL, inHome, locate } from '../../world/homes.js';
 import { H, W } from '../../core/canvas.js';
 import { S, cam, mouse, player, pp } from '../../core/state.js';
@@ -113,14 +113,14 @@ function topDown() {
     camPos.lerp(TV, 0.05);
     camLook.lerp(TV2, 0.05);
   } else {
-    // au-dessus des immeubles (plus hauts depuis la mise à l'échelle) ; dans Notre-Dame, au-dessus des voûtes
+    // au-dessus des immeubles (plus hauts depuis la mise à l'échelle) ; dans un monument, au-dessus des voûtes
     const sp = player.car ? Math.abs(player.car.fwd) : 0,
-      nd = inCathedral(cam.x, cam.y),
-      home = !nd && inHome(cam.x, cam.y),
-      h = nd ? 820 : home ? 360 : 400 + sp * 32;
+      venue = venueAt(cam.x, cam.y)?.id,
+      home = !venue && inHome(cam.x, cam.y),
+      h = venue ? { notredame: 820, louvre: 460 }[venue] : home ? 360 : 400 + sp * 32;
     // dans la nef, presque à la verticale : en biais, les murs de 30 m cacheraient le joueur ; chez soi, une
     // maison de poupée vue d'en haut (les plafonds sont cachés)
-    TV.set(cam.x, h, cam.y + h * (nd ? 0.1 : home ? 0.18 : 0.5));
+    TV.set(cam.x, h, cam.y + h * (venue ? 0.1 : home ? 0.18 : 0.5));
     TV2.set(cam.x, 0, cam.y);
     camPos.lerp(TV, 0.15);
     camLook.lerp(TV2, 0.25);

@@ -2,7 +2,7 @@
 import { sfxFor, sfxNear } from '../core/sfx.js';
 import { emit } from '../core/events.js';
 import { S, posOf } from '../core/state.js';
-import { angDiff, clamp, hyp, pick, rand, rnd } from '../core/utils.js';
+import { angDiff, clamp, hyp, octant, pick, rand, rnd } from '../core/utils.js';
 import { copsNear, hitPed, makePed, say } from './peds.js';
 import { addActions } from '../game/actions.js';
 import { obj, toast } from '../game/objectives.js';
@@ -13,7 +13,7 @@ import { launchFirework } from '../systems/fireworks.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { posAt } from '../systems/rewind.js';
 import { FIGHT, alarm } from '../systems/danger.js';
-import { hushed, portalOf } from '../systems/cathedral.js';
+import { hushed, portalOf } from '../systems/venues.js';
 import { homeDoorOf } from '../systems/homes.js';
 import { homeSpotAt } from '../world/homes.js';
 import { endStep, fallDamage, fallOf, feetOf, ground, startStep } from './jump.js';
@@ -100,8 +100,11 @@ function cycleWeapon(pl, d) {
 function heal(pl, n) {
   pl.hp = Math.min(100, pl.hp + n);
 }
-/** by : le joueur qui a porté le coup (en ligne), pour le signaler au tireur et lui attribuer la mort. */
-function hurtPlayer(pl, d, quiet, by = null) {
+/**
+ * by : le joueur qui a porté le coup (en ligne), pour le signaler au tireur et lui attribuer la mort. x, y : sens du
+ * coup, pour le geste ; sans eux, il vient de celui qui l'a porté.
+ */
+function hurtPlayer(pl, d, quiet, by = null, x = by ? pl.x - by.x : 0, y = by ? pl.y - by.y : 0) {
   if (pl.over || !S.running) return;
   const foe = by && by !== pl && S.players.includes(by) ? by : null;
   if (pl.armor > 0) {
@@ -113,6 +116,7 @@ function hurtPlayer(pl, d, quiet, by = null) {
   if (!quiet) {
     pl.hurtT = 20;
     pl.hitN = (pl.hitN || 0) + 1; // compteur envoyé aux autres joueurs : ils le voient encaisser
+    pl.hitDir = octant(x, y);
   }
   // le tireur entend qu'il a touché (une seule fois pour les plombs d'une même cartouche)
   if (foe && S.time - (foe.markT ?? -Infinity) > 6) {
@@ -405,17 +409,18 @@ function enterCar(pl, c) {
   }
   if (c.driver && !c.player) {
     const lx = Math.sin(c.a),
-      ly = -Math.cos(c.a);
+      ly = -Math.cos(c.a),
+      out = c.m.w / 2 + 22; // jeté hors de portée de la portière : le voleur a la place de monter
     if (c.cop || c.m.police) {
       addWanted(pl, c.m.crs || c.m.raid ? 2 : 1, "Vol d'un véhicule de police !");
-      const p = makePed(crewOf(c.m), c.x + lx * (c.m.w / 2 + 12), c.y + ly * (c.m.w / 2 + 12));
+      const p = makePed(crewOf(c.m), c.x + lx * out, c.y + ly * out);
       p.van = true;
       p.state = 'chase';
       p.target = pl;
       collideCircle(p, 0, 0, 7);
       S.peds.push(p);
     } else {
-      const p = makePed('civ', c.x + lx * (c.m.w / 2 + 12), c.y + ly * (c.m.w / 2 + 12));
+      const p = makePed('civ', c.x + lx * out, c.y + ly * out);
       p.blk = nearestBlock(p.x, p.y);
       p.state = 'return';
       p.fleeT = 200;
@@ -502,10 +507,12 @@ function nearCar(pl) {
 function interact(pl) {
   if (!S.running || pl.over || S.paused) return;
   // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
-  const sh = nearDoor(pl);
-  if (sh) emit('shop', sh, pl);
-  else if (portalOf(pl)) emit('cathedral', pl);
-  else if (homeDoorOf(pl)) emit('home', pl);
+  const sh = nearDoor(pl),
+    door = sh ? 'shop' : portalOf(pl) ? 'portal' : homeDoorOf(pl) ? 'home' : null;
+  if (!door) return;
+  if (!pl.car) pl.doorN = (pl.doorN || 0) + 1; // le geste d'ouvrir, que voient aussi les autres joueurs
+  if (sh) emit(door, sh, pl);
+  else emit(door, pl);
 }
 
 /** Touche F : monter dans la voiture la plus proche, ou en descendre. */

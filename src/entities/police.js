@@ -8,7 +8,7 @@ import { climb } from '../systems/ballistics.js';
 import { FLASH_COL, lightFlash, spawnBullet } from '../systems/effects.js';
 import { carPhysics } from './carPhysics.js';
 import { MODELS, makeCar } from './vehicles.js';
-import { navTarget } from '../world/navigation.js';
+import { curbOf, navTarget } from '../world/navigation.js';
 import { collideCircle, insideSolid } from '../world/city.js';
 import { HALF_ROAD, LANE, NB, ORIGIN, RC, RING, SEG, WORLD } from '../world/layout.js';
 import { searchPoint, searchSpread } from '../systems/wanted.js';
@@ -106,7 +106,7 @@ function updCopCar(c, dt) {
   c.siren = !c.m.army;
   if (c.m.tank) tankFire(c, pl, real, dt);
   // fouille : chaque voiture tourne autour de la dernière position connue, sans foncer sur le joueur
-  const P = pl.search ? searchPoint(c, pl.lkx, pl.lky, rnd, searchSpread(pl.calm)) : real;
+  const P = pl.search ? searchPoint(c, pl.lkx, pl.lky, rnd, searchSpread(pl.calm)) : curbOf(real);
   const d = hyp(P.x - c.x, P.y - c.y),
     nav = navTarget(c, P),
     tx = nav ? nav.x : P.x,

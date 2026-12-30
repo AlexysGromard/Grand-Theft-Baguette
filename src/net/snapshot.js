@@ -10,7 +10,8 @@ const PED_STATES = ['walk', 'knock', 'dead', 'flee', 'return', 'march', 'hold', 
 // état d'un passant : arme levée, sursaut d'un coup léger, en bas (quais bas, tranchée du périph)
 const AIMING = 1,
   FLINCHING = 2,
-  BELOW = 4;
+  BELOW = 4,
+  HIT_DIR = 3; // les 4 bits suivants : sens du coup (octant)
 const PICKUPS = ['cash', 'merguez', 'ammo'];
 const PED_LOOK = [
   'skin',
@@ -91,7 +92,9 @@ function pedRow(p) {
     PED_STATES.indexOf(p.state),
     p.moving ? 1 : 0,
     p.sayT > 0 ? p.say : '',
-    (p.aim ? AIMING : 0) | (p.flinch > 0 ? FLINCHING : 0) | (p.low ? BELOW : 0),
+    (p.aim ? AIMING : 0) |
+      (p.flinch > 0 ? FLINCHING | ((p.hitDir || 0) << HIT_DIR) : 0) |
+      (p.low ? BELOW : 0),
   ];
 }
 function carLook(c) {
@@ -203,6 +206,7 @@ function readRow(r, isCar) {
       moving: r[5] === 1,
       aim: !!(g & AIMING),
       hurt: !!(g & FLINCHING),
+      hitDir: (g >> HIT_DIR) & 15,
       low: !!(g & BELOW),
     });
   }

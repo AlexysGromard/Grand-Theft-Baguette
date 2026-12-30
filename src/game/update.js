@@ -48,6 +48,7 @@ import {
 import { HOURS_PER_FRAME } from '../systems/daynight.js';
 import { updDangers } from '../systems/danger.js';
 import { bells, updCathedral } from '../systems/cathedral.js';
+import { updMuseum } from '../systems/museum.js';
 import { updHomes } from '../systems/homes.js';
 import { declare, updTaxes } from './taxes.js';
 import { updAccounts, updMarket } from './finance.js';
@@ -62,7 +63,7 @@ import { CELL, HALF_ROAD, KMH, NB, NR, ORIGIN, PARK, RC, RING, SEG } from '../wo
 import { POLICE_DOOR, RADARS, SHOPS, curbSpot } from '../world/places.js';
 import { beforeGarage } from '../world/homeSites.js';
 import { PLANS, locate } from '../world/homes.js';
-import { inCathedral } from '../world/notredame.js';
+import { venueAt } from '../world/interiors.js';
 import { updPigeons } from '../systems/pigeons.js';
 import { updRiverLife } from '../systems/riverLife.js';
 import { updBoats } from '../systems/boats.js';
@@ -425,7 +426,7 @@ function updZone(pl, dt) {
     home = locate(P.x, P.y),
     name =
       (home && (home.part === 'garage' ? 'Parking -1' : PLANS[home.kind].label)) ||
-      (inCathedral(P.x, P.y) && 'Notre-Dame de Paris') ||
+      venueAt(P.x, P.y)?.nameAt(P.x, P.y) ||
       landmarkAt(P.x, P.y) ||
       (rue && rue.name + ' (piétonne)') ||
       (spot ? spot.name : nearestBlock(P.x, P.y).name);
@@ -618,6 +619,7 @@ function update(dt) {
   }
   population(dt);
   updCathedral(dt);
+  updMuseum(dt);
   updHomes(dt);
   bells();
   updRepair(dt);

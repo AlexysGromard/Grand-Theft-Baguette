@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { frameOn, lerp, lettering, rearOf, sideOf, sternOf, wallOf } from './carBody.js';
 import { flankBand, lightbar, mouth, onFront, shaped, sideText, slats } from './carStyles.js';
+import { carve, swing } from './carDoors.js';
 import { EMIT, MOVE, matter } from './meshBuilder.js';
 import { every } from './panels.js';
 import { MAT, solid } from './vehiclePalette.js';
@@ -100,6 +101,7 @@ const van = (m, over = {}) => ({
   crown: 0.8,
   doors: 3,
   xB: 0.6,
+  overWheel: true, // la portière passe au-dessus de la roue
   glassFrom: 0.62,
   noPost: true,
   noHatch: true,
@@ -388,6 +390,15 @@ const VANS = {
       antenna: false,
       noBench: true,
       privacy: true,
+      entry: true, // on monte à droite, par la porte avant
+      door: {
+        hinge: [doors[0] + 6.2, 16, m.w / 2 - 0.9],
+        handle: [doors[0] - 0.9, 13.5, m.w / 2 + 0.6],
+        seat: [m.l / 2 - 14.7, 16.6, -(m.w / 2 - 0.5) * 0.47],
+        sill: 4.6,
+        side: 1,
+        kind: 'fold',
+      },
       seatX: m.l / 2 - 14,
       tub: 0.02,
       plateF: 4.4,
@@ -431,12 +442,15 @@ const VANS = {
         mesh.box(-L * 0.36, roofY + 0.7, 0, 26, 2.4, hw * 1.2, 0.8, MAT.white);
         // portes à deux vantaux, à droite seulement
         for (const x of doors) {
-          mesh.box(x, 16, hw - 0.5, 13, 26.4, 1.3, 0.3, MAT.black);
-          for (const s of [-1, 1]) {
-            mesh.box(x + s * 3.05, 16.4, hw - 0.45, 5.2, 23.4, 1.4, 0.3, MAT.farGlass);
-            mesh.box(x + s * 0.9, 13.5, hw + 0.4, 0.4, 10, 0.4, 0.15, solid('#e3c21a', 0.4));
-          }
+          const front = x === doors[0]; // la seule qui s'ouvre : ses deux vantaux se rabattent vers l'intérieur
+          mesh.moving(0, 0, 0, front ? MOVE.shut : MOVE.body, () => mesh.box(x, 16, hw - 0.5, 13, 26.4, 1.3, 0.3, MAT.black)); // prettier-ignore
+          for (const s of [-1, 1])
+            mesh.moving(...(front ? swing(x + s * 6, hw - 1, s * 86) : [0, 0, 0, MOVE.body]), () => {
+              mesh.box(x + s * 3.05, 16.4, hw - 0.45, 5.2, 23.4, 1.4, 0.3, MAT.farGlass);
+              mesh.box(x + s * 0.9, 13.5, hw + 0.4, 0.4, 10, 0.4, 0.15, solid('#e3c21a', 0.4));
+            });
         }
+        busEntry(C, doors[0]);
         // girouettes
         const sign = (at, w, text, h) =>
           mesh.within(at, () => {
@@ -464,6 +478,29 @@ const VANS = {
     };
   },
 };
+/** Ce que découvre la porte avant du bus : baie, marche, tablier, poste de conduite et barre d'appui. */
+function busEntry(C, x) {
+  const { solid: mesh, glass, hw, parts, belt, P } = C,
+    bay = [(px) => x - 6.1 - px, (px) => px - x - 6.1, (px, y) => 4 - y, (px, y) => y - 28.8],
+    shut = [0, 0, 0, MOVE.shut],
+    clear = (m, [a, b]) => carve(m, a, b, bay, shut, { side: 1 });
+  for (const k of ['tub', 'rest', 'deck', 'shell', 'house']) clear(mesh, parts[k]);
+  clear(glass, parts.panes);
+  mesh.moving(0, 0, 0, MOVE.open, () => {
+    for (const s of [-1, 1]) mesh.box(x + s * 6.3, 16, hw - 0.8, 0.7, 26.4, 2, 0, MAT.black);
+    mesh.box(x, 28.9, hw - 0.8, 13, 0.7, 2, 0, MAT.black);
+    mesh.box(x, 3.7, hw - 0.9, 13, 1.8, 2.2, 0, MAT.grey);
+    mesh.box(x, 4.3, hw - 0.1, 12, 0.7, 0.4, 0, solid('#e3c21a', 0.5));
+    const end = C.L / 2 - 1.7;
+    mesh.face([[end, 4.6, -hw + 2], [end, 4.6, hw - 2], [end, belt, hw - 2], [end, belt, -hw + 2]], MAT.inside); // prettier-ignore
+    // siège du conducteur sur son socle, portillon et valideur
+    mesh.box(P.seatX + 1.8, 14.6, -C.wb * 0.47, 6.6, 2.4, 6.4, 0.7, MAT.insideSoft);
+    mesh.box(P.seatX + 1, 9, -C.wb * 0.47, 6, 9, 6, 0, MAT.inside);
+    mesh.box(x + 1, 10.4, -0.8, 11, 11.6, 0.6, 0, MAT.grey);
+    mesh.tube([[x - 6.6, 4.6, hw - 8], [x - 6.6, 30, hw - 8]], 0.35, 6, solid('#e3c21a', 0.4)); // prettier-ignore
+    mesh.box(x - 6.6, 15, hw - 7.4, 2, 3.6, 1.2, 0, solid('#00a88f', 0.35));
+  });
+}
 /** Galerie de toit, côté droit (la copie en miroir fait l'autre), et son échelle. */
 function rack(C) {
   const { solid: mesh, X, roofY, wb, xrf } = C,

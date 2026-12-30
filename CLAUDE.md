@@ -20,10 +20,14 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 
 ## Carte du code (`src/`)
 
+- `boot.js` : premier fichier chargé, il montre l'écran de chargement (`ui/loader.js`) puis importe `main.js`. La ville se
+  construit par morceaux (`await pause()` dans `city3d.js`, `breathe()` de `core/loading.js`) : pas de long calcul d'un bloc
+  au chargement. Une étape longue de plus = une part dans `WEIGHTS`. Images lues hors de la page : `render/three/pixels.js`
 - `core/` : état global (`state.js`), réglages, utilitaires (`mulberry` pour l'aléatoire déterministe)
 - `world/` : la ville. **Modules purs** (ni DOM ni three.js) donc testables : `layout.js` (dimensions),
   `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`,
-  `quais.js` et `berges.js` (quais bas, accès et guinguettes)
+  `quais.js` et `berges.js` (quais bas, accès et guinguettes), `notredame.js` et `louvre.js` (monuments qui se visitent,
+  hors carte : plan, murs, portes ; leurs portes et visiteurs passent par `systems/venues.js`)
 - `entities/` : joueur, piétons, véhicules, police. Conduite : réglages communs dans `TUNE`
   (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`.
   Hauteur : `jump.js` (saut, `feetOf` donne l'altitude des pieds) et `systems/ballistics.js` (tirs)
@@ -90,14 +94,18 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
   `surfaces.js` (CC0, `CREDITS.md`), à l'échelle réelle ; `textured()` en habille un matériau.
 - Façades (`facadeMaterial.js`) : un seul shader dessine murs, fenêtres en retrait, volets et pièces derrière les vitres,
   d'après les attributs `wall` et `look` posés par `facades.js`. Un style de plus = une entrée dans `WALL`. Seul ce qui
-  dépasse du mur est modélisé (corniches, balcons, devantures) ; toits dans `roofs.js`, Arc et Notre-Dame dans `landmarks3d.js`.
+  dépasse du mur est modélisé (corniches, balcons, devantures) ; toits dans `roofs.js`, Arc et Notre-Dame dans `landmarks3d.js`, Louvre
+  dans `palace3d.js` (dehors), `louvre3d.js` (dedans) et `paintings.js` (toiles peintes par le code).
 - Mobilier (`kit.js`) : `place(nom, construction, repère)` ajoute un objet au lot commun (un seul appel de dessin pour
   tout). Formes biseautées dans `shapes.js`, peintures dans `PAINT`, images dans `kitAtlas.js` ; `hideKit(id)` efface un
   objet cassé. Objets mobiles : `Movers`. Arbres : `trees.js` et `treeModel.js` (3 niveaux de détail, fondus dans le shader).
 - Véhicules : `cars3d.js` les dessine tous en deux appels (tôle, vitres). Formes dans `carBody.js`, un style par modèle dans
   `carStyles.js`, `vanStyles.js`, `trucks3d.js` et `bikes3d.js`, construits à l'avance par `vehicleWorker.js` (modules purs) ;
   hauteurs dans `SHAPES`, que la simulation lit. `cars3d.js` écrit dans des champs internes de `BatchedMesh` : à revoir si
-  `three` change de version.
+  `three` change de version. Portière du conducteur découpée dans la caisse finie par `carDoors.js` et ouverte par
+  `c.doorShown` (0 à 1) ; `doorOf` (`vehicleModels.js`) donne la poignée, le seuil et le siège.
+- Monter et descendre : pur habillage, la simulation change `pl.car` d'un coup. `boarding.js` (pur) décrit le trajet et
+  les temps, `boarding3d.js` le joue pour le joueur local et les autres ; accélérer l'abrège.
 - Personnages : `people3d.js` relie la simulation au dessin. Squelette et contacts au sol dans `rig.js` et `motion.js`
   (purs : pose calculée sur le CPU, envoyée au GPU dans une texture d'os), mains et armes dans `hands.js` et `weapons.js`,
   tenues dans `outfits.js`, rendu de la foule dans `crowd.js`. `public/people/` est fabriqué par `tools/people/build.py`.

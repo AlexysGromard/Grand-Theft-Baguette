@@ -1038,7 +1038,7 @@ function blast(x, y, R0, by = null, skip = null, report = !!by, z = floorUnder(x
   for (const pl of S.players) {
     if (pl.car) continue;
     const d = body(pl);
-    if (d < R0) hurtPlayer(pl, 85 * (1 - d / R0), false, by);
+    if (d < R0) hurtPlayer(pl, 85 * (1 - d / R0), false, by, pl.x - x, pl.y - y);
   }
   if (report && by) witnessBlast(x, y, by);
 }
@@ -1185,7 +1185,7 @@ function carPeds() {
       const hit = !overCar(pl, c) && carContact(pl, c);
       if (!hit) continue;
       if (!c.wreck && sp > 2.2 && !c.ai && pl.hitCd <= 0) {
-        hurtPlayer(pl, sp * 5, false, c.player || null);
+        hurtPlayer(pl, sp * 5, false, c.player || null, c.vx, c.vy);
         pl.kx = c.vx * 1.2;
         pl.ky = c.vy * 1.2;
         pl.hitCd = 30;

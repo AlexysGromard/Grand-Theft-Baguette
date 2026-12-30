@@ -16,7 +16,7 @@ const uniforms = { uCars: { value: carTex }, uCarNoise: { value: noiseTex } };
 /*
  * Colonnes : 0 roulis, tangage, pivot x, pivot y ; 1 rotation des roues, braquage, flou des roues, épave ;
  * 2 phares, feux arrière, clignotants gauche et droit ; 3 bleu, rouge, conducteur, tuning ;
- * 4 peinture, seconde peinture, haut, pantalon ; 5 peau, saleté, rayures du haut (couleurs 0xrrggbb).
+ * 4 peinture, seconde peinture, haut, pantalon ; 5 peau, saleté, rayures du haut, portière (0 fermée, 1 ouverte). Les couleurs sont en 0xrrggbb.
  */
 const POSE = `
 attribute vec4 aTint;
@@ -28,12 +28,16 @@ vec2 carTurn(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * 
 // roues, puis roulis et tangage de la caisse ; move : 1.0 pour un point, 0.0 pour une direction
 vec3 carPose(vec3 p, float move) {
   int kind = int(aMove.w + 0.5);
+  bool shut = kind >= 50, open = !shut && kind >= 30;
+  kind -= shut ? 50 : open ? 30 : 0;
   bool blurred = kind > 10;
   if (blurred) kind -= 10;
+  float door = carAt(5).w;
   vec4 roll = carAt(0), spin = carAt(1), state = carAt(3);
   vec3 c = aMove.xyz * ${(1 / FIXED).toFixed(6)} * move;
   if (move > 0.5) {
-    bool gone = (kind == 5 && state.z < 0.5) || (blurred && spin.z < 0.02) || (kind == 7 && state.w < 0.5);
+    bool gone = (kind == 5 && state.z < 0.5) || (blurred && spin.z < 0.02) || (kind == 7 && state.w < 0.5) ||
+      (open && door <= 0.0) || (shut && door > 0.0);
     if (gone) return vec3(0.0);
   }
   if (kind == 6 || kind == 7) return p;
@@ -43,6 +47,14 @@ vec3 carPose(vec3 p, float move) {
     if (kind == 2) p.xz = carTurn(p.xz, spin.y);
     p += c;
     if (kind <= 2) return p;
+  }
+  if (kind == 8) {
+    p.xz = carTurn(p.xz - c.xz, radians(aMove.y * ${(1 / FIXED).toFixed(6)}) * door) + c.xz;
+  } else if (kind == 9) {
+    p -= c;
+    p.xy = carTurn(p.xy, -1.15 * door);
+    p.yz = carTurn(p.yz, 0.2 * door); // un peu vers l'extérieur
+    p += c;
   }
   vec3 pivot = vec3(roll.zw, 0.0) * move;
   p -= pivot;

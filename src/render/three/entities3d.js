@@ -2,12 +2,12 @@
 // bateaux, pigeons, projectiles et effets.
 import * as T from 'three';
 import { M, S, player } from '../../core/state.js';
-import { PI, hyp } from '../../core/utils.js';
+import { PI, fromOctant, hyp } from '../../core/utils.js';
 import { nearDoor } from '../../entities/player.js';
 import { ENTRANCES, entranceHalos } from './city3d.js';
 import { flowWater } from './water.js';
 import { sway } from './trees.js';
-import { portalOf } from '../../systems/cathedral.js';
+import { portalOf } from '../../systems/venues.js';
 import { homeDoorOf } from '../../systems/homes.js';
 import { PLANS, locate, spotsOf } from '../../world/homes.js';
 import { nadeAt } from '../../systems/ballistics.js';
@@ -21,6 +21,7 @@ import { RADIUS } from '../../systems/petanque.js';
 import { PROPS } from '../../world/props.js';
 import { daylight } from '../../systems/daynight.js';
 import { remotes } from '../../net/client.js';
+import { drawPassage, updPassages } from './boarding3d.js';
 import { drawCar } from './cars3d.js';
 import { beginPeople, drawPed, endPeople, frameK, gunOf, plook } from './people3d.js';
 import { drawParticles } from './particles3d.js';
@@ -319,17 +320,18 @@ function drawRemotes(blink) {
   for (const r of remotes.values()) {
     const s = r.view;
     if (!s || Math.abs(s.x - camLook.x) >= 1400 || Math.abs(s.y - camLook.z) >= 1400) continue;
-    if (r.car) {
-      drawCar(r.car, blink);
-      continue;
-    }
+    if (r.car) drawCar(r.car, blink);
+    if (drawPassage(r) || r.car) continue;
     drawPed(s, r.look, s.moving, s.dead, {
       hold: r,
       gun: s.weapon,
       n: s.act,
       up: s.up,
       flinch: (r.hitT || 0) / 14,
+      push: r.push,
       air: r.air,
+      door: s.door,
+      pick: s.pick,
     });
   }
 }
@@ -340,11 +342,12 @@ function sync3D() {
     night = daylight(S.clock).day < 0.45;
   for (const pool of Object.values(POOL)) pool.begin();
   movers.begin();
+  updPassages();
   drawBoats();
   for (const c of S.cars)
     if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink, night);
   // les joueurs d'abord : dans une foule trop dense, ce sont des passants qui manquent
-  if (!player.car) {
+  if (!drawPassage(player) && !player.car) {
     const dead = S.over && S.over.type === 'dead';
     drawPed(player, plook(), player.moving, dead, {
       key: player.look,
@@ -353,17 +356,22 @@ function sync3D() {
       n: player.actN,
       up: player.cmd.up,
       flinch: S.hurtT > 0 ? Math.min(1, S.hurtT / 20) : 0,
+      push: fromOctant(player.hitDir),
       air: player.air,
+      door: player.doorN,
+      pick: player.pickN,
     });
   }
   drawRemotes(blink);
   for (const p of S.peds) {
     if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
+    if (drawPassage(p)) continue;
     const down = p.state === 'dead' || p.state === 'knock';
     drawPed(p, p, p.moving, down, {
       gun: gunOf(p),
       aim: p.aim,
       flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
+      push: fromOctant(p.hitDir),
       crouch: p.state === 'cower',
       sit: p.state === 'sit',
     });
@@ -385,7 +393,7 @@ function sync3D() {
   }
   for (const p of Object.values(EMO)) p.end();
   drawParticles();
-  // l'entrée devant laquelle on se tient : boutique ou métro, sinon le portail de Notre-Dame ('in' ou 'out')
+  // l'entrée devant laquelle on se tient : boutique ou métro, sinon la porte d'un monument
   const hd = !player.car && homeDoorOf(player),
     nd =
       nearDoor(player) ||

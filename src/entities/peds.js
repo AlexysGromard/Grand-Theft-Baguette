@@ -1,7 +1,7 @@
 // Piétons : civils, manifestants, CRS, policiers, RAID et militaires.
 import { sfxNear } from '../core/sfx.js';
 import { M, S, nearestPlayer, nextId, posOf, viewR } from '../core/state.js';
-import { angDiff, clamp, hyp, PI, pick, rand, ri, rnd, TAU } from '../core/utils.js';
+import { angDiff, clamp, hyp, octant, PI, pick, rand, ri, rnd, TAU } from '../core/utils.js';
 import { addWanted, hurtPlayer } from './player.js';
 import { navTarget } from '../world/navigation.js';
 import { carDamage } from './vehicles.js';
@@ -10,7 +10,16 @@ import { feetOf } from './jump.js';
 import { MUZZLE, climb } from '../systems/ballistics.js';
 import { FLASH_COL, inGas, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
-import { PARVIS_WALK, blocks, collideCircle, los, nearestBlock, nearestS, perimPos } from '../world/city.js';
+import {
+  LOUVRE,
+  PARVIS_WALK,
+  blocks,
+  collideCircle,
+  los,
+  nearestBlock,
+  nearestS,
+  perimPos,
+} from '../world/city.js';
 import { DISPATCH, searchPoint, searchSpread } from '../systems/wanted.js';
 import { NB, ORIGIN, RC, RING } from '../world/layout.js';
 import { BRIDGE_WALKS } from '../world/seine.js';
@@ -215,7 +224,7 @@ function updFolk(p, dt) {
   p.scan = 12;
   const d = dangerNear(p.x, p.y);
   if (d) return scare(p, d.x, d.y);
-  if (p.sayT <= 0 && rnd() < 0.02 && S.players.some((pl) => hyp(pl.x - p.x, pl.y - p.y) < 260))
+  if (f.say && p.sayT <= 0 && rnd() < 0.02 && S.players.some((pl) => hyp(pl.x - p.x, pl.y - p.y) < 260))
     say(p, pick(f.say));
 }
 /** Le passant part en courant à l'opposé de (fx, fy) : à travers la ville s'il est dans une rue, sinon le long de sa promenade. */
@@ -305,6 +314,7 @@ function hitPed(p, dmg, kx, ky, src, kt, by = null) {
   if (p.hp > 0 && hyp(kx, ky) < KNOCK_DOWN) {
     // coup léger (balle, poing) : il sursaute et recule sans tomber
     p.flinch = FLINCH;
+    p.hitDir = octant(kx, ky);
     p.kx = kx * 0.6;
     p.ky = ky * 0.6;
     if (p.type === 'civ' || p.type === 'manif') scare(p, p.x - kx * 40, p.y - ky * 40);
@@ -807,7 +817,7 @@ function chaseP(p, dt, spd) {
       p.cd = 55;
       if (pl.car) carDamage(pl.car, 4);
       else {
-        hurtPlayer(pl, 9);
+        hurtPlayer(pl, 9, false, null, pl.x - p.x, pl.y - p.y);
         popText(pl.x, pl.y - 16, 'MATRAQUE !', '#ff6b6b');
       }
       sfxNear(p.x, p.y, 500, 'hit');
@@ -839,6 +849,7 @@ function spawnCiv(P, init) {
     if (!b) continue;
     // touristes sur le parvis, flâneurs dans les rues piétonnes
     if (b.type === 'notredame' && rnd() < 0.7) b = PARVIS_WALK;
+    else if (b.type === 'louvre' && rnd() < 0.6) b = LOUVRE.walk;
     else if (rnd() < 0.25) {
       const w = PEDESTRIAN_WALKS.find((q) => hyp(q.pr.x0 - P.x, q.pr.y0 - P.y) < 1100);
       if (w) b = w;

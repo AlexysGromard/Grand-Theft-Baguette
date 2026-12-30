@@ -6,7 +6,17 @@ import { palmOf } from './motion.js';
 import { GUNS, weaponPose } from './weapons.js';
 
 const { max, min, sin } = Math;
-const HOLD_AIM = 45; // images pendant lesquelles on garde l'arme épaulée après un tir
+const HOLD_AIM = 45, // images pendant lesquelles on garde l'arme épaulée après un tir
+  BLEND = 6, // d'un coup de poing au suivant
+  GUARD = 60, // images où il reste en garde après un coup de poing
+  // enchaînement : l'animation, son image quand le poing part, juste avant l'impact, sa vitesse,
+  // et la part que suivent les jambes (le crochet d'origine plonge jusqu'au sol)
+  PUNCHES = [
+    ['jab', 3],
+    ['cross', 4],
+    ['jab', 3],
+    ['hook', 6, 0.6, 0.35],
+  ];
 const quat = (...m) => {
   const q = new Float32Array(4);
   basis(q, 0, ...m);
@@ -42,6 +52,15 @@ const makeHands = () => ({
   shot: 999,
   aim: 0,
   up: 0,
+  dip: 0,
+  punch: null,
+  fight: 0, // part de la garde dans la pose, et ce qu'elle était au début du coup
+  from: 0,
+  last: null, // coup de poing précédent, d'où part le suivant
+  door: undefined, // compteurs de portes poussées et d'objets ramassés
+  pick: undefined,
+  doorT: 999,
+  pickT: 999,
   at: new Float32Array(3),
   q: new Float32Array(4),
 });
@@ -78,9 +97,10 @@ function holdWeapon(h, act, dt) {
   h.aim = clamp(h.aim + (act.aim || fired ? 0.14 : -0.08) * dt, fired ? 0.6 : 0, 1);
   h.up += ((act.up || 0) - h.up) * min(1, 0.35 * dt);
   h.l.w = h.r.w = 0;
-  h.pose = null;
-  h.lean = h.twist = 0;
+  h.pose = h.punch = null;
+  h.lean = h.twist = h.dip = 0;
   if (!G) return;
+  if (G.hold === 'fists') return box(h, n);
   const g = (h.pose = weaponPose(act.gun, h.aim, h.shot, n, h.up)),
     two = TWO.has(G.hold),
     size = G.size || 1;
@@ -90,17 +110,6 @@ function holdWeapon(h, act, dt) {
   const x = g.right[0] * (two ? 0.62 : 0.74),
     y = g.right[1] + 1.4,
     z = g.right[2] * 0.5 + 0.2;
-  if (G.hold === 'fists') {
-    const k = min(1, h.shot / 2, max(0, (13 - h.shot) / 4)),
-      right = n % 2 === 0 ? 1 : 0;
-    axis(_q, 0, 0, 0, 1, 0);
-    grab(h.r, x + 1, y + 1.5 - 0.2 * right, z, _q, STICK, k);
-    grab(h.l, g.left[0] * 0.74 + 1, g.left[1] + 2.9, g.left[2] * 0.5 - 0.2, _q, PISTOL.l, k);
-    const hit = max(0, g.right[0], g.left[0]) / 9.5;
-    h.twist = (n % 2 ? 1 : -1) * 0.75 * k * hit;
-    h.lean = 0.35 * k;
-    return;
-  }
   const H = STROKES[G.hold],
     stroke = H && h.shot < H ? min(1, h.shot / (H * 0.18), (H - h.shot) / (H * 0.3)) : 0;
   const w = max(ease(h.aim), stroke),
@@ -140,6 +149,57 @@ function holdWeapon(h, act, dt) {
     grab(h.l, _v[0], _v[1], _v[2], _q, PISTOL.l, 1, 0.3);
   }
 }
+/** Coups de poing : jab, direct, jab, crochet, avec un retour en garde entre deux. */
+function box(h, n) {
+  if (h.shot > GUARD + 14) {
+    h.last = null;
+    h.fight = 0;
+    return;
+  }
+  if (!h.shot) h.from = h.fight;
+  const [clip, from, rate = 1, legs = 1] = PUNCHES[(n + 3) % 4],
+    frame = from + h.shot * rate,
+    clips = [],
+    play = (name, f, low, w) => {
+      if (low < 1) clips.push(['jab', 0, w, 1]);
+      clips.push([name, f, w, low]);
+    };
+  if (h.shot < BLEND && h.last) play(...h.last, 1);
+  play(clip, frame, legs, h.last ? min(1, (h.shot + 1) / BLEND) : 1);
+  if (h.shot >= BLEND) h.last = [clip, frame, legs];
+  const guard = clamp((h.shot - 16) / 8, 0, 1);
+  if (guard) clips.push(['jab', 0, guard, 1]);
+  h.fight = min(h.from + (1 - h.from) * min(1, (h.shot + 1) / 3), (GUARD + 14 - h.shot) / 14);
+  h.punch = { clips, w: h.fight };
+}
+
+/**
+ * Gestes d'un instant : pousser une porte (door) ou ramasser au sol (pick), un compteur chacun. La main droite, ou
+ * la gauche si l'autre tient une arme.
+ */
+function reachOut(h, { gun, door = 0, pick = 0 }, dt) {
+  h.doorT = h.door === undefined || h.door === door ? h.doorT + dt : 0;
+  h.pickT = h.pick === undefined || h.pick === pick ? h.pickT + dt : 0;
+  h.door = door;
+  h.pick = pick;
+  const G = GUNS[gun];
+  if (TWO.has(G?.hold) || G?.hold === 'shoulder') return;
+  const free = G?.parts.length ? 'l' : 'r',
+    side = free === 'r' ? 1 : -1,
+    bump = (t, n) => (t < n ? ease(min(1, t / (n * 0.3), (n - t) / (n * 0.5))) : 0),
+    push = bump(h.doorT, 34),
+    take = bump(h.pickT, 26);
+  if (take > 0) {
+    h.dip = take;
+    axis(_q, 0, 0, 0, 1, -0.9);
+    grab(h[free], 5.5, 13 - 9.5 * take, 2.2 * side, _q, BAR[free], take, 0.8);
+  } else if (push > 0) {
+    // paume en avant, doigts vers le haut
+    axis(_q, 0, 0, 0, 1, 1.35);
+    grab(h[free], 4 + 4.6 * push, 15, 1.9 * side, _q, BAR[free], push, 0.9);
+    h.lean = max(h.lean, 0.25 * push);
+  }
+}
 // durée des coups et des lancers, en images (HOLDS dans weapons.js)
 const STROKES = { club: 16, knife: 11, throw: 18, bowl: 20 };
 
@@ -155,8 +215,8 @@ const UP = Float32Array.of(0, 0, 0, 1);
 /** Objets portés par les passants. kind : 'stroller', 'sign', 'rod', 'shield', 'baguette' ou 'dog'. */
 function carry(h, kind, clock) {
   h.l.w = h.r.w = 0;
-  h.pose = null;
-  h.lean = h.twist = h.aim = 0;
+  h.pose = h.punch = null;
+  h.lean = h.twist = h.aim = h.dip = 0;
   if (kind === 'stroller') {
     grab(h.r, 3.8, 13.75, 1.7, UP, BAR.r, 1, 0.8);
     grab(h.l, 3.8, 13.75, -1.7, UP, BAR.l, 1, 0.8);
@@ -184,10 +244,29 @@ function carry(h, kind, clock) {
   }
 }
 
+/**
+ * Mains posées sur un véhicule : hold, { l, r } en [point, part], dans le repère du véhicule ; at, place et cap du
+ * personnage dans ce repère, à l'échelle du corps (size).
+ */
+function touch(h, hold, at, size) {
+  h.pose = h.punch = null;
+  h.lean = h.twist = h.dip = h.l.w = h.r.w = 0;
+  const c = Math.cos(at.a),
+    s = Math.sin(at.a);
+  axis(_q, 0, 0, 0, 1, 0.9);
+  for (const side of ['l', 'r']) {
+    const [p, w] = hold?.[side] || [];
+    if (!(w > 0)) continue;
+    const dx = p[0] / size - at.x,
+      dz = p[2] / size - at.z;
+    grab(h[side], dx * c + dz * s, p[1] / size - at.y, dz * c - dx * s, _q, BAR[side], w, 0.8);
+  }
+}
+
 /** Mains sur un guidon : bars, la poignée droite. */
 function steer(h, [x, y, z]) {
   grab(h.r, x, y, z, UP, BAR.r, 1, 0.9);
   grab(h.l, x, y, -z, UP, BAR.l, 1, 0.9);
 }
 
-export { carry, holdWeapon, makeHands, steer, weaponAt };
+export { carry, holdWeapon, makeHands, reachOut, steer, touch, weaponAt };

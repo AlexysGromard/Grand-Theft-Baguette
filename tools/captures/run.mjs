@@ -71,6 +71,7 @@ async function open() {
     quality,
   );
   await page.goto(url);
+  await page.waitForSelector('#loader', { state: 'detached', timeout: 60000 }); // la ville est construite
   await page.addStyleTag({ content: 'body > *:not(#gl) { visibility: hidden !important; }' });
   await page.evaluate(async () => {
     window.cap = await import('/tools/captures/scenes.js');
