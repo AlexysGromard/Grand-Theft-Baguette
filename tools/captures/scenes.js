@@ -531,12 +531,24 @@ async function setup(name, step) {
   step(p.stage ? 0 : (p.frames ?? 60));
   K.KeyW = false;
   S.paused = true; // la simulation s'arrête, le rendu continue
-  if (p.eye) freeCamera(p);
+  if (p.eye) {
+    freeCamera(p);
+    // sinon le joueur, resté derrière un monument, ferait ajourer les murs : on mesurerait un autre rendu
+    if (!p.stage && !p.act) Object.assign(player, behind(p));
+  }
   for (let i = 0; i < (p.act?.[0] ?? 0); i++) {
     p.act[1](i);
     S.time++;
     step(1);
   }
+}
+
+/** Juste derrière la caméra libre : hors champ, rien entre elle et lui. */
+function behind({ eye, look }) {
+  const dx = eye[0] - look[0],
+    dy = eye[2] - look[2],
+    k = 40 / (Math.hypot(dx, dy) || 1);
+  return { x: eye[0] + dx * k, y: eye[2] + dy * k };
 }
 
 /** Caméra libre : cam3D finit par orienter la caméra vers sa cible, on la déplace à ce moment-là. */
