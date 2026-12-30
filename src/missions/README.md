@@ -63,6 +63,26 @@ export default {
 - Acteurs (`systems/actors.js`, retirés à la fin) : `m.foe`, `m.ally`, `m.walker`, `m.car`, `m.prop`, `m.get`,
   `m.alive`, `m.order`, `m.remove`, `m.spotted`, `m.blast`
 
+## Acteurs
+
+```js
+m.foe('gros1', { at, weapon: 'bat', hp: 80, look: { shirt: '#c0392b' } }); // 'fists'|'bat'|'pistol'|'shotgun'|'rifle'
+m.foe('vigile', { at, guard: { path: [a, b], range: 200, fov: 70, disguise: 'bleu' } }); // n'attaque que vu
+m.ally('gege', { at, look }); // suit le meneur, monte et descend de son véhicule
+m.walker('inspectrice', { at, path, speed: 0.8, wary: true }); // se retourne de temps en temps
+m.car('c5', { model: 'c5', at, angle: 0, route: [p1, p2], speed: 50 }); // 'parked'|'route'|'chase'|'flee'
+m.prop('froid', { at, kind: 'coldunit' }); // crate, palette, coldunit, briefcase, mortar, cashbox
+m.order('c5', { mode: 'flee' }); // aussi : route, speed, target, stop ; piétons : go, path, follow, attack
+```
+
+- Vitesses : km/h pour les véhicules, unités par image pour les piétons (un passant ~0,6, le joueur 2,1).
+- Options en plus : `say` (répliques), `wanted` (étoiles s'il meurt), `boat` et `offset` (tireur sur un bateau),
+  `crew: [{ weapon }]` (équipage d'un véhicule, qui descend près de l'équipe), `marker` ('foe', 'target', false...).
+- `m.spotted(préfixe)` : jauge (0 à 1) des gardiens et passants sur leurs gardes ; `m.alive(préfixe)` compte.
+- Les ennemis visent l'équipe, ses protégés et qui les attaque ; morts, ils ne laissent rien. Aucun joueur ne
+  blesse un protégé. Un deux-roues touché (baguette comprise) couche son pilote : `alive` devient faux.
+- Plafond : 48 acteurs vivants pour toute la ville ; au-delà, la création renvoie `null`.
+
 ## Ce que le moteur fait seul
 
 - Lancement à pied, E près du personnage, sans étoiles ni boulot ; une partie par histoire à la fois.

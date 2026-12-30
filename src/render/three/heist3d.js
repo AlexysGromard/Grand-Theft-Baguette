@@ -5,7 +5,8 @@ import { S, player } from '../../core/state.js';
 import { feetOf } from '../../entities/jump.js';
 import { remotes } from '../../net/client.js';
 import { CIMAISE, JOCONDE, wy } from '../../world/louvre.js';
-import { HALF_CONE, LASERS, NIGHT, laserAt, sightAlong } from '../../world/louvreHeist.js';
+import { HALF_CONE, LASERS, SIGHT, NIGHT, laserAt, sightAlong } from '../../world/louvreHeist.js';
+import { sightReach } from '../../systems/actorPeds.js';
 import { ctex, scene } from './engine.js';
 import { jocondeSkin } from './louvre3d.js';
 import { lit } from './materials.js';
@@ -66,7 +67,7 @@ function drawLasers(h) {
 
 /* ---------- ce que voient les gardiens ---------- */
 const RAYS = 20,
-  GUARDS = 3,
+  GUARDS = 10, // gardiens du Louvre et des missions
   RING = RAYS + 2; // l'oeil, puis un point par rayon
 const conePos = new T.BufferAttribute(new Float32Array(GUARDS * RING * 3), 3);
 const coneGeo = new T.BufferGeometry().setAttribute('position', conePos);
@@ -90,17 +91,19 @@ const cones = add(
 
 function drawCones(h) {
   let n = 0;
-  if (!h?.alarm)
-    for (const p of S.peds) {
-      if (!p.night || p.state === 'knock' || p.state === 'dead' || n === GUARDS) continue;
-      const base = n++ * RING;
-      conePos.setXYZ(base, p.x, 0.7, p.y);
-      for (let k = 0; k <= RAYS; k++) {
-        const a = p.a - HALF_CONE + (2 * HALF_CONE * k) / RAYS,
-          d = sightAlong(p, a);
-        conePos.setXYZ(base + k + 1, p.x + Math.cos(a) * d, 0.7, p.y + Math.sin(a) * d);
-      }
+  for (const p of S.peds) {
+    // gardien du Louvre pendant un casse (sans alarme), ou gardien et filé méfiant d'une mission
+    const range = p.night ? (h && !h.alarm ? SIGHT : 0) : p.cone;
+    if (!range || p.state === 'knock' || p.state === 'dead' || n === GUARDS) continue;
+    const base = n++ * RING,
+      half = (!p.night && p.coneHalf) || HALF_CONE;
+    conePos.setXYZ(base, p.x, 0.7, p.y);
+    for (let k = 0; k <= RAYS; k++) {
+      const a = p.a - half + (2 * half * k) / RAYS,
+        d = p.night ? sightAlong(p, a) : sightReach(p, a, range);
+      conePos.setXYZ(base + k + 1, p.x + Math.cos(a) * d, 0.7, p.y + Math.sin(a) * d);
     }
+  }
   cones.visible = n > 0;
   coneGeo.setDrawRange(0, n * RAYS * 3);
   conePos.needsUpdate = n > 0;

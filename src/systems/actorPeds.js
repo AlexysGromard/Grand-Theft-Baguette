@@ -66,13 +66,18 @@ function sight(x0, y0, x1, y1) {
   const clear = inLouvre(x0, y0) ? clearView(x0, y0, x1, y1) : los(x0, y0, x1, y1);
   return clear && !propBlocks(x0, y0, x1, y1);
 }
-/** Jusqu'où un gardien voit dans la direction a (pour dessiner son champ de vision). */
+/** Jusqu'où un gardien voit dans la direction a, pour dessiner son champ : on ne teste que chaque nouveau pas. */
 function sightReach(p, a, range) {
-  let d = 0;
+  const inside = inLouvre(p.x, p.y);
+  let d = 0,
+    x = p.x,
+    y = p.y;
   while (d < range) {
-    const next = Math.min(range, d + 12);
-    if (!sight(p.x, p.y, p.x + Math.cos(a) * next, p.y + Math.sin(a) * next)) break;
-    d = next;
+    const next = Math.min(range, d + 10),
+      nx = p.x + Math.cos(a) * next,
+      ny = p.y + Math.sin(a) * next;
+    if ((inside ? !clearView(x, y, nx, ny) : insideSolid(nx, ny)) || propBlocks(x, y, nx, ny)) break;
+    [d, x, y] = [next, nx, ny];
   }
   return d;
 }
@@ -210,6 +215,7 @@ function spawnPed(crew, key, role, at, o) {
     think: THINK[role],
     hit: actorHit,
   };
+  p.coneHalf = p.actor.guard?.half;
   if (p.actor.guard && role === 'foe') p.cone = p.actor.guard.range;
   if (p.actor.boat !== undefined) rideBoat(p);
   else collideCircle(p, 0, 0, 7);
