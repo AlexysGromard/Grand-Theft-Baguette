@@ -5,6 +5,8 @@ import { BOUL_LABEL, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
 import { OBJ, doneBy } from '../game/objectives.js';
 import { TAX_EVERY } from '../game/taxes.js';
+import { sanitizeInv, sanitizeStory } from '../game/saveFormat.js';
+import { ALL, missionIds } from '../missions/registry.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { carsOut, ringsOf } from '../systems/homes.js';
@@ -75,6 +77,28 @@ function assetsOf(pl) {
     av: coarse(coarse(pickNums(pl.av, AV), 'age', 0.1), 't', 0.1),
     shares: pl.shares,
     cost: pl.cost,
+    story: coarseStory(pl.story),
+    inv: pl.inv,
+    tuto: pl.tuto,
+    busy: pl.busy,
+    replay: pl.replay,
+  };
+}
+
+/** Les délais avancent à chaque image : arrondis à 10 s, les biens ne repartent pas sans cesse. */
+const coarseStory = (s) => ({
+  ...s,
+  cd: Object.fromEntries(Object.entries(s.cd).map(([k, v]) => [k, Math.ceil(v / 600) * 600])),
+});
+
+/** Mission en cours, répliques, choix et invitation : envoyés quand ils changent. */
+function liveOf(pl) {
+  const m = pl.mission;
+  return {
+    mission: m && { ...m, time: Math.ceil(m.time / 60) * 60 },
+    talk: pl.talk,
+    choice: pl.choice,
+    invite: pl.invite,
   };
 }
 
@@ -120,6 +144,11 @@ function personalOf(pl) {
     pl.assetsSent = assets;
     me.assets = JSON.parse(assets);
   }
+  const live = JSON.stringify(liveOf(pl));
+  if (live !== pl.liveSent) {
+    pl.liveSent = live;
+    me.live = JSON.parse(live);
+  }
   me.rings = ringsOf(pl);
   me.toasts = [];
   for (const t of pl.toasts)
@@ -150,6 +179,78 @@ const keysIn = (v, ok, max) =>
 function perCompany(v) {
   const o = {};
   if (plain(v)) for (const c of COMPANIES) if (num(v[c.id])) o[c.id] = v[c.id];
+  return o;
+}
+
+const hex = (v) => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : '#fff');
+const list = (v, max) => (Array.isArray(v) ? v.filter(plain).slice(0, max) : []);
+const point = (p) => (plain(p) && num(p.x) && num(p.y) ? { x: p.x, y: p.y } : null);
+const MARKS = ['target', 'foe', 'ally', 'prop'];
+
+/** Mission affichée reçue, nettoyée, ou null. */
+function readMission(m) {
+  if (!plain(m) || !str(m.story, 24) || !str(m.id, 24) || !str(m.step, 40)) return null;
+  if (!int(m.n) || !int(m.total) || !int(m.seq) || !num(m.time)) return null;
+  const t = point(m.target),
+    g = m.gauge,
+    u = m.use;
+  return {
+    story: m.story,
+    id: m.id,
+    title: str(m.title, 80) ? m.title : '',
+    step: m.step,
+    n: m.n,
+    total: m.total,
+    text: str(m.text, 200) ? m.text : '',
+    hint: str(m.hint, 200) ? m.hint : '',
+    target: t && { ...t, label: str(m.target.label, 80) ? m.target.label : '' },
+    time: m.time,
+    markers: list(m.markers, 40)
+      .filter((k) => point(k) && MARKS.includes(k.kind))
+      .map((k) => ({ x: k.x, y: k.y, kind: k.kind, ...(num(k.hp) && { hp: k.hp }) })),
+    gauge: plain(g) && str(g.label, 40) && num(g.value) ? { label: g.label, value: g.value } : null,
+    use: plain(u) && str(u.hint, 120) && num(u.progress) ? { hint: u.hint, progress: u.progress } : null,
+    seq: m.seq,
+  };
+}
+
+/** Répliques, choix et invitation reçus, nettoyés. */
+function readLive(v) {
+  if (!plain(v)) return undefined;
+  const c = v.choice,
+    i = v.invite;
+  return {
+    mission: readMission(v.mission),
+    talk: list(v.talk, 10)
+      .filter((t) => int(t.n) && str(t.name, 40) && str(t.text, 240))
+      .map((t) => ({
+        n: t.n,
+        name: t.name,
+        emoji: str(t.emoji, 8) ? t.emoji : '',
+        color: hex(t.color),
+        text: t.text,
+      })),
+    choice:
+      plain(c) && int(c.n) && str(c.prompt, 200)
+        ? {
+            n: c.n,
+            prompt: c.prompt,
+            options: list(c.options, 4)
+              .filter((o) => str(o.id, 24) && str(o.label, 120))
+              .map((o) => ({ id: o.id, label: o.label })),
+          }
+        : null,
+    invite:
+      plain(i) && str(i.story, 24) && str(i.id, 24) && str(i.name, 40) && str(i.title, 80)
+        ? { story: i.story, id: i.id, name: i.name, title: i.title }
+        : null,
+  };
+}
+
+/** Histoires occupées par d'autres : histoire connue -> pseudo. */
+function readBusy(v) {
+  const o = {};
+  if (plain(v)) for (const s of ALL) if (str(v[s.id], 40)) o[s.id] = v[s.id];
   return o;
 }
 
@@ -184,6 +285,11 @@ function readAssets(a) {
     av,
     shares: perCompany(a.shares),
     cost: perCompany(a.cost),
+    story: sanitizeStory(a.story, missionIds()),
+    inv: sanitizeInv(a.inv),
+    tuto: a.tuto === true,
+    busy: readBusy(a.busy),
+    replay: str(a.replay, 24) ? a.replay : null,
   };
 }
 
@@ -241,6 +347,7 @@ function readPersonal(m) {
       : null;
   o.objs = Array.isArray(m.objs) ? new Set(m.objs.filter((id) => OBJ.some((x) => x.id === id))) : new Set();
   o.assets = m.assets === undefined ? undefined : readAssets(m.assets);
+  o.live = m.live === undefined ? undefined : readLive(m.live);
   o.rings = Array.isArray(m.rings) ? m.rings.filter((s) => str(s, 40)).slice(0, 5) : [];
   o.toasts = Array.isArray(m.toasts) ? m.toasts.filter((s) => str(s, 200)).slice(0, 5) : [];
   const b = m.big;

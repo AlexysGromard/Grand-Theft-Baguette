@@ -66,6 +66,9 @@ const valid = {
   rate: 0.041,
   day: 13,
   clock: 18.5,
+  story: { done: {}, cd: {}, flags: { gege: 'sauve' } },
+  inv: { croissant: 2 },
+  tuto: true,
 };
 
 describe('sanitizeSave', () => {
