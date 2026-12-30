@@ -11,6 +11,7 @@ import { clockText } from '../systems/daynight.js';
 import { streetPos } from '../systems/homes.js';
 import { missionSpot } from '../systems/missions.js';
 import { offMap } from '../world/interiors.js';
+import { inCall } from './call.js';
 import { choicePad, makeStepWatch, makeTalk, makeToastGate } from './missionView.js';
 
 const talk = makeTalk(),
@@ -77,11 +78,14 @@ function choose(i) {
   return true;
 }
 
-/** Bouton de la croix (left, up, right) enfoncé pendant un choix : vrai s'il lui a servi. */
+/** Boutons de la manette qui répondent aux options, dans l'ordre. */
+const choiceButtons = (n) => choicePad(n, inCall());
+
+/** Bouton de la croix enfoncé pendant un choix : vrai s'il lui a servi. */
 function choosePad(button) {
   const c = choice();
   if (!c) return false;
-  const i = choicePad(c.options.length).indexOf(button);
+  const i = choiceButtons(c.options.length).indexOf(button);
   return i >= 0 && choose(i);
 }
 
@@ -110,6 +114,7 @@ export {
   abortMission,
   askReplay,
   choice,
+  choiceButtons,
   choose,
   choosePad,
   distFrom,
