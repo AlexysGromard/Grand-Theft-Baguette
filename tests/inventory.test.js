@@ -15,7 +15,9 @@ import {
   updInventory,
 } from '../src/systems/inventory.js';
 import { purchase, shopItems } from '../src/systems/shops.js';
+import { buyBeer } from '../src/game/cliches.js';
 import { SHOPS } from '../src/world/places.js';
+import { QUAY_WALKS } from '../src/world/quais.js';
 
 const run = (pl, frames) => {
   for (let i = 0; i < frames; i++) updInventory(pl, 1);
@@ -91,6 +93,84 @@ describe('sac', () => {
     run(pl, 20 * 60);
     hurtPlayer(pl, 20);
     expect(pl.hp).toBeCloseTo(100 - 17 - 20);
+  });
+
+  it('la trousse demande trois secondes sans bouger', () => {
+    const pl = Object.assign(player(), { hp: 20 });
+    addFood(pl, 'trousse');
+    take(pl, 'trousse');
+    pl.cmd.mx = 1;
+    play(pl, false, 2);
+    expect([pl.eating, countOf(pl, 'trousse')]).toEqual([null, 1]);
+    pl.cmd.mx = 0;
+    pl.eatCd = 0;
+    play(pl, true);
+    play(pl, false, 179);
+    expect([pl.hp, countOf(pl, 'trousse')]).toEqual([100, 0]);
+  });
+
+  it('la canette fait courir 10 % plus vite, la sauce samouraï cogner 50 % plus fort', () => {
+    const run = (boost) => {
+      const pl = player();
+      if (boost) pl.buffs = { sprint: 600 };
+      const from = pl.x;
+      Object.assign(pl.cmd, { mx: 1, run: true });
+      play(pl, false, 10);
+      return pl.x - from;
+    };
+    expect(run(true) / run(false)).toBeCloseTo(1.1);
+
+    const punch = (boost) => {
+      const pl = Object.assign(player(), { a: 0, weapon: 'fists' }),
+        other = Object.assign(player(), { x: pl.x + 15, y: pl.y }),
+        before = S.players;
+      if (boost) pl.buffs = { punch: 600 };
+      S.players = [pl, other];
+      play(pl, true);
+      S.players = before;
+      return 100 - other.hp;
+    };
+    expect(punch(false)).toBeGreaterThan(0);
+    expect(punch(true)).toBeCloseTo(punch(false) * 1.5);
+  });
+
+  it('le maroilles fait s’écarter les passants, et l’Alka-Seltzer évite la gueule de bois', () => {
+    const pl = Object.assign(player(), { hp: 30 }),
+      civ = { type: 'civ', state: 'walk', x: pl.x + 40, y: pl.y, kx: 0, ky: 0 },
+      before = S.peds;
+    S.peds = [civ];
+    addFood(pl, 'maroilles');
+    take(pl, 'maroilles');
+    run(pl, 100);
+    S.peds = before;
+    expect(civ.kx).toBeGreaterThan(0);
+
+    pl.eatCd = 0;
+    addFood(pl, 'alka');
+    take(pl, 'alka');
+    run(pl, 100);
+    pl.drunk.hang = 500;
+    run(pl, 1);
+    expect(pl.drunk.hang).toBe(0);
+  });
+
+  it('le frigo sert une fois, puis se remplit en dix minutes', () => {
+    const fridge = { kind: 'frigo', name: 'Frigo' },
+      pl = player();
+    expect(purchase(pl, fridge, 0).ok).toBe(true);
+    expect(countOf(pl, 'yaourt')).toBe(1);
+    delete pl.inv.yaourt;
+    expect(purchase(pl, fridge, 0)).toMatchObject({ ok: false });
+    run(pl, 10 * 60 * 60);
+    expect(purchase(pl, fridge, 0).ok).toBe(true);
+  });
+
+  it('la bière du vendeur des quais va dans le sac', () => {
+    const { pr } = QUAY_WALKS[0],
+      pl = Object.assign(player(), { money: 10, x: (pr.x0 + pr.x1) / 2, y: (pr.y0 + pr.y1) / 2 });
+    pl.cliche = { x: pl.x, y: pl.y, inToll: false, vendorT: 0, offer: 60 };
+    buyBeer(pl);
+    expect([pl.money, countOf(pl, 'biere')]).toEqual([7, 1]);
   });
 
   it('la baguette mangée est perdue comme arme', () => {
