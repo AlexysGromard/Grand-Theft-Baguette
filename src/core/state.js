@@ -114,6 +114,8 @@ const PERSONAL = {
   invite: null, // équipe qu'on peut rejoindre ici : { story, id, name, title }
   busy: {}, // histoires jouées par un autre joueur : id -> pseudo
   replay: null, // mission à rejouer, choisie dans la liste « Missions »
+  lent: null, // armes prêtées par une mission : id -> { owned, ammo } d'avant le prêt (jamais sauvegardées)
+  carry: null, // objet de mission porté, visible des autres : 'dossier' | 'toile' | 'mallette'
 };
 /** Munitions de chaque arme à feu ou de jet (voir WEAPONS dans entities/player.js). */
 const noAmmo = () => ({
@@ -172,7 +174,7 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     cost: {}, // prix de revient des actions (pour la flat tax sur les plus-values)
     fisc: freshFisc(),
     taxEvery: 30, // minutes de jeu entre deux prélèvements (réglage du joueur)
-    story: { done: {}, cd: {}, flags: {} }, // progression de la campagne (missions/progress.js)
+    story: { done: {}, cd: {}, flags: {}, at: {} }, // progression de la campagne (missions/progress.js)
     inv: {}, // inventaire : id d'objet -> quantité
     tuto: false, // tutoriel terminé
     ...structuredClone(PERSONAL),

@@ -5,37 +5,43 @@ import { sfxFor } from '../core/sfx.js';
 import { S, posOf } from '../core/state.js';
 import { PI, fmt, hyp } from '../core/utils.js';
 import { makePed } from '../entities/peds.js';
-import { addWanted } from '../entities/player.js';
+import { WDEF, WEAP, addWanted } from '../entities/player.js';
 import { addActions } from '../game/actions.js';
 import { toast } from '../game/objectives.js';
+import { plainVars, sanitizeStory } from '../game/saveFormat.js';
 import {
+  CARRY,
   FAIL_CD,
   FINALE_CD,
   REPLAY_RATE,
   WIN_CD,
+  armsToSave,
   lockReason,
   nextOf,
   offered,
+  placeReason,
   replayReward,
 } from '../missions/progress.js';
+import { say } from '../missions/talk.js';
 import { ALL, FINALE, findMission, storyById } from '../missions/registry.js';
 import { nearestBlock } from '../world/city.js';
+import { crews, living } from './actorCrew.js';
 import * as actors from './actors.js';
 import { popText } from './effects.js';
 import { dropHeist, startHeist } from './heist.js';
+import { callOffPursuit } from './wanted.js';
 
 const REACH = 30, // pour parler à un personnage
   JOIN_REACH = 40, // pour rejoindre le meneur
   LAG = 20, // marge du serveur : le navigateur a pu avancer depuis
   USE_REACH = 30,
   TEAM = 4,
-  TALK_KEPT = 5,
   GIVER_SEE = 1400, // les personnages apparaissent quand un joueur approche
   GIVER_BACK = 5 * 60; // bousculé, il revient à sa place après 5 s
 
-// compteurs globaux : l'interface repère une nouvelle étape, réplique ou question au numéro qui change
+// compteurs globaux : l'interface repère une nouvelle étape ou question au numéro qui change (répliques :
+// missions/talk.js)
 let stepSeq = 0,
-  talkSeq = 0,
   choiceSeq = 0;
 
 const dist = (a, b) => hyp(a.x - b.x, a.y - b.y);
@@ -49,7 +55,7 @@ const storyRun = (story) => S.runs.find((r) => r.story === story) || null;
 function canJoin(pl, run, slack = 0) {
   return (
     run.mission.coop &&
-    run.step === run.mission.first &&
+    run.step === run.start &&
     run.team.length < TEAM &&
     !pl.over &&
     !pl.car &&
@@ -89,26 +95,38 @@ function missionSpot(pl) {
 }
 
 /* ---------- lancer, rejoindre, quitter ---------- */
+/** Point de reprise de `mission` gardé par `pl` (étape `checkpoint: true` atteinte avant un échec), ou null. */
+function resumeOf(pl, mission) {
+  const at = pl.story.at?.[mission.id];
+  return at && mission.steps[at.step]?.checkpoint ? at : null;
+}
+
 function startMission(pl, id) {
   const found = findMission(id);
   if (!found || pl.over || pl.car || !S.running) return false;
   const { story, mission } = found;
   if (dist(pl, story.at) > REACH + LAG || offered(pl, story) !== mission) return false;
-  const other = storyRun(story);
+  const other = storyRun(story),
+    clash = mission.place && S.runs.find((r) => r.mission.place === mission.place);
   const why = runOf(pl)
     ? "Finis d'abord ta mission"
-    : lockReason(pl, story, mission) || (other && `${other.leader.name || 'Un joueur'} est dessus`);
+    : lockReason(pl, story, mission) ||
+      (other && `${other.leader.name || 'Un joueur'} est dessus`) ||
+      (clash && placeReason(clash.leader.name));
   if (why) {
     toast(`❌ ${story.name} : ${why}`, pl);
     return false;
   }
+  const back = resumeOf(pl, mission);
   const run = {
     story,
     mission,
     leader: pl,
     team: [pl],
     eligible: new Set([pl]), // payés à la réussite : pas de délai en cours à l'entrée
-    vars: {},
+    vars: back ? { ...back.vars } : {},
+    resume: back ? back.step : null,
+    start: back ? back.step : mission.first, // tant qu'on y est, on peut rejoindre l'équipe
     step: null,
     def: null,
     time: 0,
@@ -117,15 +135,26 @@ function startMission(pl, id) {
     used: new Set(), // E pas encore relâchée depuis la dernière action
     choice: null,
     heist: null,
+    lends: [], // [arme, munitions] prêtées à l'équipe, rendues à la fin
+    carry: null,
+    down: new Set(), // équipiers à terre (morts ou arrêtés), qui peuvent revenir
+    stats: { shots: 0, kills: 0, civHits: 0, wantedMax: 0, damageTaken: 0, alarm: false },
+    seen: new Map(), // joueur -> { act, life } à l'image d'avant, pour les stats
+    killed: new WeakSet(),
     ended: false,
   };
   run.m = context(run);
   pl.story.cd[mission.id] = FAIL_CD; // posé tout de suite : recharger la partie ne le contourne pas
   if (pl.replay === mission.id) pl.replay = null;
   S.runs.push(run);
-  toast(`${story.emoji} ${mission.title}`, pl);
+  toast(
+    back
+      ? `${story.emoji} ${mission.title} : reprise à l'étape ${mission.steps[back.step].n}`
+      : `${story.emoji} ${mission.title}`,
+    pl,
+  );
   mission.setup?.(run.m);
-  goto(run, mission.first);
+  goto(run, run.start);
   emit('progress', pl);
   if (run.ended) return false;
   publish(run, pl);
@@ -140,6 +169,7 @@ function joinMission(pl, id) {
     run.eligible.add(pl);
     pl.story.cd[id] = FAIL_CD;
   }
+  for (const [weapon, ammo] of run.lends) lendTo(pl, weapon, ammo);
   toast(`🤝 Tu rejoins ${run.leader.name || 'le meneur'} : ${run.mission.title}`, pl);
   toast(`🤝 ${pl.name || 'Un joueur'} rejoint ton équipe.`, run.leader);
   pl.invite = null;
@@ -152,10 +182,19 @@ function joinMission(pl, id) {
 function drop(run, pl, reason) {
   run.team.splice(run.team.indexOf(pl), 1);
   run.hold.delete(pl);
+  run.down.delete(pl);
   release(pl);
   if (run.eligible.delete(pl)) pl.story.cd[run.mission.id] = FAIL_CD;
   if (reason) toast(`❌ ${run.mission.title} : ${reason}`, pl);
   emit('progress', pl);
+}
+
+/** La tête passe au premier équipier debout (à défaut, au premier de l'équipe). */
+function promote(run, why) {
+  const next = run.team.find((pl) => !pl.over) || run.team[0];
+  if (!next || next === run.leader) return;
+  run.leader = next;
+  toast(`👑 ${why} : tu prends la tête de la mission.`, next);
 }
 
 /** Abandon (`gone` : il quitte la partie en ligne, l'équipe continue avec un nouveau meneur). */
@@ -165,9 +204,10 @@ function leaveMission(pl, gone = false) {
   if (pl !== run.leader) drop(run, pl, gone ? '' : 'Tu as quitté la mission.');
   else if (gone && run.team.length > 1) {
     drop(run, pl);
-    run.leader = run.team[0];
+    run.leader = run.team.find((o) => !o.over) || run.team[0];
     toast('👑 Le meneur est parti : tu prends la tête de la mission.', run.leader);
-  } else failRun(run, 'Mission abandonnée.');
+  } else if (gone) failRun(run, 'Connexion perdue.', 'disconnect');
+  else failRun(run, 'Mission abandonnée.', 'abort');
   return true;
 }
 
@@ -178,37 +218,59 @@ function goto(run, key) {
   if (!def) throw new Error(`étape inconnue : ${run.mission.id}.${key}`);
   Object.assign(run, { step: key, def, time: def.time || 0, seq: ++stepSeq, choice: null });
   run.hold.clear();
+  // point de reprise : les variables d'avant l'étape, que son enter() retrouvera
+  if (def.checkpoint)
+    for (const pl of run.team)
+      (pl.story.at ??= {})[run.mission.id] = { step: key, vars: plainVars(run.vars) };
   def.enter?.(run.m);
 }
 
-function release(pl) {
-  pl.mission = pl.choice = null;
-  if (pl.job?.kind === 'mission') pl.job = null;
+/** Prête une arme à `pl` ; on garde ce qu'il avait avant, pour la reprendre et ne jamais la sauvegarder. */
+function lendTo(pl, weapon, ammo) {
+  pl.lent ??= {};
+  pl.lent[weapon] ??= { owned: !!pl.owned[weapon], ammo: pl.ammo[weapon] || 0 };
+  pl.owned[weapon] = true;
+  if (ammo > 0 && Object.hasOwn(pl.ammo, weapon)) pl.ammo[weapon] += ammo;
+}
+function giveBack(pl) {
+  if (!pl.lent) return;
+  Object.assign(pl, armsToSave(pl));
+  pl.lent = null;
 }
 
-function close(run) {
+function release(pl) {
+  pl.mission = pl.choice = pl.carry = null;
+  if (pl.job?.kind === 'mission') pl.job = null;
+  giveBack(pl);
+}
+
+/** Fin de partie, quelle qu'en soit l'issue : la mission range ses affaires, puis l'équipe est libérée. */
+function close(run, issue, reason = '') {
   run.ended = true;
-  run.mission.cleanup?.(run.m);
+  run.mission.cleanup?.(run.m, issue, reason);
   actors.clear(run.m);
   if (run.heist && run.leader.heist?.mission) dropHeist(run.leader);
   S.runs.splice(S.runs.indexOf(run), 1);
   for (const pl of run.team) release(pl);
+  // enregistré seulement une fois les armes prêtées rendues
+  for (const pl of run.team) emit('progress', pl);
 }
 
-function failRun(run, reason = '') {
+/** issue : 'death' | 'arrest' | 'timeout' | 'abort' | 'disconnect' | 'fail' (m.fail). */
+function failRun(run, reason = '', issue = 'fail') {
   if (run.ended) return;
   for (const pl of run.team) {
     if (run.eligible.has(pl)) pl.story.cd[run.mission.id] = FAIL_CD;
     toast(`❌ Mission ratée : ${run.mission.title}. ${reason}`, pl);
-    emit('progress', pl);
   }
-  close(run);
+  close(run, issue, reason);
 }
 
-function winRun(run, { bonus = 0, note = '' } = {}) {
+function winRun(run, { bonus = 0, note = '', flags = null } = {}) {
   if (run.ended) return;
   const { story, mission } = run,
-    cd = story === FINALE ? FINALE_CD : WIN_CD;
+    cd = story === FINALE ? FINALE_CD : WIN_CD,
+    marks = flags ? sanitizeStory({ flags }, []).flags : {};
   for (const pl of run.team) {
     // pleine prime et progression seulement pour qui c'est la prochaine mission d'une histoire débloquée,
     // meneur promu compris
@@ -217,6 +279,8 @@ function winRun(run, { bonus = 0, note = '' } = {}) {
       share = pl === run.leader ? 1 : 0.5,
       n = run.eligible.has(pl) ? Math.round((full + bonus * (fresh ? 1 : REPLAY_RATE)) * share) : 0;
     if (fresh) pl.story.done[mission.id] = true;
+    if (run.eligible.has(pl)) Object.assign(pl.story.flags, marks);
+    if (pl.story.at) delete pl.story.at[mission.id];
     pl.story.cd[mission.id] = cd;
     pl.money += n;
     pl.big = {
@@ -228,19 +292,26 @@ function winRun(run, { bonus = 0, note = '' } = {}) {
     };
     toast(`✅ ${mission.title} : ${n ? `+${fmt(n)} €` : 'réussie'}${note ? `. ${note}` : ''}`, pl);
     if (n) sfxFor(pl, 'coin');
-    emit('progress', pl);
   }
-  close(run);
+  close(run, 'win');
 }
 
 /* ---------- contexte donné aux missions ---------- */
-function say(run, who, text) {
-  const s = typeof who === 'string' ? storyById(who) : who,
-    line = { n: ++talkSeq, name: s.name, emoji: s.emoji, color: s.color, text };
-  for (const pl of run.team) pl.talk = [...pl.talk.slice(1 - TALK_KEPT), line];
+const RADIO = { name: 'Flash info', emoji: '📻', color: '#d9b44a' };
+const speaker = (who) => (typeof who === 'string' ? storyById(who) : who);
+const lines = (v) => (Array.isArray(v) ? v : [v]);
+
+/** Choix tranché (par le meneur, ou l'option par défaut quand le temps est écoulé). */
+function settle(run, c, id) {
+  run.choice = null;
+  for (const pl of run.team) pl.choice = null;
+  c.cb(run.m, id);
 }
 
 function context(run) {
+  const tell = (who, text, kind) => {
+    for (const pl of run.team) say(pl, speaker(who), text, kind);
+  };
   const m = {
     get pl() {
       return run.leader;
@@ -254,31 +325,76 @@ function context(run) {
     get step() {
       return run.step;
     },
+    get stats() {
+      return run.stats;
+    },
+    /** Étape de reprise (checkpoint) si la partie reprend après un échec, sinon null : setup s'en sert. */
+    get resume() {
+      return run.resume;
+    },
     next: (key) => goto(run, key),
     fail: (reason) => failRun(run, reason),
     win: (opts) => winRun(run, opts),
-    say: (who, text) => say(run, who, text),
-    choice(prompt, options, cb) {
+    say: (who, text) => tell(who, text),
+    sms: (who, text) => tell(who, text, 'sms'),
+    call(who, said) {
+      for (const text of lines(said)) tell(who, text, 'call');
+    },
+    news(text) {
+      for (const pl of S.players)
+        if (run.team.includes(pl)) say(pl, RADIO, text, 'news');
+        else if (!runOf(pl)) toast(`📻 ${text}`, pl);
+    },
+    /** opts : { default: id de l'option prise seule, time: images avant de la prendre } (facultatif). */
+    choice(prompt, options, cb, opts = {}) {
       if (run.ended || run.choice) return;
+      const list = options.slice(0, 3).map(({ id, label }) => ({ id, label })); // touches 1, 2, 3
       run.choice = {
         n: ++choiceSeq,
         prompt,
-        options: options.slice(0, 4).map(({ id, label }) => ({ id, label })),
+        options: list,
         cb,
+        auto: list.some((o) => o.id === opts.default) ? opts.default : list[0]?.id,
+        t: opts.time > 0 ? opts.time : 0,
       };
     },
     near: (point, r) => run.team.some((pl) => !pl.over && dist(posOf(pl), point) <= r),
     wanted(n, reason = 'La police est prévenue !') {
       for (const pl of run.team) addWanted(pl, n, reason);
     },
-    news(text) {
-      for (const pl of S.players) toast(`📻 FLASH : ${text}`, pl);
+    clearWanted() {
+      for (const pl of run.team) {
+        Object.assign(pl, { wanted: 0, heat: 0, calm: 0, search: false, crsAngry: 0 });
+        callOffPursuit(pl);
+      }
     },
     money(n) {
       const pl = run.leader,
         P = posOf(pl);
       pl.money = Math.max(0, pl.money + n);
       popText(P.x, P.y - 16, `${n > 0 ? '+' : ''}${fmt(n)} €`, n > 0 ? '#7fe08a' : '#ff6b6b', 20);
+    },
+    /** Arme prêtée à l'équipe le temps de la mission (aussi à qui la rejoint), jamais sauvegardée. */
+    lend(weapon, ammo = 0) {
+      if (!WEAP.includes(weapon)) throw new Error(`arme inconnue : ${weapon}`);
+      run.lends.push([weapon, ammo]);
+      for (const pl of run.team) lendTo(pl, weapon, ammo);
+    },
+    /** Arme donnée pour de bon à l'équipe (elle reste après la mission). */
+    give(weapon, ammo = 0) {
+      if (!WEAP.includes(weapon)) throw new Error(`arme inconnue : ${weapon}`);
+      for (const pl of run.team) {
+        pl.owned[weapon] = true;
+        if (ammo > 0 && Object.hasOwn(pl.ammo, weapon)) pl.ammo[weapon] += ammo;
+        const was = pl.lent?.[weapon];
+        if (was) Object.assign(was, { owned: true, ammo: was.ammo + Math.max(0, ammo) });
+      }
+    },
+    /** Objet porté par le meneur, que tout le monde voit : 'dossier' | 'toile' | 'mallette', ou null. */
+    carry(kind) {
+      if (kind && !CARRY.includes(kind)) throw new Error(`objet porté inconnu : ${kind}`);
+      run.carry = kind || null;
+      for (const pl of run.team) pl.carry = pl === run.leader ? run.carry : null;
     },
     startHeist() {
       const msg = startHeist(run.leader, { mission: true });
@@ -340,7 +456,7 @@ function publish(run, pl) {
     u = def.use,
     at = u?.at(m),
     near = at && !pl.car && dist(pl, at) <= (u.r || USE_REACH),
-    c = pl === run.leader && run.choice;
+    c = run.choice;
   pl.mission = {
     story: story.id,
     id: mission.id,
@@ -357,7 +473,16 @@ function publish(run, pl) {
     use: near ? { hint: u.hint, progress: (run.hold.get(pl) || 0) / (u.hold || 1) } : null,
     seq: run.seq,
   };
-  pl.choice = c ? { n: c.n, prompt: c.prompt, options: c.options } : null;
+  // les équipiers voient la question sans pouvoir répondre (wait : qui choisit)
+  pl.choice = c
+    ? {
+        n: c.n,
+        prompt: c.prompt,
+        options: c.options,
+        ...(pl !== run.leader && { wait: run.leader.name || 'Le meneur' }),
+        ...(c.t > 0 && { time: c.t }),
+      }
+    : null;
   // le GPS, la carte et le faisceau suivent l'étape comme une livraison
   if (mission.job !== false)
     pl.job = target
@@ -373,22 +498,75 @@ function publish(run, pl) {
       : null;
 }
 
+/** Équipiers à terre : la tête passe à un équipier debout ; la mission n'échoue que si tous sont à terre. */
+function downs(run) {
+  for (const pl of run.team) {
+    if (pl.over && !run.down.has(pl)) {
+      run.down.add(pl);
+      const what = pl.over.type === 'dead' ? 'est à terre' : "s'est fait arrêter";
+      for (const o of run.team) if (o !== pl) toast(`⚠️ ${pl.name || 'Un équipier'} ${what}.`, o);
+    } else if (!pl.over && run.down.delete(pl))
+      toast(`🤝 Toujours dans l'équipe : ${run.mission.title}. Rejoins les autres !`, pl);
+  }
+  if (run.team.every((pl) => pl.over)) {
+    const dead = run.leader.over.type === 'dead';
+    let why = "Toute l'équipe est à terre.";
+    if (run.team.length === 1) why = dead ? 'Tu es mort.' : "Tu t'es fait arrêter.";
+    return failRun(run, why, dead ? 'death' : 'arrest');
+  }
+  if (run.leader.over) promote(run, `${run.leader.name || 'Le meneur'} est à terre`);
+}
+
+/** Statistiques de la partie (m.stats) : tirs, ennemis abattus, passants touchés, étoiles, dégâts, alarme. */
+function tally(run) {
+  const st = run.stats;
+  for (const pl of run.team) {
+    const was = run.seen.get(pl),
+      life = pl.hp + pl.armor,
+      act = pl.actN || 0;
+    if (was) {
+      if (act > was.act && !pl.car && !WDEF[pl.weapon]?.melee) st.shots += act - was.act;
+      if (life < was.life) st.damageTaken += Math.round(was.life - life);
+    }
+    run.seen.set(pl, { act, life });
+    st.wantedMax = Math.max(st.wantedMax, pl.wanted || 0);
+  }
+  if (run.leader.heist?.alarm) st.alarm = true;
+  for (const a of crews.get(run.m)?.list.values() || []) {
+    const e = a.e,
+      A = e.actor;
+    if (a.kind !== 'ped' || !A) continue;
+    if (A.guard && A.engaged) st.alarm = true;
+    if (A.role === 'foe' && !living(a) && !run.killed.has(e) && run.team.includes(A.lastBy)) {
+      run.killed.add(e);
+      st.kills++;
+    }
+  }
+}
+
+function tickChoice(run, dt) {
+  const c = run.choice;
+  if (c?.t > 0 && (c.t -= dt) <= 0) settle(run, c, c.auto);
+}
+
 function stepRun(run, dt) {
   for (const pl of [...run.team]) {
     if (run.ended) return;
     if (!S.players.includes(pl)) leaveMission(pl, true);
-    else if (pl.over) {
-      const why = pl.over.type === 'dead' ? 'Tu es mort.' : "Tu t'es fait arrêter.";
-      if (pl === run.leader) failRun(run, why);
-      else drop(run, pl, why);
-    }
   }
+  if (!run.ended) downs(run);
   if (run.ended) return;
-  if (run.time > 0 && (run.time -= dt) <= 0) return failRun(run, 'Temps écoulé.');
+  if (run.time > 0 && (run.time -= dt) <= 0) return failRun(run, 'Temps écoulé.', 'timeout');
+  tally(run);
   actors.update(run.m, dt);
+  if (!run.ended) tickChoice(run, dt);
   if (!run.ended) run.def.update?.(run.m, dt);
   if (!run.ended) useSpot(run, dt);
-  if (!run.ended) for (const pl of run.team) publish(run, pl);
+  if (run.ended) return;
+  for (const pl of run.team) {
+    pl.carry = pl === run.leader ? run.carry : null;
+    publish(run, pl);
+  }
 }
 
 /** Les personnages des histoires à leur place, quand un joueur est dans le coin. */
@@ -433,7 +611,11 @@ function giver(story, x, y) {
 function updOthers(pl) {
   const mine = runOf(pl),
     busy = {};
-  for (const r of S.runs) if (r !== mine) busy[r.story.id] = r.leader.name || 'Un joueur';
+  for (const r of S.runs) {
+    if (r === mine) continue;
+    busy[r.story.id] = r.leader.name || 'Un joueur';
+    if (r.mission.place) busy[`@${r.mission.place}`] = busy[r.story.id];
+  }
   pl.busy = busy;
   const r = !mine && S.runs.find((r) => canJoin(pl, r));
   pl.invite = r
@@ -457,9 +639,7 @@ function choose(pl, id, n) {
   const run = runOf(pl),
     c = run?.choice;
   if (!c || pl !== run.leader || c.n !== n || !c.options.some((o) => o.id === id)) return false;
-  run.choice = null;
-  pl.choice = null;
-  c.cb(run.m, id);
+  settle(run, c, id);
   return true;
 }
 /** « Rejouer » dans la liste : le personnage propose à nouveau la mission ; renvoie où aller. */
@@ -493,6 +673,13 @@ addActions({
 on('heistSold', (pl, quiet) => {
   const run = runOf(pl);
   if (run?.heist) run.heist = { sold: true, quiet };
+});
+
+// passants touchés par un équipier (entities/peds.js) : m.stats.civHits
+on('pedHit', (p, by) => {
+  if (p.type !== 'civ' && p.type !== 'manif') return;
+  const run = runOf(by);
+  if (run) run.stats.civHits++;
 });
 
 export { joinMission, leaveMission, missionSpot, runOf, startMission, updMissions };

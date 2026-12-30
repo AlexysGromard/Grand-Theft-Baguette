@@ -404,7 +404,8 @@ function renderMessages(box) {
     box.append(el('div', 'ph-sub', 'Répliques'));
     for (const l of [...talk.log].reverse()) {
       const b = el('div', 'ph-bubble ph-line'),
-        who = el('b', '', `${l.emoji} ${l.name}`);
+        how = { sms: ' 💬', call: ' 📞' }[l.kind] || '',
+        who = el('b', '', `${l.emoji} ${l.name}${how}`);
       who.style.color = light(l.color);
       b.append(who, el('span', '', l.text), el('span', 'ph-time', l.at));
       box.append(b);
@@ -455,6 +456,15 @@ on('pm', ({ from, text }) => {
     c.unread++;
     notify(`💬 ${from}`, text);
   }
+  if (P.open && (P.app?.id === 'messages' || !P.app)) render();
+});
+// SMS et appels des personnages de la campagne (ui/story.js) : bannière, et la sonnerie au début d'un appel
+let callAt = -Infinity;
+on('talkPhone', (l) => {
+  const call = l.kind === 'call';
+  notify(`${call ? '📞' : '💬'} ${l.emoji} ${l.name}`, l.text);
+  if (call && performance.now() - callAt > 8000) ringTone('in');
+  if (call) callAt = performance.now();
   if (P.open && (P.app?.id === 'messages' || !P.app)) render();
 });
 on('pmSent', ({ to, ok }) => {

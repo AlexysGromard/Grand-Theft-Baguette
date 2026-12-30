@@ -137,8 +137,24 @@ function keyParts(text) {
     .filter((p) => p !== '');
 }
 
-/** Boutons de la croix pour les choix d'un dialogue, dans l'ordre des options (touches 1, 2, 3). */
-const choicePad = (n) => (n === 2 ? ['left', 'right'] : ['left', 'up', 'right']).slice(0, n);
+/**
+ * Boutons de la croix pour les choix d'un dialogue, dans l'ordre des options (touches 1, 2, 3). En appel, la
+ * croix du haut est au téléphone (décrocher, raccrocher) : la réponse du milieu passe en bas.
+ */
+const choicePad = (n, calling = false) =>
+  (n === 2 ? ['left', 'right'] : ['left', calling ? 'down' : 'up', 'right']).slice(0, n);
+
+/**
+ * Bas de la boîte des répliques (de `x`, large de `w`) : au ras de l'écran si elle tient entre la minimap et le
+ * compte-tours, sinon au-dessus de ce qu'elle couvrirait. `map` et `dial` : { w, h } pris dans les coins du bas,
+ * `dial` seulement en voiture.
+ */
+function dialogueBottom(W, H, x, w, map, dial) {
+  let bottom = H - (dial ? 36 : 26); // en voiture, le nom du véhicule et la radio sont sous le cadran
+  if (map && x < map.w) bottom = Math.min(bottom, H - map.h);
+  if (dial && W - x - w < dial.w) bottom = Math.min(bottom, H - dial.h);
+  return bottom;
+}
 
 /**
  * Où dessiner un repère projeté à l'écran : à sa place s'il est dans le cadre (W x H moins les marges),
@@ -171,6 +187,7 @@ export {
   BANNER_FRAMES,
   STALL_FRAMES,
   choicePad,
+  dialogueBottom,
   edgePoint,
   keyParts,
   lineFrames,
