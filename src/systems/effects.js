@@ -8,6 +8,7 @@ import { addWanted, hurtPlayer } from '../entities/player.js';
 import { blast, carDamage, wake } from '../entities/vehicles.js';
 import { collideCircle, insideSolid } from '../world/city.js';
 import { UNITS_PER_METER } from '../world/layout.js';
+import { isFoeTarget } from './actorCrew.js';
 import { floorUnder, hitsBody, hitsCar, hitsProp, hitsWorld, stepNade, velocity } from './ballistics.js';
 import { FIREWORKS, groundBurst, updFireworks } from './fireworks.js';
 import { THROW, landBoule, pickBoules, stepBoules } from './petanque.js';
@@ -89,6 +90,9 @@ function updBullets(dt) {
         if (b.by && c === b.by.car) continue;
         if (b.owner === 'cop' && c.cop) continue;
         if (b.owner === 'foe' && !c.player && c.actor?.crew === b.crew) continue;
+        // une balle de truand traverse la voiture d'un joueur qui n'a rien à voir avec la mission
+        const bystander = c.player || c.owner;
+        if (b.owner === 'foe' && bystander && !isFoeTarget(b.crew, bystander)) continue;
         if (hitsCar(c, b.x, b.y, b.z)) {
           if (c.ai) wake(c);
           if (b.by) {
@@ -109,7 +113,12 @@ function updBullets(dt) {
       if (b.life <= 0) break;
       if (b.owner === 'cop' || b.owner === 'foe')
         for (const pl of S.players)
-          if (!pl.car && !pl.over && hitsBody(pl, feetOf(pl), b.x, b.y, b.z)) {
+          if (
+            !pl.car &&
+            !pl.over &&
+            (b.owner === 'cop' || isFoeTarget(b.crew, pl)) &&
+            hitsBody(pl, feetOf(pl), b.x, b.y, b.z)
+          ) {
             hurtPlayer(pl, b.dmg, false, null, b.vx, b.vy);
             b.life = 0;
             pl.hurtT = 15;

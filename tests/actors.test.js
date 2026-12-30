@@ -235,25 +235,53 @@ describe('acteurs de mission', { timeout: 60_000 }, () => {
     expect(S.missionProps).toEqual([]);
   });
 
+  it('l’équipage d’un fourgon ne descend qu’une fois le véhicule arrêté près de l’équipe', async () => {
+    const { actors, m, x, y, run, clearStreet } = await world(13);
+    clearStreet();
+    actors.car(m, 'van', { model: 'trafic', at: { x: x + 150, y }, crew: [{ weapon: 'bat' }] });
+    run(0.2);
+    expect(actors.alive(m, 'van.')).toBe(0);
+    run(1);
+    expect(actors.alive(m, 'van.')).toBe(1);
+  });
+
+  it('les tirs des ennemis traversent les joueurs extérieurs et leur voiture', async () => {
+    const { S, player, makePlayer, actors, act, m, x, y, run, clearStreet } = await world(14);
+    clearStreet();
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const walker = makePlayer(x + 70, y),
+      driver = makePlayer(x + 130, y),
+      car = makeCar('clio', x + 130, y, 0);
+    S.players.push(walker, driver);
+    S.cars.push(car);
+    act.enterCar(driver, car);
+    actors.foe(m, 'gars', { at: { x: x + 220, y }, weapon: 'pistol' });
+    expect(run(20, () => player.hp < 90)).toBe(true);
+    expect([walker.hp, driver.hp, car.hp]).toEqual([100, 100, 100]);
+  });
+
   it('en ligne, les autres voient les passagers, les armes et les objets', async () => {
     const { S, actors, m, x, y, run, clearStreet } = await world(9);
     clearStreet();
-    const { makeView, readRow, readProp, readPedLook, snapshotFor } = await import('../src/net/snapshot.js');
+    const { makeView, readRow, readProp, snapshotFor } = await import('../src/net/snapshot.js');
     actors.foe(m, 'tireur', { at: { x: x + 500, y }, weapon: 'shotgun', aggressive: false });
-    actors.prop(m, 'froid', { at: { x, y: y + 80 }, kind: 'coldunit' });
+    actors.prop(m, 'froid', { at: { x, y: y + 80 }, kind: 'coldunit', solid: false });
     run(0.1);
     const view = makeView(),
-      out = snapshotFor(view, { x, y }, S, [], 1),
       id = S.peds.find((p) => p.mission).id,
-      look = readPedLook(out.np.find((l) => l.id === id)),
-      row = readRow(
-        out.p.find((r) => r[0] === id),
-        false,
-      );
-    expect(look).toMatchObject({ type: 'actor', weapon: 'shotgun' });
-    expect(row).toMatchObject({ actN: 0, seat: 0 });
-    expect(out.o.map(readProp)).toMatchObject([{ kind: 'coldunit', broken: false }]);
+      rowOf = (out) =>
+        readRow(
+          out.p.find((r) => r[0] === id),
+          false,
+        ),
+      out = snapshotFor(view, { x, y }, S, [], 1);
+    expect(rowOf(out)).toMatchObject({ actN: 0, seat: 0, weapon: 'shotgun' });
+    expect(out.o.map(readProp)).toMatchObject([{ kind: 'coldunit', broken: false, solid: false }]);
+    // une arme changée en cours de route est renvoyée
+    actors.order(m, 'tireur', { weapon: 'bat' });
     actors.order(m, 'froid', { sabotage: true });
-    expect(snapshotFor(view, { x, y }, S, [], 2).o.map(readProp)).toMatchObject([{ broken: true }]);
+    const next = snapshotFor(view, { x, y }, S, [], 2);
+    expect(rowOf(next).weapon).toBe('bat');
+    expect(next.o.map(readProp)).toMatchObject([{ broken: true }]);
   });
 });
