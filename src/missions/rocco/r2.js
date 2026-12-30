@@ -282,9 +282,8 @@ export default {
         m.vars.t = 0;
         quayGoons(m);
         lend(m);
-        m.say(HEAVY, 'Rocco avait dit que tu viendrais seul. Il avait raison, pour une fois.');
+        m.say(HEAVY, 'Rocco avait dit que tu viendrais seul. Le patron, lui, est déjà sur l’eau.');
         m.say('rocco', 'Regardez derrière la caisse : un FR-F2. Prêté, pas offert.');
-        m.say(HEAVY, 'Le patron est déjà sur l’eau. Nous, on reste pour la conversation.');
       },
       update(m, dt) {
         tick(m);
@@ -384,10 +383,7 @@ export default {
       time: 8 * 60 * SEC,
       target: () => ({ x: ROCCO.x, y: ROCCO.y, label: 'Rocco' }),
       enter(m) {
-        m.say(
-          'rocco',
-          'Vous avez la toile ? Parfait. Moi, je n’ai jamais dit à personne que vous veniez. Enfin, une fois.',
-        );
+        m.say('rocco', 'Vous avez la toile ? Venez, venez. J’ai un aveu minuscule à vous faire.');
       },
       update: tick,
       use: {
@@ -395,10 +391,9 @@ export default {
         hint: 'E - Montrer la toile à Rocco',
         r: 40,
         do(m) {
-          m.say('rocco', 'Oui, c’est moi qui ai prévenu le receleur. Il fallait un témoin pour l’échange.');
-          m.say('rocco', 'La toile ? Une copie. Comme celle que vous m’aviez apportée. Enfin, peut-être.');
+          // l'aveu est dans la question : une réplique arriverait après la réponse
           m.choice(
-            'Tu fais quoi de la copie ?',
+            'Rocco : « C’est moi qui ai prévenu le receleur. Et cette toile est une copie. Enfin, peut-être. »',
             [
               { id: 'rocco', label: 'La vendre à Rocco' },
               { id: 'louvre', label: 'La rendre au Louvre' },
