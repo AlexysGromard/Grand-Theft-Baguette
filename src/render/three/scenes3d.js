@@ -101,7 +101,7 @@ function toll(cam) {
           1.4,
           1.4,
           6,
-          side * -0.96,
+          side * 0.96,
         );
       }
       put('box', COL.wood, 12, 2, side * (edge + 4), 9, 4, 14); // palettes
