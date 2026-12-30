@@ -263,7 +263,7 @@ function context(run) {
       run.choice = {
         n: ++choiceSeq,
         prompt,
-        options: options.slice(0, 4).map(({ id, label }) => ({ id, label })),
+        options: options.slice(0, 3).map(({ id, label }) => ({ id, label })), // touches 1, 2, 3
         cb,
       };
     },

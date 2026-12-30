@@ -235,7 +235,7 @@ function readLive(v) {
         ? {
             n: c.n,
             prompt: c.prompt,
-            options: list(c.options, 4)
+            options: list(c.options, 3)
               .filter((o) => str(o.id, 24) && str(o.label, 120))
               .map((o) => ({ id: o.id, label: o.label })),
           }

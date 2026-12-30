@@ -55,7 +55,8 @@ export default {
 - `m.pl` (meneur), `m.team` (joueurs, meneur inclus), `m.vars` (objet libre), `m.step`
 - `m.next(clé)`, `m.fail(raison)`, `m.win({ bonus = 0, note } = {})` ; après un échec ou une victoire, plus rien
 - `m.say(qui, texte)` : `qui` = id d'histoire ou `{ name, emoji, color }` ; répliques privées à l'équipe
-- `m.choice(question, [{ id, label }], (m, id) => {})` : au meneur ; ignoré si un choix attend déjà
+- `m.choice(question, [{ id, label }], (m, id) => {})` : au meneur ; 3 réponses au plus (touches 1, 2, 3 et croix
+  de la manette, les suivantes sont coupées) ; ignoré si un choix attend déjà
 - `m.near(point, r)` : un équipier à moins de `r`
 - `m.wanted(n, raison)`, `m.news(texte)` (flash à toute la partie), `m.money(n)` (paie ou retrait du meneur)
 - `m.startHeist()` (faux si refusé) et `m.heist()` -> `{ running, sold, quiet }` : le casse de la Joconde, qui ne
