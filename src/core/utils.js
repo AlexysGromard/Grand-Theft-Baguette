@@ -60,4 +60,27 @@ function shade(hex, f) {
   return `rgb(${r | 0},${g | 0},${b | 0})`;
 }
 
-export { PI, R, TAU, angDiff, clamp, fmt, hyp, mulberry, pick, rand, ri, rnd, rpick, rr, setRandom, shade };
+/** Direction (x, y) en huit secteurs, 1 à 8 (0 : pas de direction) : tient dans un compteur envoyé aux joueurs. */
+const octant = (x, y) => (x || y ? 1 + ((Math.round(Math.atan2(y, x) / (PI / 4)) + 8) % 8) : 0);
+const fromOctant = (o) => (o ? [Math.cos(((o - 1) * PI) / 4), Math.sin(((o - 1) * PI) / 4)] : null);
+
+export {
+  PI,
+  R,
+  TAU,
+  angDiff,
+  clamp,
+  fmt,
+  fromOctant,
+  hyp,
+  mulberry,
+  octant,
+  pick,
+  rand,
+  ri,
+  rnd,
+  rpick,
+  rr,
+  setRandom,
+  shade,
+};

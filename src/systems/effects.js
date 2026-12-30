@@ -67,7 +67,7 @@ function updBullets(dt) {
           if (o === b.by || o.car || o.over) continue;
           const q = posAt(o, b.rw, S.time);
           if (hitsBody(q, feetAt(q, o), b.x, b.y, b.z)) {
-            hurtPlayer(o, b.dmg, false, b.by);
+            hurtPlayer(o, b.dmg, false, b.by, b.vx, b.vy);
             sparks(b.x, b.y, 1, b.z);
             b.life = 0;
             break;
@@ -99,7 +99,7 @@ function updBullets(dt) {
       if (b.owner === 'cop')
         for (const pl of S.players)
           if (!pl.car && !pl.over && hitsBody(pl, feetOf(pl), b.x, b.y, b.z)) {
-            hurtPlayer(pl, b.dmg);
+            hurtPlayer(pl, b.dmg, false, null, b.vx, b.vy);
             b.life = 0;
             pl.hurtT = 15;
             break;
@@ -217,7 +217,7 @@ function landNade(n) {
     }
     if ((best || foe) && n.mode !== 'cochonnet') {
       const dmg = tir ? 45 : 15;
-      if (foe) hurtPlayer(foe, dmg, false, n.by);
+      if (foe) hurtPlayer(foe, dmg, false, n.by, n.x1 - n.x0, n.y1 - n.y0);
       else hitPed(best, dmg, (n.x1 - n.x0) * 0.01, (n.y1 - n.y0) * 0.01, 'player', 0, n.by);
       popText(n.x1, n.y1 - 12, 'BOING !', '#ffd93b', 18);
     }

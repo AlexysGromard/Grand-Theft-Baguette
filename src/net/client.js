@@ -1,6 +1,7 @@
 // Connexion au serveur de jeu : envoi de l'état du joueur, réception et lissage des autres joueurs.
 import { emit } from '../core/events.js';
 import { S, player, pp } from '../core/state.js';
+import { fromOctant } from '../core/utils.js';
 import { MODELS, makeCar } from '../entities/vehicles.js';
 import { ground } from '../entities/jump.js';
 import { WEAP, WLABEL } from '../entities/player.js';
@@ -61,6 +62,7 @@ function joinWithTimeout(promise, ms) {
   ]);
 }
 
+const count = (v) => (Number.isInteger(v) ? v : 0);
 function snapshotOf(p) {
   return {
     t: p.t,
@@ -75,8 +77,10 @@ function snapshotOf(p) {
     low: p.low,
     z: p.z,
     up: p.up,
-    act: Number.isInteger(p.act) ? p.act : 0,
-    hit: Number.isInteger(p.hit) ? p.hit : 0,
+    act: count(p.act),
+    hit: count(p.hit),
+    door: count(p.door),
+    pick: count(p.pick),
   };
 }
 
@@ -626,6 +630,7 @@ function sendState(now) {
     dead: S.over?.type === 'dead',
     low: !!P.low,
     z: car ? 0 : player.z,
+    door: player.doorN || 0,
   });
   firing = false;
 }
@@ -665,7 +670,10 @@ function updRemotes(now, dt) {
     // en l'air : sa hauteur change d'une image à l'autre (debout sur une voiture, non)
     r.air = !!r.view && !s.car && Math.abs((s.z || 0) - (r.view.z || 0)) > 0.2 * dt;
     // coup encaissé depuis l'état précédent : sursaut (ses tirs et ses coups se rejouent au rendu, depuis act)
-    if (r.view && s.hit !== r.view.hit) r.hitT = 14;
+    if (r.view && s.hit !== r.view.hit) {
+      r.hitT = 14;
+      r.push = fromOctant(s.hit & 15);
+    }
     r.hitT = Math.max(0, (r.hitT || 0) - dt);
     r.view = s;
   }

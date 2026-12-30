@@ -200,12 +200,21 @@ function updLocal(dt) {
 on('vehicleChange', (pl, fromYaw) => {
   if (pl === player) onVehicleChange(fromYaw);
 });
-on('shop', (shop, pl) => {
-  if (pl === player) openShop(shop);
+let atDoor = false;
+/** Laisse voir la main se tendre vers la porte avant de l'ouvrir. Faux si le joueur est déjà en train d'entrer. */
+async function pushDoor() {
+  if (atDoor) return false;
+  atDoor = true;
+  await new Promise((ok) => setTimeout(ok, 200));
+  atDoor = false;
+  return S.running && !S.paused && !player.over && !player.car;
+}
+on('shop', async (shop, pl) => {
+  if (pl === player && (await pushDoor())) openShop(shop);
 });
 // portail de Notre-Dame : la simulation (en ligne, le serveur) fait passer le joueur, puis fondu au noir
 on('cathedral', async (pl) => {
-  if (pl !== player || S.fadeT > 0) return;
+  if (pl !== player || S.fadeT > 0 || !(await pushDoor())) return;
   const r = await act('cathedral');
   if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.y)) return;
   player.x = cam.x = r.x;
@@ -239,8 +248,8 @@ async function goHome(fade) {
     homeBusy = false;
   }
 }
-on('home', (pl) => {
-  if (pl === player && !(S.fadeT > 0)) goHome(1);
+on('home', async (pl) => {
+  if (pl === player && !(S.fadeT > 0) && (await pushDoor())) goHome(1);
 });
 /** En voiture, à chaque image : on passe la rampe ou la porte du garage sans s'arrêter (court fondu). */
 function updGarageGate() {

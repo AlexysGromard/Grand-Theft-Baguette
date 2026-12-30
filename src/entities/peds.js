@@ -807,7 +807,7 @@ function chaseP(p, dt, spd) {
       p.cd = 55;
       if (pl.car) carDamage(pl.car, 4);
       else {
-        hurtPlayer(pl, 9);
+        hurtPlayer(pl, 9, false, null, pl.x - p.x, pl.y - p.y);
         popText(pl.x, pl.y - 16, 'MATRAQUE !', '#ff6b6b');
       }
       sfxNear(p.x, p.y, 500, 'hit');

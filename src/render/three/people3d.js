@@ -7,7 +7,7 @@ import { feetOf } from '../../entities/jump.js';
 import { LOOKS } from '../../systems/poi.js';
 import { addPerson, beginCrowd, endCrowd, theRig } from './crowd.js';
 import { ctex, scene } from './engine.js';
-import { carry, holdWeapon, makeHands, steer, weaponAt } from './hands.js';
+import { carry, holdWeapon, makeHands, reachOut, steer, weaponAt } from './hands.js';
 import { UNIT_BOX, color } from './instancing.js';
 import { lit, patchShader } from './materials.js';
 import { animate, makeBody, ride } from './motion.js';
@@ -268,7 +268,8 @@ function wearOf(rig, h, look, key) {
  * Un personnage o, d'apparence look. pose : hold, l'objet qui garde l'état de l'animation d'une image à l'autre
  * (o est parfois recréé à chaque image) ; key, à changer avec l'apparence ; gun, l'arme en main ; aim, il vise ;
  * n, son compteur de tirs et de coups ; flinch, sursaut d'un coup léger (0 à 1) ; crouch, recroquevillé ; sit,
- * assis ; air, en l'air.
+ * assis ; air, en l'air ; push, sens du coup encaissé ; door et pick, compteurs de portes poussées et d'objets
+ * ramassés.
  */
 function drawPed(o, look, moving, down, pose = NO_POSE) {
   const rig = theRig();
@@ -280,7 +281,10 @@ function drawPed(o, look, moving, down, pose = NO_POSE) {
     kind = pose.sit || pose.crouch ? null : wear.carry,
     k = wear.size;
   if (kind && !pose.gun) carry(h, kind, b.clock);
-  else holdWeapon(h, pose, dt);
+  else {
+    holdWeapon(h, pose, dt);
+    reachOut(h, pose, dt);
+  }
   if (pose.crouch) cover(rig, b, h);
   act.moving = moving;
   act.down = down;
@@ -288,18 +292,22 @@ function drawPed(o, look, moving, down, pose = NO_POSE) {
   act.crouch = pose.crouch;
   act.air = pose.air;
   act.flinch = pose.flinch || 0;
+  act.push = pose.push;
+  act.y = feetOf(o); // quais bas, pont d'un bateau, et saut
   act.size = k;
   act.steady = pose.aim;
   act.idle = kind || pose.gun || wear.glass ? 'idle' : null;
   act.hands = h;
-  act.grip = kind || pose.gun ? 1 : 0;
+  act.grip = kind || GUNS[pose.gun]?.parts.length ? 1 : 0;
   act.lean = h.lean;
+  act.dip = h.dip;
+  act.punch = h.punch;
   act.twist = h.twist;
   act.up = h.up;
   animate(rig, b, o, act, dt);
   axis(at.q, 0, 0, 1, 0, -o.a);
   at.p[0] = o.x;
-  at.p[1] = feetOf(o); // quais bas, pont d'un bateau, et saut
+  at.p[1] = act.y;
   at.p[2] = o.y;
   at.k = k;
   _root.compose(_p.fromArray(at.p), _q.fromArray(at.q), _s.setScalar(k));

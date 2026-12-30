@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { makePed } from '../src/entities/peds.js';
 import { MODELS } from '../src/entities/vehicles.js';
 import { LOOKS } from '../src/systems/poi.js';
-import { carry, holdWeapon, makeHands, steer, weaponAt } from '../src/render/three/hands.js';
+import { carry, holdWeapon, makeHands, reachOut, steer, weaponAt } from '../src/render/three/hands.js';
 import { seatOf } from '../src/render/three/bikes3d.js';
 import { animate, makeBody, palmOf, ride } from '../src/render/three/motion.js';
 import { MARK, ROW, TOP, dress } from '../src/render/three/outfits.js';
@@ -91,6 +91,83 @@ describe('corps des personnages', () => {
     const before = Array.from(b.pose.P);
     animate(rig, b, o, stand, 0);
     expect(Array.from(b.pose.P)).toEqual(before);
+  });
+});
+
+describe('gestes', () => {
+  /** Joue n images et rend la pose de chacune ; act(i) : l'état à l'image i. */
+  function film(n, act, { x = () => 0, sex = 'm' } = {}) {
+    const b = makeBody(rig, sex, 0.3),
+      h = makeHands();
+    return Array.from({ length: n }, (_, i) => {
+      const a = act(i);
+      holdWeapon(h, { gun: 'fists', ...a }, 1);
+      reachOut(h, { gun: 'fists', ...a }, 1);
+      const { lean, twist, dip, punch } = h;
+      animate(rig, b, { x: x(i), y: 0, a: 0 }, { ...stand, hands: h, lean, twist, dip, punch, ...a }, 1);
+      return Object.fromEntries(
+        ['pelvis', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'].map((k) => [k, at(b, k)]),
+      );
+    });
+  }
+  const low = (poses, bone) => Math.min(...poses.map((p) => p[bone][1]));
+
+  it('la réception plie davantage les genoux quand on tombe de haut, puis le corps se redresse', () => {
+    const drop = (height) => {
+      const t0 = 30,
+        fall = Math.sqrt(height / 0.125),
+        poses = film(140, (i) => {
+          const y = i < t0 ? height : Math.max(0, height - 0.125 * (i - t0) ** 2);
+          return { air: i >= t0 && y > 0, y };
+        });
+      return poses.slice(Math.ceil(t0 + fall));
+    };
+    const small = drop(12),
+      big = drop(80);
+    expect(low(big, 'pelvis')).toBeLessThan(low(small, 'pelvis') - 1.5);
+    expect(low(big, 'pelvis')).toBeGreaterThan(3);
+    for (const p of [small, big]) expect(p.at(-1).pelvis[1]).toBeGreaterThan(12);
+  });
+
+  it('quatre coups enchaînés, dont trois différents, partent vers l’avant sans à-coup', () => {
+    const poses = film(170, (i) => ({ n: i < 20 ? 0 : Math.min(4, Math.floor(i / 20)) })),
+      blow = [1, 2, 3, 4].map((n) => {
+        const part = poses.slice(n * 20, n * 20 + 12);
+        return ['hand_l', 'hand_r'].map((k) => Math.max(...part.map((p) => p[k][0])));
+      });
+    for (const [l, r] of blow) expect(Math.max(l, r)).toBeGreaterThan(7);
+    expect(blow[0][0] > blow[0][1]).not.toBe(blow[1][0] > blow[1][1]); // l'autre main
+    expect(blow[3]).not.toEqual(blow[1]);
+    poses.slice(1).forEach((p, i) => {
+      for (const k in p)
+        expect(Math.hypot(...p[k].map((v, j) => v - poses[i][k][j])), `${k} ${i}`).toBeLessThan(8);
+    });
+  });
+
+  it('un coup reçu rejette le buste dans son sens', () => {
+    const hit = (push) =>
+      film(60, (i) => ({ flinch: i < 30 ? 0 : Math.max(0, 1 - (i - 30) / 14), push }))[37].head;
+    expect(hit([0, 1])[2] - hit([0, -1])[2]).toBeGreaterThan(3);
+    expect(hit([1, 0])[0] - hit([-1, 0])[0]).toBeGreaterThan(3);
+  });
+
+  it('la main se baisse pour ramasser et se tend vers une porte, la gauche si l’autre est armée', () => {
+    const rest = film(60, () => ({ pick: 3, door: 5 })).at(-1);
+    const pick = film(60, (i) => ({ pick: i < 30 ? 3 : 4 })).slice(30);
+    expect(low(pick, 'hand_r')).toBeLessThan(rest.hand_r[1] - 3);
+    const door = (gun) => film(60, (i) => ({ gun, door: i < 30 ? 5 : 6 })).slice(30);
+    const ahead = (poses, k) => Math.max(...poses.map((p) => p[k][0]));
+    expect(ahead(door('fists'), 'hand_r')).toBeGreaterThan(5);
+    expect(ahead(door('pistol'), 'hand_l')).toBeGreaterThan(5);
+  });
+
+  it('le corps penche au départ et à l’arrêt, les pieds restent sous lui', () => {
+    const x = (i) => Math.min(Math.max(0, i - 30), 60) * 3.3,
+      poses = film(130, (i) => ({ moving: i > 30 && i <= 90 }), { x }),
+      ahead = (i) => poses[i].head[0] - poses[i].pelvis[0];
+    expect(ahead(38)).toBeGreaterThan(ahead(28) + 1.5);
+    expect(ahead(95)).toBeLessThan(ahead(85) - 1.5);
+    expect(Math.abs(ahead(129) - ahead(28))).toBeLessThan(0.6);
   });
 });
 

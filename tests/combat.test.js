@@ -1,6 +1,7 @@
 // Combat entre joueurs en ligne : c'est le serveur qui juge les coups (arme, munitions, cadence, portée),
 // en tenant compte de la latence du tireur.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fromOctant } from '../src/core/utils.js';
 import { posAt, recordTrail, rewindOf, MAX_REWIND } from '../src/systems/rewind.js';
 
 describe('compensation de latence', () => {
@@ -110,6 +111,8 @@ describe('combat entre joueurs', { timeout: 30_000 }, () => {
     arm(a, 'fists');
     run(2, a);
     expect(b.hp).toBe(100 - 14);
+    const [x, y] = fromOctant(b.hitDir); // le coup vient d'Alice
+    expect(x * (b.x - a.x) + y * (b.y - a.y)).toBeGreaterThan(0);
     world.commandFromClient(a, { fire: false, weapon: 'fists' });
     blast(b.x, b.y + 30, 110, a);
     expect(b.hp).toBeLessThan(86 - 30);
@@ -136,6 +139,7 @@ describe('combat entre joueurs', { timeout: 30_000 }, () => {
     a.y = cash.y;
     run(1);
     expect(a.money).toBe(before + 100);
+    expect(a.pickN).toBe(1); // il s'est baissé
   });
 
   it('le tueur gagne une étoile de plus à chaque élimination, jusqu à cinq', () => {

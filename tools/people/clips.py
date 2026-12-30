@@ -4,15 +4,20 @@ from body import BONES, INDEX, PARENT, sources
 from gltf import Gltf, qinv, qmul, qrot, to_game
 
 FPS = 30
-# nom dans le jeu : (fichier, clip, boucle, début et fin en secondes)
+# nom dans le jeu : (fichier, clip ou suite de clips, boucle)
 CLIPS = {
     "idle": (1, "Idle_Loop", True),
     "talk": (1, "Idle_Talking_Loop", True),
     "arms": (2, "Idle_FoldArms_Loop", True),
-    "phone": (2, "Idle_TalkingPhone_Loop", True),
+    "leap": (1, "Jump_Start", False),
     "air": (1, "Jump_Loop", True),
+    "land": (1, "Jump_Land", False),
+    "jab": (1, "Punch_Jab", False),
+    "cross": (1, "Punch_Cross", False),
+    "hook": (2, "Melee_Hook+Melee_Hook_Rec", False),
     "aim": (1, "Pistol_Aim_Neutral", False),
     "chest": (1, "Hit_Chest", False),
+    "head": (1, "Hit_Head", False),
     "death": (1, "Death01", False),
     "rise": (2, "LayToIdle", False),
     "drive": (1, "Driving_Loop", True),
@@ -54,6 +59,10 @@ class Library:
         self.rest = [g.rest() for g in self.files]
 
     def read(self, file, name):
+        parts = [self.read_one(file, n) for n in name.split("+")]
+        return tuple(np.concatenate(v) for v in zip(*parts))
+
+    def read_one(self, file, name):
         g, rest = self.files[file - 1], self.rest[file - 1]
         _, frames = g.clip(name, FPS)
         q = np.zeros((len(frames), len(BONES), 4))

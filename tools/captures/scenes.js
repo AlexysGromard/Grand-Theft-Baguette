@@ -13,6 +13,7 @@ import { RC, WORLD } from '/src/world/layout.js';
 import { RIVER_MID } from '/src/world/seine.js';
 import { BOATS } from '/src/systems/boats.js';
 import { debris, fireball, updParts } from '/src/systems/effects.js';
+import { remotes } from '/src/net/client.js';
 import { flocks } from '/src/systems/pigeons.js';
 import { render } from '/src/render/render.js';
 import { camLook, camera, renderer } from '/src/render/three/engine.js';
@@ -331,6 +332,77 @@ const DETAILS = {
     act: [80, (i) => S.peds.forEach((p, k) => (p.state = i >= 80 - [6, 16, 28, 75][k] ? 'knock' : 'walk'))],
   }),
 };
+/**
+ * Un même geste du joueur à plusieurs instants : at, les images écoulées depuis le début du geste ; play(view, t),
+ * ce qui change ; walk, sa vitesse. Ce sont de faux joueurs en ligne, dessinés comme le nôtre.
+ */
+const instants = (at, play, { a = PI / 2 - 0.6, walk = 0, gap = 16 } = {}) => {
+  const cast = at.map((_, i) => ({ look: { ...LOOKS.mariniere, type: 'player', skin: '#f1c9a5' }, i })),
+    x0 = (i) => 4300 + (i - (at.length - 1) / 2) * gap,
+    n = 60 + Math.max(...at);
+  return free([4300, 24, 3925 + at.length * gap * 0.75], [4300, 13, 3925], {
+    fov: 50,
+    stage: () => {
+      remotes.delete = () => false; // inconnus du serveur, ils seraient retirés à chaque image
+      for (const r of cast) {
+        r.track = { sample: () => null };
+        r.view = { x: x0(r.i), y: 3925, a, z: 0, weapon: 'fists', moving: walk > 0 };
+        remotes.set('capture' + r.i, r);
+      }
+    },
+    act: [
+      n,
+      (k) =>
+        cast.forEach((r) => {
+          const t = k - (n - 1 - at[r.i]);
+          r.view.x = x0(r.i) + ((k - n + 1) * walk * Math.cos(a)) / 60;
+          r.view.y = 3925 + ((k - n + 1) * walk * Math.sin(a)) / 60;
+          play(r.view, t, r);
+        }),
+    ],
+  });
+};
+const hop = (v, t, r) => {
+  v.z = t <= 0 ? 0 : t < 15.5 ? 2.57 * t - 0.083 * t * t : Math.max(0, 20 - 0.125 * (t - 15.5) ** 2);
+  r.air = t > 0 && v.z > 0;
+};
+const punch = (v, t) => (v.act = t < 0 ? 0 : 1 + Math.floor(t / 20));
+Object.assign(DETAILS, {
+  saut: instants([2, 8, 15, 24, 29, 33, 40, 55], hop),
+  'saut-course': instants([2, 8, 15, 24, 29, 33, 40, 55], hop, { a: 0, walk: 126, gap: 18 }),
+  poings: instants([1, 4, 10, 22, 26, 42, 62, 66, 72, 100], punch, { a: 0.5 }),
+  'poings-marche': instants([4, 22, 42, 66], punch, { a: 0.5, walk: 60 }),
+  encaisse: instants(
+    [4, 10, 4, 10, 4, 10, 4, 10],
+    (v, t, r) => {
+      const s = (r.i >> 1) * 2 * (PI / 4);
+      r.push = [Math.cos(s), Math.sin(s)];
+      r.hitT = t < 0 ? 0 : Math.max(0, 14 - t);
+    },
+    { a: 0.5 },
+  ),
+  porte: instants([4, 10, 18, 28], (v, t) => (v.door = +(t >= 0))),
+  ramasse: instants([4, 8, 13, 20], (v, t) => (v.pick = +(t >= 0))),
+  'ramasse-course': instants([4, 8, 13, 20], (v, t) => (v.pick = +(t >= 0)), { a: 0, walk: 126 }),
+  elan: instants(
+    [3, 8, 16, 40],
+    (v, t, r) => {
+      v.x = 4300 + (r.i - 1.5) * 24 + (t > 0 ? t * 3.3 - 40 : -40);
+      v.y = 3925;
+      v.moving = t > 0;
+    },
+    { a: 0 },
+  ),
+  arret: instants(
+    [2, 6, 12, 30],
+    (v, t, r) => {
+      v.x = 4300 + (r.i - 1.5) * 24 + Math.min(0, t) * 3.3;
+      v.y = 3925;
+      v.moving = t < 0;
+    },
+    { a: 0 },
+  ),
+});
 const PLACES = { ...MAIN, ...DETAILS };
 /** Fait passer un bateau de ce type à l'abscisse x, côté rive nord. */
 function sail(kind, x) {

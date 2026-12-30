@@ -2,7 +2,7 @@
 // bateaux, pigeons, projectiles et effets.
 import * as T from 'three';
 import { M, S, player } from '../../core/state.js';
-import { PI, hyp } from '../../core/utils.js';
+import { PI, fromOctant, hyp } from '../../core/utils.js';
 import { nearDoor } from '../../entities/player.js';
 import { ENTRANCES, entranceHalos } from './city3d.js';
 import { flowWater } from './water.js';
@@ -329,7 +329,10 @@ function drawRemotes(blink) {
       n: s.act,
       up: s.up,
       flinch: (r.hitT || 0) / 14,
+      push: r.push,
       air: r.air,
+      door: s.door,
+      pick: s.pick,
     });
   }
 }
@@ -353,7 +356,10 @@ function sync3D() {
       n: player.actN,
       up: player.cmd.up,
       flinch: S.hurtT > 0 ? Math.min(1, S.hurtT / 20) : 0,
+      push: fromOctant(player.hitDir),
       air: player.air,
+      door: player.doorN,
+      pick: player.pickN,
     });
   }
   drawRemotes(blink);
@@ -364,6 +370,7 @@ function sync3D() {
       gun: gunOf(p),
       aim: p.aim,
       flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
+      push: p.kx || p.ky ? [p.kx, p.ky] : null,
       crouch: p.state === 'cower',
       sit: p.state === 'sit',
     });

@@ -65,9 +65,12 @@ const Player = schema(
     low: t.boolean(),
     z: t.float32(), // pieds au-dessus du sol (saut)
     up: t.float32(), // vers le haut ou le bas : inclinaison de l'arme
-    // compteurs de gestes (tir, coup) et de coups encaissés : chaque hausse se rejoue chez les autres
+    // compteurs de gestes (tir, coup), de coups encaissés (avec leur sens dans les 4 bits du bas), de portes
+    // ouvertes et d'objets ramassés : chaque hausse se rejoue chez les autres
     act: t.uint16(),
     hit: t.uint16(),
+    door: t.uint16(),
+    pick: t.uint16(),
   },
   'Player',
 );
@@ -124,7 +127,9 @@ class ParisRoom extends Room {
         z: pl.car ? 0 : pl.z,
         up: v.up || 0,
         act: (pl.actN || 0) & 0xffff,
-        hit: (pl.hitN || 0) & 0xffff,
+        hit: (((pl.hitN || 0) << 4) | (pl.hitDir || 0)) & 0xffff,
+        door: v.door,
+        pick: (pl.pickN || 0) & 0xffff,
       });
     },
     // le navigateur a perdu le fil : il veut toute la ville autour de lui
