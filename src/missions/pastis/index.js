@@ -1,6 +1,7 @@
 // Histoire du commandant Pastis : sa retraite à La Baule, par tous les moyens.
 import { PASTIS_AT } from './common.js';
 import p1 from './p1.js';
+import p2 from './p2.js';
 
 export default {
   id: 'pastis',
@@ -20,5 +21,5 @@ export default {
   barks: ['Je prépare ma retraite.', 'Trois semaines. Trois petites semaines.', 'Circulez.'],
   unlock: () => true,
   lockedText: '',
-  missions: [p1],
+  missions: [p1, p2],
 };
