@@ -531,6 +531,9 @@ const STEP = {
     j.next = j.cps[j.k + 1] || null;
     sfxFor(pl, 'coin');
   },
+  joconde(pl, j, P, near, dt) {
+    stepHeist(pl, j, dt);
+  },
   fourgon(pl, j) {
     const v = j.van;
     if (!S.cars.includes(v)) return fail(pl, '💰 Le fourgon a filé. Raté.');

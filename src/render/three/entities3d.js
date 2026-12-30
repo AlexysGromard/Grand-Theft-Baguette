@@ -7,6 +7,7 @@ import { nearDoor } from '../../entities/player.js';
 import { ENTRANCES, entranceHalos } from './city3d.js';
 import { flowWater } from './water.js';
 import { sway } from './trees.js';
+import { offMap } from '../../world/interiors.js';
 import { portalOf } from '../../systems/venues.js';
 import { homeDoorOf } from '../../systems/homes.js';
 import { PLANS, locate, spotsOf } from '../../world/homes.js';
@@ -23,6 +24,7 @@ import { daylight } from '../../systems/daynight.js';
 import { remotes } from '../../net/client.js';
 import { drawPassage, updPassages } from './boarding3d.js';
 import { drawCar } from './cars3d.js';
+import { drawHeist3d } from './heist3d.js';
 import { beginPeople, drawPed, endPeople, frameK, gunOf, plook } from './people3d.js';
 import { drawParticles } from './particles3d.js';
 import { POOL, local } from './pools.js';
@@ -363,6 +365,7 @@ function sync3D() {
     });
   }
   drawRemotes(blink);
+  drawHeist3d();
   for (const p of S.peds) {
     if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
     if (drawPassage(p)) continue;
@@ -435,7 +438,10 @@ function sync3D() {
   entranceHalos.far.end();
   if (S.job) {
     jobBeam.visible = true;
-    jobBeam.position.set(S.job.x, 85, S.job.y);
+    // dans un monument, un simple repère au sol : la colonne cacherait le tableau et les portes
+    const low = offMap(S.job.x, S.job.y);
+    jobBeam.scale.set(low ? 0.5 : 1, low ? 0.02 : 1, low ? 0.5 : 1);
+    jobBeam.position.set(S.job.x, low ? 1.7 : 85, S.job.y);
     jobBeam.rotation.y += 0.02;
   } else jobBeam.visible = false;
   const ms = S.peds.filter((p) => p.type === 'manif' && p.state === 'march'),

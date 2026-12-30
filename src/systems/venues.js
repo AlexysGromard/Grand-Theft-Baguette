@@ -9,6 +9,7 @@ import { toast } from '../game/objectives.js';
 import { LOUVRE, blocks, perimPos } from '../world/city.js';
 import { venueAt } from '../world/interiors.js';
 import * as LV from '../world/louvre.js';
+import { NIGHT } from '../world/louvreHeist.js';
 import * as ND from '../world/notredame.js';
 
 const nd = blocks.flat().find((b) => b.type === 'notredame').nd;
@@ -97,7 +98,7 @@ const venueExit = (x, y) => VENUES[venueAt(x, y)?.id]?.exit ?? null;
 /** Tirer ou frapper dans un monument : refusé, avec un rappel à l'ordre de temps en temps. */
 function hushed(pl) {
   const v = !pl.car && VENUES[venueAt(pl.x, pl.y)?.id];
-  if (!v || pl.heist?.night) return false; // pendant son casse, le voleur se bat
+  if (!v || pl.heist?.step === NIGHT) return false; // pendant son casse, le voleur se bat
   if (!pl.hushT || S.time > pl.hushT) {
     toast(pick(v.hush), pl);
     pl.hushT = S.time + 240;

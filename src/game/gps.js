@@ -6,6 +6,7 @@ import { S, player, pp } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 import { remotes } from '../net/client.js';
 import { findRoute, nextTurn, snapToRoad } from '../world/gps.js';
+import { offMap } from '../world/interiors.js';
 import { UNITS_PER_METER } from '../world/layout.js';
 import { toast } from './objectives.js';
 import { streetPos } from '../systems/homes.js';
@@ -84,7 +85,9 @@ function gpsTarget() {
   if (gps.waypoint) return { ...gps.waypoint, kind: 'waypoint' };
   const v = gps.follow && remotes.get(gps.follow)?.view;
   if (v) return { x: v.x, y: v.y, kind: 'player' };
-  if (S.job) return { x: S.job.x, y: S.job.y, kind: 'job' };
+  // dans un monument, ou sur le quai avec le tableau, pas d'itinéraire : le repère à l'écran et sur la carte suffit
+  const j = S.job;
+  if (j && !offMap(j.x, j.y) && !(j.kind === 'joconde' && pp().low)) return { x: j.x, y: j.y, kind: 'job' };
   return null;
 }
 

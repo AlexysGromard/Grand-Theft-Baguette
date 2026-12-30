@@ -28,6 +28,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
   `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`,
   `quais.js` et `berges.js` (quais bas, accès et guinguettes), `notredame.js` et `louvre.js` (monuments qui se visitent,
   hors carte : plan, murs, portes ; leurs portes et visiteurs passent par `systems/venues.js`)
+- Vol de la Joconde : règles dans `systems/heist.js` (un voleur à la fois, `S.thief`), lasers et regard des gardiens
+  dans `world/louvreHeist.js` (pur), rendu dans `render/three/heist3d.js`
 - `entities/` : joueur, piétons, véhicules, police. Conduite : réglages communs dans `TUNE`
   (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`.
   Hauteur : `jump.js` (saut, `feetOf` donne l'altitude des pieds) et `systems/ballistics.js` (tirs)

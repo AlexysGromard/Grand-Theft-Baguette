@@ -106,6 +106,15 @@ function personalOf(pl) {
       ]
     : null;
   me.objs = [...doneBy(pl)];
+  const h = pl.heist;
+  me.heist = h
+    ? [
+        h.step,
+        h.art ? 1 : 0,
+        h.alarm ? 1 : 0,
+        ...[h.clock, h.cut, h.sus, h.take].map((v) => Math.round(v || 0)),
+      ]
+    : null;
   const assets = JSON.stringify(assetsOf(pl));
   if (assets !== pl.assetsSent) {
     pl.assetsSent = assets;
@@ -215,6 +224,19 @@ function readPersonal(m) {
           label: str(j[6], 120) ? j[6] : j[4],
           next: num(j[7]) && num(j[8]) ? { x: j[7], y: j[8] } : null,
           kind: str(j[9], 20) ? j[9] : '',
+        }
+      : null;
+  const t = m.heist;
+  o.heist =
+    Array.isArray(t) && t.length === 7 && t.every(int)
+      ? {
+          step: t[0],
+          art: t[1] === 1,
+          alarm: t[2] === 1,
+          clock: t[3],
+          cut: t[4],
+          sus: t[5],
+          take: t[6],
         }
       : null;
   o.objs = Array.isArray(m.objs) ? new Set(m.objs.filter((id) => OBJ.some((x) => x.id === id))) : new Set();

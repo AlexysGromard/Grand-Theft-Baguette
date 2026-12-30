@@ -5,6 +5,11 @@ import { ORIGIN } from './layout.js';
 import { CIMAISE, PASSAGES, PILLARS, ROPE, STAIR, STATUES, STORAGE, WALLS, wx, wy } from './louvre.js';
 import { RIVER } from './seine.js';
 
+/** Étapes de la mission : se cacher dans la réserve, le casse musée fermé, porter le tableau au receleur. */
+const HIDE = 0,
+  NIGHT = 1,
+  RUN = 2;
+
 const at = (u, v) => ({ x: wx(u), y: wy(v) });
 const HIDEOUT = at(1352, -281), // derrière les caisses de la réserve
   BOX = { ...at(1622, -168), wall: at(1622, -180) }, // boîtier électrique, au bout du couloir : il faut passer le gardien
@@ -74,20 +79,38 @@ function spots(g, P) {
   if (d > FEEL && Math.abs(angDiff(g.a, Math.atan2(P.y - g.y, P.x - g.x))) > HALF_CONE) return Infinity;
   return clearView(g.x, g.y, P.x, P.y) ? d : Infinity;
 }
+/** Jusqu'où porte son regard dans la direction `a` : pour dessiner le faisceau de sa lampe. */
+function sightAlong(g, a) {
+  const dx = Math.cos(a),
+    dy = Math.sin(a);
+  let d = 0;
+  while (d < SIGHT) {
+    const next = Math.min(SIGHT, d + 5),
+      x = g.x + dx * next,
+      y = g.y + dy * next;
+    if (OPAQUE.some((q) => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1)) break;
+    d = next;
+  }
+  return d;
+}
 
 export {
   BOX,
   FENCE,
   FENCE_WAY,
   HALF_CONE,
+  HIDE,
   HIDEOUT,
   LASERS,
+  NIGHT,
   OFF,
   PERIOD,
+  RUN,
   SIGHT,
   clearView,
   crosses,
   laserAt,
   laserOn,
+  sightAlong,
   spots,
 };

@@ -226,6 +226,12 @@ on('portal', async (pl) => {
   if (Number.isFinite(r.a)) player.a = view.yaw = r.a;
   S.fadeT = 1;
 });
+// casse du Louvre : se cacher, décrocher la toile, couper les lasers (la simulation, ou le serveur, décide)
+on('heist', async (pl) => {
+  if (pl !== player || S.fadeT > 0) return;
+  const r = await act('heist');
+  if (r?.fade) S.fadeT = 1;
+});
 // appartements : portes et ascenseurs à pied (touche E), rampe et porte du garage en voiture (on y roule)
 function applyMove(r, fade) {
   if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.y)) return;

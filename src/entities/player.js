@@ -15,6 +15,7 @@ import { posAt } from '../systems/rewind.js';
 import { FIGHT, alarm } from '../systems/danger.js';
 import { hushed, portalOf } from '../systems/venues.js';
 import { homeDoorOf } from '../systems/homes.js';
+import { heistSpot } from '../systems/heist.js';
 import { homeSpotAt } from '../world/homes.js';
 import { endStep, fallDamage, fallOf, feetOf, ground, startStep } from './jump.js';
 import { GUINGUETTES } from '../world/berges.js';

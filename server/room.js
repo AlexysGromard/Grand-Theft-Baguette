@@ -71,6 +71,7 @@ const Player = schema(
     hit: t.uint16(),
     door: t.uint16(),
     pick: t.uint16(),
+    art: t.boolean(), // la Joconde dans le dos
   },
   'Player',
 );
@@ -130,6 +131,7 @@ class ParisRoom extends Room {
         hit: (((pl.hitN || 0) << 4) | (pl.hitDir || 0)) & 0xffff,
         door: v.door,
         pick: (pl.pickN || 0) & 0xffff,
+        art: !!pl.heist?.art && !pl.car,
       });
     },
     // le navigateur a perdu le fil : il veut toute la ville autour de lui

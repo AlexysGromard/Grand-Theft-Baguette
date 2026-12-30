@@ -3,7 +3,7 @@
 // joueur. Un voleur à la fois : S.thief. Lasers et regards dans world/louvreHeist.js.
 import { sfxFor, sfxNear } from '../core/sfx.js';
 import { S, posOf } from '../core/state.js';
-import { angDiff, clamp, hyp, pick, rnd } from '../core/utils.js';
+import { angDiff, clamp, hyp, pick } from '../core/utils.js';
 import { makePed, say } from '../entities/peds.js';
 import { addWanted } from '../entities/player.js';
 import { addActions } from '../game/actions.js';
@@ -16,9 +16,11 @@ import {
   BOX,
   FENCE,
   FENCE_WAY,
+  HIDE,
   HIDEOUT,
   LASERS,
-  clearView,
+  NIGHT,
+  RUN,
   crosses,
   laserOn,
   spots,
@@ -29,10 +31,6 @@ import { popText } from './effects.js';
 
 const SEC = 60,
   MIN = 60 * SEC;
-/** Étapes de pl.heist.step. */
-const HIDE = 0, // se cacher dans la réserve
-  NIGHT = 1, // le casse, musée fermé
-  RUN = 2; // porter le tableau au receleur
 
 const COOLDOWN = 10 * MIN,
   VISIT_T = 15 * MIN,
@@ -40,7 +38,7 @@ const COOLDOWN = 10 * MIN,
   RUN_T = 6 * MIN,
   TAKE = 2.5 * SEC, // pour décrocher le tableau
   CUT = 40 * SEC, // lasers coupés au boîtier
-  LATE = 12 * SEC, // sorti sans bruit : le vol n'est découvert qu'après
+  LATE = 45 * SEC, // sorti sans bruit : le vol n'est découvert qu'après
   PAY = 25000,
   QUIET_BONUS = 5000;
 
@@ -343,7 +341,7 @@ function leave(pl, h) {
   if (h.alarm) addWanted(pl, 1, 'Vol de la Joconde ! Toutes les unités !', 4);
   else {
     h.late = LATE;
-    toast("😎 Ni vu ni connu. Tu as quelques secondes d'avance avant qu'on voie le mur vide.", pl);
+    toast("😎 Ni vu ni connu. Tu as moins d'une minute avant qu'on voie le mur vide.", pl);
   }
   toast('🕶️ « Ma péniche est rive gauche, près du Garigliano. Descends par la rampe. »', pl);
 }
