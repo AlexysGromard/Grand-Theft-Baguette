@@ -26,13 +26,17 @@ import {
   drawMetroLines,
   drawRoute,
   icon,
+  mapFilter,
   nameTag,
   playerArrow,
   pois,
   porteXY,
+  questHalo,
+  questMark,
   remoteArrows,
   selfHalo,
 } from './minimap.js';
+import { drawMissionCard, drawMissionList, listClick, listHit, onList } from './missionMap.js';
 import { remotes } from '../net/client.js';
 import { searchResults, syncSearch } from './mapSearch.js';
 import { drawLegend, legendClick, legendHit, legendSize, onLegend } from './maplegend.js';
@@ -77,6 +81,7 @@ const DISTRICTS = (() => {
 const view = { z: 1, cx: WORLD / 2, cy: WORLD / 2 };
 const Z_MAX = 4; // au-delà, le plan précalculé (MAPC) devient flou
 const LABELS_AT = 2.2; // zoom à partir duquel les lieux affichent leur nom
+const SHOPS_AT = 1.5; // zoom à partir duquel les boutiques reprennent toute leur couleur
 const TOP = 70,
   BOTTOM = 46,
   SIDE = 16;
@@ -122,7 +127,7 @@ function onCity() {
   const { ox, oy, k } = layout(),
     wx = (mouse.x - ox) / k,
     wy = (mouse.y - oy) / k;
-  return !onLegend() && wx >= 0 && wy >= 0 && wx <= WORLD && wy <= WORLD;
+  return !onLegend() && !onList() && wx >= 0 && wy >= 0 && wx <= WORLD && wy <= WORLD;
 }
 
 function openMap() {
@@ -153,14 +158,17 @@ function hoveredPlayer() {
 }
 
 const poiR = (p) => (p.big ? 12 : p.small ? 7 : 10);
-/** Lieu affiché sous la souris, le plus proche de son centre. */
+/** Lieu affiché sous la souris, le plus proche de son centre ; les missions d'abord (marqueur « ! » compris). */
 function hoveredPoi() {
   const { ox, oy, k } = layout();
   let best = null,
     bd = Infinity;
   for (const p of pois()) {
-    const d = hyp(ox + p.x * k - mouse.x, oy + p.y * k - mouse.y);
-    if (d < poiR(p) + 4 && d < bd) [best, bd] = [p, d];
+    const r = poiR(p),
+      sx = ox + p.x * k - mouse.x,
+      sy = oy + p.y * k - mouse.y,
+      d = p.mission ? Math.min(hyp(sx, sy), hyp(sx, sy - r * 1.8)) - 100 : hyp(sx, sy);
+    if (d < (p.mission ? r + 4 - 100 : r + 4) && d < bd) [best, bd] = [p, d];
   }
   return best;
 }
@@ -180,7 +188,7 @@ function mapClick(button) {
     if (s) ride(s);
     return;
   }
-  if (legendClick()) return;
+  if (legendClick() || listClick()) return;
   if (button === 2) return stopGps();
   if (button !== 0 || !onCity()) return;
   const friend = hoveredPlayer();
@@ -194,7 +202,7 @@ function mapClick(button) {
 
 /** Bouton enfoncé sur la carte : le clic gauche attend le relâchement, pour pouvoir faire glisser le plan. */
 function mapDown(button) {
-  if (button === 0 && !S.metroFrom && !onLegend()) {
+  if (button === 0 && !S.metroFrom && !onLegend() && !onList()) {
     drag = { x: mouse.x, y: mouse.y, cx: view.cx, cy: view.cy, moved: false };
     return;
   }
@@ -454,8 +462,18 @@ function drawBigMap() {
   }
 
   const toScreen = (wx, wy) => [ox + wx * k, oy + wy * k],
-    shown = pois();
-  for (const p of shown) icon(...toScreen(p.x, p.y), p.icon, p.bg, poiR(p));
+    shown = pois(),
+    onMap = onCity() && !drag?.moved,
+    friend = onMap && hoveredPlayer(),
+    spot = onMap && !friend && hoveredPoi();
+  // les boutiques s'effacent derrière les missions, jusqu'au zoom ou au filtre de la légende
+  const dim = view.z < SHOPS_AT && !mapFilter.size;
+  for (const p of shown) {
+    if (p.mission) continue;
+    ctx.globalAlpha = dim && p.cat && !(spot && spot.x === p.x && spot.y === p.y) ? 0.4 : 1;
+    icon(...toScreen(p.x, p.y), p.icon, p.bg, poiR(p));
+  }
+  ctx.globalAlpha = 1;
   // zoomé, chaque lieu affiche son nom sous son icône, sauf s'il en couvrirait un autre
   if (named) {
     const taken = [];
@@ -464,17 +482,25 @@ function drawBigMap() {
       const [sx, sy] = toScreen(p.x, p.y),
         w = ctx.measureText(p.label).width + 6,
         r = { x: sx - w / 2, y: sy + poiR(p) + 2, w, h: 13 };
-      if (sx < -w || sx > W + w || sy < -20 || sy > H + 20) continue;
+      if (p.mission || sx < -w || sx > W + w || sy < -20 || sy > H + 20) continue;
       if (taken.some((t) => r.x < t.x + t.w && t.x < r.x + r.w && r.y < t.y + t.h && t.y < r.y + r.h))
         continue;
       taken.push(r);
       otext(p.label, sx, r.y + 6.5, '600 11px system-ui', '#fff', 'rgba(0,0,0,.85)', 3);
     }
   }
+  // les personnages de mission par-dessus, avec leur marqueur et leur nom
+  const taken = [];
+  for (const p of shown) {
+    if (!p.mission) continue;
+    const [sx, sy] = toScreen(p.x, p.y),
+      r = poiR(p) + 1;
+    if (p.mission === 'live') questHalo(sx, sy, r);
+    icon(sx, sy, p.icon, p.bg, r);
+    questMark(sx, sy, r, !!p.mission.locked);
+    nameTag(sx, sy + r + 10, p.label, p.mission.locked ? '#b9bdc6' : '#ffd23f', { taken });
+  }
   copDots(toScreen, 4.5);
-  const onMap = onCity() && !drag?.moved,
-    friend = onMap && hoveredPlayer(),
-    spot = onMap && !friend && hoveredPoi();
   remoteArrows(toScreen, 10, true, friend?.r);
   const P = streetPos(pp()),
     [px, py] = toScreen(P.x, P.y);
@@ -496,6 +522,7 @@ function drawBigMap() {
 
   drawBands('PLAN DE PANAME');
   const lh = H - TOP - BOTTOM;
+  drawMissionList(SIDE, TOP);
   drawLegend(W - SIDE - legendSize(lh).w, TOP, lh);
 
   // bulle sur ce que vise la souris, sinon le viseur du repère
@@ -509,6 +536,8 @@ function drawBigMap() {
       r.color,
       `${distText(hyp(r.view.x - P.x, r.view.y - P.y))} · ${click} : ${gps.follow === friend.id ? 'couper le GPS' : 'y aller'}`,
     );
+  } else if (spot?.mission && spot.mission !== 'live') {
+    drawMissionCard(spot);
   } else if (spot) {
     tip(
       spot.label,
@@ -531,13 +560,13 @@ function drawBigMap() {
     ctx.stroke();
   }
   if (friend || spot || !onMap) drawPadCursor();
-  cv.style.cursor = drag?.moved ? 'grabbing' : friend || spot || legendHit() ? 'pointer' : '';
+  cv.style.cursor = drag?.moved ? 'grabbing' : friend || spot || legendHit() || listHit() ? 'pointer' : '';
   syncSearch({ x: SIDE, y: 18, w: clamp(W / 2 - 140 - SIDE, 160, 300) });
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const to = {
-    job: 'à la livraison',
+    job: player.mission?.target ? `à ${player.mission.target.label}` : 'à la livraison',
     waypoint: gps.waypoint?.label ? `à ${gps.waypoint.label}` : 'au repère',
     player: `à ${remotes.get(gps.follow)?.name}`,
   };

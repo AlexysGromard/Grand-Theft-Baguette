@@ -24,6 +24,8 @@ import { CHAIRS, wx, wy } from '../world/notredame.js';
 import { PLANS, homeSolidsOf, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
 import { HOMES } from '../systems/poi.js';
+import { missionMarkers } from '../missions/progress.js';
+import { missionTarget, storyOf } from './story.js';
 
 const COP_SIGHT = 840; // portée de copSees() (peds.js) : hors de vue, les étoiles finissent par retomber
 
@@ -274,8 +276,9 @@ const SHOP_LABEL = {
   services: 'France Services (guide)',
 };
 const PLACES = [...SHOPS, ...GUINGUETTES];
-/** Catégories filtrables : [id, icône, couleur, libellé]. */
+/** Catégories filtrables : [id, icône, couleur, libellé]. Les missions restent affichées quel que soit le filtre. */
 const CATEGORIES = [
+  ['mission', '❗', '#ffd23f', 'Missions'],
   ...Object.keys(SHOPSTYLE)
     .filter((k) => PLACES.some((s) => s.kind === k))
     .map((k) => [k, SHOPSTYLE[k].ic, SHOPSTYLE[k].c, SHOP_LABEL[k] || k]),
@@ -338,7 +341,21 @@ function allPois() {
     label: 'Commissariat central',
   });
   list.push({ cat: 'manif', x: M.x, y: RC(RING + 2), icon: '✊', bg: '#ef4135', label: 'La manif' });
-  if (S.job)
+  // pendant une mission, sa destination est la seule mission affichée (elle remplace le boulot en cours)
+  const goal = player.mission && missionTarget();
+  if (goal) {
+    const s = storyOf(player.mission.story);
+    list.push({
+      x: goal.x,
+      y: goal.y,
+      icon: s?.emoji ?? '📍',
+      bg: s?.color ?? '#7a3fd1',
+      label: goal.label || player.mission.title,
+      edge: true,
+      mission: 'live',
+    });
+  }
+  if (S.job && !goal)
     list.push({
       x: S.job.x,
       y: S.job.y,
@@ -395,15 +412,60 @@ function allPois() {
       });
     }
   for (const p of list) if (p.cat) p.type = TYPE[p.cat];
+  // le personnage de chaque mission disponible ou bientôt ; la recherche trouve aussi le titre
+  for (const m of missionMarkers(player))
+    list.push({
+      cat: 'mission',
+      x: m.x,
+      y: m.y,
+      icon: m.emoji,
+      bg: m.locked ? '#5f646e' : m.color,
+      label: m.name,
+      type: `${TYPE.mission} ${m.title}`,
+      edge: true,
+      mission: m,
+    });
   return list;
 }
 
-/** Lieux affichés : tous, ou seulement les catégories cochées dans la légende. */
+/** Lieux affichés : tous, ou seulement les catégories cochées dans la légende (et toujours les missions). */
 function pois() {
   const list = allPois();
   if (!mapFilter.size) return list;
   // filtre : seulement les catégories choisies, accrochées au bord de la minimap pour montrer la direction
-  return list.filter((p) => !p.cat || mapFilter.has(p.cat)).map((p) => (p.cat ? { ...p, edge: true } : p));
+  return list
+    .filter((p) => !p.cat || p.cat === 'mission' || mapFilter.has(p.cat))
+    .map((p) => (p.cat ? { ...p, edge: true } : p));
+}
+
+/**
+ * Marqueur « ! » au-dessus d'une mission dont l'icône fait `r` de rayon : jaune, gris si elle est indisponible.
+ * `live` (mission en cours) : un halo qui pulse autour de l'icône. À dessiner avant l'icône pour le halo.
+ */
+function questHalo(x, y, r) {
+  const t = (performance.now() % 1200) / 1200;
+  ctx.fillStyle = `rgba(255,210,63,${(0.65 - 0.45 * t).toFixed(2)})`;
+  ctx.beginPath();
+  ctx.arc(x, y, r + 3 + 5 * t, 0, TAU);
+  ctx.fill();
+}
+function questMark(x, y, r, locked = false) {
+  const s = r * 0.8,
+    cy = y - r - s * 1.3;
+  ctx.fillStyle = locked ? '#9298a1' : '#ffd23f';
+  ctx.strokeStyle = 'rgba(0,0,0,.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(x, cy, s, PI * 0.75, PI * 2.25);
+  ctx.lineTo(x, cy + s * 1.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#111';
+  ctx.font = `900 ${Math.round(s * 1.6)}px system-ui`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', x, cy + 0.5);
 }
 
 /** Petite pastille de texte sur la minimap. */
@@ -674,9 +736,9 @@ function drawMinimap(x, y, size) {
   drawRoute(7 / k);
   ctx.restore();
 
-  // icônes (toujours droites, quelle que soit la rotation)
+  // icônes (toujours droites, quelle que soit la rotation), les missions par-dessus
   const inner = size / 2 - 11;
-  for (const p of pois()) {
+  for (const p of pois().sort((a, b) => !!a.mission - !!b.mission)) {
     let [sx, sy] = toScreen(p.x, p.y);
     const dx = sx - cx,
       dy = sy - cy,
@@ -687,7 +749,10 @@ function drawMinimap(x, y, size) {
       sx = cx + dx * t;
       sy = cy + dy * t;
     }
-    icon(sx, sy, p.icon, p.bg, p.big ? 9 : p.small ? 6 : 7.5);
+    const r = p.big ? 9 : p.small ? 6 : 7.5;
+    if (p.mission === 'live') questHalo(sx, sy, r);
+    icon(sx, sy, p.icon, p.bg, r);
+    if (p.mission) questMark(sx, sy, r, !!p.mission.locked);
   }
   ctx.save();
   rrPath(x, y, size, size, 9);
@@ -760,6 +825,8 @@ export {
   playerArrow,
   pois,
   porteXY,
+  questHalo,
+  questMark,
   remoteArrows,
   selfHalo,
 };
