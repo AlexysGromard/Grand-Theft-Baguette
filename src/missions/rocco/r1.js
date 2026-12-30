@@ -104,18 +104,18 @@ export default {
   first: 'entrer',
   place: 'louvre',
   job: false, // le casse pose lui-même le GPS (pl.job)
+  // le musée peut rester fermé plus longtemps que le délai de la mission : autant le dire avant
+  locked: (pl) =>
+    pl.louvreT > (pl.story.cd.r1 || 0) ? `Le Louvre rouvre dans ${Math.ceil(pl.louvreT / 3600)} min` : null,
   setup(m) {
-    if (!m.startHeist()) {
-      m.vars.closed = true;
-      return m.fail('Le musée n’est pas prêt.');
-    }
+    m.startHeist();
     m.say(
       'rocco',
       'Bonsoir. Ou bonjour, je ne juge pas. 53 centimètres, elle sourit, 25 000 euros. Entrez comme tout le monde.',
     );
   },
   cleanup(m, issue) {
-    if (FAILED[issue] && !m.vars.closed) m.say('rocco', FAILED[issue]);
+    if (FAILED[issue]) m.say('rocco', FAILED[issue]);
   },
   steps: {
     entrer: step(
