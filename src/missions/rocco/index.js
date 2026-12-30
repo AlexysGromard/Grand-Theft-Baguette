@@ -1,5 +1,6 @@
 // Histoire de Rocco, le type en imper : le Sourire, puis sa copie.
 import r1 from './r1.js';
+import r2 from './r2.js';
 import { ROCCO } from './spot.js';
 
 export default {
@@ -20,5 +21,5 @@ export default {
   barks: ['Psst...', 'On ne se connaît pas.', 'Petit format, grand sourire.'],
   unlock: () => true,
   lockedText: '',
-  missions: [r1],
+  missions: [r1, r2],
 };
