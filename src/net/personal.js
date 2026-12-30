@@ -7,6 +7,7 @@ import { TAX_EVERY } from '../game/taxes.js';
 import { sanitizeInv, sanitizeStory } from '../game/saveFormat.js';
 import { ALL, missionIds } from '../missions/registry.js';
 import { BUFF_IDS, FRIDGE_IDS, isFood } from '../systems/inventory.js';
+import { isEmote } from '../systems/emotes.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { carsOut, ringsOf } from '../systems/homes.js';
@@ -117,6 +118,8 @@ function personalOf(pl) {
   me.buffs = BUFF_IDS.map((k) => Math.ceil(pl.buffs?.[k] || 0));
   me.frigo = FRIDGE_IDS.map((k) => Math.ceil(pl.frigo?.[k] || 0));
   me.ate = [pl.ateId || '', pl.ateN || 0];
+  const g = pl.emote;
+  me.emote = g ? [g.kind, r1(g.t), g.time, r1(g.a0)] : null;
   me.tutoStep = pl.tuto ? '' : pl.tutoStep || '';
   me.owned = WEAP.filter((w) => pl.owned[w]);
   me.ammo = AMMO.map((w) => pl.ammo[w]);
@@ -320,6 +323,11 @@ function readPersonal(m) {
   o.frigo = timers(m.frigo, FRIDGE_IDS);
   o.ateId = isFood(m.ate?.[0]) ? m.ate[0] : '';
   o.ateN = int(m.ate?.[1]) ? m.ate[1] : 0;
+  const g = m.emote;
+  o.emote =
+    Array.isArray(g) && isEmote(g[0]) && num(g[1]) && num(g[2]) && num(g[3])
+      ? { kind: g[0], t: g[1], time: g[2], a0: g[3] }
+      : null;
   o.tutoStep = ['gps', 'talk', 'buy', 'eat'].includes(m.tutoStep) ? m.tutoStep : '';
   if (
     !Array.isArray(m.owned) ||

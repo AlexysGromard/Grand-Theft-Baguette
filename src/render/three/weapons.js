@@ -411,6 +411,17 @@ const DRINKS = new Set([
 for (const [id, parts] of Object.entries(SNACKS))
   GUNS['food_' + id] = { hold: 'food', size: 0.9, drink: DRINKS.has(id), parts };
 
+// gestes (systems/emotes.js) : ce qu'on tient pendant qu'on les fait
+for (const [kind, parts] of Object.entries({
+  // l'enveloppe kraft, épaisse
+  envelope: [slab('#c9a45f', 1.8, 0.3, 3.2, 0.45, 2), slab('#b08a48', 1.8, 0.6, 1.6, 0.1, 2.05)],
+  // le ticket qu'on gratte
+  scratch: [slab('#f2d63a', 1.5, 0.2, 1.8, 0.15, 2.6), slab('#c8102e', 1.5, 0.32, 0.6, 0.05, 2.2)],
+  toast: SNACKS.beer,
+  dance: [],
+}))
+  GUNS['emote_' + kind] = { hold: kind, size: 0.9, parts };
+
 const SHOULDER_Y = 16.5,
   SHOULDER_Z = 6.3;
 const MAX_ARM = 11; // portée d'un bras

@@ -452,6 +452,12 @@ function bonneteurHit(p, src, by) {
 }
 function updCiv(p, dt) {
   if (p.folk) return updFolk(p, dt);
+  if (p.state === 'toast') {
+    // tournée générale : on s'arrête, on lève son verre, puis on repart
+    p.moving = false;
+    if ((p.timer -= dt) <= 0) p.state = 'walk';
+    return;
+  }
   if (p.state === 'sit') {
     // fidèle assis dans la nef de Notre-Dame : il ne bouge pas
     p.moving = false;

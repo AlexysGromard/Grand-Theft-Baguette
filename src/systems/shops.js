@@ -1,9 +1,11 @@
 // Boutiques : catalogue et achats (pur : partagé par le solo et le serveur). L'interface est dans ui/shop.js.
-import { sfxFor } from '../core/sfx.js';
+import { sfxFor, sfxNear } from '../core/sfx.js';
 import { S, posOf } from '../core/state.js';
-import { fmt, pick, ri, rnd, shade } from '../core/utils.js';
+import { fmt, hyp, pick, ri, rnd, shade } from '../core/utils.js';
 import { WDEF, exitCar, heal, nearDoor } from '../entities/player.js';
-import { copSees, copsNear } from '../entities/peds.js';
+import { copSees, copsNear, makePed, say } from '../entities/peds.js';
+import { collideCircle, nearestBlock } from '../world/city.js';
+import { emote } from './emotes.js';
 import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { AMMO_MAX } from '../game/saveFormat.js';
@@ -73,6 +75,7 @@ function wear(pl, k) {
   return 'Ça te va très bien.';
 }
 function scratch(pl) {
+  emote(pl, 'scratch'); // en solo, la ville est en pause : le geste se joue en sortant
   const w = drawScratch(rnd());
   if (!w) return 'Perdu ! Retente ta chance... ou pas.';
   pl.money += w;
@@ -159,6 +162,54 @@ function homeItem(k, h) {
     },
   };
 }
+const COP_SHRUG = [
+  'Quel dossier ?',
+  'Rien à voir, circulez.',
+  'Ah ? Fausse alerte.',
+  'On n’a rien vu, chef.',
+];
+const CHEERS = ['Santé !', 'Tchin !', 'À la tienne !', 'Au patron !'];
+/** Les policiers du coin lâchent l'affaire, et le disent. */
+function shrug(pl) {
+  const near = (e) => hyp(e.x - pl.x, e.y - pl.y) < 600;
+  for (const p of S.peds
+    .filter((p) => ['cop', 'crs', 'raid'].includes(p.type) && p.state !== 'dead' && near(p))
+    .slice(0, 4))
+    say(p, pick(COP_SHRUG));
+  for (const c of S.cars.filter((c) => c.cop && !c.wreck && near(c)).slice(0, 3)) {
+    c.say = pick(COP_SHRUG);
+    c.sayT = 110;
+  }
+}
+/** Les passants du coin, avec des habitués sortis du café s'il le faut, lèvent leur verre avec toi. */
+function cheers(pl, sh) {
+  const around = S.peds
+    .filter(
+      (p) =>
+        p.type === 'civ' &&
+        (p.state === 'walk' || p.state === 'return') &&
+        !p.folk &&
+        !p.night &&
+        !p.lv &&
+        hyp(p.x - pl.x, p.y - pl.y) < 170,
+    )
+    .slice(0, 6);
+  const along = sh.side === 'N' || sh.side === 'S';
+  for (const d of [-34, 30, 56]) {
+    if (around.length >= 3) break;
+    const p = makePed('civ', pl.x + (along ? d : 0), pl.y + (along ? 0 : d));
+    p.blk = nearestBlock(p.x, p.y);
+    collideCircle(p, 0, 0, 7);
+    S.peds.push(p);
+    around.push(p);
+  }
+  for (const p of around) {
+    p.state = 'toast';
+    p.timer = 3 * 60 + rnd() * 30;
+    p.a = Math.atan2(pl.y - p.y, pl.x - p.x);
+    say(p, pick(CHEERS));
+  }
+}
 const ITEMS = {
   cafe: [
     {
@@ -177,13 +228,16 @@ const ITEMS = {
     food('🥃 Pastis', 'pastis', 3, "Ça tape plus qu'on croit."),
     {
       l: '🍻 Tournée générale',
-      d: "-1 étoile : les habitués jurent qu'ils ne t'ont jamais vu.",
-      p: 300,
+      d: "-1 étoile : les habitués trinquent et jurent qu'ils ne t'ont jamais vu.",
+      p: 100,
+      leave: true,
       f: (pl, sh) => {
         if (!pl.wanted) return '!Personne ne te cherche. Garde tes sous.';
         if (copsNear(posOf(pl), 650)) return '!Pas devant les flics, voyons.';
         pl.wanted--;
         pl.calm = 0;
+        emote(pl, 'toast');
+        cheers(pl, sh);
         return booze(pl, 1, 'Santé ! Les habitués te couvrent.');
       },
     },
@@ -198,8 +252,11 @@ const ITEMS = {
       l: '🪗 Une java avec Ginette',
       d: '+10 PV. Elle mène. Elle a toujours mené.',
       p: 2,
+      leave: true,
       f: (pl) => {
         heal(pl, 10);
+        emote(pl, 'dance');
+        sfxNear(pl.x, pl.y, 500, 'java');
         return pick([
           "Ginette t'a marché sur les pieds. Deux fois.",
           '« Tu danses comme un pied, mais un pied qui a du cœur. »',
@@ -499,11 +556,14 @@ const ITEMS = {
       l: '✉️ Glisser une enveloppe',
       d: 'Ton dossier se perd « malencontreusement ». Plus aucune étoile.',
       p: 3000,
+      leave: true,
       f: (pl, sh) => {
         if (!pl.wanted) return '!Personne ne te cherche. Garde ton enveloppe.';
         pl.wanted = 0;
         pl.calm = 0;
         pl.crsAngry = 0;
+        emote(pl, 'envelope');
+        shrug(pl);
         return "Quel dossier ? Il n'y a jamais eu de dossier.";
       },
     },
@@ -551,6 +611,7 @@ const ITEMS = {
       l: '🎟️ Ticket à gratter',
       d: 'Tente ta chance. La Française des Jeux te remercie.',
       p: SCRATCH_PRICE,
+      gesture: 'scratch',
       f: scratch,
     },
     food('🍬 Bonbon caramel', 'bonbon', 0.2, "Une blague nulle sur l'emballage."),
@@ -997,7 +1058,14 @@ function purchase(pl, sh, i, label, { phone = false, now = false } = {}) {
         .filter(Boolean)
         .join(', ')})`;
   sfxFor(pl, 'coin');
-  return { ok: true, msg: typeof r === 'string' ? r : undefined, leave: !!it.leave, food, now };
+  return {
+    ok: true,
+    msg: typeof r === 'string' ? r : undefined,
+    leave: !!it.leave,
+    gesture: it.gesture,
+    food,
+    now,
+  };
 }
 
 // achat d'une voiture depuis l'appli du téléphone : seulement une voiture neuve, livrée devant la concession

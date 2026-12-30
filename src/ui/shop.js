@@ -1,5 +1,5 @@
 // Boutiques : l'interface (le catalogue et les achats sont dans systems/shops.js).
-import { sfxBeep, sfxDrink, sfxEat } from '../audio/audio.js';
+import { sfxBeep, sfxDrink, sfxEat, sfxScrape } from '../audio/audio.js';
 import { on } from '../core/events.js';
 import { padText } from '../core/pad.js';
 import { S, player, releaseInput } from '../core/state.js';
@@ -278,17 +278,26 @@ function fly(id) {
     easing: 'ease-in',
   }).onfinish = () => icon.remove();
 }
-/** Avalé au comptoir : une vignette qui s'envole, sans gêner l'achat suivant. */
-function bite(id) {
-  const v = el('div', 'sbite', FOOD[id].icon);
+/** Une vignette qui s'envole du comptoir, sans gêner l'achat suivant. */
+function vignette(icon) {
+  const v = el('div', 'sbite', icon);
   if (from) {
     v.style.left = `${from.left}px`;
     v.style.top = `${from.top}px`;
   }
   document.body.append(v);
   v.addEventListener('animationend', () => v.remove());
+}
+/** Avalé au comptoir. */
+function bite(id) {
+  vignette(FOOD[id].icon);
   if (FOOD[id].drink) sfxDrink(0.6);
   else sfxEat(0.5);
+}
+/** Le ticket qu'on gratte du bout d'une pièce. */
+function scratchTicket() {
+  vignette('🎟️');
+  for (let i = 0; i < 4; i++) setTimeout(() => sfxScrape(3), i * 120);
 }
 const THANKS = ['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !'];
 
@@ -302,6 +311,7 @@ function answer(r) {
     return;
   }
   if (r.ok) renderShop();
+  if (r.ok && r.gesture === 'scratch') scratchTicket();
   if (r.ok && r.food) {
     if (r.now) bite(r.food);
     else {

@@ -321,6 +321,31 @@ function drawBoats() {
 
 /** Aliment tenu en main, comme une arme (weapons.js), ou ''. */
 const inHand = (item) => (item && FOOD[item] ? 'food_' + FOOD[item].prop : '');
+/** Ce que la main tient pendant un geste (systems/emotes.js), ou ''. */
+const gestureProp = (kind) => (kind ? 'emote_' + kind : '');
+
+// la cavalière de la java : face au danseur, qu'elle fait tourner
+const GINETTE = {
+    type: 'civ',
+    skin: '#f1c9a5',
+    shirt: '#c2185b',
+    pants: '#c2185b',
+    hair: '#d9b25a',
+    hairStyle: 'long',
+    size: 0.96,
+  },
+  partners = new WeakMap();
+function drawGinette(dancer, key) {
+  let g = partners.get(key);
+  if (!g) partners.set(key, (g = { x: 0, y: 0, a: 0, z: 0, hold: {} }));
+  Object.assign(g, {
+    x: dancer.x + Math.cos(dancer.a) * 11,
+    y: dancer.y + Math.sin(dancer.a) * 11,
+    a: dancer.a + PI,
+    low: dancer.low,
+  });
+  drawPed(g, GINETTE, true, false, { hold: g.hold, gun: 'emote_dance' });
+}
 
 /** Autres joueurs en ligne : mêmes pièces que les voitures et les piétons, donc aucun appel de dessin en plus. */
 function drawRemotes(blink) {
@@ -329,9 +354,10 @@ function drawRemotes(blink) {
     if (!s || Math.abs(s.x - camLook.x) >= 1400 || Math.abs(s.y - camLook.z) >= 1400) continue;
     if (r.car) drawCar(r.car, blink);
     if (drawPassage(r) || r.car) continue;
-    drawPed(s, r.look, s.moving, s.dead, {
+    const dancing = s.emote === 'dance';
+    drawPed(s, r.look, s.moving || dancing, s.dead, {
       hold: r,
-      gun: inHand(s.item) || s.weapon,
+      gun: gestureProp(s.emote) || inHand(s.item) || s.weapon,
       eat: s.eat,
       n: s.act,
       up: s.up,
@@ -341,6 +367,7 @@ function drawRemotes(blink) {
       door: s.door,
       pick: s.pick,
     });
+    if (dancing) drawGinette(s, r);
   }
 }
 
@@ -356,10 +383,11 @@ function sync3D() {
     if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink, night);
   // les joueurs d'abord : dans une foule trop dense, ce sont des passants qui manquent
   if (!drawPassage(player) && !player.car) {
-    const dead = S.over && S.over.type === 'dead';
-    drawPed(player, plook(), player.moving, dead, {
+    const dead = S.over && S.over.type === 'dead',
+      gesture = player.emote?.kind;
+    drawPed(player, plook(), player.moving || gesture === 'dance', dead, {
       key: player.look,
-      gun: inHand(player.held) || player.weapon,
+      gun: gestureProp(gesture) || inHand(player.held) || player.weapon,
       eat: !!player.eating,
       aim: player.cmd.aiming,
       n: player.actN,
@@ -370,6 +398,7 @@ function sync3D() {
       door: player.doorN,
       pick: player.pickN,
     });
+    if (gesture === 'dance') drawGinette(player, player);
   }
   drawRemotes(blink);
   drawHeist3d();
@@ -379,7 +408,7 @@ function sync3D() {
     if (drawPassage(p)) continue;
     const down = p.state === 'dead' || p.state === 'knock';
     drawPed(p, p, p.moving, down, {
-      gun: gunOf(p),
+      gun: p.state === 'toast' ? 'emote_toast' : gunOf(p),
       aim: p.aim,
       flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
       push: fromOctant(p.hitDir),

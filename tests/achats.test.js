@@ -73,6 +73,35 @@ describe('achats', { timeout: 30_000 }, () => {
     expect([pl.hp, pl.armor, pl.car.hp, pl.bagDur]).toEqual([100, 100, 100, 15]);
   });
 
+  it('les gestes : tournée à 110 €, les passants trinquent ; l’enveloppe et la java se voient', async () => {
+    const { S } = await import('../src/core/state.js');
+    const { costOf } = shops,
+      pl = world.addPlayer(),
+      buy = (kind, label) => {
+        const list = shops.shopItems(pl, kind),
+          i = list.findIndex((it) => it.l.includes(label)),
+          sh = shop(kind) || { kind, dx: pl.x, dy: pl.y, side: 'S' };
+        return shops.purchase(pl, sh, i, list[i].l);
+      };
+    S.peds.length = S.cars.length = 0;
+    Object.assign(pl, { money: 5000, wanted: 2, polite: shop('cafe') });
+    const i = shops.shopItems(pl, 'cafe').findIndex((it) => it.l.includes('Tournée'));
+    expect(costOf(shops.shopItems(pl, 'cafe')[i], 'cafe').ttc).toBe(110);
+    expect(buy('cafe', 'Tournée')).toMatchObject({ ok: true, leave: true });
+    expect(pl.emote.kind).toBe('toast');
+    expect(S.peds.filter((p) => p.state === 'toast').length).toBeGreaterThanOrEqual(3);
+
+    pl.wanted = 3;
+    const cop = (await import('../src/entities/peds.js')).makePed('cop', pl.x + 100, pl.y);
+    S.peds.push(cop);
+    expect(buy('prefecture', 'enveloppe').ok).toBe(true);
+    expect([pl.wanted, pl.emote.kind]).toEqual([0, 'envelope']);
+    expect(cop.sayT).toBeGreaterThan(0);
+
+    expect(buy('guinguette', 'java').ok).toBe(true);
+    expect(pl.emote.kind).toBe('dance');
+  });
+
   it('se changer à l’armoire ne retire pas d’étoiles : seule une tenue neuve', () => {
     const pl = world.addPlayer(),
       buy = (kind, k) => {

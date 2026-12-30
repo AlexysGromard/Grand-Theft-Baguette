@@ -125,6 +125,7 @@ let atDoor = false; // il ouvre une porte (pushDoor)
 function predict(dt) {
   S.time += dt;
   player.cd = Math.max(0, player.cd - dt);
+  if (player.emote) player.emote.t += dt; // entre deux instantanés : la java tourne sans à-coups
   if (S.running && !S.over) {
     const locked = holdsFire(player); // à chaque image : le relâchement compte aussi
     if (!player.car && player.cmd.fire && !locked) predictFire(player);

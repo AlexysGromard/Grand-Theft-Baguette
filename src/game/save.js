@@ -167,6 +167,7 @@ function applyState(d) {
     lastHeld: '',
     eating: null,
     eatCd: 0,
+    emote: null,
     buffs: {},
     tutoStep: '',
     frigo: { ...d.frigo },

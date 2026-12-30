@@ -361,6 +361,17 @@ function sfxDrink(d = 1.4) {
   setTimeout(() => sfxNoise(0.3, 0.05, 1200, 'bandpass'), n * 300);
 }
 
+// la java de Ginette : quelques mesures d'accordéon musette
+function sfxJava() {
+  [392, 523, 659, 523, 698, 659, 587, 523, 494, 587, 784, 659, 523].forEach((f, i) =>
+    setTimeout(() => {
+      sfxBeep(f, 0.32, 'sawtooth', 0.035);
+      sfxBeep(f * 1.006, 0.32, 'square', 0.02);
+      if (i % 3 === 0) sfxBeep(f / 4, 0.3, 'triangle', 0.08);
+    }, i * 370),
+  );
+}
+
 // sons demandés par la simulation (voir core/sfx.js)
 const SOUNDS = {
   alert: sfxAlert,
@@ -377,6 +388,7 @@ const SOUNDS = {
   gun: sfxGun,
   hit: sfxHit,
   honk: sfxHonk,
+  java: sfxJava,
   noise: sfxNoise,
   organ: sfxOrgan,
   scrape: sfxScrape,

@@ -38,6 +38,7 @@ import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
 import { onDown, updInventory } from '../systems/inventory.js';
 import { updTutorial } from '../systems/tutorial.js';
+import { updEmote } from '../systems/emotes.js';
 import {
   ARMY_AFTER,
   DISPATCH,
@@ -612,6 +613,7 @@ function update(dt) {
       updDrunk(pl, dt);
       updInventory(pl, dt);
       updTutorial(pl);
+      updEmote(pl, dt);
       updTaxes(pl, dt);
       updAccounts(pl, dt);
       updCliches(pl, dt);
