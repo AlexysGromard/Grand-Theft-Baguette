@@ -6,6 +6,7 @@ import { WDEF, exitCar, heal, nearDoor } from '../entities/player.js';
 import { copSees, copsNear, makePed, say } from '../entities/peds.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { emote } from './emotes.js';
+import { openStand } from './restos.js';
 import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { AMMO_MAX } from '../game/saveFormat.js';
@@ -341,11 +342,13 @@ const ITEMS = {
       },
       {
         l: '🤝 Don aux Restos du Coeur',
-        d: "1 000 € donnés, 750 € de réduction sur l'impôt sur le revenu (amendement Coluche).",
+        d: "1 000 € donnés, 750 € de réduction sur l'impôt. Un stand ouvre à côté, la file se sert.",
         p: 1000,
+        leave: true,
         f: (pl, sh) => {
           f.credit = r2(f.credit + 750);
-          return 'Merci pour eux. Ça se retrouvera sur ton prochain avis.';
+          openStand(pl, sh);
+          return 'Merci pour eux : le stand ouvre à côté. Ça se retrouvera sur ton prochain avis.';
         },
       },
       ...(f.declared < 1

@@ -27,6 +27,7 @@ import { drawPassage, updPassages } from './boarding3d.js';
 import { drawCar } from './cars3d.js';
 import { drawHeist3d } from './heist3d.js';
 import { drawStory3d } from './mission3d.js';
+import { drawScenes } from './scenes3d.js';
 import { beginPeople, drawPed, endPeople, frameK, gunOf, plook, plookKey } from './people3d.js';
 import { drawParticles } from './particles3d.js';
 import { POOL, local } from './pools.js';
@@ -404,6 +405,7 @@ function sync3D() {
   drawRemotes(blink);
   drawHeist3d();
   drawStory3d();
+  drawScenes({ x: camLook.x, y: camLook.z });
   for (const p of S.peds) {
     if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
     if (drawPassage(p)) continue;

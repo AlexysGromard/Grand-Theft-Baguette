@@ -36,6 +36,7 @@ const S = {
   shop: null,
   dangers: [], // coups de feu, explosions entendus (systems/danger.js)
   thief: null, // joueur pour qui le Louvre est fermé la nuit (systems/heist.js)
+  restos: [], // stands ouverts après un don (systems/restos.js)
   runs: [], // parties de mission en cours (systems/missions.js)
   muted: false,
 };

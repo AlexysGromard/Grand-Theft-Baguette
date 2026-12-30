@@ -452,6 +452,7 @@ function bonneteurHit(p, src, by) {
 }
 function updCiv(p, dt) {
   if (p.folk) return updFolk(p, dt);
+  if (p.state === 'queue') return; // file des Restos : systems/restos.js
   if (p.state === 'toast') {
     // tournée générale : on s'arrête, on lève son verre, puis on repart
     p.moving = false;

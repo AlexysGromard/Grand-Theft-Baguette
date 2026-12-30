@@ -124,6 +124,30 @@ describe('achats', { timeout: 30_000 }, () => {
     expect(shops.shopItems(world.addPlayer(), 'fripes').some((it) => it.look === 'treillis')).toBe(false);
   });
 
+  it('un don aux Restos ouvre un stand deux minutes, la file est servie puis tout se range', async () => {
+    const { S } = await import('../src/core/state.js');
+    const { updRestos } = await import('../src/systems/restos.js');
+    const { makeView, snapshotFor } = await import('../src/net/snapshot.js');
+    const pl = world.addPlayer(),
+      sh = shop('impots'),
+      list = shops.shopItems(pl, 'impots'),
+      i = list.findIndex((it) => it.l.includes('Restos'));
+    Object.assign(pl, { x: sh.dx, y: sh.dy, money: 2000 });
+    S.peds.length = 0;
+    expect(shops.purchase(pl, sh, i)).toMatchObject({ ok: true, leave: true });
+    const host = S.peds.find((p) => p.stand),
+      queue = () => S.peds.filter((p) => p.state === 'queue' && !p.stand);
+    expect(queue()).toHaveLength(4);
+    const first = queue()[0];
+    for (let k = 0; k < 10 * 60; k++) updRestos(1);
+    expect(first.state).toBe('walk'); // servi, il repart
+    const m = snapshotFor(makeView(), pl, S, [], 0);
+    expect(m.np.some((l) => l.stand)).toBe(true); // les autres joueurs le voient
+    for (let k = 0; k < 111 * 60; k++) updRestos(1);
+    expect(host.remove).toBe(true);
+    expect(S.restos).toHaveLength(0);
+  });
+
   it('se changer à l’armoire ne retire pas d’étoiles : seule une tenue neuve', () => {
     const pl = world.addPlayer(),
       buy = (kind, k) => {

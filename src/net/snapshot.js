@@ -18,6 +18,7 @@ const PED_STATES = [
   'cower',
   'sit',
   'toast',
+  'queue',
 ];
 // état d'un passant : arme levée, sursaut d'un coup léger, en bas (quais bas, tranchée du périph)
 const AIMING = 1,
@@ -42,6 +43,7 @@ const PED_LOOK = [
   'bonneteur',
   'rod',
   'night', // gardien du Louvre pendant un casse : sa lampe se dessine au sol
+  'stand', // bénévole des Restos : sa table et son auvent se dessinent devant lui
 ];
 // drapeaux d'une voiture
 const SIREN = 1,

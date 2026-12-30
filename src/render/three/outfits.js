@@ -140,10 +140,6 @@ function dress(p, parts) {
     fat = 0.05;
     on.add('buzz');
     top = 'pull';
-    if (p.vest) {
-      on.add('vest');
-      o.gear = dyed('#2a2f36', 1, 1);
-    }
     if (p.shirt === LOOKS.treillis.shirt) {
       topMark = TOP.camo;
       legs = BOTTOM.camo;
@@ -242,6 +238,11 @@ function dress(p, parts) {
     if (p.rod) on.add('rod');
     if (p.baguette && p.acc !== 'poussette') on.add('baguette');
     if (p.sign) on.add('pole');
+  }
+  // gilet pare-balles (sombre) ou gilet de couleur, comme les gilets jaunes
+  if (p.vest) {
+    on.add('vest');
+    o.gear = typeof p.vest === 'string' ? dyed(p.vest, 1, 1.15) : dyed('#2a2f36', 1, 1);
   }
   const carry =
     crew?.carry ||

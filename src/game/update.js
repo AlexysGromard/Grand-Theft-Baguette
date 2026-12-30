@@ -39,6 +39,7 @@ import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
 import { onDown, updInventory } from '../systems/inventory.js';
 import { updTutorial } from '../systems/tutorial.js';
 import { updEmote } from '../systems/emotes.js';
+import { updRestos } from '../systems/restos.js';
 import {
   ARMY_AFTER,
   DISPATCH,
@@ -627,6 +628,7 @@ function update(dt) {
   updHeist();
   updMuseum(dt);
   updHomes(dt);
+  updRestos(dt);
   if (S.running) updMissions(dt);
   bells();
   updRepair(dt);
