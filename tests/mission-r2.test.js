@@ -100,18 +100,6 @@ function bringBack(pl, choice = 'rocco') {
   runAction(pl, 'mission', { k: 'choose', id: choice, n: pl.choice.n });
 }
 
-describe('acteurs (défaut connu, contourné dans R2)', { timeout: 60_000 }, () => {
-  // engage() après un coup mortel remet le mort en « chase » : il reste debout et tire
-  it.fails('un ennemi abattu avant d’être alerté tombe pour de bon', async () => {
-    const { foe: spawn } = await import('../src/systems/actors.js');
-    const pl = world.addPlayer();
-    go(pl, ROCCO);
-    const p = spawn({ pl, team: [pl] }, 'x', { at: { x: ROCCO.x + 60, y: ROCCO.y }, weapon: 'pistol' });
-    p.actor.hit(p, 999, 0, 0, 'player', 0, pl);
-    expect(p.state).not.toBe('chase');
-  });
-});
-
 describe('R2, Copie conforme', { timeout: 60_000 }, () => {
   it('à l’abordage : vendue à Rocco, 12 000 € mais le Louvre porte plainte', () => {
     const pl = world.addPlayer();

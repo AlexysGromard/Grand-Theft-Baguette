@@ -96,22 +96,11 @@ function quayGoons(m) {
     foe(m, `quai${k}`, { at: { x: FENCE.x + dx, y, low: true }, weapon, look, range: 420 });
   });
 }
-/** Un ennemi, qu'on garde en main : les acteurs ne posent pas `low` au quai, et on veille sur sa mort. */
+/** Les acteurs ne posent pas `low` pour un ennemi placé sur le quai bas. */
 function foe(m, key, opts) {
   const p = m.foe(key, opts);
-  if (!p) return null;
-  if (opts.at.low) p.low = true;
-  m.vars.foes.push(p);
+  if (p && opts.at.low) p.low = true;
   return p;
-}
-/**
- * Bug des acteurs : un ennemi abattu d'un coup avant d'être alerté repasse debout, à tirer (engage() remet
- * l'état à « chase »). On l'achève.
- */
-function buryDead(m) {
-  for (const p of m.vars.foes)
-    if (p.hp <= 0 && p.state !== 'knock' && p.state !== 'dead')
-      Object.assign(p, { state: 'dead', deadT: 1100, aim: false });
 }
 /**
  * Un gars posté sur la péniche. p.boat : il reste à la hauteur de son pont, même sous un pont de la ville
@@ -233,8 +222,8 @@ export default {
   coop: true,
   total: 5,
   first: 'quai',
+  place: 'seine', // la péniche et les quais : pas deux histoires à la fois sur l'eau
   setup(m) {
-    m.vars.foes = [];
     m.say(
       'rocco',
       m.pl.story.flags.r1 === 'force'
@@ -273,7 +262,6 @@ export default {
         m.say('rocco', 'Regardez derrière la caisse : un FR-F2. Prêté, pas offert.');
       },
       update(m, dt) {
-        buryDead(m);
         m.vars.t += dt;
         if (!m.alive('quai') || m.vars.t > 45 * SEC) m.next('poursuite');
       },
@@ -298,7 +286,6 @@ export default {
         m.say('rocco', 'La péniche ! Ils vous attendent à bord. Soyez précis, ou soyez mouillé.');
       },
       update(m, dt) {
-        buryDead(m);
         carryFallen(m);
         calmFence(m);
         if (gone(m)) return escaped(m);
@@ -343,7 +330,6 @@ export default {
         m.say(BOSS, 'J’me rends ! La voilà, sur le quai ! Dites à Rocco que je démissionne !');
       },
       update(m) {
-        buryDead(m);
         carryFallen(m);
         calmFence(m);
         if (!m.vars.quay && gone(m)) escaped(m);
@@ -369,7 +355,6 @@ export default {
       enter(m) {
         m.say('rocco', 'Vous avez la toile ? Venez, venez. J’ai un aveu minuscule à vous faire.');
       },
-      update: buryDead,
       use: {
         at: () => ROCCO,
         hint: 'E - Montrer la toile à Rocco',

@@ -96,13 +96,13 @@ prêtées sont reprises juste après, avant tout enregistrement.
 
 Valeurs simples (identifiant en minuscules, entier, booléen), relues par la finale et les répliques :
 
-| Drapeau       | Posé par | Valeurs                |
-| ------------- | -------- | ---------------------- |
-| `r1`          | R1       | `'discret'`, `'force'` |
-| `r2`, `toile` | R2       | méthode, toile rendue  |
-| `gege`        | P3       | `'livre'`, `'sauve'`   |
-| `kevin`       | D2       | `'rallie'`, `'battu'`  |
-| `contrat`     | finale   | `'brule'`, `'vendu'`   |
+| Drapeau       | Posé par | Valeurs                                       |
+| ------------- | -------- | --------------------------------------------- |
+| `r1`          | R1       | `'discret'`, `'force'`                        |
+| `r2`, `toile` | R2       | `'abordage'`/`'tireur'`, `'rocco'`/`'louvre'` |
+| `gege`        | P3       | `'livre'`, `'sauve'`                          |
+| `kevin`       | D2       | `'rallie'`, `'battu'`                         |
+| `contrat`     | finale   | `'brule'`, `'vendu'`                          |
 
 ### Point de reprise
 
