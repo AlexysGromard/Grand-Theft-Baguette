@@ -170,7 +170,7 @@ function say(p, s) {
  * menace n'est pas nettement plus proche : sinon il ferait demi-tour à chaque bruit.
  */
 function scare(p, tx, ty) {
-  if (p.state === 'knock' || p.state === 'dead') return;
+  if (p.state === 'knock' || p.state === 'dead' || p.night) return;
   if (p.folk) return leaveSpot(p, tx, ty);
   if (p.type === 'civ') {
     if (p.state === 'flee' || p.state === 'cower' || (p.state === 'return' && p.fleeT > 0)) {
@@ -360,6 +360,10 @@ function hitPed(p, dmg, kx, ky, src, kt, by = null) {
   }
 }
 function recover(p) {
+  if (p.night) {
+    p.state = 'walk';
+    return;
+  }
   if (p.type === 'civ') {
     // il se relève et fuit à l'opposé du coup
     p.fx = p.x - (p.kdx || 0) * 40;
@@ -411,6 +415,7 @@ function updPed(p, dt) {
     }
     return;
   }
+  if (p.night) return; // gardien du Louvre : systems/heist.js
   if (p.bonneteur) updBonneteur(p, dt);
   else if (p.type === 'civ') updCiv(p, dt);
   else if (p.type === 'manif') updManif(p, dt);

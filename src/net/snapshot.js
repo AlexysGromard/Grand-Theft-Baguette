@@ -29,6 +29,7 @@ const PED_LOOK = [
   'rocket',
   'bonneteur',
   'rod',
+  'night', // gardien du Louvre pendant un casse : sa lampe se dessine au sol
 ];
 // drapeaux d'une voiture
 const SIREN = 1,

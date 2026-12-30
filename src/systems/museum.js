@@ -79,11 +79,16 @@ function updMuseum(dt) {
     for (const p of S.peds) if (p.lv) p.remove = true;
     return;
   }
+  if (S.thief) {
+    // fermé pour la nuit : seuls restent les gardiens de systems/heist.js
+    for (const p of S.peds) if (p.lv && !p.night) p.remove = true;
+    return;
+  }
   let walkers = 0;
   const seats = new Set(),
     posts = new Set();
   for (const p of S.peds) {
-    if (!p.lv || p.remove) continue;
+    if (!p.lv || p.remove || p.night) continue;
     if (p.lv === 'guard') posts.add(p.post);
     else if (p.lv === 'crowd') seats.add(p.seat);
     else walkers++;

@@ -1232,4 +1232,10 @@ async function buildLouvre(occluders, pause) {
   return group;
 }
 
-export { buildLouvre, lightMuseum };
+/** La toile seule, pour celui qui l'emporte (render/three/heist3d.js). */
+const jocondeSkin = (w, h) => ({
+  geometry: showCanvas(new T.PlaneGeometry(w, h), 'joconde'),
+  material: canvas,
+});
+
+export { buildLouvre, jocondeSkin, lightMuseum };

@@ -35,6 +35,7 @@ const S = {
   paused: false,
   shop: null,
   dangers: [], // coups de feu, explosions entendus (systems/danger.js)
+  thief: null, // joueur pour qui le Louvre est fermé la nuit (systems/heist.js)
   muted: false,
   allDone: false,
 };
@@ -94,6 +95,7 @@ const PERSONAL = {
   hot5: 0, // temps passé à 5 étoiles sans être semé (l'armée arrive au bout de ARMY_AFTER)
   blockT: 300, // prochain barrage
   call: null, // témoin en train d'appeler la police (entities/peds.js)
+  heist: null, // vol de la Joconde en cours (systems/heist.js)
   louvreT: 0, // casse du Louvre : délai avant que le musée rouvre
   vanT: 0, // fourgon blindé : délai avant le prochain
   fenceT: 0, // garage : délai avant qu'il rachète une autre voiture volée
