@@ -1,0 +1,418 @@
+// D1 « La Poudre » : reprendre le camion d'artifices à Vitry et le ramener à Dédé sans le secouer. La cargaison
+// (poudre) baisse avec chaque dégât du camion ; à zéro, c'est le bouquet final. Deux méthodes : en douce (la nuit,
+// les vigiles voient mal, et le barrage se laisse baratiner) ou en force ; les bretelles du périph l'évitent.
+import { S } from '../../core/state.js';
+import { hyp, pick } from '../../core/utils.js';
+import { blocks } from '../../world/city.js';
+import { snapToRoad } from '../../world/gps.js';
+import { HALF_ROAD, LANE, RC, RING, SIDEWALK } from '../../world/layout.js';
+import { AXIS, WALL1 } from '../../world/periph.js';
+import { bouquet } from './bouquet.js';
+
+const zone = blocks.flat().find((b) => b.name === 'Vitry-sur-Seine' && b.type === 'usine');
+// au milieu de la cour de chargement, entre les hangars et les conteneurs
+const TRUCK = { x: (zone.x0 + zone.x1) / 2, y: zone.y1 - SIDEWALK - 128 };
+// porte d'Italie : les CRS au milieu du pont qui enjambe le périph, côté Paris
+const BARRAGE = { x: RC(RING + 6), y: AXIS.y1 - 70 };
+const champ = blocks.flat().find((b) => b.name === 'Champ-de-Mars');
+// dans la voie qui longe le Champ-de-Mars, devant Dédé
+const DROP = { x: (champ.x0 + champ.x1) / 2, y: champ.y0 - HALF_ROAD + LANE };
+
+// part de la cargaison perdue par point de vie du camion : à environ 80 points de dégâts, tout saute
+const FRAGILE = 1.2;
+const CHECK_R = 190, // arrêté à cette distance du barrage, côté banlieue : contrôle
+  CHECK_TIME = 3 * 60;
+const NIGHT_RANGE = 130,
+  DAY_RANGE = 220,
+  CONE = 1.3; // ouverture du cône de vue des vigiles (radians)
+
+const VIGILE = { shirt: '#22305c', pants: '#1a1a1a', stripes: false, hairStyle: 'court' };
+const CRS = { shirt: '#18213d', pants: '#10151f', helmet: '#10151f', stripes: false };
+const CHEF = { name: 'Brigadier Moreau', emoji: '👮', color: '#4a6fd0' };
+const GARDE = { name: 'Vigile de la mairie', emoji: '🔦', color: '#8a8f9a' };
+
+const isNight = () => S.clock >= 20 || S.clock < 6;
+const driverOf = (m, c) => m.team.find((pl) => pl.car === c) || null;
+const truck = (m) => m.get('camion');
+const inParis = (c) =>
+  !c.low && c.x > AXIS.x0 + WALL1 && c.x < AXIS.x1 - WALL1 && c.y > AXIS.y0 + WALL1 && c.y < AXIS.y1 - WALL1;
+const gauge = (m) => ({ label: 'Poudre', value: Math.max(0, m.vars.poudre / 100) });
+const suspicion = (m) => {
+  const v = m.spotted('vigile');
+  return v > 0.05 && !m.vars.alerte ? { label: 'Repéré', value: v } : null;
+};
+
+const spawnTruck = (m) =>
+  m.car('camion', {
+    model: 'porteur',
+    at: TRUCK,
+    angle: Math.PI,
+    driver: false,
+    color: '#c8102e',
+    marker: 'target',
+  });
+
+/* ---------- Vitry ---------- */
+function guards(m) {
+  const night = isNight(),
+    range = night ? NIGHT_RANGE : DAY_RANGE,
+    guard = (path) => ({ path, range, fov: CONE }),
+    y = TRUCK.y;
+  // ronde au sud de la cour, ronde à l'entrée ouest, et le chef qui garde un oeil sur le camion
+  m.foe('vigile1', {
+    at: { x: zone.x0 + 80, y: y + 100 },
+    weapon: 'bat',
+    look: VIGILE,
+    guard: guard([
+      { x: zone.x0 + 80, y: y + 100 },
+      { x: zone.x1 - 80, y: y + 100 },
+    ]),
+  });
+  m.foe('vigile2', {
+    at: { x: zone.x0 + 30, y: zone.y0 + 100 },
+    weapon: 'fists',
+    look: VIGILE,
+    guard: guard([
+      { x: zone.x0 + 30, y: zone.y0 + 100 },
+      { x: zone.x0 + 30, y: y + 80 },
+    ]),
+  });
+  if (!night)
+    m.foe('vigile3', {
+      at: { x: TRUCK.x + 150, y, a: Math.PI },
+      weapon: 'pistol',
+      look: VIGILE,
+      guard: { range, fov: CONE },
+    });
+  m.vars.gardes = true;
+}
+
+/** La cargaison suit les dégâts du camion. Vrai si la mission change de cours (tout saute). */
+function cargo(m) {
+  const a = truck(m),
+    v = m.vars;
+  if (!a?.alive) {
+    m.next('boum');
+    return true;
+  }
+  if (a.hp < v.hp) v.poudre -= (v.hp - a.hp) * FRAGILE;
+  v.hp = a.hp; // réparé au garage, la carrosserie remonte, pas la cargaison
+  if (v.poudre <= 0) {
+    m.next('boum');
+    return true;
+  }
+  if (v.poudre < 60 && !v.warn60) {
+    v.warn60 = true;
+    m.say('dede', "HEIN ? J'entends crépiter jusqu'ici ! Doucement avec mes bombinettes !");
+  }
+  if (v.poudre < 30 && !v.warn30) {
+    v.warn30 = true;
+    m.say('dede', "Encore un pet de travers et c'est le 14 juillet sur tes genoux !");
+  }
+  return false;
+}
+
+/** Surveillance de la cour : les vigiles s'éveillent, et le vol du camion fait passer à la suite. */
+function yard(m) {
+  const v = m.vars,
+    a = truck(m);
+  if (!v.gardes && m.near(TRUCK, 1400)) guards(m);
+  if (!v.alerte && m.spotted('vigile') >= 1) {
+    v.alerte = true;
+    m.say(GARDE, 'ALERTE ! On touche au stock de la mairie !');
+    m.say('dede', "Ils t'ont vu ? Tant pis, fonce ! Le bruit, ça me connaît.");
+  }
+  if (a && driverOf(m, a.car)) {
+    m.next('barrage');
+    return true;
+  }
+  return false;
+}
+
+/* ---------- barrage ---------- */
+function setBarrage(m) {
+  // deux fourgons en travers du pont : on passe en les bousculant, ou par les bretelles
+  for (const [i, dx] of [-36, 36].entries())
+    m.car(`herse${i}`, {
+      model: 'crs',
+      at: { x: BARRAGE.x + dx, y: BARRAGE.y },
+      angle: 0,
+      driver: false,
+      locked: true,
+      marker: false,
+    });
+  // à gauche, derrière le fourgon qui reste : le passage ouvert à droite est libre
+  for (const [i, dy] of [40, -40].entries())
+    m.foe(`crs${i}`, {
+      at: { x: BARRAGE.x - 55, y: BARRAGE.y + dy, a: Math.PI / 2 },
+      weapon: 'pistol',
+      look: CRS,
+      aggressive: false,
+      hp: 80,
+    });
+}
+
+function force(m) {
+  const v = m.vars;
+  if (v.passage) return;
+  v.passage = 'force';
+  // 3 délits : deux étoiles d'un coup
+  m.wanted(3, "Barrage de la porte d'Italie forcé !");
+  for (const i of [0, 1]) m.order(`crs${i}`, { attack: true, say: 'STOP ! POLICE !' });
+  m.say(CHEF, 'IL FORCE LE BARRAGE ! Tirez dans les pneus !');
+  m.news("Barrage forcé porte d'Italie : un camion crépitant fonce vers Paris.");
+}
+
+/** Arrêté au contrôle : au bout de quelques secondes, le brigadier juge le camion et ce qui s'est passé. */
+function inspect(m, dt) {
+  const v = m.vars,
+    a = truck(m),
+    stopped =
+      !!driverOf(m, a.car) &&
+      Math.abs(a.car.fwd) < 0.5 &&
+      a.y > BARRAGE.y &&
+      hyp(a.x - BARRAGE.x, a.y - BARRAGE.y) < CHECK_R;
+  if (!stopped) {
+    v.inspect = 0;
+    return;
+  }
+  if (!v.inspect) m.say(CHEF, 'Contrôle. Coupez le moteur. Vous transportez quoi, là ?');
+  if ((v.inspect += dt) < CHECK_TIME) return;
+  v.inspect = 0;
+  if (v.alerte) {
+    m.say(CHEF, 'Un camion rouge, comme à la radio. DESCENDEZ DE LÀ !');
+    return force(m);
+  }
+  if (v.poudre < 70) {
+    if (m.pl.money < 500) {
+      m.say(CHEF, 'Des impacts partout et pas un sou pour la « simplification » ? Au trou !');
+      return force(m);
+    }
+    m.money(-500);
+    v.passage = 'amende';
+    m.say(CHEF, 'Des impacts pareils ? Ça fera 500 € de simplification administrative. Circulez.');
+  } else {
+    v.passage = 'bluff';
+    m.say(CHEF, '« Mairie, signé Vasselin » ? Monsieur le maire ! Circulez, circulez, mes respects !');
+    m.say('dede', "Ils t'ont laissé passer ? Faut que j'essaie le nom de Vasselin à la boulangerie.");
+  }
+  m.remove('herse1');
+}
+
+/* ---------- livraison ---------- */
+function spawnChaser(m, c) {
+  const back = snapToRoad(c.x - Math.cos(c.a) * 650, c.y - Math.sin(c.a) * 650);
+  m.car('gros', {
+    model: 'c5',
+    at: back,
+    angle: c.a,
+    mode: 'chase',
+    color: '#15171c',
+    hp: 55,
+    speed: 95,
+    weapon: 'bat',
+    crew: [{ weapon: 'fists', look: VIGILE }],
+  });
+  m.say(
+    'dede',
+    'Une grosse berline noire colle à tes fesses : les gorilles de Vasselin ! Sème-les ou casse-les !',
+  );
+  m.say(
+    { name: 'Gorille de Vasselin', emoji: '🕶️', color: '#7a5cc7' },
+    "Rends les pétards, c'est pour le parc !",
+  );
+}
+
+function arrive(m, c) {
+  const v = m.vars,
+    nice = v.poudre >= 80;
+  bouquet(DROP, 3);
+  m.say(
+    'dede',
+    nice
+      ? "Pas une rayure ! T'as des mains de pâtissier. Je peux pleurer, là ?"
+      : 'Il est tout cabossé... Comme moi. On est frères, lui et moi.',
+  );
+  m.say(
+    'dede',
+    v.passage === 'force'
+      ? "Et la porte d'Italie en miettes. HEIN ? Ah, ça, on l'a entendu !"
+      : 'Ni vu ni connu. Enfin, un peu vu. Surtout par les pigeons.',
+  );
+  m.news('Dédé la Mèche aurait été aperçu avec un camion de la mairie. « HEIN ? » a-t-il déclaré.');
+  m.win({
+    bonus: nice ? 1000 : 0,
+    note: nice ? 'Livré sans une rayure (+1 000 €)' : `Poudre sauvée : ${Math.ceil(v.poudre)} %`,
+  });
+}
+
+export default {
+  id: 'd1',
+  title: 'La Poudre',
+  pitch: "Reprendre à Vitry le camion d'artifices de Dédé, et le ramener sans le secouer.",
+  reward: 4000,
+  risk: 'élevé',
+  coop: true,
+  total: 4,
+  first: 'approcher',
+  setup(m) {
+    Object.assign(m.vars, { poudre: 100, hp: 100, alerte: false, passage: null });
+    spawnTruck(m);
+    m.say(
+      'dede',
+      "Vasselin m'a viré et il a gardé MES fusées. Dans un camion rouge, à Vitry. Va me le chercher !",
+    );
+    m.say('dede', "Et tu le cognes pas. Un choc de trop et c'est le 14 juillet sur ta tête.");
+  },
+  steps: {
+    approcher: {
+      n: 1,
+      text: 'Va aux entrepôts de Vitry',
+      hint: 'La nuit, les vigiles roupillent. Le jour, évite leurs cônes de vue, ou assomme-les.',
+      target: () => ({ ...TRUCK, label: 'Entrepôts de Vitry' }),
+      gauge: suspicion,
+      enter(m) {
+        if (S.players.length === 1 && !isNight())
+          m.choice(
+            'Dédé : « Tu y vas comment ? »',
+            [
+              { id: 'jour', label: 'Tout de suite (vigiles bien réveillés)' },
+              { id: 'nuit', label: 'Attendre la nuit (vigiles à moitié endormis)' },
+            ],
+            (ctx, id) => {
+              if (id !== 'nuit') return ctx.say('dede', "En plein jour ? T'as des tripes. Ou pas de montre.");
+              S.clock = 23;
+              ctx.say('dede', 'On attend... On attend... HEIN ? Ah, il fait nuit. Vas-y !');
+            },
+          );
+      },
+      update(m) {
+        // plafond d'acteurs atteint au lancement : on réessaie
+        if (!truck(m) && !spawnTruck(m)) return;
+        if (yard(m) || cargo(m)) return;
+        if (m.near(TRUCK, 420)) m.next('voler');
+      },
+    },
+    voler: {
+      n: 2,
+      text: "Monte dans le camion d'artifices",
+      hint: (m) =>
+        m.vars.alerte
+          ? 'F - Monter dans le camion rouge, et fonce !'
+          : 'F - Monter dans le camion rouge. En douce : reste hors des cônes de vue.',
+      target: (m) => ({ x: truck(m).x, y: truck(m).y, label: "Camion d'artifices" }),
+      gauge: suspicion,
+      update(m) {
+        if (!yard(m)) cargo(m);
+      },
+    },
+    barrage: {
+      n: 3,
+      text: "Ramène-le à Paris par la porte d'Italie",
+      hint: (m) =>
+        m.vars.alerte
+          ? 'Ils te cherchent : fonce dedans, ou prends les bretelles du périph.'
+          : 'Arrête-toi au contrôle, fonce dedans, ou prends les bretelles du périph.',
+      target: () => ({ ...BARRAGE, label: "Porte d'Italie" }),
+      gauge: (m) => (m.vars.inspect ? { label: 'Contrôle', value: m.vars.inspect / CHECK_TIME } : gauge(m)),
+      enter(m) {
+        const v = m.vars;
+        setBarrage(m);
+        m.news(
+          "Un camion d'artifices a disparu des entrepôts de Vitry. La mairie assure que « c'étaient des confettis ».",
+        );
+        if (v.alerte) {
+          m.wanted(1, 'Les vigiles ont appelé les flics !');
+          m.say(
+            'dede',
+            "Ils ont appelé la cavalerie. Barrage porte d'Italie, reste en vie, et mes fusées aussi !",
+          );
+        } else {
+          m.say(
+            'dede',
+            "Du travail d'artiste ! Y a juste un barrage porte d'Italie, pour les « confettis ».",
+          );
+          m.say(
+            'dede',
+            "Arrête-toi et fais l'innocent, fonce, ou prends les bretelles. Moi je dis : les bretelles.",
+          );
+        }
+      },
+      update(m, dt) {
+        if (cargo(m)) return;
+        const v = m.vars,
+          a = truck(m),
+          c = a.car,
+          driver = driverOf(m, c);
+        if (v.gardes && hyp(a.x - TRUCK.x, a.y - TRUCK.y) > 900) {
+          for (const k of ['vigile1', 'vigile2', 'vigile3']) m.remove(k);
+          v.gardes = false;
+        }
+        // tirer sur les CRS, c'est aussi forcer le passage
+        if ([0, 1].some((i) => m.get(`crs${i}`)?.hp < 80)) force(m);
+        if (!v.passage) inspect(m, dt);
+        const past = BARRAGE.y - a.y; // franchi vers le nord, sur le pont
+        if (driver && past > 30 && past < 300 && Math.abs(a.x - BARRAGE.x) < HALF_ROAD + SIDEWALK) force(m);
+        if (driver && inParis(c)) {
+          if (!v.passage) {
+            v.passage = 'bretelles';
+            m.say(
+              'dede',
+              pick([
+                'Par les côtés ! Comme un vrai Parisien au péage.',
+                "T'as contourné le barrage ? Vasselin va en faire une jaunisse.",
+              ]),
+            );
+          }
+          m.next('livrer');
+        }
+      },
+    },
+    livrer: {
+      n: 4,
+      text: 'Livre le camion à Dédé, au Champ-de-Mars',
+      hint: 'Arrête-toi dans la rue devant le Champ-de-Mars. Ménage la poudre !',
+      target: () => ({ ...DROP, label: 'Dédé, Champ-de-Mars' }),
+      gauge,
+      enter(m) {
+        m.vars.chaseT = 4 * 60;
+      },
+      update(m, dt) {
+        if (cargo(m)) return;
+        const v = m.vars,
+          a = truck(m),
+          c = a.car,
+          driver = driverOf(m, c);
+        if (v.chaseT > 0 && driver && (v.chaseT -= dt) <= 0) spawnChaser(m, c);
+        if (driver && m.get('gros')?.alive) m.order('gros', { target: driver });
+        if (hyp(a.x - DROP.x, a.y - DROP.y) < 130 && Math.abs(c.fwd) < 0.6) arrive(m, c);
+      },
+    },
+    boum: {
+      n: 4,
+      text: 'SAUTE ! Tout va péter !',
+      hint: 'F - Descendre, et cours !',
+      target: () => null,
+      enter(m) {
+        const a = truck(m);
+        m.vars.boumT = 0;
+        m.vars.boum = a ? { x: a.x, y: a.y } : { ...TRUCK };
+        m.say('dede', 'HEIN ? COMMENT ÇA « ÇA CRÉPITE » ? SAUTE, MALHEUREUX !');
+        m.news("Feu d'artifice surprise sur Paris ! La foule applaudit, la préfecture hurle.");
+        bouquet(m.vars.boum, 16, 40);
+        // le souffle met le feu au camion : deux secondes pour sauter avant qu'il explose
+        m.blast(m.vars.boum, 70);
+      },
+      update(m, dt) {
+        const v = m.vars,
+          a = truck(m);
+        if (a) v.boum = { x: a.x, y: a.y };
+        const before = Math.floor(v.boumT / 12);
+        v.boumT += dt;
+        if (Math.floor(v.boumT / 12) > before) bouquet(v.boum, 2, 40);
+        if (v.boumT > 260) m.fail("Le camion est parti en feu d'artifice.");
+      },
+    },
+  },
+};
+export { BARRAGE, DROP, TRUCK };

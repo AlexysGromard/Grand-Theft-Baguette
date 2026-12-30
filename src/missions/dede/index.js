@@ -1,5 +1,6 @@
 // Histoire de Dédé la Mèche, artificier viré : le bouquet contre les drones.
 import { blocks } from '../../world/city.js';
+import d1 from './d1.js';
 
 const champ = blocks.flat().find((b) => b.name === 'Champ-de-Mars');
 
@@ -22,5 +23,5 @@ export default {
   // ouvert après trois missions réussies, quelles qu'elles soient
   unlock: (done) => Object.keys(done).length >= 3,
   lockedText: 'Réussis 3 missions',
-  missions: [],
+  missions: [d1],
 };
