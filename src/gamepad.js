@@ -262,6 +262,7 @@ function playPad(s, now, dt) {
   if ((look.x || look.y) && isThirdPerson()) padLook(look.x, look.y, dt);
   hold(free && track.hold(car ? 'l3' : 'rt'), free && !car && track.hold('lt'), car && track.hold('r3'));
   pad.drive = {
+    use: !phone && track.hold('b'),
     x: s.left.x,
     y: s.left.y,
     gas: s.rt - s.lt,

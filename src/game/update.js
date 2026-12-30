@@ -49,6 +49,7 @@ import { HOURS_PER_FRAME } from '../systems/daynight.js';
 import { updDangers } from '../systems/danger.js';
 import { bells, updCathedral } from '../systems/cathedral.js';
 import { updHeist } from '../systems/heist.js';
+import { updMissions } from '../systems/missions.js';
 import { updMuseum } from '../systems/museum.js';
 import { updHomes } from '../systems/homes.js';
 import { declare, updTaxes } from './taxes.js';
@@ -279,7 +280,7 @@ function cleanup() {
   S.cars = S.cars.filter((c) => {
     if (c.player || S.players.some((pl) => pl.job?.van === c || pl.job?.car === c)) return true;
     if (c.remove) return false;
-    if (c.mission) return true; // véhicule de mission : retiré par sa partie
+    if (c.mission) return true; // acteur d'une mission : systems/actors.js le retire
     const d = nearestDist(c.x, c.y);
     if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;
     if ((c.wreck || abandoned(c)) && d > 1600) return false;
@@ -287,6 +288,7 @@ function cleanup() {
   });
   S.peds = S.peds.filter((p) => {
     if (p.remove) return false;
+    if (p.mission) return true;
     if (p.state === 'dead' && p.deadT <= 0) return false;
     if (p.type === 'civ' && (p.state === 'walk' || p.folk) && nearestDist(p.x, p.y) > 1700) return false;
     return true;
@@ -624,6 +626,7 @@ function update(dt) {
   updHeist();
   updMuseum(dt);
   updHomes(dt);
+  if (S.running) updMissions(dt);
   bells();
   updRepair(dt);
   cleanup();
