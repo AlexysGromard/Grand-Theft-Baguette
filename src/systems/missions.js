@@ -166,8 +166,6 @@ function leaveMission(pl, gone = false) {
   else if (gone && run.team.length > 1) {
     drop(run, pl);
     run.leader = run.team[0];
-    run.eligible.add(run.leader);
-    run.choice = null;
     toast('👑 Le meneur est parti : tu prends la tête de la mission.', run.leader);
   } else failRun(run, 'Mission abandonnée.');
   return true;
