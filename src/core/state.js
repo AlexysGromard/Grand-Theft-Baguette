@@ -36,6 +36,7 @@ const S = {
   shop: null,
   dangers: [], // coups de feu, explosions entendus (systems/danger.js)
   thief: null, // joueur pour qui le Louvre est fermé la nuit (systems/heist.js)
+  runs: [], // parties de mission en cours (systems/missions.js)
   muted: false,
   allDone: false,
 };
@@ -105,6 +106,12 @@ const PERSONAL = {
   financeT: 0, // banque : temps depuis la dernière échéance
   clicheT: 0,
   metroFrom: null,
+  mission: null, // étape de mission affichée (systems/missions.js)
+  talk: [], // répliques récentes des personnages : { n, name, emoji, color, text }
+  choice: null, // choix à faire en mission : { n, prompt, options: [{ id, label }] }
+  invite: null, // équipe qu'on peut rejoindre ici : { story, id, name, title }
+  busy: {}, // histoires jouées par un autre joueur : id -> pseudo
+  replay: null, // mission à rejouer, choisie dans la liste « Missions »
 };
 /** Munitions de chaque arme à feu ou de jet (voir WEAPONS dans entities/player.js). */
 const noAmmo = () => ({
@@ -163,6 +170,9 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     cost: {}, // prix de revient des actions (pour la flat tax sur les plus-values)
     fisc: freshFisc(),
     taxEvery: 30, // minutes de jeu entre deux prélèvements (réglage du joueur)
+    story: { done: {}, cd: {}, flags: {} }, // progression de la campagne (missions/progress.js)
+    inv: {}, // inventaire : id d'objet -> quantité
+    tuto: false, // tutoriel terminé
     ...structuredClone(PERSONAL),
   };
 }
