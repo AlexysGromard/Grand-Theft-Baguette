@@ -20,6 +20,7 @@ const S = {
   nades: [],
   boules: [], // pétanque : boules et cochonnet posés au sol
   debris: [], // morceaux de mobilier renversé
+  missionProps: [], // objets des missions (systems/actorProps.js)
   bonnClosed: 0, // le bonneteur a fui : temps avant son retour
   broken: [], // mobilier cassé en ce moment (effacé du décor fusionné)
   parking: [], // places des voitures garées au lancement, où la ville les remet (systems/repair.js)

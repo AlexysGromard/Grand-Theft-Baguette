@@ -8,7 +8,7 @@ import { addWanted, hurtPlayer } from '../entities/player.js';
 import { blast, carDamage, wake } from '../entities/vehicles.js';
 import { collideCircle, insideSolid } from '../world/city.js';
 import { UNITS_PER_METER } from '../world/layout.js';
-import { floorUnder, hitsBody, hitsCar, hitsWorld, stepNade, velocity } from './ballistics.js';
+import { floorUnder, hitsBody, hitsCar, hitsProp, hitsWorld, stepNade, velocity } from './ballistics.js';
 import { FIREWORKS, groundBurst, updFireworks } from './fireworks.js';
 import { THROW, landBoule, pickBoules, stepBoules } from './petanque.js';
 import { posAt } from './rewind.js';
@@ -51,11 +51,20 @@ function updBullets(dt) {
   for (const b of S.bullets) {
     for (let st = 0; st < 2 && b.life > 0; st++) {
       if (flyShot(b, dt / 2)) break;
+      const prop = S.missionProps.find((o) => !o.broken && hitsProp(o, b.x, b.y, b.z));
+      if (prop) {
+        if (b.owner !== 'cop') prop.hit(b.dmg, b.by);
+        sparks(b.x, b.y, 1, b.z);
+        b.life = 0;
+        break;
+      }
       for (const p of S.peds) {
         if (p.state === 'dead') continue;
         if (b.owner === 'cop' && isLaw(p)) continue;
+        // les truands visent l'équipe et ses protégés, jamais les passants
+        if (b.owner === 'foe' && p.actor?.role !== 'ally') continue;
         if (hitsBody(p, feetOf(p), b.x, b.y, b.z)) {
-          hitPed(p, b.dmg, b.vx * 0.25, b.vy * 0.25, b.owner === 'player' ? 'player' : 'cop', 14, b.by);
+          hitPed(p, b.dmg, b.vx * 0.25, b.vy * 0.25, b.owner, 14, b.by);
           b.life = 0;
           break;
         }
@@ -78,6 +87,7 @@ function updBullets(dt) {
         if (c.wreck) continue;
         if (b.by && c === b.by.car) continue;
         if (b.owner === 'cop' && c.cop) continue;
+        if (b.owner === 'foe' && !c.player && c.actor?.crew === b.crew) continue;
         if (hitsCar(c, b.x, b.y, b.z)) {
           if (c.ai) wake(c);
           if (b.by) {
@@ -96,7 +106,7 @@ function updBullets(dt) {
         }
       }
       if (b.life <= 0) break;
-      if (b.owner === 'cop')
+      if (b.owner === 'cop' || b.owner === 'foe')
         for (const pl of S.players)
           if (!pl.car && !pl.over && hitsBody(pl, feetOf(pl), b.x, b.y, b.z)) {
             hurtPlayer(pl, b.dmg, false, null, b.vx, b.vy);

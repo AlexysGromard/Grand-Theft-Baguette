@@ -303,6 +303,7 @@ const KNOCK_DOWN = 4.5, // en dessous, le coup fait reculer sans faire tomber
   FLINCH = 14;
 /** src : 'player', 'cop', 'car' ou 'boom' ; by : le joueur responsable, s'il y en a un. */
 function hitPed(p, dmg, kx, ky, src, kt, by = null) {
+  if (p.actor) return p.actor.hit(p, dmg, kx, ky, src, kt, by); // personnage de mission (systems/actorPeds.js)
   if (p.state === 'dead') return;
   const alive = p.hp > 0;
   p.hp -= p.type === 'raid' || p.type === 'mil' ? dmg * 0.5 : p.type === 'crs' ? dmg * 0.6 : dmg;
@@ -416,7 +417,8 @@ function updPed(p, dt) {
     return;
   }
   if (p.night) return; // gardien du Louvre : systems/heist.js
-  if (p.bonneteur) updBonneteur(p, dt);
+  if (p.actor) p.actor.think(p, dt);
+  else if (p.bonneteur) updBonneteur(p, dt);
   else if (p.type === 'civ') updCiv(p, dt);
   else if (p.type === 'manif') updManif(p, dt);
   else if (p.type === 'crs') updCrs(p, dt);

@@ -26,6 +26,8 @@ import { DISPATCH, HEAT_PER, HEAT_STARS, MAX_WANTED, starsOf } from '../systems/
 import { drunkLevel, wobble } from '../systems/drunk.js';
 import { crewOf } from './police.js';
 import { lightsOn } from './vehicles.js';
+import { meleeActors, pushOutOfProps } from '../systems/actors.js';
+import { inFight } from '../systems/actorCrew.js';
 
 /* ================= JOUEUR ================= */
 const WEAP = [
@@ -222,7 +224,7 @@ function tryFire(pl) {
     let hit = false;
     const reach = def.reach;
     for (const p of S.peds) {
-      if (p.state === 'dead') continue;
+      if (p.state === 'dead' || p.state === 'ride') continue;
       const dx = p.x - pl.x,
         dy = p.y - pl.y,
         d = hyp(dx, dy);
@@ -245,6 +247,7 @@ function tryFire(pl) {
         popText(q.x, q.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
     }
+    if (meleeActors(pl, reach, def.melee)) hit = true;
     if (hit) {
       sfxNear(pl.x, pl.y, 400, 'noise', 0.08, 0.3, 700);
       alarm(pl.x, pl.y, FIGHT);
@@ -311,7 +314,8 @@ function tryFire(pl) {
     type: 'muzzle',
   });
   alarm(pl.x, pl.y);
-  if (copsNear(pl, 550)) {
+  // en légitime défense contre les truands d'une mission, pas d'étoiles
+  if (copsNear(pl, 550) && !inFight(pl)) {
     if (pl.wanted < 1) addWanted(pl, 1, 'Coups de feu signalés !');
     else pl.calm = 0;
   }
@@ -357,6 +361,7 @@ function walk(pl, dt, others = []) {
   pl.kx *= f;
   pl.ky *= f;
   collideCircle(pl, 0, 0, 8);
+  pushOutOfProps(pl, 8);
   endStep(pl, dt, from, cars);
   // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus)
   if (cmd.look) pl.a = Math.atan2(cmd.lookY - pl.y, cmd.lookX - pl.x);
@@ -408,7 +413,9 @@ function enterCar(pl, c) {
     popText(c.x, c.y - 20, 'DEHORS !', '#ff6b6b', 18);
     sfxNear(c.x, c.y, 400, 'thump');
   }
-  if (c.driver && !c.player) {
+  if (c.actor && c.driver && !c.player)
+    c.actor.eject(c, pl); // véhicule de mission
+  else if (c.driver && !c.player) {
     const lx = Math.sin(c.a),
       ly = -Math.cos(c.a),
       out = c.m.w / 2 + 22; // jeté hors de portée de la portière : le voleur a la place de monter
@@ -431,7 +438,7 @@ function enterCar(pl, c) {
       if (copsNear(c, 450)) addWanted(pl, 1, "Vol de voiture sous le nez d'un flic !");
     }
   } else if (c.m.police) addWanted(pl, c.m.crs || c.m.raid ? 2 : 1, "Vol d'un véhicule de police !");
-  if (c.owner !== pl && !c.stolen && c.m.tier >= 3) {
+  if (c.owner !== pl && !c.stolen && !c.mission && c.m.tier >= 3) {
     // une sportive se remarque, une voiture de luxe a une alarme et un traceur
     if (c.m.tier >= 4) {
       addWanted(pl, 2, 'Alarme ! Vol de voiture de luxe signalé !');
