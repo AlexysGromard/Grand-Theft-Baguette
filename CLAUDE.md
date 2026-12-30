@@ -36,7 +36,9 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
   (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`.
   Hauteur : `jump.js` (saut, `feetOf` donne l'altitude des pieds) et `systems/ballistics.js` (tirs)
 - `systems/` : effets, ramassables, livraisons, boutiques (catalogue et achats ; l'interface est dans `ui/shop.js`), pigeons, bateaux
-- `game/` : boucle de mise à jour, vues et caméra, sauvegarde, objectifs
+- Sac : aliments, limites, geste et effets dans `systems/inventory.js` (objet en main `pl.held`, formes dans
+  `render/three/weapons.js`) ; tutoriel « Premier jour à Paname » dans `systems/tutorial.js`
+- `game/` : boucle de mise à jour, vues et caméra, sauvegarde, messages et radars
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
 - Entrées : `input.js` (clavier, souris) et `gamepad.js` (manette, lue à chaque image ; lecture et noms des boutons,
   purs, dans `core/pad.js` ; menus dans `ui/padMenu.js`). Un texte qui cite une touche passe par `keyName`, par

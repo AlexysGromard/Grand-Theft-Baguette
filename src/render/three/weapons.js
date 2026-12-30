@@ -257,11 +257,13 @@ const bottle = (col, label) => [
 const SNACKS = {
   // croissant : des boules qui s'amincissent, les pointes ramenées vers soi
   croissant: [
-    ball(GOLD, 1.3, 0.4, 0, 0.85, 0.75, 0.9),
-    ball('#e2a64c', 1.15, 0.4, 0.95, 0.65, 0.6, 0.65),
-    ball('#e2a64c', 1.15, 0.4, -0.95, 0.65, 0.6, 0.65),
-    ball('#c57b2b', 0.65, 0.35, 1.55, 0.42, 0.4, 0.45),
-    ball('#c57b2b', 0.65, 0.35, -1.55, 0.42, 0.4, 0.45),
+    ball(GOLD, 1.6, 0.4, 0, 0.85, 0.75, 0.9),
+    ball('#c57b2b', 1.3, 0.4, 0.85, 0.65, 0.62, 0.6),
+    ball('#c57b2b', 1.3, 0.4, -0.85, 0.65, 0.62, 0.6),
+    ball('#e6ad55', 0.75, 0.35, 1.45, 0.48, 0.45, 0.45),
+    ball('#e6ad55', 0.75, 0.35, -1.45, 0.48, 0.45, 0.45),
+    ball('#c57b2b', 0.1, 0.3, 1.7, 0.3, 0.28, 0.3),
+    ball('#c57b2b', 0.1, 0.3, -1.7, 0.3, 0.28, 0.3),
   ],
   chocolatine: [
     slab(GOLD, 1.1, 0.4, 1.7, 1, 2.6),
@@ -407,7 +409,7 @@ const DRINKS = new Set([
   'fizz',
 ]);
 for (const [id, parts] of Object.entries(SNACKS))
-  GUNS['food_' + id] = { hold: 'food', size: 0.8, drink: DRINKS.has(id), parts };
+  GUNS['food_' + id] = { hold: 'food', size: 0.9, drink: DRINKS.has(id), parts };
 
 const SHOULDER_Y = 16.5,
   SHOULDER_Z = 6.3;

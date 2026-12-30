@@ -267,7 +267,7 @@ function startGame(welcome) {
     welcome ||
       ($('play').textContent.startsWith('Continuer')
         ? 'Bon retour à Paname !'
-        : 'Bienvenue à Paname ! Vole une caisse avec F.'),
+        : "Bienvenue à Paname ! Josiane, la boulangère, t'attend."),
   );
   S.zone = '';
 }

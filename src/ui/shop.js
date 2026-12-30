@@ -66,6 +66,7 @@ const shopEl = document.getElementById('shop'),
   sitems = document.getElementById('sitems');
 // dernier achat mis dans le sac : on sort de la boutique avec en main
 let bought = '',
+  armed = '', // arme à l'entrée : une arme achetée range l'objet qu'on tenait
   from = null; // d'où part l'icône qui file dans le sac
 function openShop(sh) {
   const closed = closedWhy(sh.kind, player);
@@ -81,6 +82,7 @@ function openShop(sh) {
   S.shop = sh;
   S.shopTab = null;
   bought = '';
+  armed = player.weapon;
   releaseInput();
   renderShop();
   shopEl.classList.remove('hidden');
@@ -361,8 +363,8 @@ function closeShop() {
   shopEl.classList.add('hidden');
   smsg.textContent = '';
   // en ligne, le serveur vérifie que l'objet est bien dans le sac
-  if (bought === 'baguette') player.held = '';
-  else if (bought) player.held = player.lastHeld = bought;
+  if (bought && bought !== 'baguette') player.held = player.lastHeld = bought;
+  else if (bought || player.weapon !== armed) player.held = '';
   bought = '';
 }
 document.getElementById('sclose').onclick = closeShop;

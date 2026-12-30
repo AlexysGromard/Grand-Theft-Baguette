@@ -107,7 +107,7 @@ function viewYaw() {
   return base + view.carYaw + (view.lookBack ? PI : 0);
 }
 
-const isAiming = () => view.aiming || mouse.down;
+const isAiming = () => view.aiming || (mouse.down && !player.held);
 
 /**
  * Cap de référence des déplacements à pied, pour les touches enfoncées (fwd, strafe).

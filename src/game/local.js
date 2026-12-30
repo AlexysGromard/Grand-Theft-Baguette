@@ -53,7 +53,9 @@ function readInput() {
   if (!S.running || S.over || player.car || atDoor) return;
   c.jump = !!K.Space || d.jump;
   const tps = isThirdPerson();
-  c.aiming = tps && (view.aiming || mouse.down);
+  // avec un aliment en main, le clic mange : on ne vise pas
+  const attack = mouse.down && !player.held;
+  c.aiming = tps && (view.aiming || attack);
   c.turn = tps && !c.aiming;
   const ahead = clamp(fwd - d.y, -1, 1),
     right = clamp(strafe + d.x, -1, 1);

@@ -60,7 +60,7 @@ function drawCrosshair() {
   if (!isThirdPerson() || player.car || S.over) return;
   const x = W / 2,
     y = H / 2,
-    aim = view.aiming || mouse.down,
+    aim = view.aiming || (mouse.down && !player.held),
     melee = !!WDEF[player.weapon].melee;
   ctx.lineCap = 'round';
   for (const [w, c] of [
