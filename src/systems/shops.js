@@ -678,6 +678,7 @@ const ITEMS = {
       d: 'Armure à 100.',
       p: 250,
       f: (pl, sh) => {
+        if (pl.armor >= 100) return "!T'es déjà blindé comme un fourgon.";
         pl.armor = 100;
       },
     },
@@ -741,8 +742,10 @@ const ITEMS = {
       p: 100,
       car: true,
       f: (pl, sh) => {
-        pl.car.hp = 100;
-        pl.car.burning = 0;
+        const c = pl.car;
+        if (c.hp >= 100 && !c.burning) return '!Elle est nickel. Garde tes sous.';
+        c.hp = 100;
+        c.burning = 0;
       },
     },
     {
@@ -816,6 +819,7 @@ const ITEMS = {
       d: 'Soins à 100 %. 25 € remboursés à 70 % par la Sécu.',
       p: 7.5,
       f: (pl, sh) => {
+        if (pl.hp >= 100) return '!Vous allez très bien. Revenez malade.';
         pl.hp = 100;
       },
     },

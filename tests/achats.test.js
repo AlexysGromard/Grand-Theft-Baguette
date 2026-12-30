@@ -44,6 +44,35 @@ describe('achats', { timeout: 30_000 }, () => {
     expect(pl.look).toBe('costard');
   });
 
+  it('rien d’inutile n’est débité : armure pleine, bonne santé, voiture intacte, baguette neuve', () => {
+    const pl = world.addPlayer(),
+      buy = (kind, label) => {
+        const list = shops.shopItems(pl, kind),
+          i = list.findIndex((it) => it.l.includes(label));
+        return shops.purchase(pl, shop(kind), i, list[i].l);
+      };
+    Object.assign(pl, { money: 5000, hp: 100, armor: 100, car: { hp: 100, burning: 0 } });
+    pl.owned.baguette = true;
+    pl.bagDur = 15;
+    for (const [kind, label] of [
+      ['armurerie', 'Gilet'],
+      ['hopital', 'Consultation'],
+      ['garage', 'Réparation'],
+      ['boulangerie', 'Baguette'],
+    ])
+      expect(buy(kind, label), label).toMatchObject({ ok: false });
+    expect(pl.money).toBe(5000);
+    Object.assign(pl, { hp: 40, armor: 50, bagDur: 3, car: { hp: 60, burning: 0 } });
+    for (const [kind, label] of [
+      ['armurerie', 'Gilet'],
+      ['hopital', 'Consultation'],
+      ['garage', 'Réparation'],
+      ['boulangerie', 'Baguette'],
+    ])
+      expect(buy(kind, label), label).toMatchObject({ ok: true });
+    expect([pl.hp, pl.armor, pl.car.hp, pl.bagDur]).toEqual([100, 100, 100, 15]);
+  });
+
   it("on ne dort pas dans le lit d'un autre", () => {
     const pl = world.addPlayer();
     pl.wanted = 3;
