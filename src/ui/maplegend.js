@@ -13,6 +13,7 @@ import { streetPos } from '../systems/homes.js';
 
 /** Famille de chaque catégorie ; une catégorie absente (boutique ajoutée plus tard) va dans shop. */
 const FAMILY_OF = {
+  mission: 'missions',
   boulangerie: 'food',
   grec: 'food',
   cafe: 'food',
@@ -42,6 +43,7 @@ const FAMILY_OF = {
 };
 /** Familles de la légende ; `cats` : leurs catégories, dans l'ordre de CATEGORIES. */
 const FAMILIES = [
+  ['missions', '❗', '#ffd23f', 'Missions'],
   ['food', '🍽️', '#b5651d', 'Manger et boire'],
   ['arms', '🔫', '#22305a', 'Armes et police'],
   ['cars', '🚗', '#c9a227', 'Voitures'],
