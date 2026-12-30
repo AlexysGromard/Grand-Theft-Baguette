@@ -25,7 +25,9 @@ function landingSpot() {
     let x, y;
     const open = blocks
       .flat()
-      .filter((b) => b.type === 'place' || b.type === 'parc' || b.type === 'notredame');
+      .filter(
+        (b) => b.type === 'place' || b.type === 'parc' || b.type === 'notredame' || b.type === 'louvre',
+      );
     if (r < 0.4) {
       const b = pick(open),
         I = b.in;

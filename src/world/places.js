@@ -1,6 +1,6 @@
 // Boutiques, commissariat, ronds-points et radars.
 import { PI } from '../core/utils.js';
-import { blocks } from './city.js';
+import { LOUVRE, blocks } from './city.js';
 import { HALF_ROAD, PARK, RING, SEG, SIDEWALK, UNITS_PER_METER } from './layout.js';
 import { AXIS, LANES, PERIPH_LIMIT, ROAD, WALL1 } from './periph.js';
 
@@ -62,7 +62,8 @@ const SHOPS = [
   },
   { kind: 'fripes', name: 'Fripes « Chez Lulu »', bx: RING + 6, by: RING + 4, side: 'W', off: 0.5 },
   { kind: 'immo', name: 'Agence « Century 22 »', bx: RING + 5, by: RING + 1, side: 'S', off: 0.5 },
-  { kind: 'musee', name: 'Musée du Louvre-Baguette', bx: RING + 0, by: RING + 1, side: 'E', off: 0.5 },
+  // la billetterie, dans la cour Napoléon ; la visite se fait par la pyramide (systems/museum.js)
+  { kind: 'musee', name: 'Musée du Louvre-Baguette', bx: RING + 4, by: RING + 4, side: 'S', off: 0.5 },
   { kind: 'interim', name: 'Agence « Pôle Boulot »', bx: RING + 3, by: RING + 6, side: 'W', off: 0.5 },
   {
     kind: 'fromagerie',
@@ -106,7 +107,7 @@ const SHOPS = [
     ['fromagerie', 'Fromagerie de la Glacière', 8, 9, 'N'],
     ['caviste', 'Cave de Passy', 5, 6, 'N'],
     ['velib', "Station Vélib' Saint-Germain", 2, 2, 'S'],
-    ['velib', "Station Vélib' La Muette", 6, 6, 'W'],
+    ['velib', "Station Vélib' Louvre", 6, 6, 'W'],
     ['velib', "Station Vélib' Bercy Village", 8, 4, 'S'],
     ['velib', "Station Vélib' Convention", 3, 9, 'N'],
     ['velib', "Station Vélib' Plaisance", 5, 9, 'W'],
@@ -131,6 +132,11 @@ const SHOPS = [
 for (const s of SHOPS) {
   const b = blocks[s.by][s.bx];
   s.b = b;
+  if (s.kind === 'musee') {
+    s.dx = LOUVRE.tickets.x;
+    s.dy = LOUVRE.tickets.y;
+    continue;
+  }
   if (s.side === 'S') {
     s.dx = b.x0 + (b.x1 - b.x0) * s.off;
     s.dy = b.y1 - DOOR;
@@ -177,8 +183,11 @@ const CURB = { S: [0, 1, PI], N: [0, -1, 0], E: [1, 0, PI / 2], W: [-1, 0, -PI /
 /** Place de stationnement devant une boutique (là où apparaît une voiture achetée ou sortie du garage). */
 function curbSpot(s, along = 0) {
   const [nx, ny, a] = CURB[s.side],
-    d = DOOR + HALF_ROAD - PARK;
-  return { x: s.dx + nx * d + ny * along, y: s.dy + ny * d - nx * along, a };
+    d = HALF_ROAD - PARK,
+    // depuis le bord du trottoir : la billetterie du Louvre est au fond d'une cour
+    x = nx ? (nx > 0 ? s.b.x1 : s.b.x0) : s.dx,
+    y = ny ? (ny > 0 ? s.b.y1 : s.b.y0) : s.dy;
+  return { x: x + nx * d + ny * along, y: y + ny * d - nx * along, a };
 }
 const POLICE_DOOR = { x: blocks[RING + 1][RING + 3].x0 + 320, y: blocks[RING + 1][RING + 3].y1 - DOOR };
 const ROUNDS = [

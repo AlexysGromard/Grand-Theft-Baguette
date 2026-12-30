@@ -69,6 +69,7 @@ const CHOICES = {
   entrepot: ['poubelle', null, null],
   mall: ['banc', 'poubelle', 'poubelle', 'morris'],
   trocadero: ['wallace', 'banc', 'banc', null],
+  louvre: ['morris', 'banc', 'banc', 'poubelle'],
   bois: ['banc', 'poubelle', null, null],
   usine: ['poubelle', null, null],
 };

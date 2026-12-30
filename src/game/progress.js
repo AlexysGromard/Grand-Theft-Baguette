@@ -3,7 +3,7 @@
 // plus : se déconnecter ne doit pas suffire à semer la police. Le monde (Bourse, heure) n'en fait pas partie.
 import { AMMO, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
-import { EXIT } from '../systems/cathedral.js';
+import { venueExit } from '../systems/venues.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { freshFisc } from '../systems/fisc.js';
 import { COMPANIES } from '../systems/market.js';
@@ -11,7 +11,6 @@ import { HOMES, LOOKS } from '../systems/poi.js';
 import { insideSolid } from '../world/city.js';
 import { PLACES } from '../world/homes.js';
 import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
-import { inCathedral } from '../world/notredame.js';
 import { HEAT_STARS } from '../systems/wanted.js';
 import { patronLoad, patronSave } from './casino.js';
 import { OBJ, doneBy } from './objectives.js';
@@ -37,8 +36,8 @@ function progressOf(pl) {
   rememberCars(pl);
   const onFoot = !pl.car,
     at = onFoot ? pl : pl.car,
-    // dans Notre-Dame, le parvis ; dans un appartement ou son parking, la porte cochère
-    out = onFoot && inCathedral(pl.x, pl.y) ? EXIT : homeExit(at.x, at.y);
+    // dans un monument, sa porte sur la ville ; dans un appartement ou son parking, la porte cochère
+    out = (onFoot && venueExit(pl.x, pl.y)) || homeExit(at.x, at.y);
   return {
     v: 1,
     map: MAP_VERSION,

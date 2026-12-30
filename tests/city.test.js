@@ -29,6 +29,7 @@ describe('génération de la ville', () => {
       'trocadero',
       'periph',
       'notredame',
+      'louvre',
       'pavillons',
       'entrepot',
       'mall',

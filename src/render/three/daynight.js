@@ -11,12 +11,15 @@ import { daylight } from '../../systems/daynight.js';
 import { PROPS, STREET_PROPS } from '../../world/props.js';
 import { SUN_DIR, camera, hemi, renderer, scene, sun } from './engine.js';
 import { beginLamps, drawLamps, putLamp } from './lampLight.js';
-import { ndVaults } from './city3d.js';
+import { louvreCeilings, ndVaults } from './city3d.js';
 import { shopLights } from './facades.js';
 import { lightWindows } from './facadeMaterial.js';
 import { lightLandmarks } from './landmarks3d.js';
+import { lightPalace } from './palace3d.js';
+import { lightMuseum } from './louvre3d.js';
 import { mClear, mLancet, mRose, mSpots } from './notredame3d.js';
 import { H, inCathedral } from '../../world/notredame.js';
+import { ROOMS, inLouvre, roomAt } from '../../world/louvre.js';
 import { setSky } from './sky.js';
 import { bridgeLamps } from './props3d.js';
 import { lightKit } from './kit.js';
@@ -143,10 +146,11 @@ function updateDayNight() {
   scene.environmentIntensity = 1.3 * skyK; // le ciel vu entre les nuages ne suffit pas à déboucher les ombres
   lightWindows(night);
   lightLandmarks(night);
+  lightPalace(night);
   lightKit(Math.min(1, night * 1.6)); // allumés dès le crépuscule
-  interior(day);
   // la nuit, l'ombre de la lune ne se voit presque pas : on économise tout le rendu des ombres
   sun.shadow.intensity = Math.min(1, day * 1.5);
+  interior(day);
   const lit = night > 0.02,
     cx = camera.position.x,
     cz = camera.position.z;
@@ -187,12 +191,30 @@ function indoors(sunK, level, warm) {
   hemi.color.copy(DAYLIGHT).lerp(WARM, warm);
   hemi.groundColor.copy(DAYLIGHT).multiplyScalar(0.6).lerp(WARM_GROUND, warm);
 }
-/** Dans Notre-Dame : le soleil n'entre que par les vitraux, et la nef (130 m) ne doit pas se perdre dans la brume. */
+/** Lumière et brume des intérieurs : la nef de Notre-Dame et la Grande Galerie ne doivent pas se perdre au loin. */
 function interior(day) {
   const { x, y, z } = camera.position,
     inside = inCathedral(x, z),
     home = inHome(cam.x, cam.y);
   ndVaults.visible = inside && y < H.vault;
+  const museum = inLouvre(x, z);
+  louvreCeilings.visible = museum && y < ROOMS.hall.h - 4;
+  if (museum) {
+    // le soleil passe par la pyramide et éclaire vraiment le hall ; ailleurs, le plafond l'arrête. Vue de dessus, il
+    // n'y a plus de plafond, donc pas de soleil
+    const room = roomAt(cam.x, cam.y);
+    if (ROOMS[room]?.staff) indoors(0, 2, 0.1);
+    else
+      indoors(
+        louvreCeilings.visible ? day : 0,
+        room === 'hall' ? 1.5 + 0.4 * day : 2.2 + 0.7 * day,
+        0.6 - day * 0.5,
+      );
+    lightMuseum(day);
+    scene.fog.near = 6000;
+    scene.fog.far = 12000;
+    return;
+  }
   if (home) {
     // appartement : un peu de jour par les fenêtres, et les lampes allumées le soir
     indoors(0.3, 1.5 + 0.3 * day, 0.75 - day * 0.6);

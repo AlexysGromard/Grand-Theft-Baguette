@@ -510,6 +510,23 @@ function drawBlock(b) {
     ctx.fillRect(N.apse[2] + 4, I.y0 + 40, I.x1 - N.apse[2] - 4, h - 80);
     ctx.fillStyle = '#9c7a3c'; // point zéro des routes de France
     circ((I.x0 + N.fx) / 2, N.cz, 9);
+  } else if (b.type === 'louvre') {
+    const L = b.louvre,
+      p = L.pyramid;
+    ctx.fillStyle = '#cfc6b3';
+    ctx.fillRect(I.x0, I.y0, w, h);
+    drawPaves(L.court.x0, L.court.y0, L.court.x1, L.court.y1); // cour Napoléon
+    ctx.fillStyle = '#cfc6b3'; // dallage clair autour de la pyramide et dans l'axe
+    ctx.beginPath();
+    for (const [dx, dy] of [
+      [0, -136],
+      [136, 0],
+      [0, 136],
+      [-136, 0],
+    ])
+      ctx.lineTo(p.x + dx, p.y + dy);
+    ctx.fill();
+    ctx.fillRect(p.x - 26, p.y + 100, 52, I.y1 - p.y - 100);
   } else if (b.type === 'trocadero') {
     const T = b.troca,
       [bx0, by0, bx1, by1] = T.basin;
@@ -679,6 +696,7 @@ function drawShopFront(s) {
   const st = SHOPSTYLE[s.kind],
     I = s.b.in;
   let ax, ay, aw, ah, tx, ty;
+  if (s.b.louvre) return; // billetterie et borne Vélib' du Louvre : pas de devanture au sol
   if (s.kind === 'armurerie') {
     const L = s.b.cite.shop;
     ax = L[0];

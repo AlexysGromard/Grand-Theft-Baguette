@@ -5,7 +5,7 @@ import { settings } from '../core/settings.js';
 import { hyp } from '../core/utils.js';
 import { createEngine } from './engineSound.js';
 import { updEngine } from '../entities/carPhysics.js';
-import { inCathedral } from '../world/notredame.js';
+import { venueAt } from '../world/interiors.js';
 
 /* ================= AUDIO ================= */
 let spare = null, // contexte créé d'avance
@@ -440,8 +440,9 @@ function updAudio(dt = 1) {
   const dop = siren ? doppler(siren, L) : 1;
   sirenO.frequency.setTargetAtTime((Math.floor(S.time / 34) % 2 ? 435 : 580) * dop, t, 0.02);
   updVoices(L, dt);
-  const inside = inCathedral(cam.x, cam.y);
-  revG.gain.setTargetAtTime(inside ? 0.55 : 0, t, 0.4);
+  const inside = venueAt(cam.x, cam.y)?.id;
+  // la nef résonne bien plus que les salles du Louvre
+  revG.gain.setTargetAtTime(inside ? (inside === 'louvre' ? 0.22 : 0.55) : 0, t, 0.4);
   // la convolution coûte cher : branchée seulement dedans (et le temps que la réverbération s'éteigne)
   if (inside && !convOn) {
     conv.buffer ||= vaultEcho();
