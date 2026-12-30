@@ -424,6 +424,91 @@ button.link:hover {
   color: #fff;
 }
 
+/* chargement : le titre reste à la place qu'il aura dans le menu, une baguette dore dessous */
+#loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  background: #0c0d12;
+  transition: opacity 0.6s ease-out 0.15s;
+}
+#loader.done {
+  opacity: 0;
+  pointer-events: none;
+}
+.loadcard {
+  width: min(100%, 470px);
+  margin-left: clamp(20px, 7vw, 110px);
+  padding-right: 20px;
+  transition: opacity 0.15s;
+}
+#loader.done .loadcard {
+  opacity: 0; /* avant le fond, sinon le titre se verrait en double sur celui du menu */
+}
+.loadcard .flag {
+  width: 120px;
+}
+.loadcard h1 {
+  margin: 0 0 34px;
+}
+#loadbar {
+  position: relative;
+  overflow: hidden;
+}
+#loadbar svg {
+  display: block;
+  width: 100%;
+}
+#loadcrust {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform: translateX(-100%);
+}
+#loadcrust,
+#loadcrust svg {
+  transition: transform 0.5s ease-out;
+}
+#loadcrust svg {
+  transform: translateX(100%);
+}
+.dough {
+  --loaf: #4a443b;
+  --shade: #3b362f;
+  --cuts: #5a5348;
+}
+.crust {
+  --loaf: #d98f3a;
+  --shade: #a85f1f;
+  --cuts: #f6dba4;
+}
+.loaf {
+  fill: var(--loaf);
+}
+.shade {
+  fill: var(--shade);
+}
+.cuts {
+  fill: var(--cuts);
+}
+#loadline {
+  min-height: 3em;
+  margin: 18px 0 0;
+  color: #c9ccd6;
+  font-size: 17px;
+}
+#loadretry,
+#loader.failed #loadbar {
+  display: none;
+}
+#loader.failed #loadretry {
+  display: block;
+  margin-top: 16px;
+}
+
 /* écran titre : le menu dans une colonne à gauche, la ville tourne à droite */
 .ov.title {
   justify-content: flex-start;

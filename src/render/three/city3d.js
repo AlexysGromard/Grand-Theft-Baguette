@@ -1,7 +1,8 @@
-// Construction de la ville en 3D (statique, exécutée une fois au chargement).
+// Construction de la ville en 3D (statique, exécutée une fois au chargement, par morceaux pour ne pas figer la page).
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ctx, withCtx } from '../../core/canvas.js';
+import { breathe, progress } from '../../core/loading.js';
 import { PI, clamp, mulberry } from '../../core/utils.js';
 import {
   cutDips,
@@ -89,8 +90,16 @@ import {
 } from './streetDecor.js';
 import { FLOOR, parcelsOf, streetSides } from '../../world/buildings.js';
 
-// tout ce qui est ajouté à la scène à partir d'ici est statique et sera fusionné à la fin du fichier
-const existing = new Set(scene.children);
+// tout ce que ce fichier ajoute à la scène est statique et sera fusionné à la fin. Pendant une pause, d'autres
+// modules peuvent y ajouter leurs objets animés : on ne les prend pas.
+const decor = [];
+let known = new Set(scene.children);
+async function pause(k) {
+  for (const o of scene.children) if (!known.has(o)) decor.push(o);
+  progress('city', k);
+  await breathe();
+  known = new Set(scene.children);
+}
 
 // Toits (1 m ~ 14 unités) ; la hauteur des immeubles vient de world/buildings.js
 const ROOF_H = 30,
@@ -162,6 +171,8 @@ function blockRoofTex(b) {
   });
 }
 
+progress('code');
+await pause(0.02);
 /* sol : le plan 2D dit quelle matière se trouve où (ground.js) */
 buildGround(() => {
   resetGroundRng();
@@ -446,6 +457,7 @@ const DIP_BOXES = DIPS.map((f) => localBox(f, -DIP_HALF, DIP_HALF, -MEDIAN - 1, 
   });
 }
 
+await pause(0.18);
 buildArc();
 buildCathedral(blocks.flat().find((q) => q.type === 'notredame').nd);
 {
@@ -483,7 +495,8 @@ const mShed = sheet('#8a929d'),
 const chims = [],
   dishes = [],
   allTrees = buildBerges(); // [x, y, taille, altitude du pied (0), hauteur du tronc (16)]
-for (const row of blocks)
+for (const row of blocks) {
+  await pause(0.2 + (0.2 * blocks.indexOf(row)) / blocks.length);
   for (const b of row) {
     const I = b.in;
     for (const t of b.trees) allTrees.push(t);
@@ -685,8 +698,11 @@ for (const row of blocks)
       buildEiffel(b.eif);
     }
   }
+}
 buildRounds();
+await pause(0.4);
 buildTrees(allTrees);
+await pause(0.45);
 {
   const M4 = new T.Matrix4();
   const di = new T.InstancedMesh(
@@ -702,6 +718,7 @@ buildTrees(allTrees);
   nearOnly(di);
 }
 buildChimneys(chims);
+await pause(0.5);
 buildDetails();
 buildFlag();
 buildRadars();
@@ -835,15 +852,18 @@ for (const h of Object.values(HOME_SITES)) {
 }
 
 /* mobilier urbain (lampadaires, colonnes Morris, fontaines Wallace, métro...) */
+await pause(0.55);
 buildProps();
+await pause(0.6);
 
 /* intérieur de Notre-Dame, hors de la carte */
 const { vaults: ndVaults } = buildNotreDame(scene, occluders);
 
 /* fusion de tout le décor statique (un maillage par matériau) */
-const cityStats = mergeStatic(
-  scene,
-  scene.children.filter((o) => !existing.has(o)),
-);
+await pause(0.65);
+const cityStats = await mergeStatic(scene, decor, (k) => {
+  progress('city', 0.65 + 0.35 * k);
+  return breathe();
+});
 
 export { ENTRANCES, cityStats, entranceHalos, ndVaults, occluders };

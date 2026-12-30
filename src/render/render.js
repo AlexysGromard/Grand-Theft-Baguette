@@ -1,5 +1,6 @@
 // Rendu d'une frame : 3D puis surcouche 2D (bulles, textes, HUD).
 import { DPR, H, W, ctx } from '../core/canvas.js';
+import { breathe, progress } from '../core/loading.js';
 import { S, player } from '../core/state.js';
 import { AF, otext, rrPath } from './draw2d.js';
 import { drawHUD } from './hud.js';
@@ -11,7 +12,7 @@ import { syncGps3D } from './three/gps3d.js';
 import { drawBigMap } from '../ui/bigmap.js';
 import { gpuBegin, gpuEnd, recordRenderInfo, recordTimes, qualityLabel, stats } from './quality.js';
 import { dateText } from '../systems/daynight.js';
-import { renderPost } from './three/postfx.js';
+import { compileScene, renderPost } from './three/postfx.js';
 import { remotes } from '../net/client.js';
 import { updateSky } from './three/sky.js';
 import { updateDayNight } from './three/daynight.js';
@@ -34,14 +35,8 @@ function bubbleS(x, y, s, col) {
   ctx.textBaseline = 'middle';
   ctx.fillText(s, x, y - 12);
 }
-let frameNo = 0;
-function render() {
-  // carte d'ombres une image sur deux : le décor ne bouge pas, seules les ombres des voitures ont une image de retard
-  sun.shadow.autoUpdate = false;
-  sun.shadow.needsUpdate = !sun.shadow.map || (sun.shadow.intensity > 0 && (frameNo++ & 1) === 0);
-  const t0 = performance.now();
-  renderer.info.reset();
-  const q = gpuBegin();
+/** Met la scène à jour d'après la partie, avant de la dessiner. */
+function syncScene() {
   syncGps3D();
   syncHomes(camera.position.y);
   updateDayNight(); // avant cam3D, qui place le soleil selon SUN_DIR
@@ -51,6 +46,27 @@ function render() {
   cullStatic(camera.position.x, camera.position.z);
   occlude();
   updateSky();
+}
+/** Pendant le chargement : prépare les shaders et envoie la ville à la carte graphique. */
+async function warmUp() {
+  syncScene();
+  await compileScene();
+  progress('shaders', 0.6);
+  for (let i = 0; i < 3; i++) {
+    render();
+    progress('shaders', 0.7 + i * 0.1);
+    await breathe();
+  }
+}
+let frameNo = 0;
+function render() {
+  // carte d'ombres une image sur deux : le décor ne bouge pas, seules les ombres des voitures ont une image de retard
+  sun.shadow.autoUpdate = false;
+  sun.shadow.needsUpdate = !sun.shadow.map || (sun.shadow.intensity > 0 && (frameNo++ & 1) === 0);
+  const t0 = performance.now();
+  renderer.info.reset();
+  const q = gpuBegin();
+  syncScene();
   renderPost();
   gpuEnd(q);
   recordRenderInfo();
@@ -168,4 +184,4 @@ function drawPerfOverlay() {
   ctx.fillRect(x + 10, gy + gh - 33.3 * k, w - 20, 1);
 }
 
-export { render };
+export { render, warmUp };

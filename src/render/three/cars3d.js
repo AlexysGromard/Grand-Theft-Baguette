@@ -2,6 +2,7 @@
 // dessinés en deux appels (carrosseries, vitres). Ce qui les distingue à l'image est dans vehicleMaterials.js.
 import * as T from 'three';
 import { S, player } from '../../core/state.js';
+import { breathe, progress } from '../../core/loading.js';
 import { PI, clamp } from '../../core/utils.js';
 import { BODY } from '../../entities/carPhysics.js';
 import { MODELS, lightsOn, signalLit } from '../../entities/vehicles.js';
@@ -109,8 +110,12 @@ function keep(key, parts) {
 }
 const worker = new Worker(new URL('./vehicleWorker.js', import.meta.url), { type: 'module' });
 const ordered = new Set();
+let received = 0,
+  onShape = null; // attente de stockVehicles
 worker.onmessage = ({ data: { key, parts } }) => {
+  received++;
   if (!shapes.has(key)) ready.set(key, parts);
+  onShape?.();
 };
 function order(model, m) {
   if (ordered.has(keyOf(model, m, 0))) return;
@@ -118,6 +123,18 @@ function order(model, m) {
   for (const lod of [1, 0, 2]) worker.postMessage({ key: keyOf(model, m, lod), model, m, lod });
 }
 for (const model in MODELS) order(model, MODELS[model]);
+/** Pendant le chargement : range tous les modèles d'origine, au lieu d'un par image. */
+async function stockVehicles() {
+  const all = ordered.size * 3; // niveaux de détail
+  while (received < all || ready.size) {
+    const [next] = ready;
+    if (next) keep(...next);
+    else await new Promise((ok) => (onShape = ok));
+    progress('vehicles', (received - ready.size) / all);
+    await breathe();
+  }
+  onShape = null;
+}
 
 const data = carTex.image.data,
   _p = new T.Vector3(),
@@ -241,4 +258,4 @@ function spinWheels(c, radius) {
   return c.wreck ? 0 : c.spinBlur || 0;
 }
 
-export { drawCar };
+export { drawCar, stockVehicles };
