@@ -83,6 +83,8 @@ Sensibilité, zone morte des sticks, axe vertical, vibrations et aide à la vis�
 
 **Carte et GPS** : la minimap suit le joueur (elle tourne avec la caméra poursuite et dézoome avec la vitesse) et montre en bleu la zone vue par les flics quand tu es recherché. `G` ouvre le plan de Paname : un clic pose un repère, le GPS trace l'itinéraire par les rues (minimap, carte et au sol) et annonce les virages en voiture. Les livraisons du grec utilisent le GPS automatiquement.
 
+**Missions** : un marqueur jaune « ! » signale sur les cartes les personnages qui ont une mission (grisé : survole-le sur la grande carte pour savoir pourquoi). `E` à côté d'eux la lance ; l'étape, la destination et les répliques s'affichent à l'écran. Les choix se font avec `1` `2` `3`, la souris ou la croix de la manette. L'application « Missions » du téléphone suit la progression, permet de rejouer ou d'abandonner, et « Messages » garde les répliques.
+
 Pendant qu'une roue est ouverte, le temps est ralenti : on vise un secteur à la souris puis on relâche la touche (ou on clique). Les touches affichées en jeu s'adaptent au clavier (AZERTY ou QWERTY, détecté automatiquement, modifiable dans le menu pause). La partie est sauvegardée automatiquement dans le navigateur.
 
 ## Structure
