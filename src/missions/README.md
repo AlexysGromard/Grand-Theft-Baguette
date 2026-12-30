@@ -128,7 +128,9 @@ m.order('c5', { mode: 'flee' }); // aussi : route, speed, target, stop ; piéton
 - `m.spotted(préfixe)` : jauge (0 à 1) des gardiens et passants sur leurs gardes ; `m.alive(préfixe)` compte.
 - Les ennemis visent l'équipe, ses protégés et qui les attaque ; morts, ils ne laissent rien. Aucun joueur ne
   blesse un protégé. Un deux-roues touché (baguette comprise) couche son pilote : `alive` devient faux.
-- Plafond : 48 acteurs vivants pour toute la ville ; au-delà, la création renvoie `null`.
+- Un protégé avec `weapon` (hors `'fists'`) riposte contre les ennemis en alerte, sans quitter sa consigne.
+- Plafond : 48 acteurs vivants par partie (au-delà, la création renvoie `null`) ; les autres parties ne comptent
+  pas.
 
 ## Ce que le moteur fait seul
 

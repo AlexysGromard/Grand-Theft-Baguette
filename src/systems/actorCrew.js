@@ -2,7 +2,9 @@
 import { S, posOf } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 
-// personnages, véhicules et objets vivants, toutes parties confondues : le serveur les simule pour tous
+// personnages, véhicules et objets vivants d'une même partie. Le plafond est propre à chaque mission : une
+// création ne dépend pas des autres parties, sinon une vague jamais apparue passerait pour vaincue. Le total reste
+// borné par le moteur (une partie par histoire).
 const MAX_ACTORS = 48;
 
 const crews = new Map(); // partie -> { m, list: clé -> { key, kind, e }, hostile, trail }
@@ -35,11 +37,7 @@ function living(a) {
   if (a.kind === 'prop') return !e.broken;
   return !e.wreck && !e.actor?.out;
 }
-function liveCount() {
-  let n = 0;
-  for (const crew of crews.values()) for (const a of crew.list.values()) if (living(a)) n++;
-  return n;
-}
+const liveCount = (crew) => [...crew.list.values()].filter(living).length;
 /** Retire un acteur de la ville ; un véhicule qu'un joueur conduit redevient un véhicule ordinaire. */
 function discard(a) {
   const e = a.e;
@@ -63,7 +61,7 @@ function room(crew, key) {
     discard(old);
     crew.list.delete(key);
   }
-  return liveCount() < MAX_ACTORS;
+  return liveCount(crew) < MAX_ACTORS;
 }
 function add(crew, key, kind, e) {
   e.mission = crew.m;
