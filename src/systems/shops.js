@@ -214,28 +214,6 @@ const ITEMS = {
     food('💊 Alka-Seltzer', 'alka', 6, "Soigne la gueule de bois, ou l'évite."),
     food('💊 Dégrisol', 'degrisol', 15, 'Trois fois plus vite.'),
   ],
-  autoecole: [
-    {
-      l: '🚦 Stage de récupération de points',
-      d: '+4 points. Deux jours à regarder des diapos sur les ronds-points.',
-      p: 250,
-      f: (pl, sh) => {
-        if (pl.permis >= 12) return '!Ton permis est déjà plein.';
-        pl.permis = Math.min(12, pl.permis + 4);
-        return `Permis : ${pl.permis} points.`;
-      },
-    },
-    {
-      l: '🪪 Permis tout neuf',
-      d: '12 points. Ne pose pas de questions sur le moniteur.',
-      p: 1200,
-      f: (pl, sh) => {
-        if (pl.permis >= 12) return '!Ton permis est déjà plein.';
-        pl.permis = 12;
-        return 'Permis : 12 points. Tout neuf, ou presque.';
-      },
-    },
-  ],
   // une tenue déjà achetée se remet gratuitement : sans appartement (et son armoire), on la paierait encore
   fripes: (pl) =>
     Object.entries(LOOKS).map(([k, o]) => {

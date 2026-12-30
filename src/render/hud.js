@@ -36,7 +36,7 @@ function bar(x, y, w, h, v, c) {
 }
 const BANK_LINE = 18; // hauteur de la ligne du compte courant, sous le liquide
 
-/** En ligne : les dernières éliminations, en haut à droite sous l'arme et le permis. */
+/** En ligne : les dernières éliminations, en haut à droite sous l'arme et les effets. */
 function drawKillFeed(pad) {
   const now = performance.now(),
     list = killFeed(now);
@@ -47,7 +47,7 @@ function drawKillFeed(pad) {
   list.forEach((k, i) => {
     const age = now - k.t,
       w = ctx.measureText(k.s).width + 20,
-      y = pad + BANK_LINE + 172 + i * 26;
+      y = pad + BANK_LINE + 154 + i * 26;
     ctx.globalAlpha = Math.min(1, (FEED_MS - age) / 600);
     ctx.fillStyle = 'rgba(60,10,10,.72)';
     rrPath(W - pad - w, y, w, 22, 6);
@@ -225,29 +225,20 @@ function drawHUD() {
         (player.weapon === 'petanque' ? padText(`  ·  ${BOUL_LABEL[player.boulMode]} (T)`) : '');
   ctx.textAlign = 'right';
   otext(wl, W - pad, top + 104, `600 15px system-ui`, '#fff', '#000', 4);
-  otext(
-    `🪪 Permis : ${player.permis} pts`,
-    W - pad,
-    top + 126,
-    '600 13px system-ui',
-    player.permis <= 4 ? '#ff8a80' : '#e6e6e6',
-    '#000',
-    3,
-  );
   const dk = player.drunk,
     dl = dk.hang > 0 ? '🤕 Gueule de bois' : STAGES[stageOf(dk.alc)][1];
   if (dl || dk.fast > 0)
     otext(
       dl + (dk.fast > 0 ? '  💊 Dégrisol' : ''),
       W - pad,
-      top + 146,
+      top + 126,
       '600 13px system-ui',
       dk.hang > 0 ? '#ff8a80' : '#e9d3a0',
       '#000',
       3,
     );
   const fx = buffText(player);
-  if (fx) otext(fx, W - pad, top + 164, '600 13px system-ui', '#b8f5c0', '#000', 3);
+  if (fx) otext(fx, W - pad, top + 144, '600 13px system-ui', '#b8f5c0', '#000', 3);
   drawEating();
   // pendant une mission, son panneau d'étape remplace celui du tutoriel
   if (player.mission) drawStoryPanel(pad, pad);

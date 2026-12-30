@@ -12,7 +12,7 @@ import { HOMES, LOOKS } from '../systems/poi.js';
 import { carsOut, ringsOf } from '../systems/homes.js';
 import { PLACES } from '../world/homes.js';
 
-const COUNTS = ['wanted', 'permis', 'bagDur', 'jobs'];
+const COUNTS = ['wanted', 'bagDur', 'jobs'];
 const CENTS = ['money', 'bank', 'livret', 'ldds', 'safe']; // au centime : les prix ont de la TVA
 const LEVELS = ['hp', 'armor', 'arrest', 'calm', 'crsAngry', 'heat', 'taxT', 'louvreT', 'hitDir', 'pickN'];
 // effets passagers : le navigateur garde le plus fort des deux (les siens viennent de ses propres chocs)

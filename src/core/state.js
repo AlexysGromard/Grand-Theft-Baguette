@@ -143,7 +143,6 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     cars: [], // modèles achetés à la concession
     boulMode: 'pointer',
     ammo: noAmmo(),
-    permis: 12,
     look: 'mariniere', // tenue achetée à la friperie
     looks: ['mariniere'], // tenues dans l'armoire
     homes: [], // biens immobiliers (loyers)

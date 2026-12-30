@@ -31,7 +31,6 @@ const valid = {
   safe: 500.5,
   patron: true,
   ammo: { pistol: 24, shotgun: 0 },
-  permis: 9,
   bagDur: 0,
   bank: 0,
   livret: 0,
@@ -201,7 +200,6 @@ describe('sanitizeSave', () => {
         hp: 1e9,
         armor: -5,
         money: 'beaucoup',
-        permis: 99,
         x: 'nord',
         ammo: { pistol: 1e12, shotgun: NaN },
       },
@@ -211,10 +209,16 @@ describe('sanitizeSave', () => {
       hp: 100,
       armor: 0,
       money: 0,
-      permis: 12,
       x: null,
       ammo: { pistol: 9999, shotgun: 0 },
     });
+  });
+
+  it('relit une sauvegarde d’avant la fin des objectifs et des points de permis', () => {
+    const s = sanitizeSave({ ...valid, permis: 3, objectives: ['vol'], voidT: 40 }, known);
+    expect(s.money).toBe(valid.money);
+    expect(s).not.toHaveProperty('permis');
+    expect(s).not.toHaveProperty('objectives');
   });
 
   it('ignore les armes inconnues', () => {

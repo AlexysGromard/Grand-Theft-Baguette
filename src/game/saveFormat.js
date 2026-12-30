@@ -183,7 +183,6 @@ function sanitizeSave(raw, known) {
     safe: Math.round(num(raw.safe, 0, 1e9, 0) * 100) / 100,
     patron: raw.patron === true,
     ammo,
-    permis: int(raw.permis, 0, 12, 12),
     bagDur: int(raw.bagDur, 0, 15, 0),
     bank: num(raw.bank, 0, 1e9, 0),
     livret: num(raw.livret, 0, 1e9, 0),

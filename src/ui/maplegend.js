@@ -26,7 +26,6 @@ const FAMILY_OF = {
   manif: 'arms',
   garage: 'cars',
   concession: 'cars',
-  autoecole: 'cars',
   banque: 'money',
   impots: 'money',
   offshore: 'money',
