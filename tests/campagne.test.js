@@ -193,6 +193,21 @@ describe('campagne : moteur', { timeout: 60_000 }, () => {
     expect([b.story.done, c.story.done]).toEqual([{}, {}]);
   });
 
+  it('paie au rejeu et ne marque rien à l équipier dont l histoire est encore verrouillée', () => {
+    josiane.unlock = (done) => !!done.cle;
+    const a = join('A'),
+      b = join('B');
+    a.story.done.cle = true;
+    act(a, 'start', 'test');
+    act(b, 'join', 'test');
+    hold(a);
+    run(1);
+    const money = b.money;
+    answer(a);
+    expect(b.money - money).toBe(220);
+    expect(b.story.done).toEqual({});
+  });
+
   it('envoie la mission au navigateur du joueur et garde la progression', async () => {
     const pl = join('A');
     act(pl, 'start', 'test');

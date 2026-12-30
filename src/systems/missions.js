@@ -210,8 +210,9 @@ function winRun(run, { bonus = 0, note = '' } = {}) {
   const { story, mission } = run,
     cd = story === FINALE ? FINALE_CD : WIN_CD;
   for (const pl of run.team) {
-    // pleine prime et progression seulement pour qui c'est la prochaine mission, meneur promu compris
-    const fresh = nextOf(story, pl.story.done) === mission,
+    // pleine prime et progression seulement pour qui c'est la prochaine mission d'une histoire débloquée,
+    // meneur promu compris
+    const fresh = story.unlock(pl.story.done) && nextOf(story, pl.story.done) === mission,
       full = fresh ? mission.reward : replayReward(story, mission),
       share = pl === run.leader ? 1 : 0.5,
       n = run.eligible.has(pl) ? Math.round((full + bonus * (fresh ? 1 : REPLAY_RATE)) * share) : 0;
