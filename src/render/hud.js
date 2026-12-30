@@ -1,4 +1,4 @@
-// HUD : argent, vie, gyrophares, objectifs, minimap, compteur, messages.
+// HUD : argent, vie, gyrophares, objectifs ou étape de mission, minimap, compteur, messages, répliques.
 import { DPR, H, W, ctx } from '../core/canvas.js';
 import { pad as gamepad, padText } from '../core/pad.js';
 import { S, mouse, player, pp } from '../core/state.js';
@@ -21,6 +21,8 @@ import { isThirdPerson, view } from '../game/view.js';
 import { isLocked, lockUnavailable } from '../ui/pointer.js';
 import { boatHint } from '../systems/boats.js';
 import { FEED_MS, killFeed, nearRemoteDriver } from '../net/client.js';
+import { choice, storyHint, storyView, updStory } from '../ui/story.js';
+import { drawBanner, drawDialogue, drawStoryMarks, drawStoryPanel, drawUseBar } from './missionHud.js';
 
 function bar(x, y, w, h, v, c) {
   ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -138,6 +140,8 @@ function drawHUD() {
     ctx.fillRect(0, 0, W, H);
   }
   if (!S.running) return;
+  updStory();
+  drawStoryMarks();
   const pad = 16,
     sm = W < 640;
   ctx.textAlign = 'right';
@@ -225,9 +229,10 @@ function drawHUD() {
       '#000',
       3,
     );
-  // objectifs
+  // objectifs, remplacés par le panneau d'étape pendant une mission
   const todo = OBJ.filter((o) => !o.done).slice(0, 3);
-  if (todo.length && !sm) {
+  if (player.mission) drawStoryPanel(pad, pad);
+  else if (todo.length && !sm) {
     ctx.fillStyle = 'rgba(10,12,18,.62)';
     rrPath(pad, pad, 300, 30 + todo.length * 22, 10);
     ctx.fill();
@@ -243,7 +248,8 @@ function drawHUD() {
     mx = pad,
     my = H - ms - pad;
   drawMinimap(mx, my, ms);
-  if (S.job) {
+  // une mission qui a sa destination (la Joconde, chez Rocco) remplace la ligne du boulot
+  if (S.job && !player.mission?.target) {
     const j = S.job,
       P2 = pp(),
       d = hyp(j.x - P2.x, j.y - P2.y),
@@ -297,6 +303,7 @@ function drawHUD() {
     ctx.globalAlpha = 1;
   }
   // compteur
+  const dialogueTop = drawDialogue();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   let hint = '';
@@ -345,7 +352,7 @@ function drawHUD() {
       otext(
         `🐺 Coyote : radar ${lim} à ${Math.round(dr / UNITS_PER_METER)} m${fast ? ' - ralentis !' : ''}`,
         W / 2,
-        H - 24,
+        Math.min(H - 24, dialogueTop - 30),
         `700 ${fast ? 18 : 15}px system-ui`,
         fast ? '#ff5a4f' : '#ffd23f',
         '#000',
@@ -353,8 +360,10 @@ function drawHUD() {
       );
     }
     const d = nearDoor(player),
-      g = !d && garageHint(player);
-    if (d) hint = 'E — ' + d.name;
+      g = !d && garageHint(player),
+      story = storyHint();
+    if (story) hint = story;
+    else if (d) hint = 'E — ' + d.name;
     else if (g) hint = g;
     else if (c.burn) hint = '🔥 Burn ! Lâche Espace pour un départ canon';
     else if (c.wheelieT > 30) hint = `🏍️ Wheeling ! ${(c.wheelieT / 60).toFixed(1)} s`;
@@ -362,8 +371,10 @@ function drawHUD() {
     const d = nearDoor(player),
       spot = !d && heistSpot(player),
       portal = !d && !spot && doorAt(player),
-      home = !d && !spot && !portal && homeHint(player);
-    if (d)
+      home = !d && !spot && !portal && homeHint(player),
+      story = storyHint();
+    if (story) hint = story;
+    else if (d)
       hint =
         (d.home
           ? 'E - '
@@ -382,11 +393,14 @@ function drawHUD() {
       else if (r) hint = `F — Éjecter ${r.name} (${r.car.m.name})`;
     }
   }
+  if (player.mission?.use) hint = player.mission.use.hint;
   if (!hint) hint = boatHint();
-  if (hint)
-    otext(padText(hint), W / 2, player.car ? H - 112 : H - 24, '700 15px system-ui', '#fff', '#000', 4);
+  // répliques et choix en bas : les indices passent au-dessus
+  const hintY = Math.min(player.car ? H - 112 : H - 24, dialogueTop - 6);
+  if (hint) otext(padText(hint), W / 2, hintY, '700 15px system-ui', '#fff', '#000', 4);
+  drawUseBar(hintY - 34);
   drawCrosshair();
-  const canLock = isThirdPerson() && !isLocked() && !lockUnavailable() && !gamepad.on;
+  const canLock = isThirdPerson() && !isLocked() && !lockUnavailable() && !gamepad.on && !choice();
   if (canLock && !S.over && !S.shop && !S.mapOpen && !S.paused) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -400,9 +414,9 @@ function drawHUD() {
     otext("LES MAINS EN L'AIR ! (fuis !)", W / 2, H / 2 + 54, '18px ' + AF, '#fff', '#000', 4);
   }
   drawKillFeed(pad);
-  // toasts
+  // toasts, retenus le temps d'une réplique
   ctx.textBaseline = 'top';
-  S.toasts.forEach((t, i) => {
+  storyView.toasts.forEach((t, i) => {
     ctx.globalAlpha = Math.min(1, t.t / 30);
     ctx.font = '600 14px system-ui';
     const s = padText(t.s),
@@ -416,6 +430,7 @@ function drawHUD() {
     ctx.fillText(s, W / 2, y + 5);
   });
   ctx.globalAlpha = 1;
+  drawBanner();
   if (S.big) {
     const b = S.big,
       a = Math.min(1, b.life / 25),
