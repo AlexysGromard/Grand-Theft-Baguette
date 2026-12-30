@@ -64,6 +64,7 @@ const Player = schema(
     eat: t.boolean(), // en train de manger ou boire
     emote: t.string(), // geste en cours (enveloppe, java...)
     vest: t.boolean(), // gilet pare-balles sur le dos
+    camo: t.boolean(), // tenue treillis
     moving: t.boolean(),
     dead: t.boolean(),
     low: t.boolean(),
@@ -130,6 +131,7 @@ class ParisRoom extends Room {
         eat: !!pl.eating,
         emote: pl.emote?.kind || '',
         vest: !!pl.vest && pl.armor > 0,
+        camo: pl.look === 'treillis',
         moving: v.moving,
         dead: pl.over?.type === 'dead',
         low: v.low,

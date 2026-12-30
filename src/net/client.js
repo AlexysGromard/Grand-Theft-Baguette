@@ -78,6 +78,7 @@ function snapshotOf(p) {
     eat: !!p.eat,
     emote: p.emote,
     vest: !!p.vest,
+    camo: !!p.camo,
     moving: p.moving,
     dead: p.dead,
     low: p.low,

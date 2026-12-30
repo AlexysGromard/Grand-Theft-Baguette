@@ -14,6 +14,7 @@ import { PLANS, locate, spotsOf } from '../../world/homes.js';
 import { nadeAt } from '../../systems/ballistics.js';
 import { BOATS } from '../../systems/boats.js';
 import { FOOD } from '../../systems/inventory.js';
+import { LOOKS } from '../../systems/poi.js';
 import { WATER_Y } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
 import { lit } from './materials.js';
@@ -348,6 +349,8 @@ function drawGinette(dancer, key) {
   drawPed(g, GINETTE, true, false, { hold: g.hold, gun: 'emote_dance' });
 }
 
+const CAMO = { stripes: false, shirt: LOOKS.treillis.shirt, pants: LOOKS.treillis.pants };
+
 /** Autres joueurs en ligne : mêmes pièces que les voitures et les piétons, donc aucun appel de dessin en plus. */
 function drawRemotes(blink) {
   for (const r of remotes.values()) {
@@ -356,9 +359,11 @@ function drawRemotes(blink) {
     if (r.car) drawCar(r.car, blink);
     if (drawPassage(r) || r.car) continue;
     const dancing = s.emote === 'dance';
-    drawPed(s, s.vest ? { ...r.look, vest: true } : r.look, s.moving || dancing, s.dead, {
+    // le treillis du tuyau se voit aussi des autres ; le béret garde la couleur du nom
+    const look = s.camo ? { ...r.look, ...CAMO } : r.look;
+    drawPed(s, s.vest ? { ...look, vest: true } : look, s.moving || dancing, s.dead, {
       hold: r,
-      key: s.vest ? 'vest' : 'plain',
+      key: `${s.camo ? 'camo' : 'plain'}${s.vest ? '+vest' : ''}`,
       gun: gestureProp(s.emote) || inHand(s.item) || s.weapon,
       eat: s.eat,
       n: s.act,

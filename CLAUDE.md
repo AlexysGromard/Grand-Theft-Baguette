@@ -38,6 +38,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `systems/` : effets, ramassables, livraisons, boutiques (catalogue et achats ; l'interface est dans `ui/shop.js`), pigeons, bateaux
 - Sac : aliments, limites, geste et effets dans `systems/inventory.js` (objet en main `pl.held`, formes dans
   `render/three/weapons.js`) ; tutoriel « Premier jour à Paname » dans `systems/tutorial.js`
+- Achats qui se voient : gestes (enveloppe, grattage, verre levé, java) dans `systems/emotes.js`, stand des Restos
+  dans `systems/restos.js`, stand et péage des gilets jaunes dessinés par `render/three/scenes3d.js`
 - `game/` : boucle de mise à jour, vues et caméra, sauvegarde, messages et radars
 - `ui/` : menus, boutique, roue d'armes et de radio, minimap, grande carte, pointer lock
 - Campagne à l'écran : `render/missionHud.js` (panneau d'étape, repères, répliques, choix), `ui/story.js` (lit
