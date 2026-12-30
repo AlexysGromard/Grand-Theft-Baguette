@@ -163,9 +163,12 @@ function leap(b, act, dt, first) {
   const vy = (y - b.y0) / dt;
   b.y0 = y;
   if (act.air) {
-    if (!b.airT) b.jumped = vy > 0;
+    if (!b.airT) {
+      b.jumped = vy > 0;
+      b.vy = 0;
+    }
     b.airT += dt;
-    b.vy = vy;
+    b.vy = min(b.vy, vy); // chute la plus rapide : la dernière image est souvent raccourcie par le sol
     b.landT = Infinity;
   } else if (b.airT) {
     b.impact = b.airT < 3 ? 0 : clamp(-b.vy / 7, 0.12, 1);
@@ -181,7 +184,8 @@ function leap(b, act, dt, first) {
 function jolt(b, o, act, dt, dx, dy) {
   const s = b.jolt,
     hit = act.flinch || 0;
-  if (hit > b.hit + 0.02) {
+  // une petite remontée n'est que la gigue du réseau
+  if (hit > b.hit + 0.15) {
     let [x, y] = act.push || [dx, dy];
     if (hypot(x, y) < 0.15) {
       const a = draw(b.seed, b.clock) * 2 * PI;
@@ -207,6 +211,20 @@ function jolt(b, o, act, dt, dx, dy) {
 function tip(pose, bone, x, z, a) {
   const l = hypot(x, z);
   if (l * abs(a) > 1e-4) twist(pose, bone, z / l, 0, -x / l, l * a);
+}
+
+/** Le corps penche vers où il accélère, autour de ses pieds qui restent en place ; en l'air, il garde son élan. */
+function leanOver(b, o, w) {
+  const c = cos(o.a),
+    n = sin(o.a),
+    k = (TILT / 198) * w,
+    vx = (b.vel[0] - b.lag[0]) * k,
+    vy = (b.vel[1] - b.lag[1]) * k,
+    tx = vx * c + vy * n,
+    tz = vy * c - vx * n;
+  tip(b.pose, 0, tx, tz, 1);
+  b.pose.hip[0] += tx * HIP_Y * 0.35;
+  b.pose.hip[2] += tz * HIP_Y * 0.35;
 }
 
 const ankles = new Float32Array(14); // cheville et rotation du pied, à gauche puis à droite
@@ -330,17 +348,7 @@ function animate(rig, b, o, act, dt) {
       if (sit > 0) ankles[o7 + 1] += (rig.joint[sex][k + 1] - ankles[o7 + 1]) * sit;
     }
     hip[1] -= drop;
-    // le corps penche vers où il accélère, autour de ses pieds qui restent en place
-    const c = cos(o.a),
-      n = sin(o.a),
-      k = ((TILT / 198) * (1 - max(sit, b.fall))) / act.size,
-      vx = (b.vel[0] - b.lag[0]) * k,
-      vy = (b.vel[1] - b.lag[1]) * k,
-      tx = vx * c + vy * n,
-      tz = vy * c - vx * n;
-    tip(pose, 0, tx, tz, 1);
-    hip[0] += tx * HIP_Y * 0.35;
-    hip[2] += tz * HIP_Y * 0.35;
+    leanOver(b, o, (1 - max(sit, b.fall)) / act.size);
     if (sit > 0) hip[1] += (SEAT_Y / act.size - P[1]) * sit;
     hip[0] -= drop * 0.35;
     hip[1] += 0.38 * still * (1 - sit) * (1 - lean);
@@ -368,6 +376,9 @@ function animate(rig, b, o, act, dt) {
       for (let j = 0; j < 4; j++) Q[k * 4 + j] = ankles[o7 + 3 + j];
       place(rig, sex, pose, k + 1, k + 2);
     }
+  } else if (air === 1) {
+    leanOver(b, o, (1 - b.fall) / act.size);
+    place(rig, sex, pose);
   }
   const loose =
     0.65 *

@@ -370,7 +370,7 @@ function sync3D() {
       gun: gunOf(p),
       aim: p.aim,
       flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
-      push: p.kx || p.ky ? [p.kx, p.ky] : null,
+      push: fromOctant(p.hitDir),
       crouch: p.state === 'cower',
       sit: p.state === 'sit',
     });

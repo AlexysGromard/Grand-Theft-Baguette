@@ -46,7 +46,7 @@ function readInput() {
   c.mx = c.my = 0;
   view.onTarget = false;
   // moveYaw garde un repère d'une image à l'autre : on ne l'appelle que lorsque le joueur marche
-  if (!S.running || S.over || player.car) return;
+  if (!S.running || S.over || player.car || atDoor) return;
   c.jump = !!K.Space || d.jump;
   const tps = isThirdPerson();
   c.aiming = tps && (view.aiming || mouse.down);
@@ -111,6 +111,7 @@ function updCamera(dt) {
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
 }
+let atDoor = false; // il ouvre une porte (pushDoor)
 /**
  * Pas de simulation en ligne : la ville vient du serveur (net/mirror.js). On ne calcule ici que nos
  * déplacements et le décor qui ne compte pas pour le jeu (pigeons, bateaux recalés par le serveur, particules).
@@ -200,14 +201,17 @@ function updLocal(dt) {
 on('vehicleChange', (pl, fromYaw) => {
   if (pl === player) onVehicleChange(fromYaw);
 });
-let atDoor = false;
-/** Laisse voir la main se tendre vers la porte avant de l'ouvrir. Faux si le joueur est déjà en train d'entrer. */
+/**
+ * À pied, laisse voir la main se tendre vers la porte avant de l'ouvrir ; le joueur s'arrête, sinon il la dépasserait
+ * en courant. Faux s'il est déjà en train d'entrer, ou si autre chose s'est ouvert entre-temps.
+ */
 async function pushDoor() {
+  if (player.car) return true; // au garage, c'est la voiture qui entre
   if (atDoor) return false;
   atDoor = true;
   await new Promise((ok) => setTimeout(ok, 200));
   atDoor = false;
-  return S.running && !S.paused && !player.over && !player.car;
+  return S.running && !S.paused && !S.shop && !S.mapOpen && !player.over && !player.car;
 }
 on('shop', async (shop, pl) => {
   if (pl === player && (await pushDoor())) openShop(shop);

@@ -42,7 +42,7 @@ function updPickups(dt) {
     const pl = collector(k);
     if (pl) {
       k.life = 0;
-      pl.pickN = (pl.pickN || 0) + 1; // le geste de se baisser
+      if (!pl.car) pl.pickN = (pl.pickN || 0) + 1; // le geste de se baisser
       if (k.kind === 'cash') {
         pl.money += k.v;
         popText(k.x, k.y - 10, `+${k.v} €`, '#7fe08a');

@@ -667,8 +667,14 @@ function updRemotes(now, dt) {
       c.low = s.low;
     } else r.car = null;
     if (s.moving && !s.car) r.walk += dt;
-    // en l'air : sa hauteur change d'une image à l'autre (debout sur une voiture, non)
-    r.air = !!r.view && !s.car && Math.abs((s.z || 0) - (r.view.z || 0)) > 0.2 * dt;
+    // en l'air : sa hauteur change (debout sur une voiture, non). Si elle stagne après une montée, c'est le sommet du
+    // saut, qu'un état reçu en retard peut allonger ; après une descente, il s'est posé
+    const dz = r.view && !s.car ? (s.z || 0) - (r.view.z || 0) : 0;
+    if (Math.abs(dz) > 0.2 * dt) {
+      r.level = 0;
+      r.apex = dz > 0;
+    } else r.level = (r.level ?? 99) + dt;
+    r.air = !s.car && (r.level === 0 || (s.z > 0.5 && r.level < (r.apex ? 20 : 4)));
     // coup encaissé depuis l'état précédent : sursaut (ses tirs et ses coups se rejouent au rendu, depuis act)
     if (r.view && s.hit !== r.view.hit) {
       r.hitT = 14;

@@ -53,6 +53,8 @@ const makeHands = () => ({
   up: 0,
   dip: 0,
   punch: null,
+  fight: 0, // part de la garde dans la pose, et ce qu'elle était au début du coup
+  from: 0,
   last: null, // coup de poing précédent, d'où part le suivant
   door: undefined, // compteurs de portes poussées et d'objets ramassés
   pick: undefined,
@@ -150,8 +152,10 @@ function holdWeapon(h, act, dt) {
 function box(h, n) {
   if (h.shot > GUARD + 14) {
     h.last = null;
+    h.fight = 0;
     return;
   }
+  if (!h.shot) h.from = h.fight;
   const [clip, from, rate = 1] = PUNCHES[(n + 3) % 4],
     frame = from + h.shot * rate,
     clips = [];
@@ -160,7 +164,8 @@ function box(h, n) {
   if (h.shot >= BLEND) h.last = [clip, frame];
   const guard = clamp((h.shot - 16) / 8, 0, 1);
   if (guard) clips.push(['jab', 0, guard]);
-  h.punch = { clips, w: min(1, h.last ? 1 : (h.shot + 1) / 3, (GUARD + 14 - h.shot) / 14) };
+  h.fight = min(h.from + (1 - h.from) * min(1, (h.shot + 1) / 3), (GUARD + 14 - h.shot) / 14);
+  h.punch = { clips, w: h.fight };
 }
 
 /**

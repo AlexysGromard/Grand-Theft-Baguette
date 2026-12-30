@@ -509,7 +509,7 @@ function interact(pl) {
   const sh = nearDoor(pl),
     door = sh ? 'shop' : portalOf(pl) ? 'cathedral' : homeDoorOf(pl) ? 'home' : null;
   if (!door) return;
-  pl.doorN = (pl.doorN || 0) + 1; // le geste d'ouvrir, que voient aussi les autres joueurs
+  if (!pl.car) pl.doorN = (pl.doorN || 0) + 1; // le geste d'ouvrir, que voient aussi les autres joueurs
   if (sh) emit(door, sh, pl);
   else emit(door, pl);
 }

@@ -144,6 +144,25 @@ describe('gestes', () => {
     });
   });
 
+  it('en garde ou pas, un nouveau coup part de la pose où il en est', () => {
+    for (const gap of [40, 60, 66, 70, 73, 80]) {
+      const poses = film(gap + 60, (i) => ({ n: i < 20 ? 0 : i < 20 + gap ? 1 : 2 })).slice(18 + gap);
+      poses.slice(1, 6).forEach((p, i) => {
+        for (const k of ['foot_l', 'foot_r', 'pelvis'])
+          expect(Math.hypot(...p[k].map((v, j) => v - poses[i][k][j])), `${k} ${gap} ${i}`).toBeLessThan(2);
+      });
+    }
+  });
+
+  it('sauter juste après un départ ne redresse pas le corps d’un coup', () => {
+    const x = (i) => Math.max(0, i - 30) * 3.3,
+      poses = film(60, (i) => ({ moving: i > 30, air: i >= 36, y: Math.max(0, i - 35) * 2 }), { x });
+    poses.slice(36, 50).forEach((p, i) => {
+      const was = poses[35 + i].head;
+      expect(Math.hypot(...p.head.map((v, j) => v - was[j])), i).toBeLessThan(1.6);
+    });
+  });
+
   it('un coup reçu rejette le buste dans son sens', () => {
     const hit = (push) =>
       film(60, (i) => ({ flinch: i < 30 ? 0 : Math.max(0, 1 - (i - 30) / 14), push }))[37].head;

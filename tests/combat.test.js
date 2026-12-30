@@ -118,6 +118,35 @@ describe('combat entre joueurs', { timeout: 30_000 }, () => {
     expect(b.hp).toBeLessThan(86 - 30);
   });
 
+  it('un passant frappé sursaute dans le sens du coup, aussi chez les autres joueurs', async () => {
+    const { hitPed, makePed } = await import('../src/entities/peds.js');
+    const { readRow } = await import('../src/net/snapshot.js');
+    const pl = world.addPlayer(),
+      p = makePed('civ', pl.x + 40, pl.y);
+    S.peds.push(p);
+    hitPed(p, 1, 0, 1, 'player', 'fist', pl);
+    const seen = readRow(
+      world.snapshot(pl, 0).p.find((r) => r[0] === p.id),
+      false,
+    );
+    expect(seen.hurt).toBe(true);
+    expect(fromOctant(seen.hitDir)[1]).toBeCloseTo(1);
+  });
+
+  it('pousser une porte est un geste de piéton : au garage, en voiture, la main reste au volant', async () => {
+    const { interact } = await import('../src/entities/player.js');
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    const { SHOPS } = await import('../src/world/places.js');
+    const pl = world.addPlayer(),
+      sh = SHOPS.find((s) => s.kind === 'garage');
+    Object.assign(pl, { x: sh.dx, y: sh.dy });
+    interact(pl);
+    expect(pl.doorN).toBe(1);
+    pl.car = makeCar('clio', pl.x, pl.y, 0);
+    interact(pl);
+    expect(pl.doorN).toBe(1);
+  });
+
   it('un joueur tué lâche une partie de son argent, que le tueur ramasse ; le tueur prend une étoile', () => {
     const { a, b } = duel();
     a.rewind = 0;
