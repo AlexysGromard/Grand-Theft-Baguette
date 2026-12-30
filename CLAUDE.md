@@ -16,6 +16,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `npm run captures -- --out=<dossier>` : captures et mesures GPU reproductibles du rendu (Playwright, `tools/captures/`),
   dans `captures/` (ignoré par git). `--places=tout` ajoute les vues de détail ; à comparer avant et après tout
   changement graphique. Navigateur à installer une fois : `npx playwright install chromium --no-shell`
+- `npm run essai` : joue une mission par script dans le navigateur, en solo et à deux en ligne
+  (`tools/missions/README.md`)
 - Commandes projet : `/issue`, `/issue-start <n>`, `/commit`, `/pr`, `/check`, `/release`
 
 ## Carte du code (`src/`)
