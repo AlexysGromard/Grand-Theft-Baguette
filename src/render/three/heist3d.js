@@ -93,7 +93,7 @@ function drawCones(h) {
   let n = 0;
   for (const p of S.peds) {
     // gardien du Louvre pendant un casse (sans alarme), ou gardien et filé méfiant d'une mission
-    const range = p.night ? (h && !h.alarm ? SIGHT : 0) : p.cone;
+    const range = p.night ? (h?.alarm ? 0 : SIGHT) : p.cone;
     if (!range || p.state === 'knock' || p.state === 'dead' || n === GUARDS) continue;
     const base = n++ * RING,
       half = (!p.night && p.coneHalf) || HALF_CONE;
