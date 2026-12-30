@@ -35,10 +35,20 @@ function lockReason(pl, story, mission) {
   return null;
 }
 
+/** Ce que rapporte `mission` à qui la rejoue (ou la joue hors de son ordre, en équipe). */
+const replayReward = (story, mission) =>
+  story === FINALE ? FINALE_REPLAY : Math.round(mission.reward * REPLAY_RATE);
+
 /** Prime de `mission` pour `pl` : pleine la première fois, réduite quand on la rejoue. */
 function rewardFor(pl, story, mission) {
-  if (!pl.story.done[mission.id]) return mission.reward;
-  return story === FINALE ? FINALE_REPLAY : Math.round(mission.reward * REPLAY_RATE);
+  return pl.story.done[mission.id] ? replayReward(story, mission) : mission.reward;
+}
+
+/** Progression à enregistrer : une partie en cours compte comme un échec si la page ou la connexion tombe. */
+function storyToSave(pl) {
+  const id = pl.mission?.id;
+  if (!id) return pl.story;
+  return { ...pl.story, cd: { ...pl.story.cd, [id]: Math.max(FAIL_CD, pl.story.cd[id] || 0) } };
 }
 
 /** Les icônes des missions sur les cartes : au plus une par histoire, aucune pendant une partie. */
@@ -106,5 +116,7 @@ export {
   missionMarkers,
   nextOf,
   offered,
+  replayReward,
   rewardFor,
+  storyToSave,
 };
