@@ -736,23 +736,25 @@ function drawMinimap(x, y, size) {
   drawRoute(7 / k);
   ctx.restore();
 
-  // icônes (toujours droites, quelle que soit la rotation), les missions par-dessus
+  // icônes (toujours droites, quelle que soit la rotation)
   const inner = size / 2 - 11;
-  for (const p of pois().sort((a, b) => !!a.mission - !!b.mission)) {
+  const place = (p) => {
     let [sx, sy] = toScreen(p.x, p.y);
     const dx = sx - cx,
       dy = sy - cy,
       out = Math.max(Math.abs(dx), Math.abs(dy)) > inner;
-    if (out && !p.edge) continue;
+    if (out && !p.edge) return null;
     if (out) {
       const t = inner / Math.max(Math.abs(dx), Math.abs(dy));
       sx = cx + dx * t;
       sy = cy + dy * t;
     }
-    const r = p.big ? 9 : p.small ? 6 : 7.5;
-    if (p.mission === 'live') questHalo(sx, sy, r);
-    icon(sx, sy, p.icon, p.bg, r);
-    if (p.mission) questMark(sx, sy, r, !!p.mission.locked);
+    return [sx, sy, p.big ? 9 : p.small ? 6 : 7.5];
+  };
+  const list = pois();
+  for (const p of list) {
+    const at = !p.mission && place(p);
+    if (at) icon(at[0], at[1], p.icon, p.bg, at[2]);
   }
   ctx.save();
   rrPath(x, y, size, size, 9);
@@ -760,8 +762,6 @@ function drawMinimap(x, y, size) {
   copDots(toScreen, 3);
   ctx.restore();
   minimapPlayers(toScreen, { x, y, size, cx, cy, inner, rot: view.rot }, P);
-  selfHalo(cx, cy, 11);
-  playerArrow(cx, cy, (car ? car.a : player.a) + view.rot, 9);
 
   // nord, quand la carte tourne
   if (Math.abs(angDiff(view.rot, 0)) > 0.05) {
@@ -804,6 +804,18 @@ function drawMinimap(x, y, size) {
     ctx.textBaseline = 'middle';
     ctx.fillText(txt, x + 14, y + 17.5);
   }
+  // les missions par-dessus les pastilles ; accrochées en haut, elles gardent leur « ! » dans le cadre
+  for (const p of list) {
+    const at = p.mission && place(p);
+    if (!at) continue;
+    const [sx, , r] = at,
+      sy = Math.max(at[1], y + 3 * r);
+    if (p.mission === 'live') questHalo(sx, sy, r);
+    icon(sx, sy, p.icon, p.bg, r);
+    questMark(sx, sy, r, !!p.mission.locked);
+  }
+  selfHalo(cx, cy, 11);
+  playerArrow(cx, cy, (car ? car.a : player.a) + view.rot, 9);
   ctx.strokeStyle = 'rgba(255,255,255,.18)';
   ctx.lineWidth = 1.5;
   rrPath(x, y, size, size, 9);
