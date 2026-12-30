@@ -22,6 +22,7 @@ import { isLocked, lockUnavailable } from '../ui/pointer.js';
 import { boatHint } from '../systems/boats.js';
 import { FEED_MS, killFeed, nearRemoteDriver } from '../net/client.js';
 import { choice, storyHint, storyView, updStory } from '../ui/story.js';
+import { phoneOpen } from '../ui/phone.js';
 import { drawBanner, drawDialogue, drawStoryMarks, drawStoryPanel, drawUseBar } from './missionHud.js';
 
 function bar(x, y, w, h, v, c) {
@@ -33,6 +34,7 @@ function bar(x, y, w, h, v, c) {
   ctx.fill();
 }
 const BANK_LINE = 18; // hauteur de la ligne du compte courant, sous le liquide
+const PHONE_SPACE = 324; // téléphone sorti : sa largeur et sa marge à droite (.ph-frame, style.css)
 
 /** En ligne : les dernières éliminations, en haut à droite sous l'arme et le permis. */
 function drawKillFeed(pad) {
@@ -231,8 +233,12 @@ function drawHUD() {
     );
   // objectifs, remplacés par le panneau d'étape pendant une mission
   const todo = OBJ.filter((o) => !o.done).slice(0, 3);
-  if (player.mission) drawStoryPanel(pad, pad);
-  else if (todo.length && !sm) {
+  if (player.mission) {
+    // le panneau s'arrête avant la colonne de droite (vie, étoiles, arme)
+    ctx.font = '600 15px system-ui';
+    const column = Math.max(bw, S.wanted > 5 ? 175 : 0, ctx.measureText(wl).width);
+    drawStoryPanel(pad, pad, W - column - 3 * pad);
+  } else if (todo.length && !sm) {
     ctx.fillStyle = 'rgba(10,12,18,.62)';
     rrPath(pad, pad, 300, 30 + todo.length * 22, 10);
     ctx.fill();
@@ -303,7 +309,12 @@ function drawHUD() {
     ctx.globalAlpha = 1;
   }
   // compteur
-  const dialogueTop = drawDialogue();
+  const R = tachoR(),
+    dialogueTop = drawDialogue(
+      { w: mx + ms + 8, h: pad + ms + 12 },
+      player.car && !S.over ? { w: pad + 2 * R + 16, h: pad + 2 * R + 60 } : null,
+      phoneOpen() ? W - PHONE_SPACE : W,
+    );
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   let hint = '';
@@ -315,8 +326,7 @@ function drawHUD() {
       lim = ahead && ahead.r.lim + (S.event?.radar || 0),
       dr = ahead?.d;
     // compte-tours en bas à droite, nom du véhicule et radio dessous
-    const R = tachoR(),
-      tx = W - pad - R - 6;
+    const tx = W - pad - R - 6;
     drawTacho(c, tx, H - pad - R - 24, R, kmh, lim && kmh > lim);
     // témoins au-dessus du compteur : clignotants, warnings, pleins phares
     const wy = H - pad - 2 * R - 34;

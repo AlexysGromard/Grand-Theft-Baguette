@@ -62,9 +62,10 @@ export default {
   répliques marquées « Appel ») ; les deux restent dans l'appli Messages
 - `m.news(texte)` : flash radio écrit, en réplique à l'équipe ; simple message aux joueurs qui ne sont pas en
   mission, rien aux autres équipes (pas de quoi noyer leurs répliques)
-- `m.choice(question, [{ id, label }], (m, id) => {}, { default, time })` : le meneur répond (touches 1, 2, 3),
-  les équipiers voient la question ; avec `time` (images), l'option `default` (sinon la première) est prise
-  seule à la fin du délai. Ignoré si un choix attend déjà
+- `m.choice(question, [{ id, label }], (m, id) => {}, { default, time })` : le meneur répond (3 réponses au plus :
+  touches 1, 2, 3 et croix de la manette, les suivantes sont coupées), les équipiers voient la question ; avec
+  `time` (images), l'option `default` (sinon la première) est prise seule à la fin du délai. Ignoré si un choix
+  attend déjà
 - `m.near(point, r)` : un équipier debout à moins de `r`
 - `m.wanted(n, raison)`, `m.clearWanted()` (étoiles de l'équipe effacées, la police lâche l'affaire),
   `m.money(n)` (paie ou retrait du meneur)
@@ -128,7 +129,9 @@ m.order('c5', { mode: 'flee' }); // aussi : route, speed, target, stop ; piéton
 - `m.spotted(préfixe)` : jauge (0 à 1) des gardiens et passants sur leurs gardes ; `m.alive(préfixe)` compte.
 - Les ennemis visent l'équipe, ses protégés et qui les attaque ; morts, ils ne laissent rien. Aucun joueur ne
   blesse un protégé. Un deux-roues touché (baguette comprise) couche son pilote : `alive` devient faux.
-- Plafond : 48 acteurs vivants pour toute la ville ; au-delà, la création renvoie `null`.
+- Un protégé avec `weapon` (hors `'fists'`) riposte contre les ennemis en alerte, sans quitter sa consigne.
+- Plafond : 48 acteurs vivants par partie (au-delà, la création renvoie `null`) ; les autres parties ne comptent
+  pas.
 
 ## Ce que le moteur fait seul
 

@@ -223,22 +223,28 @@ function spawnPed(crew, key, role, at, o) {
   return p;
 }
 
-/** Met un ennemi en alerte contre `by`, et prévient ses camarades proches. */
+/**
+ * Met un ennemi en alerte contre `by`, et prévient ses camarades proches. Abattu, il ne fait que les prévenir ;
+ * à terre, il retient l'alerte mais reste couché le temps de se relever.
+ */
 function engage(p, by, spread = 320) {
   const A = p.actor;
   if (A.role !== 'foe') return;
-  if (by && (!A.target || A.lost > 60)) {
+  const dead = p.hp <= 0 || p.state === 'dead';
+  if (!dead && by && (!A.target || A.lost > 60)) {
     A.target = by;
     const P = spotOf(by);
     A.lx = P.x;
     A.ly = P.y;
   }
   if (A.engaged) return;
-  A.engaged = true;
-  A.lost = 0;
-  p.state = 'chase';
-  p.cone = 0;
-  if (rnd() < 0.5) say(p, pick(A.say || (A.guard ? GUARD_SAY : FIGHT_SAY)));
+  if (!dead) {
+    A.engaged = true;
+    A.lost = 0;
+    p.cone = 0;
+    if (p.state !== 'knock') p.state = 'chase';
+    if (rnd() < 0.5) say(p, pick(A.say || (A.guard ? GUARD_SAY : FIGHT_SAY)));
+  }
   if (spread)
     for (const q of S.peds)
       if (q !== p && q.actor?.crew === A.crew && q.hp > 0 && hyp(q.x - p.x, q.y - p.y) < spread)
@@ -336,7 +342,7 @@ function canShoot(p, t) {
   for (const q of S.peds) if (q !== p && q.actor?.token === t && q.hp > 0 && q.state !== 'knock') n++;
   return n < TOKENS;
 }
-function shoot(p, t, P, d) {
+function shoot(p, t, P, d, owner = 'foe', power = 1) {
   const w = ARMS[p.weapon],
     a0 = Math.atan2(P.y - p.y, P.x - p.x),
     // en marchant, ou sur une cible qui file, on vise moins bien
@@ -347,8 +353,8 @@ function shoot(p, t, P, d) {
     const a = a0 + rand(-spread, spread),
       gun = { x: p.x + Math.cos(a) * 10, y: p.y + Math.sin(a) * 10, z };
     spawnBullet(gun, a, climb(z, to, d - 10) + rand(-0.02, 0.02), w.sp, {
-      owner: 'foe',
-      dmg: w.dmg,
+      owner,
+      dmg: w.dmg * power,
       life: w.life,
       crew: p.actor.crew,
     });
@@ -705,9 +711,58 @@ function follow(p, dt) {
   walkTo(p, goal, d > 130 ? 3.2 : d > 70 ? 2.2 : 1.3, dt, 4);
 }
 
+/** L'ennemi en alerte le plus proche qu'un protégé voit à moins de `range`. */
+function threatTo(p, range) {
+  let best = null,
+    bd = range;
+  for (const a of p.actor.crew.list.values()) {
+    const e = a.e,
+      d = hyp(e.x - p.x, e.y - p.y);
+    if (a.kind !== 'ped' || !living(a) || !e.actor.engaged || d >= bd || !sight(p.x, p.y, e.x, e.y)) continue;
+    bd = d;
+    best = e;
+  }
+  return best;
+}
+/** Un protégé armé riposte sans quitter sa consigne, moins fort qu'un ennemi : la mission reste au joueur. */
+function defend(p, dt) {
+  const A = p.actor,
+    w = ARMS[p.weapon];
+  p.aim = false;
+  if (p.weapon === 'fists') return;
+  A.cd -= dt;
+  if ((A.scan -= dt) <= 0) {
+    A.scan = 15;
+    A.prey = threatTo(p, w.range || w.reach + 20);
+  }
+  const t = A.prey;
+  if (!t || t.hp <= 0 || t.remove) {
+    A.aimT = 0;
+    return;
+  }
+  const d = hyp(t.x - p.x, t.y - p.y);
+  if (!p.moving) face(p, t, dt);
+  if (!w.range) {
+    if (d < w.reach && A.cd <= 0) {
+      A.cd = w.cd * 1.5;
+      strike(p, t);
+    }
+    return;
+  }
+  p.aim = true;
+  A.aimT = (A.aimT || 0) + dt;
+  if (A.aimT < AIM || A.cd > 0) return;
+  shoot(p, t, t, d, 'ally', 0.7);
+  A.cd = rand(...w.cd) * 1.5;
+}
+
 function thinkAlly(p, dt) {
-  const A = p.actor;
   if (p.state === 'ride') return ride(p, dt);
+  moveAlly(p, dt);
+  if (p.state !== 'ride') defend(p, dt);
+}
+function moveAlly(p, dt) {
+  const A = p.actor;
   if (A.boardCar) {
     const c = A.boardCar;
     if (c.wreck || c.remove) A.boardCar = null;
@@ -731,7 +786,7 @@ function thinkAlly(p, dt) {
     p.moving = false;
     p.state = 'hold';
     const lead = leaderOf(A.crew);
-    if (hyp(lead.x - p.x, lead.y - p.y) < 150) face(p, lead, dt);
+    if (!p.aim && hyp(lead.x - p.x, lead.y - p.y) < 150) face(p, lead, dt);
   }
 }
 

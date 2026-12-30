@@ -109,8 +109,7 @@ function drawMissionCard(p) {
   }
   cy += 4;
   ctx.font = 'bold 14px system-ui';
-  const reward = m.replay ? Math.round(m.reward * 0.4) : m.reward,
-    pay = `💶 ${fmt(reward)} €`;
+  const pay = `💶 ${fmt(m.reward)} €`; // déjà réduite par missionMarkers quand on rejoue
   ctx.fillStyle = '#5ee08a';
   ctx.fillText(pay, x + 14, cy);
   if (m.risk) {

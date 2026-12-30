@@ -1220,8 +1220,10 @@ function carPeds() {
         dy = p.y - q[1],
         d = hyp(dx, dy);
       if (d < rad) {
-        // un véhicule de mission conduit par son personnage ne fauche pas les passants
-        if (lethal && p.state !== 'knock' && (c.player || !c.mission || p.actor)) {
+        // un protégé n'est pas fauché par un joueur ; un véhicule de mission conduit par son personnage ne fauche
+        // ni les passants ni les siens
+        const spared = p.actor ? p.actor.role === (c.player ? 'ally' : 'foe') : !c.player && c.mission;
+        if (lethal && !spared && p.state !== 'knock') {
           const guilty = culprit(c);
           hitPed(
             p,
