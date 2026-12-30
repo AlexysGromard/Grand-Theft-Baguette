@@ -23,6 +23,7 @@ import { PROPS } from '../../world/props.js';
 import { daylight } from '../../systems/daynight.js';
 import { remotes } from '../../net/client.js';
 import { drawMissionProps, drawPassenger } from './actors3d.js';
+import { drawCarried } from './carried3d.js';
 import { drawPassage, updPassages } from './boarding3d.js';
 import { drawCar } from './cars3d.js';
 import { drawHeist3d } from './heist3d.js';
@@ -395,6 +396,7 @@ function sync3D() {
   drawNades();
   drawDebris();
   drawMissionProps(camLook);
+  drawCarried();
   syncProps();
   for (const pool of Object.values(POOL)) pool.end();
   movers.end();
