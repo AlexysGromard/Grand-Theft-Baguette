@@ -1,9 +1,25 @@
 // Navigation des poursuivants sur la grille de rues (pure : pas de DOM, testable).
 import { clamp, hyp } from '../core/utils.js';
-import { los } from './city.js';
+import { LOUVRE, los } from './city.js';
 import { findRoute } from './gps.js';
 import { HALF_ROAD, NB, RC, SEG } from './layout.js';
 import { RIVER_MID } from './seine.js';
+
+const { court, pyramid } = LOUVRE,
+  gate = { x: pyramid.x, y: court.y1 + 20 }, // l'ouverture de la cour, côté quai
+  inCourt = (o) => o.x > court.x0 && o.x < court.x1 && o.y > court.y0 && o.y < court.y1;
+/** Où s'arrêter en voiture pour rejoindre P : la cour du Louvre est fermée aux voitures. */
+const curbOf = (P) => (inCourt(P) ? { x: gate.x, y: court.y1 + 70 } : P);
+/** À pied vers la cour, fermée sur trois côtés : l'ouverture, puis un flanc de la pyramide, puis P (null). */
+function throughCourt(e, P) {
+  if (!inCourt(e) && hyp(gate.x - e.x, gate.y - e.y) > 50) return gate;
+  const side = { x: pyramid.x + ((P.y < pyramid.y ? P : e).x < pyramid.x ? -140 : 140), y: pyramid.y };
+  // sur l'autre flanc : il passe derrière la pyramide
+  if (inCourt(e) && P.y < pyramid.y && Math.abs(e.x - side.x) > 200)
+    return { x: pyramid.x, y: court.y0 + 40 };
+  const same = e.y < pyramid.y === P.y < pyramid.y;
+  return same || hyp(side.x - e.x, side.y - e.y) < 40 ? null : side;
+}
 
 function navTarget(e, P) {
   if (e.navT > 0) {
@@ -14,6 +30,11 @@ function navTarget(e, P) {
   if (hyp(P.x - e.x, P.y - e.y) < 180 || los(e.x, e.y, P.x, P.y)) {
     e.nav = null;
     return null;
+  }
+  if (inCourt(P)) {
+    const via = throughCourt(e, P);
+    if (via !== gate || los(e.x, e.y, gate.x, gate.y)) return (e.nav = via);
+    P = gate;
   }
   const fi = (e.x - HALF_ROAD) / SEG,
     fj = (e.y - HALF_ROAD) / SEG,
@@ -70,4 +91,4 @@ function navTarget(e, P) {
   return e.nav;
 }
 
-export { navTarget };
+export { curbOf, navTarget };

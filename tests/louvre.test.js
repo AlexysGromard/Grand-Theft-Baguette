@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { S, player } from '../src/core/state.js';
 import { updMuseum } from '../src/systems/museum.js';
 import { DOORS, crossPortal, portalOf, venueExit } from '../src/systems/venues.js';
-import { LOUVRE, blocks, perimPos } from '../src/world/city.js';
+import { LOUVRE, blocks, collideCircle, los, perimPos } from '../src/world/city.js';
 import { inHome } from '../src/world/homes.js';
 import { interiorSolids, offMap, venueAt } from '../src/world/interiors.js';
 import { WORLD } from '../src/world/layout.js';
 import * as LV from '../src/world/louvre.js';
+import { navTarget } from '../src/world/navigation.js';
 import * as ND from '../src/world/notredame.js';
 import { SHOPS } from '../src/world/places.js';
 
@@ -142,5 +143,32 @@ describe('les portes', () => {
     Object.assign(player, { x: LOUVRE.exit.x, y: LOUVRE.exit.y });
     updMuseum(1);
     expect(S.peds.every((p) => !p.lv || p.remove)).toBe(true);
+  });
+
+  it("un policier à pied entre par le quai et rejoint n'importe quel coin de la cour", () => {
+    const { court, exit } = LOUVRE;
+    for (const P of [
+      { x: court.x0 + 30, y: court.y0 + 40 },
+      { x: court.x1 - 30, y: court.y0 + 40 },
+      { x: court.x0 + 30, y: court.y1 - 200 },
+      { x: exit.x, y: exit.y + 20 },
+    ])
+      for (const start of [
+        { x: exit.x, y: court.y0 - 200 },
+        { x: court.x0 + 32, y: court.y1 - 230 },
+        { x: exit.x - 60, y: court.y0 + 110 },
+      ]) {
+        const e = { ...start };
+        let seen = false;
+        for (let i = 0; i < 6000 && !seen; i++) {
+          const to = navTarget(e, P) || P,
+            d = Math.hypot(to.x - e.x, to.y - e.y) || 1;
+          e.x += ((to.x - e.x) / d) * 1.5;
+          e.y += ((to.y - e.y) / d) * 1.5;
+          collideCircle(e, 0, 0, 7);
+          seen = Math.hypot(P.x - e.x, P.y - e.y) < 200 && los(e.x, e.y, P.x, P.y);
+        }
+        expect(seen).toBe(true);
+      }
   });
 });

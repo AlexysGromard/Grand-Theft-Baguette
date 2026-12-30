@@ -48,7 +48,7 @@ const SHOPDESC = {
   offshore: () =>
     `Moquette épaisse, pas de plaque sur la porte. Ton compte aux Caïmans : ${fmt(player.fisc.offshore)} €. ${player.fisc.declared < 1 ? 'Déclaration « optimisée » en cours.' : ''}`,
   metro: 'Odeur de croissant tiède et de pneu chaud. Un accordéoniste attaque « Les Champs-Élysées ».',
-  musee: 'Gardiens fatigués, alarmes approximatives. La Joconde est au premier.',
+  musee: "Gardiens fatigués, alarmes approximatives. La Joconde, c'est tout droit, puis à gauche.",
   // chez soi (systems/homes.js)
   lit: 'Draps propres, oreiller moelleux. Le monde peut bien attendre.',
   frigo: 'La lumière du frigo éclaire trois trucs et un pot de moutarde.',
