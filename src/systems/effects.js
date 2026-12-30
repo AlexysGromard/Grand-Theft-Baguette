@@ -53,7 +53,7 @@ function updBullets(dt) {
       if (flyShot(b, dt / 2)) break;
       const prop = S.missionProps.find((o) => !o.broken && hitsProp(o, b.x, b.y, b.z));
       if (prop) {
-        if (b.owner !== 'cop') prop.hit(b.dmg, b.by);
+        if (b.owner === 'player' || b.owner === 'foe') prop.hit(b.dmg, b.by);
         sparks(b.x, b.y, 1, b.z);
         b.life = 0;
         break;
@@ -61,8 +61,9 @@ function updBullets(dt) {
       for (const p of S.peds) {
         if (p.state === 'dead') continue;
         if (b.owner === 'cop' && isLaw(p)) continue;
-        // les truands visent l'équipe et ses protégés, jamais les passants
+        // les truands visent l'équipe et ses protégés, jamais les passants ; les protégés ne visent que les truands
         if (b.owner === 'foe' && p.actor?.role !== 'ally') continue;
+        if (b.owner === 'ally' && (p.actor?.role !== 'foe' || p.actor.crew !== b.crew)) continue;
         if (hitsBody(p, feetOf(p), b.x, b.y, b.z)) {
           hitPed(p, b.dmg, b.vx * 0.25, b.vy * 0.25, b.owner, 14, b.by);
           b.life = 0;
@@ -84,7 +85,7 @@ function updBullets(dt) {
         }
       if (b.life <= 0) break;
       for (const c of S.cars) {
-        if (c.wreck) continue;
+        if (c.wreck || b.owner === 'ally') continue;
         if (b.by && c === b.by.car) continue;
         if (b.owner === 'cop' && c.cop) continue;
         if (b.owner === 'foe' && !c.player && c.actor?.crew === b.crew) continue;

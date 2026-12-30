@@ -315,11 +315,18 @@ function tryFire(pl) {
     type: 'muzzle',
   });
   alarm(pl.x, pl.y);
-  // en légitime défense contre les truands d'une mission, pas d'étoiles
-  if (copsNear(pl, 550) && !inFight(pl)) {
-    if (pl.wanted < 1) addWanted(pl, 1, 'Coups de feu signalés !');
-    else pl.calm = 0;
+  if (copsNear(pl, 550)) {
+    if (pl.wanted >= 1) pl.calm = 0;
+    else if (!inFight(pl) || longShootout(pl)) addWanted(pl, 1, 'Coups de feu signalés !');
   }
+}
+// contre les truands d'une mission, la police laisse le temps de se défendre : une fusillade qui dure l'attire
+const SELF_DEFENCE = 8 * 60,
+  CEASEFIRE = 10 * 60;
+function longShootout(pl) {
+  if (!(S.time - pl.shotAt < CEASEFIRE)) pl.shootoutAt = S.time;
+  pl.shotAt = S.time;
+  return S.time - pl.shootoutAt > SELF_DEFENCE;
 }
 /**
  * Déplacement à pied et saut, selon les commandes. En ligne, ils sont calculés par le navigateur du joueur ;
