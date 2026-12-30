@@ -30,6 +30,7 @@ const idle = () => ({
   run: false,
   jump: false,
   brake: false,
+  use: false,
 });
 /**
  * on : la manette est la dernière commande utilisée (textes à l'écran, curseur caché) ; kind : sa famille ;

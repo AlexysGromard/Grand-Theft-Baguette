@@ -2,6 +2,7 @@
 // receleur. Un boulot comme les autres (pl.job) ; l'état du casse est dans pl.heist, envoyé en ligne à ce seul
 // joueur. Un voleur à la fois : S.thief. Lasers et regards dans world/louvreHeist.js.
 import { sfxFor, sfxNear } from '../core/sfx.js';
+import { emit } from '../core/events.js';
 import { S, posOf } from '../core/state.js';
 import { angDiff, clamp, hyp, pick } from '../core/utils.js';
 import { makePed, say } from '../entities/peds.js';
@@ -56,10 +57,10 @@ const near = (P, q, r = REACH) => hyp(P.x - q.x, P.y - q.y) < r;
 const inside = (pl) => !pl.car && inLouvre(pl.x, pl.y);
 
 /* ---------- lancer, perdre, réussir ---------- */
-/** Lance la mission ; renvoie le message de la billetterie ('!...' = refusé). */
-function startHeist(pl) {
+/** Lance la mission ; renvoie le message de la billetterie ('!...' = refusé). `mission` : la campagne paie. */
+function startHeist(pl, { mission = false } = {}) {
   if (pl.louvreT > 0) return `!Elle est en restauration. Reviens dans ${Math.ceil(pl.louvreT / MIN)} min.`;
-  pl.heist = { step: HIDE, art: false, alarm: false, clock: 0, cut: 0, sus: 0, take: 0 };
+  pl.heist = { step: HIDE, art: false, alarm: false, clock: 0, cut: 0, sus: 0, take: 0, mission };
   pl.job = { kind: 'joconde', icon: '🖼️', label: '', x: 0, y: 0, t: VISIT_T };
   guide(pl);
   return '🕶️ « Petit format, grand sourire. 25 000 €. Entre en visiteur, cache-toi dans la réserve, attends la fermeture. »';
@@ -80,11 +81,13 @@ function dropHeist(pl, msg = '') {
   if (msg) toast(msg + (h.art ? ' Le tableau retourne au musée.' : ''), pl);
 }
 function sold(pl) {
-  const quiet = !pl.heist.alarm,
+  const { mission, alarm } = pl.heist,
+    quiet = !alarm,
     n = PAY + (quiet ? QUIET_BONUS : 0);
-  pl.money += n; // au noir : ni URSSAF ni fiche de paie
   pl.jobs++;
   pl.heist = pl.job = null;
+  if (mission) return emit('heistSold', pl, quiet);
+  pl.money += n; // au noir : ni URSSAF ni fiche de paie
   popText(FENCE.x, FENCE.y - 16, `+${n} €`, '#7fe08a', 22);
   toast(
     quiet

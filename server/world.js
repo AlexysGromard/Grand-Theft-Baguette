@@ -12,6 +12,7 @@ import { BOATS } from '../src/systems/boats.js';
 import { purchase } from '../src/systems/shops.js';
 import { hold } from '../src/systems/inventory.js';
 import { runAction } from '../src/game/actions.js';
+import { leaveMission } from '../src/systems/missions.js';
 import { addShared } from '../src/net/shared.js';
 import { RATE0 } from '../src/systems/finance.js';
 import { COMPANIES } from '../src/systems/market.js';
@@ -129,6 +130,7 @@ function leaving(pl) {
 }
 
 function removePlayer(pl) {
+  leaveMission(pl, true); // son équipe continue avec un nouveau meneur, ou la mission échoue
   const i = S.players.indexOf(pl);
   if (i >= 0) S.players.splice(i, 1);
   if (pl.car) {
@@ -281,6 +283,7 @@ function clearFx() {
 function commandFromClient(pl, v) {
   const cmd = pl.cmd;
   cmd.fire = v.fire;
+  cmd.use = v.use;
   cmd.look = v.aim > 0;
   cmd.up = v.up;
   cmd.lookX = pl.x + Math.cos(pl.a) * v.aim;
@@ -304,7 +307,7 @@ function action(pl, name, arg) {
 
 /** Joueur coupé du réseau : il ne garde pas le doigt sur la gâchette en attendant de revenir. */
 function idle(pl) {
-  pl.cmd.fire = false;
+  pl.cmd.fire = pl.cmd.use = false;
 }
 
 /**
