@@ -102,6 +102,28 @@ describe('achats', { timeout: 30_000 }, () => {
     expect(pl.emote.kind).toBe('dance');
   });
 
+  it('le gilet se porte jusqu’à l’usure ; le tuyau « secret défense » finit par un treillis', async () => {
+    const { updJob } = await import('../src/systems/jobs.js');
+    const { hurtPlayer } = await import('../src/entities/player.js');
+    const { progressOf, readProgress } = await import('../src/game/progress.js');
+    const pl = world.addPlayer(),
+      list = shops.shopItems(pl, 'armurerie'),
+      i = list.findIndex((it) => it.l.includes('Gilet'));
+    pl.money = 1000;
+    expect(shops.purchase(pl, shop('armurerie'), i).ok).toBe(true);
+    expect([pl.armor, readProgress(progressOf(pl)).vest]).toEqual([100, true]);
+    hurtPlayer(pl, 70);
+    expect(pl.vest).toBe(true);
+    hurtPlayer(pl, 80);
+    expect(pl.vest).toBe(false);
+
+    pl.job = { kind: 'nuke', step: 2, x: pl.x, y: pl.y, t: 1000 };
+    updJob(pl, 1);
+    expect(pl.looks).toContain('treillis');
+    expect(shops.shopItems(pl, 'fripes').find((it) => it.look === 'treillis').p).toBe(0);
+    expect(shops.shopItems(world.addPlayer(), 'fripes').some((it) => it.look === 'treillis')).toBe(false);
+  });
+
   it('se changer à l’armoire ne retire pas d’étoiles : seule une tenue neuve', () => {
     const pl = world.addPlayer(),
       buy = (kind, k) => {

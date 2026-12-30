@@ -121,6 +121,7 @@ function hurtPlayer(pl, d, quiet, by = null, x = by ? pl.x - by.x : 0, y = by ? 
   if (pl.armor > 0) {
     const a = Math.min(pl.armor, d * 0.7);
     pl.armor -= a;
+    if (pl.armor <= 0) pl.vest = false; // le gilet est fichu
     d -= a;
   }
   pl.hp -= d;

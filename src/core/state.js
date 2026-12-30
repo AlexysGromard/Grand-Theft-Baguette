@@ -160,6 +160,7 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     ateId: '', // dernier aliment avalé, et un compteur, pour les interfaces
     ateN: 0,
     emote: null, // geste en cours, visible de tous (systems/emotes.js)
+    vest: false, // gilet pare-balles porté (tant qu'il reste de l'armure)
     cd: 0,
     walk: 0,
     moving: false,

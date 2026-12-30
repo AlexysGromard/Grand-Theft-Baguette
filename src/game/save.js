@@ -104,6 +104,7 @@ function snapshot() {
     inv: player.inv,
     tuto: player.tuto,
     frigo: player.frigo,
+    vest: player.vest,
     ...patronSave(player),
   };
 }
@@ -171,6 +172,7 @@ function applyState(d) {
     buffs: {},
     tutoStep: '',
     frigo: { ...d.frigo },
+    vest: !!d.vest,
   });
   // les cours repartent des derniers connus (le marché est recréé à la première cotation)
   S.market = null;

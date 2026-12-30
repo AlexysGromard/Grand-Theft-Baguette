@@ -272,18 +272,20 @@ const ITEMS = {
   ],
   // une tenue déjà achetée se remet gratuitement : sans appartement (et son armoire), on la paierait encore
   fripes: (pl) =>
-    Object.entries(LOOKS).map(([k, o]) => {
-      const mine = pl.looks.includes(k);
-      return {
-        l: '👕 ' + o.l,
-        d: mine
-          ? 'Déjà à toi : la vendeuse te la ressort.'
-          : 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
-        p: mine ? 0 : o.p,
-        look: k,
-        f: (pl) => wear(pl, k),
-      };
-    }),
+    Object.entries(LOOKS)
+      .filter(([k, o]) => !o.secret || pl.looks.includes(k))
+      .map(([k, o]) => {
+        const mine = pl.looks.includes(k);
+        return {
+          l: '👕 ' + o.l,
+          d: mine
+            ? 'Déjà à toi : la vendeuse te la ressort.'
+            : 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
+          p: mine ? 0 : o.p,
+          look: k,
+          f: (pl) => wear(pl, k),
+        };
+      }),
   // habitables d'abord, puis les biens à louer, puis ce qu'on peut revendre
   immo: (pl) => [
     ...Object.entries(HOMES)
@@ -728,7 +730,7 @@ const ITEMS = {
     ),
     {
       l: '🕶️ Un tuyau « secret défense »',
-      d: "Le vendeur baisse la voix : une mallette, un fourgon de l'armée, un bouton rouge. Trois étapes, et après... la 6e étoile.",
+      d: "Le vendeur baisse la voix : une mallette, un fourgon de l'armée, un bouton rouge. Trois étapes, et après... la 6e étoile. Et un treillis.",
       p: 2000,
       job: 'quête',
       f: (pl, sh) => startJob(pl, 'nuke', sh),
@@ -740,6 +742,7 @@ const ITEMS = {
       f: (pl, sh) => {
         if (pl.armor >= 100) return "!T'es déjà blindé comme un fourgon.";
         pl.armor = 100;
+        pl.vest = true; // visible tant qu'il reste de l'armure
       },
     },
   ],

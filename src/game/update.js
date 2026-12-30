@@ -538,6 +538,7 @@ function respawn(pl) {
   pl.call = null;
   pl.hp = 100;
   pl.armor = 0;
+  pl.vest = false;
   pl.arrest = 0;
   // l'hôpital ou la cellule de dégrisement : on ressort sobre (la gueule de bois, elle, reste)
   Object.assign(pl.drunk, { alc: 0, peak: 0, fast: 0, inv: 0 });

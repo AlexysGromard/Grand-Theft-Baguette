@@ -83,6 +83,7 @@ function progressOf(pl) {
     inv: pl.inv,
     tuto: pl.tuto,
     frigo: pl.frigo,
+    vest: pl.vest,
     ...patronSave(pl),
   };
 }
@@ -138,6 +139,7 @@ function applyProgress(pl, d) {
     inv: { ...d.inv },
     tuto: d.tuto,
     frigo: { ...d.frigo },
+    vest: d.vest,
   });
   // une position dans un mur (carte modifiée depuis) : on garde le point de départ donné par le serveur
   if (d.map === MAP_VERSION && Number.isFinite(d.x) && Number.isFinite(d.y) && !insideSolid(d.x, d.y)) {

@@ -67,6 +67,7 @@ const valid = {
   inv: { croissant: 2 },
   tuto: true,
   frigo: { yaourt: 100 },
+  vest: false,
 };
 
 describe('sanitizeSave', () => {

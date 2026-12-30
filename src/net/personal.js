@@ -111,6 +111,7 @@ function personalOf(pl) {
   for (const k of LEVELS) me[k] = r1(pl[k] || 0);
   for (const k of FADES) me[k] = r1(pl[k]);
   me.search = !!pl.search;
+  me.vest = !!pl.vest;
   me.drunk = DRUNK.map((k) => r1(pl.drunk[k]));
   // sac : geste en cours, effets, frigo et dernier aliment avalé
   const e = pl.eating;
@@ -310,6 +311,7 @@ function readPersonal(m) {
   for (const k of [...CENTS, ...LEVELS, ...FADES]) if (!num(m[k])) return null;
   for (const k of [...COUNTS, ...CENTS, ...LEVELS, ...FADES]) o[k] = m[k];
   o.search = m.search === true;
+  o.vest = m.vest === true;
   if (!Array.isArray(m.drunk) || m.drunk.length !== DRUNK.length || !m.drunk.every(num)) return null;
   o.drunk = Object.fromEntries(DRUNK.map((k, i) => [k, m.drunk[i]]));
   const timers = (v, ids) =>

@@ -350,6 +350,10 @@ const STEP = {
       return;
     }
     pl.job = null;
+    if (!pl.looks.includes('treillis')) {
+      pl.looks.push('treillis');
+      toast('🪖 Le treillis du barbouze est à toi : il t’attend dans ton armoire, ou chez Lulu.', pl);
+    }
     toast(
       "🔴 Tu appuies sur le bouton rouge. Rien n'explose. Mais quelqu'un, quelque part, a très peur.",
       pl,

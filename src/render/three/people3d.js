@@ -16,7 +16,10 @@ import { POOL, local } from './pools.js';
 import { axis, qmul, turn } from './rig.js';
 import { GUNS, partShift } from './weapons.js';
 
-const plook = () => ({ type: 'player', skin: '#f1c9a5', ...LOOKS[player.look] });
+const vested = (pl) => !!pl.vest && pl.armor > 0;
+const plook = () => ({ type: 'player', skin: '#f1c9a5', ...LOOKS[player.look], vest: vested(player) });
+/** Change avec l'apparence : le personnage se rhabille. */
+const plookKey = () => (vested(player) ? player.look + '+vest' : player.look);
 
 const _p = new T.Vector3(),
   _s = new T.Vector3(),
@@ -452,4 +455,16 @@ function endPeople() {
   glass.end();
 }
 
-export { beginPeople, drawBoarding, drawPed, drawRider, elapsed, endPeople, frameK, gunOf, plook };
+export {
+  beginPeople,
+  drawBoarding,
+  drawPed,
+  drawRider,
+  elapsed,
+  endPeople,
+  frameK,
+  gunOf,
+  plook,
+  plookKey,
+  vested,
+};

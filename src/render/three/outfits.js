@@ -140,7 +140,15 @@ function dress(p, parts) {
     fat = 0.05;
     on.add('buzz');
     top = 'pull';
-    if (p.shirt === LOOKS.costard.shirt) {
+    if (p.vest) {
+      on.add('vest');
+      o.gear = dyed('#2a2f36', 1, 1);
+    }
+    if (p.shirt === LOOKS.treillis.shirt) {
+      topMark = TOP.camo;
+      legs = BOTTOM.camo;
+      o.shoes = dyed('#2b2418');
+    } else if (p.shirt === LOOKS.costard.shirt) {
       top = 'coat';
       topMark = TOP.suit;
       o.accent = dyed(TIES[0]);

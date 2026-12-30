@@ -27,7 +27,7 @@ import { drawPassage, updPassages } from './boarding3d.js';
 import { drawCar } from './cars3d.js';
 import { drawHeist3d } from './heist3d.js';
 import { drawStory3d } from './mission3d.js';
-import { beginPeople, drawPed, endPeople, frameK, gunOf, plook } from './people3d.js';
+import { beginPeople, drawPed, endPeople, frameK, gunOf, plook, plookKey } from './people3d.js';
 import { drawParticles } from './particles3d.js';
 import { POOL, local } from './pools.js';
 import { Movers, hideKit } from './kit.js';
@@ -355,8 +355,9 @@ function drawRemotes(blink) {
     if (r.car) drawCar(r.car, blink);
     if (drawPassage(r) || r.car) continue;
     const dancing = s.emote === 'dance';
-    drawPed(s, r.look, s.moving || dancing, s.dead, {
+    drawPed(s, s.vest ? { ...r.look, vest: true } : r.look, s.moving || dancing, s.dead, {
       hold: r,
+      key: s.vest ? 'vest' : 'plain',
       gun: gestureProp(s.emote) || inHand(s.item) || s.weapon,
       eat: s.eat,
       n: s.act,
@@ -386,7 +387,7 @@ function sync3D() {
     const dead = S.over && S.over.type === 'dead',
       gesture = player.emote?.kind;
     drawPed(player, plook(), player.moving || gesture === 'dance', dead, {
-      key: player.look,
+      key: plookKey(),
       gun: gestureProp(gesture) || inHand(player.held) || player.weapon,
       eat: !!player.eating,
       aim: player.cmd.aiming,

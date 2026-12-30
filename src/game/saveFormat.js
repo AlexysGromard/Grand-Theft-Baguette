@@ -171,6 +171,7 @@ function sanitizeSave(raw, known) {
     y: Number.isFinite(raw.y) ? raw.y : null,
     hp: num(raw.hp, 1, 100, 100),
     armor: num(raw.armor, 0, 100, 0),
+    vest: raw.vest === true,
     money: num(raw.money, 0, 1e9, 0),
     weapon,
     owned,
