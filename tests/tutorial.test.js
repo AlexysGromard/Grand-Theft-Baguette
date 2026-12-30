@@ -30,7 +30,8 @@ describe('tutoriel « Premier jour à Paname »', () => {
     tick(pl);
     expect(pl.tutoStep).toBe('eat');
     const money = pl.money;
-    expect(startEating(pl, 'croissant')).toBe(true); // même à vie pleine
+    pl.held = 'croissant';
+    expect(startEating(pl)).toBe(true); // même à vie pleine
     tick(pl, 100);
     expect(pl.tuto).toBe(true);
     expect(pl.money).toBe(money + TUTO_REWARD);

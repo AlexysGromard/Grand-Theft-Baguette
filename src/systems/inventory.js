@@ -157,14 +157,20 @@ const carried = (pl) => FOOD_IDS.filter((id) => countOf(pl, id) > 0);
 /** Pourquoi on ne peut pas en mettre un de plus dans le sac, ou ''. */
 function roomRefusal(pl, id) {
   const n = countOf(pl, id);
-  if (id === 'baguette') return '';
+  // racheter une baguette répare celle qu'on a
+  if (id === 'baguette' && n) return '';
   if (n >= FOOD[id].max)
     return n > 1 ? `T'en as déjà ${n} dans ton sac. Mange d'abord.` : "T'en as déjà dans ton sac.";
   if (!n && carried(pl).length >= MAX_KINDS) return 'Ton sac est plein. Finis quelque chose avant.';
   return '';
 }
 function addFood(pl, id) {
-  bag(pl)[id] = countOf(pl, id) + 1;
+  if (id === 'baguette') {
+    // c'est d'abord une arme : pl.owned la garde, neuve, et on l'a en main
+    pl.owned.baguette = true;
+    pl.bagDur = 15;
+    pl.weapon = 'baguette';
+  } else bag(pl)[id] = countOf(pl, id) + 1;
 }
 function removeFood(pl, id) {
   if (id === 'baguette') {
@@ -208,7 +214,8 @@ function useRefusal(pl, id) {
 }
 
 /** Commence à manger ou boire l'objet en main. Vrai si le geste part. */
-function startEating(pl, id = pl.held) {
+function startEating(pl) {
+  const id = pl.held;
   if (pl.over || pl.car || pl.eating || pl.eatCd > 0 || !isFood(id) || countOf(pl, id) <= 0) return false;
   const why = useRefusal(pl, id);
   if (why) {
@@ -266,10 +273,13 @@ function eat(pl, id) {
   if (pl.held === id && !countOf(pl, id)) pl.held = '';
 }
 
-/** Un coup reçu, monter en voiture ou (pour la trousse) bouger coupe le geste. */
+/**
+ * Un coup reçu, monter en voiture, ranger l'objet ou en prendre un autre, ou (pour la trousse) bouger coupe le
+ * geste, sans rien consommer.
+ */
 function interrupted(pl, e) {
   if ((pl.hitN || 0) !== e.hit) return 'Touché ! Tu lâches tout, à recommencer.';
-  if (pl.car || pl.over) return ' ';
+  if (pl.car || pl.over || pl.held !== e.id) return ' ';
   if (FOOD[e.id].still && pl.moving) return 'Reste immobile pour te soigner.';
   return '';
 }

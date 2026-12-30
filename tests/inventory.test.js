@@ -1,23 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { S, makePlayer } from '../src/core/state.js';
-import { hurtPlayer } from '../src/entities/player.js';
+import { hurtPlayer, selectCategory, selectWeapon, updatePlayer } from '../src/entities/player.js';
 import {
   FOOD,
   MAX_KINDS,
   addFood,
   carried,
   countOf,
+  hold,
   onDown,
   roomRefusal,
   startEating,
   toggleHeld,
   updInventory,
 } from '../src/systems/inventory.js';
+import { purchase, shopItems } from '../src/systems/shops.js';
+import { SHOPS } from '../src/world/places.js';
 
 const run = (pl, frames) => {
   for (let i = 0; i < frames; i++) updInventory(pl, 1);
 };
 const player = () => Object.assign(makePlayer(), { inv: {} });
+/** Prend `id` en main et commence à le manger. */
+const take = (pl, id) => {
+  hold(pl, id);
+  return startEating(pl);
+};
+/** Des images de jeu avec le clic enfoncé ou non, comme en partie. */
+const play = (pl, fire, frames = 1) => {
+  for (let i = 0; i < frames; i++) {
+    pl.cmd.fire = fire;
+    updatePlayer(pl, 1);
+    updInventory(pl, 1);
+  }
+};
 S.running = true; // les coups ne comptent qu'en partie
 
 describe('sac', () => {
@@ -35,21 +51,21 @@ describe('sac', () => {
     const pl = Object.assign(player(), { hp: 30 });
     addFood(pl, 'croissant');
     addFood(pl, 'croissant');
-    expect(startEating(pl, 'croissant')).toBe(true);
+    expect(take(pl, 'croissant')).toBe(true);
     run(pl, 30);
     expect(pl.hp).toBe(30);
     run(pl, 31);
     expect(pl.hp).toBe(50);
     expect(countOf(pl, 'croissant')).toBe(1);
-    expect(startEating(pl, 'croissant')).toBe(false);
+    expect(startEating(pl)).toBe(false);
     run(pl, 121);
-    expect(startEating(pl, 'croissant')).toBe(true);
+    expect(startEating(pl)).toBe(true);
   });
 
   it('un coup reçu coupe le geste, sans rien perdre du sac', () => {
     const pl = Object.assign(player(), { hp: 30 });
     addFood(pl, 'croissant');
-    startEating(pl, 'croissant');
+    take(pl, 'croissant');
     hurtPlayer(pl, 5);
     run(pl, 90);
     expect(pl.eating).toBe(null);
@@ -60,15 +76,15 @@ describe('sac', () => {
     const pl = player();
     addFood(pl, 'croissant');
     addFood(pl, 'noir');
-    expect(startEating(pl, 'croissant')).toBe(false);
+    expect(take(pl, 'croissant')).toBe(false);
     pl.eatCd = 0;
-    expect(startEating(pl, 'noir')).toBe(true);
+    expect(take(pl, 'noir')).toBe(true);
   });
 
   it('le pastis fait encaisser 15 % de moins, puis l’effet passe', () => {
     const pl = player();
     addFood(pl, 'pastis');
-    startEating(pl, 'pastis');
+    take(pl, 'pastis');
     run(pl, 100);
     hurtPlayer(pl, 20);
     expect(pl.hp).toBeCloseTo(100 - 17);
@@ -80,12 +96,59 @@ describe('sac', () => {
   it('la baguette mangée est perdue comme arme', () => {
     const pl = Object.assign(player(), { hp: 30, weapon: 'baguette' });
     pl.owned.baguette = true;
-    pl.held = 'baguette';
-    startEating(pl);
+    take(pl, 'baguette');
     run(pl, 200);
     expect(pl.owned.baguette).toBe(false);
     expect(pl.weapon).toBe('fists');
     expect(pl.held).toBe('');
+  });
+
+  it('la baguette achetée est une arme, qu’un rachat répare ; refusée avant paiement si le sac est plein', () => {
+    const bakery = SHOPS.find((s) => s.kind === 'boulangerie'),
+      pl = Object.assign(player(), { money: 50 }),
+      at = shopItems(pl, 'boulangerie').findIndex((it) => it.food === 'baguette');
+    expect(purchase(pl, bakery, at).ok).toBe(true);
+    expect([pl.owned.baguette, pl.bagDur, pl.weapon]).toEqual([true, 15, 'baguette']);
+    expect(carried(pl)).toEqual(['baguette']);
+    pl.bagDur = 3;
+    expect(purchase(pl, bakery, at).ok).toBe(true);
+    expect(pl.bagDur).toBe(15);
+
+    const full = Object.assign(player(), { money: 50 });
+    for (const id of ['croissant', 'noir', 'demi', 'canette', 'bonbon', 'rose', 'saucisson', 'glace'])
+      addFood(full, id);
+    expect(purchase(full, bakery, at)).toMatchObject({ ok: false });
+    expect([full.money, !!full.owned.baguette]).toEqual([50, false]);
+  });
+
+  it('le clic maintenu après la dernière portion ne tire pas avant d’être relâché', () => {
+    const pl = Object.assign(player(), { hp: 30, weapon: 'pistol' });
+    pl.owned.pistol = true;
+    pl.ammo.pistol = 10;
+    addFood(pl, 'croissant');
+    hold(pl, 'croissant');
+    play(pl, true, 120);
+    expect([countOf(pl, 'croissant'), pl.held, pl.ammo.pistol]).toEqual([0, '', 10]);
+    play(pl, false);
+    play(pl, true);
+    expect(pl.ammo.pistol).toBe(9);
+  });
+
+  it.each([
+    ['les touches 1 à 5', (pl) => selectCategory(pl, 2)],
+    ['la roue des armes', (pl) => selectWeapon(pl, 'pistol')],
+    ['R', toggleHeld],
+  ])('reprendre son arme avec %s pendant le geste l’annule sans rien consommer', (_, swap) => {
+    const pl = Object.assign(player(), { hp: 30 });
+    pl.owned.pistol = true;
+    addFood(pl, 'croissant');
+    hold(pl, 'croissant');
+    play(pl, true);
+    play(pl, false, 20);
+    expect(pl.eating).not.toBe(null);
+    swap(pl);
+    play(pl, false, 90);
+    expect([pl.eating, pl.hp, countOf(pl, 'croissant')]).toEqual([null, 30, 1]);
   });
 
   it('R passe de l’arme au dernier objet, et retour', () => {

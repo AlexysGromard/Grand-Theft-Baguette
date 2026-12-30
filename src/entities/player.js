@@ -194,6 +194,15 @@ function aimPoint(pl) {
 // le cochonnet est gratuit et réutilisable : il ne consomme pas de boule
 const freeShot = (pl) => pl.weapon === 'petanque' && pl.boulMode === 'cochonnet';
 /**
+ * Un clic commencé avec un aliment en main ne tire pas une fois celui-ci avalé : il faut relâcher. Vrai tant que le
+ * tir est retenu ; à appeler à chaque pas, clic ou non.
+ */
+function holdsFire(pl) {
+  if (!pl.cmd.fire) pl.fireLock = false;
+  else if (pl.held) pl.fireLock = true;
+  return !!pl.fireLock;
+}
+/**
  * En ligne, dans le navigateur : joue tout de suite le geste (coup, recul, lancer) au rythme du serveur, qui
  * décide seul de ce qui est tiré et touché.
  */
@@ -379,7 +388,8 @@ function updatePlayer(pl, dt) {
   pl.cd = Math.max(0, pl.cd - dt);
   pl.hitCd = Math.max(0, pl.hitCd - dt);
   const cmd = pl.cmd,
-    press = cmd.fire && !pl.fireHeld;
+    press = cmd.fire && !pl.fireHeld,
+    locked = holdsFire(pl);
   pl.fireHeld = cmd.fire;
   if (pl.car) {
     if (cmd.fire && pl.cd <= 0) {
@@ -398,7 +408,7 @@ function updatePlayer(pl, dt) {
     // objet en main : un clic le mange ou le boit, sans rien tirer
     if (pl.held) {
       if (press) startEating(pl);
-    } else if (cmd.fire) tryFire(pl);
+    } else if (cmd.fire && !locked) tryFire(pl);
   }
   let near = false;
   if (pl.wanted > 0 && pl.wanted <= 2 && !pl.search && (!pl.car || Math.abs(pl.car.fwd) < 0.4)) {
@@ -606,6 +616,7 @@ export {
   exitCar,
   goArmy,
   heal,
+  holdsFire,
   honkPlayer,
   hurtPlayer,
   interact,

@@ -17,7 +17,7 @@ import { nearJosiane } from '../systems/tutorial.js';
 import { toast } from './objectives.js';
 import { saveGame, updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
-import { predictFire, walk } from '../entities/player.js';
+import { holdsFire, predictFire, walk } from '../entities/player.js';
 import { carPairs, pushOutOfCars, updCar } from '../entities/vehicles.js';
 import { updEffects } from '../net/mirror.js';
 import { leaveCar, remoteBodies, remoteCars } from '../net/client.js';
@@ -126,7 +126,8 @@ function predict(dt) {
   S.time += dt;
   player.cd = Math.max(0, player.cd - dt);
   if (S.running && !S.over) {
-    if (!player.car && player.cmd.fire) predictFire(player);
+    const locked = holdsFire(player); // à chaque image : le relâchement compte aussi
+    if (!player.car && player.cmd.fire && !locked) predictFire(player);
     // les voitures des autres joueurs ne sont pas dans S.cars (dessinées à part) : obstacles en plus
     const others = remoteCars();
     if (!player.car) {
