@@ -520,3 +520,25 @@ describe('campagne : socle des histoires', { timeout: 60_000 }, () => {
     expect(act(b, 'start', 'docks2')).toBe(true);
   });
 });
+
+describe('campagne : personnage joué par la mission', { timeout: 60_000 }, () => {
+  it("retire le personnage de la rue tant qu'un acteur à son nom joue, et le remet à la fin", () => {
+    josiane.missions = [
+      {
+        ...mock(),
+        setup: (m) => m.ally('josiane', { at: { x: spot.x, y: spot.y + 20 }, look: josiane.look }),
+      },
+    ];
+    const pl = join('A'),
+      street = () => S.peds.filter((p) => p.giver === 'josiane' && !p.remove);
+    run(2);
+    expect(street()).toHaveLength(1);
+    act(pl, 'start', 'test');
+    run(2);
+    expect(street()).toHaveLength(0);
+    expect(S.peds.filter((p) => p.mission && p.actor && !p.remove)).toHaveLength(1);
+    act(pl, 'abort');
+    run(2);
+    expect(street()).toHaveLength(1);
+  });
+});
