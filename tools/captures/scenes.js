@@ -120,7 +120,54 @@ const etats = (a) =>
     },
   });
 const TYPES = Object.keys(MODELS).filter((k) => !MODELS[k].body);
+/** Portière du conducteur ouverte, en quinconce : autos, puis utilitaires, blindés et bus (qui s'ouvre à droite). */
+const portieres = (models, [gx, gy], fov) =>
+  free([4300, fov, 4050], [4300, 8, 3922], {
+    fov,
+    stage: () =>
+      models.forEach((k, i) => {
+        const a = (i % 2 ? PI + 0.55 : PI - 0.45) + (k === 'bus' ? PI - 0.3 : 0);
+        addCar(
+          k,
+          4300 + (i - (models.length - 1) / 2) * gx - (k === 'bus' ? 34 : 0),
+          3920 + (i % 2 ? gy : -gy),
+          a,
+        );
+        Object.assign(S.cars.at(-1), { doorShown: 1, lights: false });
+      }),
+  });
+/** Une portière de près, sous quatre angles ; more : autre état du véhicule. */
+const doorViews = (model, more = {}, name = 'porte') => {
+  const x = 4300,
+    y = 3920,
+    { l, w, bh } = MODELS[model],
+    ahead = MODELS[model].body && !MODELS[model].army ? l / 2 - 20 : 0,
+    h = MODELS[model].body && bh > 24 ? 20 : 10,
+    k = bh > 24 ? 1.35 : 1,
+    side = model === 'bus' ? 1 : -1,
+    stage = () => {
+      addCar(model, x, y, 0);
+      Object.assign(S.cars.at(-1), { doorShown: 1, lights: false }, more);
+    },
+    view = (dx, up, dy) =>
+      free(
+        [x + ahead + dx * k, h + up * k, y + side * (w / 2 + dy * k)],
+        [x + ahead, h, y + side * w * 0.4],
+        {
+          stage,
+          fov: MODELS[model].body ? 40 : 30,
+        },
+      );
+  return {
+    [`${model}-${name}`]: view(-44, 16, 44),
+    [`${model}-${name}-face`]: view(-2, 6, 62),
+    [`${model}-${name}-avant`]: view(48, 16, 40),
+    [`${model}-${name}-haut`]: view(-16, 46, 30),
+  };
+};
 const DETAILS = {
+  portieres: portieres(['clio', 'twingo', 'p911', 'deuxcv', 'lambo', 'police'], [29, 24], 48),
+  'portieres-utilitaires': portieres(['bus', 'kangoo', 'vab', 'raid', 'porteur'], [44, 32], 66),
   facade: free([4640, 24, 5150], [4608, 34, 5080], { fov: 60 }),
   'facade-loin': free([4688, 60, 6200], [4640, 130, 4800], { fov: 40 }),
   vitrine: free([4650, 26, 5120], [4560, 28, 5060], { fov: 60 }),
@@ -413,7 +460,11 @@ function sail(kind, x) {
 }
 // les quatre angles de n'importe quel modèle, à demander par leur nom (--places=twingo-avant) : pas dans « tout »
 for (const k in MODELS)
-  Object.entries(around(k)).forEach(([name, place]) => {
+  Object.entries({
+    ...around(k),
+    ...doorViews(k),
+    ...doorViews(k, { driver: true, doorShown: 0.5 }, 'demi'),
+  }).forEach(([name, place]) => {
     if (!PLACES[name]) Object.defineProperty(PLACES, name, { value: place, enumerable: false });
   });
 function addPed(type, x, y, a, more) {

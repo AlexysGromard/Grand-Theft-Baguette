@@ -21,6 +21,7 @@ import { RADIUS } from '../../systems/petanque.js';
 import { PROPS } from '../../world/props.js';
 import { daylight } from '../../systems/daynight.js';
 import { remotes } from '../../net/client.js';
+import { drawPassage, updPassages } from './boarding3d.js';
 import { drawCar } from './cars3d.js';
 import { beginPeople, drawPed, endPeople, frameK, gunOf, plook } from './people3d.js';
 import { drawParticles } from './particles3d.js';
@@ -319,10 +320,8 @@ function drawRemotes(blink) {
   for (const r of remotes.values()) {
     const s = r.view;
     if (!s || Math.abs(s.x - camLook.x) >= 1400 || Math.abs(s.y - camLook.z) >= 1400) continue;
-    if (r.car) {
-      drawCar(r.car, blink);
-      continue;
-    }
+    if (r.car) drawCar(r.car, blink);
+    if (drawPassage(r) || r.car) continue;
     drawPed(s, r.look, s.moving, s.dead, {
       hold: r,
       gun: s.weapon,
@@ -343,11 +342,12 @@ function sync3D() {
     night = daylight(S.clock).day < 0.45;
   for (const pool of Object.values(POOL)) pool.begin();
   movers.begin();
+  updPassages();
   drawBoats();
   for (const c of S.cars)
     if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink, night);
   // les joueurs d'abord : dans une foule trop dense, ce sont des passants qui manquent
-  if (!player.car) {
+  if (!drawPassage(player) && !player.car) {
     const dead = S.over && S.over.type === 'dead';
     drawPed(player, plook(), player.moving, dead, {
       key: player.look,
@@ -365,6 +365,7 @@ function sync3D() {
   drawRemotes(blink);
   for (const p of S.peds) {
     if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
+    if (drawPassage(p)) continue;
     const down = p.state === 'dead' || p.state === 'knock';
     drawPed(p, p, p.moving, down, {
       gun: gunOf(p),

@@ -2,6 +2,7 @@
 // roue, optiques et calandre, puis habillée (joints, poignées, plaques, intérieur). +x : l'avant, +z : la droite.
 // Le côté droit est construit puis copié en miroir. Module pur, sans DOM.
 import * as T from 'three';
+import { cutDoor, cutTrims, doorPlan, doorway, innerWall, legs } from './carDoors.js';
 import { MOVE, MeshBuilder } from './meshBuilder.js';
 import { Panel, every, polygon, smax } from './panels.js';
 import { strokes } from './strokes.js';
@@ -122,7 +123,7 @@ const DEFAULTS = {
   plateR: 7.6,
 };
 
-/** Maillages d'une voiture : { solid, glass }. lod : 0 de près, 1 à quelques rues, 2 au loin. */
+/** Maillages d'une voiture, et sa portière (voir doorPlan) : { solid, glass, door }. lod : 0 de près, 1 à quelques rues, 2 au loin. */
 function buildCar(spec, lod = 0) {
   const P = { ...DEFAULTS, ...spec },
     { L } = P,
@@ -357,7 +358,7 @@ function buildCar(spec, lod = 0) {
   solidMesh.detail = glassMesh.detail = DETAIL[lod];
   const C = {
     P, L, hw, lod, belt, beltR, tail, nose, roofY, edge, fa, ra, rw, arch, xwr, xrr, xrf, xwf, wb, cab, yLow,
-    shell, deck, house, roof, rail, solid: solidMesh, glass: glassMesh, plan, planH, xm, xf, xr, X,
+    shell, deck, house, roof, rail, sideOf: (x, y) => sideOf(C, x, y), solid: solidMesh, glass: glassMesh, plan, planH, xm, xf, xr, X,
   }; // prettier-ignore
 
   /* découpes */
@@ -415,6 +416,8 @@ function buildCar(spec, lod = 0) {
     [pane(screen), (P.glass ?? 1) > 0 && pane(back, P.privacyRear ? MAT.glassDark : glassMat), lod === 2 ? { f: dlo, mat: MAT.farGlass } : sides, ...(P.houseCuts?.(C) || [])],
     lining,
   ); // prettier-ignore
+  const parts = { house: [0, solidMesh.idx.length] }, // triangles de chaque tôle
+    panes = [0, glassMesh.idx.length];
   roof.build(solidMesh, roofMat, P.roofCuts?.(C) || []);
   if (lod < 2) {
     // ciel de toit : une nappe tendue sous le pavillon
@@ -450,7 +453,9 @@ function buildCar(spec, lod = 0) {
       : []),
     { f: (p) => p.y - lerp(P.sill, P.chin, 0.5) - P.sillH - (P.cladding ? 0.9 : 0), mat: P.trim },
   ];
+  const from = solidMesh.idx.length;
   shell.build(solidMesh, skin, cuts);
+  parts.shell = [from, solidMesh.idx.length];
   // sous l'habitacle, la tôle est ouverte (en retrait du pied des vitres)
   const cabinHole = (p) => {
     const front = p.x > xm,
@@ -459,6 +464,7 @@ function buildCar(spec, lod = 0) {
     return (abs((p.x - xm) / a) ** n + abs(p.z / (wb - 1.6)) ** n) ** (1 / n) - 1;
   };
   deck.build(solidMesh, skin, [...(P.deckCuts?.(C) || []), lod < 2 && { f: cabinHole, mat: null }]);
+  parts.deck = [parts.shell[1], solidMesh.idx.length];
 
   if (lod < 2) {
     lights.dress();
@@ -472,21 +478,37 @@ function buildCar(spec, lod = 0) {
       shell.strip(solidMesh, Array.from({ length: 13 }, (_, i) => sideOf(C, X(lerp(a, b, i / 12)), lerp(y, y2, i / 12))), w, mat, lift); // prettier-ignore
   }
   P.dress?.(C);
-  mirrors(C);
+  // sur la portière, sauf quand elle s'arrête derrière lui
+  const x0 = min(xwf - 1.2, fa - arch - 0.9),
+    held = lod < 2 && !P.noDoors && (P.overWheel || xwf - (P.mirrorX ?? 3.4) < x0);
+  solidMesh.moving(0, 0, 0, held ? MOVE.door : MOVE.body, () => mirrors(C));
+  parts.rest = [parts.deck[1], solidMesh.idx.length];
   for (const [x, kind] of axles) {
     if (arch > 0) wheelWell(C, x);
     wheel(C, x, kind);
   }
+  const half = [solidMesh.idx.length, glassMesh.idx.length];
   solidMesh.mirror({ v: 0, i: 0 });
   glassMesh.mirror({ v: 0, i: 0 });
+  C.parts = { ...parts, panes };
+  const door = P.noDoors && P.doorB === undefined ? null : doorPlan(C);
+  if (door && lod < 2) {
+    const left = (range, n) => range.map((i) => i + n);
+    for (const k in parts) parts[k] = left(parts[k], half[0]);
+    cutDoor(C, door, parts, left(panes, half[1]));
+  }
   if (lod < 2) {
-    if (!P.noCabin) cabin(C);
+    if (!P.noCabin) cabin(C, door);
     if (P.antenna !== false) solidMesh.tube([[xrr + 3, roofY - 0.1, 0], [xrr + 1.2, roofY + 1.6, 0]], [0.22, 0.1], 5, MAT.rubber); // prettier-ignore
     plates(C);
+    const own = solidMesh.idx.length;
     P.dressOnce?.(C);
+    if (door) cutTrims(C, door, own, solidMesh.idx.length);
+    solidMesh.compact();
+    glassMesh.compact();
   }
   if (!P.noShade) groundShade(glassMesh, L, P.W);
-  return { solid: solidMesh, glass: glassMesh };
+  return { solid: solidMesh, glass: glassMesh, door: door?.info || P.door };
 }
 
 /* ---------- repères posés sur la tôle ---------- */
@@ -719,11 +741,13 @@ function trims(C) {
       seam(pts.filter((p, i) => !i || hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.3));
     }
     // poignées
-    for (const x of five && !P.noRearHandle ? [xB + 2.6, x2 + 2.8] : [xB + (five ? 2.6 : 2.8)])
+    const handle = (x) =>
       mesh.within(frameOn(shell, sideOf(C, x, edge(x) - (P.handleY ?? 2.3)), 0.12), () => {
         mesh.box(0, 0, 0, 1.5, 0.75, 0.1, 0.05, MAT.seam);
         mesh.box(0, 0.05, 0.25, 2.5, 0.45, 0.36, 0.16, P.handles || MAT.paint);
       });
+    mesh.moving(0, 0, 0, lod < 2 ? MOVE.door : MOVE.body, () => handle(xB + (five ? 2.6 : 2.8)));
+    if (five && !P.noRearHandle) handle(x2 + 2.8);
   }
   if (!P.noDitch)
     roof.strip(mesh, line([planH.rear * 1.15], [1 - (1 - planH.front) * 1.3], lod ? 6 : 12).map(([s]) => ({ s, t: 0.1 })), 0.16, MAT.seam); // prettier-ignore
@@ -803,7 +827,7 @@ function wheelWell({ solid: mesh, hw, rw, arch, lod }, x) {
 }
 
 /* ---------- habitacle ---------- */
-function cabin(C) {
+function cabin(C, door) {
   const { P, solid: mesh, wb, xwf, xrf, xrr, belt, roofY, cab, lod, xf, xr } = C,
     w = wb - 1.2,
     x1 = xf(belt) - 1.6,
@@ -812,8 +836,13 @@ function cabin(C) {
     y1 = belt + 0.2,
     m = MAT.inside;
   // baignoire sombre : flancs, tablier et plancher
+  const from = mesh.idx.length;
   mesh.face([[x0, y0, w], [x1, y0, w], [x1, y1, w], [x0, y1, w]].reverse(), m); // prettier-ignore
-  mesh.face([[x0, y0, -w], [x1, y0, -w], [x1, y1, -w], [x0, y1, -w]], m); // prettier-ignore
+  C.parts.tub = [from, mesh.idx.length];
+  if (door) {
+    innerWall(C, door, x0, x1, y0, y1, m);
+    doorway(C, door, x0, x1);
+  } else mesh.face([[x0, y0, -w], [x1, y0, -w], [x1, y1, -w], [x0, y1, -w]], m); // prettier-ignore
   mesh.face([[x0, y0, -w], [x0, y1, -w], [x0, y1, w], [x0, y0, w]], m); // prettier-ignore
   mesh.face([[x0, y0, -w], [x0, y0, w], [x1, y0, w], [x1, y0, -w]], m); // prettier-ignore
   mesh.box(x1 - 4, belt - 1.2, 0, 5, 2.4, w * 2 - 2.4, 0.9, m); // planche de bord
@@ -830,7 +859,7 @@ function cabin(C) {
     };
   const zs = wb * 0.47;
   seat(seatX, -zs, 6.4);
-  seat(seatX, zs, 6.4);
+  mesh.moving(0, 0, 0, P.entry ? MOVE.shut : MOVE.body, () => seat(seatX, zs, 6.4));
   if (P.doors > 3 && !P.noBench) seat(max(x0 + 3.5, seatX - 11.5), 0, wb * 1.55);
   if (lod) return;
   // volant, puis le conducteur (à gauche)
@@ -843,6 +872,7 @@ function cabin(C) {
     mesh.box(0, -0.1, 0, 0.7, 0.3, 4.6, 0.1, MAT.rubber);
   });
   mesh.moving(0, 0, 0, MOVE.driver, () => driver(mesh, seatX, -zs, head, belt));
+  if (door) legs(C, door);
 }
 function driver(mesh, x, z, head, belt) {
   const y = head + 0.4;

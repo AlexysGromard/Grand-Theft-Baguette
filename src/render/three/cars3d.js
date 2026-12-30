@@ -13,7 +13,7 @@ import { color } from './instancing.js';
 import { FIXED, MOVE, MeshBuilder, toGeometry } from './meshBuilder.js';
 import { POOL } from './pools.js';
 import { drawRider, plook } from './people3d.js';
-import { buildParts } from './vehicleModels.js';
+import { buildParts, doorOf } from './vehicleModels.js';
 import { COLS, MAX, carTex, glassMaterial, paintMaterial, shadowMaterial } from './vehicleMaterials.js';
 
 const LOD = [170, 480], // distances de la caméra où l'on change de niveau de détail
@@ -109,12 +109,16 @@ function keep(key, parts) {
   return ids;
 }
 const worker = new Worker(new URL('./vehicleWorker.js', import.meta.url), { type: 'module' });
-const ordered = new Set();
+const ordered = new Set(),
+  doors = new Map();
+/** Portière d'un modèle (voir doorOf), calculée d'avance : à la demande, elle prendrait jusqu'à 90 ms. */
+const entryDoor = (c) => doors.get(c.model) || doorOf(c.model, c.m);
 let received = 0,
   broken = false, // le constructeur n'a pas pu démarrer : les maillages sont faits ici, au premier besoin
   onShape = null; // attente de stockVehicles
-worker.onmessage = ({ data: { key, parts } }) => {
+worker.onmessage = ({ data: { key, parts, model, door } }) => {
   received++;
+  if (door) doors.set(model, door);
   if (!shapes.has(key)) ready.set(key, parts);
   onShape?.();
 };
@@ -182,7 +186,9 @@ function playerLook(m) {
 }
 /** Tenue de qui conduit : le joueur, le pilote d'un deux-roues, ou quelqu'un au hasard mais toujours le même. */
 const riderOf = (c) =>
-  c.player ? playerLook(c.m) : c.rider || someone[(c.id * 7) % someone.length] || someone[0];
+  c.player && c.cabin !== 'owner'
+    ? playerLook(c.m)
+    : c.rider || someone[(c.id * 7) % someone.length] || someone[0];
 const hex = (c) => color(c).getHex();
 
 /** Place un véhicule dans l'image. */
@@ -208,9 +214,11 @@ function drawCar(c, blink, night) {
     tail = c.wreck ? 0 : c.brake ? 1.7 : night ? 0.35 : 0,
     head = lightsOn(c) ? (c.beam ? 2 : 1) : 0,
     rider = riderOf(c),
+    manned = !c.wreck && !!(c.driver || c.player) && c.cabin !== 'empty',
     pitch = (c.pitch || 0) + (c.wheelie || 0),
     pivotX = c.wheelie ? -c.m.l * 0.36 : 0, // en wheeling, la moto se cabre autour de sa roue arrière
     blur = spinWheels(c, ids[2]);
+  c.__manned = manned; // pour qui monterait dans cette voiture (boarding3d.js)
   data.set(
     [
       c.roll || 0,
@@ -227,7 +235,7 @@ function drawCar(c, blink, night) {
       sig === 1 || sig === 2 ? 1 : 0,
       c.siren && blink ? 1 : 0,
       c.siren && !blink ? 1 : 0,
-      !c.wreck && (c.driver || c.player) ? 1 : 0,
+      manned ? 1 : 0,
       !c.wreck && c.tuned ? 1 : 0,
       hex(c.color),
       hex(c.color2 || c.color),
@@ -236,11 +244,11 @@ function drawCar(c, blink, night) {
       hex(rider.skin),
       dirtOf(c),
       rider.stripes ? 1 : 0,
-      0,
+      c.doorShown || 0,
     ],
     n++ * COLS * 4,
   );
-  if (c.m.scooter && !c.wreck && (c.driver || c.player)) {
+  if (c.m.scooter && manned) {
     // le pilote suit la machine : mêmes roulis et cabrage que dans vehicleMaterials.js
     _lean.makeRotationFromEuler(_e.set(c.roll || 0, 0, pitch)).setPosition(pivotX, 0, 0);
     drawRider(c, _base.multiply(_lean).multiply(_lean.makeTranslation(-pivotX, 0, 0)), rider, seatOf(c.m));
@@ -264,4 +272,4 @@ function spinWheels(c, radius) {
   return c.wreck ? 0 : c.spinBlur || 0;
 }
 
-export { drawCar, stockVehicles };
+export { drawCar, entryDoor, stockVehicles };

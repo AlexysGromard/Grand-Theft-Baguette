@@ -963,6 +963,7 @@ const STYLES = {
   },
   lambo: {
     ...supercar,
+    doorUp: true, // portières en élytre
     nF: 7,
     nR: 8,
     cabF: 3,

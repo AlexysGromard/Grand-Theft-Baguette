@@ -16,7 +16,11 @@ const MOVE = {
   driver: 5,
   ground: 6,
   neon: 7,
+  door: 8, // portière battante : l'axe est vertical, et la hauteur du centre donne l'angle d'ouverture en degrés
+  lift: 9, // portière en élytre, qui se lève autour de sa charnière
   blur: 10, // s'ajoute au mouvement d'une roue : disque flou qui la recouvre quand elle tourne vite
+  open: 30, // s'ajoute aussi : ce qui n'existe que portière ouverte
+  shut: 50, // ou seulement portière fermée
 };
 
 /** Matière : couleur, rugosité, métal, vernis (ou opacité pour une vitre), slot et emit ci-dessus. */
@@ -66,8 +70,15 @@ class MeshBuilder {
   moving(x, y, z, kind, fn) {
     const old = this.at;
     this.at = [x, y, z, kind];
-    fn();
+    const made = fn();
     this.at = old;
+    return made;
+  }
+  pushMove([x, y, z, kind]) {
+    this.move.push(x * FIXED, y * FIXED, z * FIXED, kind);
+  }
+  setMove(v, [x, y, z, kind]) {
+    this.move.splice(v * 4, 4, x * FIXED, y * FIXED, z * FIXED, kind);
   }
   vert(x, y, z, nx, ny, nz, mat = this.mat) {
     const p = this.#p;
@@ -82,7 +93,7 @@ class MeshBuilder {
     this.nor.push(p.x, p.y, p.z);
     this.tint.push(mat.r, mat.g, mat.b, mat.emit);
     this.surf.push(mat.slot, mat.rough * 255, mat.metal * 255, mat.coat * 255);
-    this.move.push(this.at[0] * FIXED, this.at[1] * FIXED, this.at[2] * FIXED, this.at[3]);
+    this.pushMove(this.at);
     return this.count - 1;
   }
   tri(a, b, c) {
@@ -122,15 +133,16 @@ class MeshBuilder {
     return { v: this.count, i: this.idx.length };
   }
 
-  /** Boîte aux arêtes adoucies : centre, taille, rayon des arêtes. */
-  box(cx, cy, cz, sx, sy, sz, r = 0, mat = this.mat) {
+  /** Boîte aux arêtes adoucies : centre, taille, rayon des arêtes ; sunk : côté noyé dans une autre pièce, [axe, sens]. */
+  box(cx, cy, cz, sx, sy, sz, r = 0, mat = this.mat, sunk = null) {
     if (this.detail < 0.5) {
       if (Math.max(sx, sy, sz) < 1.6) return;
       r = 0;
     } else if (this.detail < 1 && Math.min(sx, sy, sz) < 0.8) r = 0;
     const h = [sx / 2, sy / 2, sz / 2],
       e = Math.min(r, h[0], h[1], h[2]),
-      ids = {};
+      ids = {},
+      from = this.idx.length;
     // trois sommets par coin, un par face : le chanfrein entre eux paraît rond grâce aux normales
     for (let c = 0; c < 8; c++)
       for (let ax = 0; ax < 3; ax++) {
@@ -177,6 +189,14 @@ class MeshBuilder {
         if (odd) this.tri(t[0], t[1], t[2]);
         else this.tri(t[0], t[2], t[1]);
       }
+    if (!sunk) return;
+    const [axis, way] = sunk,
+      hidden = (v) => ((Math.floor((v - ids[0]) / 3) >> axis) & 1) === (way > 0 ? 1 : 0),
+      tris = this.idx.splice(from);
+    for (let i = 0; i < tris.length; i += 3) {
+      const t = tris.slice(i, i + 3);
+      if (!t.every(hidden)) this.idx.push(...t);
+    }
   }
 
   /**
@@ -350,6 +370,24 @@ class MeshBuilder {
     other.pos.forEach((v, i) => this.pos.push(i % 3 ? v : v + dx));
     other.move.forEach((v, i) => this.move.push(i % 4 ? v : v + dx * FIXED));
     for (const i of other.idx) this.idx.push(i + n);
+  }
+
+  /** Retire les sommets qu'aucun triangle n'utilise plus. */
+  compact() {
+    const to = new Map();
+    for (const v of this.idx) if (!to.has(v)) to.set(v, 0);
+    const kept = [...to.keys()].sort((a, b) => a - b);
+    kept.forEach((v, i) => to.set(v, i));
+    for (const [name, k] of [
+      ['pos', 3],
+      ['nor', 3],
+      ['tint', 4],
+      ['surf', 4],
+      ['move', 4],
+    ])
+      // prettier-ignore
+      this[name] = kept.flatMap((v) => this[name].slice(v * k, v * k + k));
+    this.idx = this.idx.map((v) => to.get(v));
   }
 
   /** Attributs et indices prêts pour la carte graphique (voir toGeometry). */

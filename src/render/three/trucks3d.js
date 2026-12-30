@@ -3,12 +3,13 @@
 import * as T from 'three';
 import { mulberry } from '../../core/utils.js';
 import { DETAIL, buildCar, groundShade, lerp, lettering, plate } from './carBody.js';
+import { carve, flanges, sheet, shown, swing } from './carDoors.js';
 import { mouth, slats } from './carStyles.js';
 import { MOVE, MeshBuilder, SLOT, matter } from './meshBuilder.js';
 import { MAT, solid } from './vehiclePalette.js';
 import { blurDisc, tyreAndRim } from './wheels.js';
 
-const { PI, abs, cos, sin } = Math;
+const { PI, abs, cos, max, sin } = Math;
 const CAB = 26, // longueur de la cabine
   R = 6.9; // rayon des roues
 const both = (mesh, fn) => {
@@ -66,6 +67,10 @@ const cabStyle = (m) => ({
   glassFrom: 0.27,
   noPost: true,
   noDoors: true,
+  doorB: -CAB * 0.27, // portière au-dessus de la roue, entre le joint et le pied du pare-brise
+  overWheel: true,
+  floor: 14.8,
+  handle: [-CAB * 0.2, 16.1],
   noHood: true,
   noHatch: true,
   noBumpers: true,
@@ -130,18 +135,21 @@ function chassis(K, m, rears) {
   const cab = buildCar(cabStyle(m), lod);
   mesh.append(cab.solid, L / 2 - CAB / 2);
   glass.append(cab.glass, L / 2 - CAB / 2);
+  const ahead = ([x, y, z]) => [x + L / 2 - CAB / 2, y, z];
+  K.door = { ...cab.door };
+  for (const k of ['hinge', 'handle', 'seat']) K.door[k] = ahead(cab.door[k]);
   mesh.box(back / 2 + front / 2 + 1, 7.6, 0, front - back + 2, 2.6, hw * 0.9, 0.2, MAT.under);
   both(mesh, () => {
     for (const x of rears) {
       axle(K, x, MOVE.rear, true);
-      mesh.tube([[x, R, 0], [x, R, hw - 5]], 1, 6, MAT.under); // prettier-ignore
+      mesh.tube([[x, R, 0], [x, R, hw - 5]], 1, 6, MAT.under, false); // prettier-ignore
       if (lod < 2) mesh.lathe(x, R, hw - 0.6, [[R + 1, -7], [R + 1.1, 0], [R + 0.4, 0.1]], 12, MAT.plastic, 0.25, PI - 0.25); // prettier-ignore
     }
     // feux arrière, bavettes, barre anti-encastrement
     mesh.box(back + 0.7, 6.4, hw - 4, 1, 2.4, 6.4, 0.3, MAT.plastic);
-    mesh.box(back + 0.15, 6.4, hw - 2.6, 0.5, 1.7, 2.6, 0.2, MAT.tail);
-    mesh.box(back + 0.15, 6.4, hw - 4.8, 0.5, 1.7, 1.4, 0.2, MAT.signal);
-    mesh.box(back + 0.15, 6.4, hw - 6.3, 0.5, 1.7, 1.2, 0.2, MAT.reverse);
+    mesh.box(back + 0.15, 6.4, hw - 2.6, 0.5, 1.7, 2.6, 0.2, MAT.tail, [0, 1]);
+    mesh.box(back + 0.15, 6.4, hw - 4.8, 0.5, 1.7, 1.4, 0.2, MAT.signal, [0, 1]);
+    mesh.box(back + 0.15, 6.4, hw - 6.3, 0.5, 1.7, 1.2, 0.2, MAT.reverse, [0, 1]);
     mesh.box(back + 0.9, 4, hw / 2, 1, 1.3, hw - 0.4, 0.2, MAT.steel);
   });
   if (lod < 2) mesh.within(rearFace(back - 0.05, 6.4, 0), () => plate(mesh, lod));
@@ -240,7 +248,7 @@ function tipper(K, m) {
     // ridelle inclinée, avec sa lisse et ses raidisseurs
     mesh.prism([[x0, y0], [x1, y0], [x1, top], [x0 + 1.4, top]], hw - t - 0.4, hw - 0.4, bin); // prettier-ignore
     mesh.box((x0 + x1) / 2, top, hw - 0.7, x1 - x0, 1.4, 1.5, 0.35, bin);
-    for (let i = 0; i < 8; i++) mesh.box(lerp(x0 + 2.4, x1 - 1, i / 7), (y0 + top) / 2, hw - 0.3, 1.3, top - y0, 0.9, 0.3, bin); // prettier-ignore
+    for (let i = 0; i < 8; i++) mesh.box(lerp(x0 + 2.4, x1 - 1, i / 7), (y0 + top) / 2, hw - 0.3, 1.3, top - y0, 0.9, 0.3, bin, [2, -1]); // prettier-ignore
     mesh.box((x0 + x1) / 2, y0, hw - 1, x1 - x0, 1.2, 1.6, 0.3, bin);
   });
   mesh.box((x0 + x1) / 2, y0, 0, x1 - x0, 1, hw * 2 - 2, 0.1, bin);
@@ -248,7 +256,7 @@ function tipper(K, m) {
   mesh.box(x1 + 3, top + 5, 0, 8, 0.8, hw * 2 - 1, 0.3, bin); // casquette au-dessus de la cabine
   mesh.within(new T.Matrix4().makeRotationZ(-0.1).setPosition(x0 + 0.4, (y0 + top) / 2, 0), () => {
     mesh.box(0, 0, 0, 0.9, top - y0 + 0.6, hw * 2 - 1.6, 0.25, bin);
-    for (const z of [-0.6, -0.2, 0.2, 0.6]) mesh.box(-0.5, 0, z * hw, 0.8, top - y0, 1.2, 0.25, bin);
+    for (const z of [-0.6, -0.2, 0.2, 0.6]) mesh.box(-0.5, 0, z * hw, 0.8, top - y0, 1.2, 0.25, bin, [0, 1]);
   });
   rubble(mesh, x0 + 1.2, x1 - 0.4, hw - 1.1, top - 1.6, 4, lod);
   // vérin et bâche enroulée
@@ -306,6 +314,7 @@ function vab(K, m) {
     ],
     ARMY,
   );
+  const hull = mesh.idx.length;
   both(mesh, () => {
     for (const [x, kind] of [
       [X(0.8), MOVE.front],
@@ -359,7 +368,71 @@ function vab(K, m) {
   mesh.tube([[X(0.6), top + 2.4, 3], [X(0.74), top + 2.4, 3]], 0.32, 7, STEEL); // prettier-ignore
   mesh.tube([[X(0.1), top, -7], [X(0.08), top + 11, -7]], [0.16, 0.06], 4, STEEL); // prettier-ignore
   tricolour(mesh, X(0.36), 12.2, hw + 0.05);
+  vabDoor(K, top, hull);
   groundShade(K.glass, L, hw * 2);
+}
+/** Portière du VAB, découpée dans la coque au-dessus de la roue, et le poste de conduite derrière. */
+function vabDoor(K, top, hull) {
+  const { solid: mesh, hw, lod } = K,
+    [x0, x1, y0, y1] = [4.6, 13.7, 11.3, 22.7],
+    wall = (y) => -(hw - (3 * max(0, y - 13.5)) / (top - 13.5)),
+    outline = [[x0, y1], [x0, 13.5], [x0, y0], [11.9, y0], [x1, 13.5], [x1, y1]], // prettier-ignore
+    move = swing(x1 - 0.4, -hw + 0.5),
+    seat = [6, 13.4, -6.4];
+  K.door = {
+    hinge: [move[0], 17, move[2]],
+    handle: [x0 + 1, 14.8, wall(14.8) - 0.2],
+    seat,
+    sill: y0,
+    side: -1,
+    kind: 'swing',
+  };
+  if (lod === 2) return;
+  const slope = 2.1 / 1.8, // coin coupé au-dessus de la roue
+    cut = (from, to, fs) => carve(mesh, from, to, fs, move);
+  const sides = [
+    (x) => x0 - x,
+    (x) => x - x1,
+    (x, y) => y - y1,
+    (x, y) => y0 - y,
+    (x, y) => (x - 11.9) * slope - (y - y0),
+  ];
+  cut(hull, mesh.idx.length, [...sides, (x, y, z) => z - wall(y) - 0.3]);
+  cut(0, hull, sides);
+  flanges(mesh, [[...outline, outline[0]].map(([x, y]) => ({ p: [x, y, wall(y)], mat: ARMY }))], move, [9, 17], ([x, y, z]) => [x, y, z + 1.4]); // prettier-ignore
+  mesh.moving(...shown(move), () => {
+    // l'envers du blindage suit sa pente
+    for (const [a, b] of [
+      [y0, 13.5],
+      [13.5, y1],
+    ]) {
+      // prettier-ignore
+      const i = mesh.idx.length;
+      sheet(mesh, a === y0 ? outline.slice(1, 5) : [outline[0], outline[1], outline[4], outline[5]], 0, 1, HATCH); // prettier-ignore
+      for (const v of new Set(mesh.idx.slice(i))) mesh.pos[v * 3 + 2] = wall(mesh.pos[v * 3 + 1]) + 1.4;
+      if (b === y1) mesh.box(9.6, 15.4, wall(15.4) + 1.7, 5.4, 0.7, 0.8, 0, STEEL);
+    }
+  });
+  mesh.moving(0, 0, 0, MOVE.open, () => {
+    const room = matter('#5d6657', 0.9),
+      [a, b, lo, hi, z, u] = [-3, 14.2, 10.4, 23, hw - 1.3, -wall(23) - 0.5]; // plus étroit en haut
+    mesh.face([[a, lo, -z], [a, lo, z], [b, lo, z], [b, lo, -z]], MAT.under); // prettier-ignore
+    mesh.face([[a, hi, -u], [b, hi, -u], [b, hi, u], [a, hi, u]], room); // prettier-ignore
+    mesh.face([[a, hi, u], [a, hi, -u], [a, lo, -z], [a, lo, z]], room); // prettier-ignore
+    mesh.face([[b, lo, z], [b, lo, -z], [b, hi, -u], [b, hi, u]], room); // prettier-ignore
+    mesh.face([[a, lo, z], [a, hi, u], [b, hi, u], [b, lo, z]], room); // prettier-ignore
+    mesh.box(b - 1.6, 14.4, 0, 3.6, 8, z * 2 - 0.4, 0, STEEL);
+    for (const s of lod ? [-1] : [-1, 1]) {
+      mesh.box(seat[0] + 1.2, 11.9, s * 6.4, 6, 1.8, 6, 0.5, HATCH);
+      mesh.box(seat[0] - 2.2, 16.6, s * 6.4, 1.6, 8, 6, 0.5, HATCH);
+    }
+    if (lod) return;
+    mesh.within(new T.Matrix4().makeRotationZ(-0.9).setPosition(b - 4.2, 17.6, -6.4), () => {
+      const ring = Array.from({ length: 11 }, (_, i) => [2.4 * cos((i / 10) * PI * 2), 0, 2.4 * sin((i / 10) * PI * 2)]); // prettier-ignore
+      mesh.tube(ring, 0.25, 5, MAT.rubber, false);
+      mesh.box(0, -0.1, 0, 0.7, 0.3, 4.4, 0, MAT.rubber);
+    });
+  });
 }
 /** Cocarde rectangulaire bleu, blanc, rouge sur les deux flancs. */
 function tricolour(mesh, x, y, z) {
@@ -438,7 +511,24 @@ function tank(K) {
   mesh.tube([[L * 0.17, y, 0], [L * 0.36, y, 0], [L * 0.361, y, 0], [L * 0.46, y, 0], [L * 0.461, y, 0], [L * 0.74, y, 0]], [1.15, 1.1, 1.5, 1.5, 1, 0.9], 14, ARMY); // prettier-ignore
   mesh.tube([[L * 0.725, y, 0], [L * 0.76, y, 0]], 1.15, 12, STEEL); // prettier-ignore
   hatch(mesh, -L * 0.06, 24.4, 6, 3);
-  hatch(mesh, -L * 0.06, 24.4, -6, 3.4);
+  // la trappe du chef de char pivote à plat vers l'arrière, sous la mitrailleuse
+  const lid = -L * 0.06;
+  K.door = {
+    hinge: [lid - 3.7, 25, -6],
+    handle: [lid + 2.8, 25.3, -6],
+    seat: [lid, 16.6, -6],
+    sill: 24.8,
+    side: -1,
+    kind: 'swing',
+  };
+  mesh.moving(...(lod < 2 ? swing(lid - 3.7, -6, -180) : [0, 0, 0, MOVE.body]), () => hatch(mesh, lid, 24.4, -6, 3.4)); // prettier-ignore
+  if (lod < 2)
+    mesh.within(new T.Matrix4().makeRotationX(-PI / 2).setPosition(lid, 24.8, -6), () =>
+      mesh.moving(0, 0, 0, MOVE.open, () => {
+        mesh.lathe(0, 0, 0, [[3.7, 0], [3.6, 0.4], [3, 0.4], [3, 0.05]], 16, HATCH); // prettier-ignore
+        mesh.lathe(0, 0, 0, [[3, 0.06], [0, 0.06]], 16, MAT.under); // prettier-ignore
+      }),
+    );
   mesh.box(L * 0.02, 24.9, 7, 3, 2, 3, 0.5, STEEL); // viseur
   mesh.box(L * 0.04, 24.9, 7, 0.2, 1.2, 2, 0, MAT.farGlass);
   mesh.box(-L * 0.06, 26, -6, 5, 1.1, 1, 0.2, STEEL);
@@ -482,7 +572,7 @@ function concrete(K) {
 }
 
 const HEAVY = { truck, tipper, tank, beton: concrete, van: vab };
-/** Maillages d'un poids lourd, { solid, glass }. */
+/** Maillages d'un poids lourd et sa portière, { solid, glass, door }. */
 function buildHeavy(m, lod = 0) {
   const K = { solid: new MeshBuilder(), glass: new MeshBuilder(), L: m.l, hw: m.w / 2, lod };
   K.solid.detail = K.glass.detail = DETAIL[lod];
