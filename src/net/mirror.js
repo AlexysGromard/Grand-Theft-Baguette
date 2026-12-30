@@ -15,6 +15,7 @@ import { PROPS, breakProp, repairProp } from '../world/props.js';
 import { readShared } from './shared.js';
 import { tune } from '../entities/vehicles.js';
 import { readFx } from './fx.js';
+import { countOf } from '../systems/inventory.js';
 import { CENTS, COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
 import { BOATS } from '../systems/boats.js';
 import { clockOffset, lerpAngle } from './interp.js';
@@ -178,7 +179,12 @@ function applyPersonal(me) {
   for (const k of [...COUNTS, ...CENTS, ...LEVELS]) pl[k] = me[k];
   pl.search = me.search;
   pl.drunk = me.drunk;
-  if (me.assets) Object.assign(pl, me.assets);
+  for (const k of ['eating', 'buffs', 'frigo', 'ateId', 'ateN']) pl[k] = me[k];
+  if (pl.over) pl.held = '';
+  if (me.assets) {
+    Object.assign(pl, me.assets);
+    if (pl.held && !countOf(pl, pl.held)) pl.held = ''; // mangé ou confisqué
+  }
   pl.ringNames = me.rings; // visiteurs à l'interphone (le serveur garde les sonneries)
   for (const k of FADES) pl[k] = Math.max(pl[k], me[k]);
   // arme achetée à l'instant : on la prend en main, comme en solo

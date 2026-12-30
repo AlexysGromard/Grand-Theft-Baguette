@@ -61,6 +61,8 @@ const makeHands = () => ({
   pick: undefined,
   doorT: 999,
   pickT: 999,
+  eat: 0, // main portée à la bouche, 0 à 1
+  chew: 0,
   at: new Float32Array(3),
   q: new Float32Array(4),
 });
@@ -100,6 +102,8 @@ function holdWeapon(h, act, dt) {
   h.pose = h.punch = null;
   h.lean = h.twist = h.dip = 0;
   if (!G) return;
+  if (G.hold === 'food') return snack(h, G, act.eat, dt);
+  h.eat = 0;
   if (G.hold === 'fists') return box(h, n);
   const g = (h.pose = weaponPose(act.gun, h.aim, h.shot, n, h.up)),
     two = TWO.has(G.hold),
@@ -148,6 +152,19 @@ function holdWeapon(h, act, dt) {
     turn(_v, 0, _q, 0, 5.6 * size, 0.4 * size, 0, h.r.at, 0);
     grab(h.l, _v[0], _v[1], _v[2], _q, PISTOL.l, 1, 0.3);
   }
+}
+/**
+ * Aliment en main : tenu devant le ventre, porté à la bouche par bouchées, ou d'un trait pour une boisson, penchée.
+ */
+function snack(h, G, eating, dt) {
+  h.eat = clamp(h.eat + (eating ? 0.08 : -0.1) * dt, 0, 1);
+  h.chew = eating ? h.chew + dt : 0;
+  const k = ease(h.eat) * (G.drink ? 1 : 0.75 + 0.25 * Math.cos(h.chew * 0.2)),
+    to = (a, b) => a + (b - a) * k;
+  h.pose = { shown: true, flash: 0 };
+  h.crosse = true;
+  axis(_q, 0, 0, 0, 1, (G.drink ? 0.9 : 0.25) * k);
+  grab(h.r, to(4, 1.9), to(14.2, 20.8), to(3, 0.8), _q, PISTOL.r, 1, to(0.6, 0.9));
 }
 /** Coups de poing : jab, direct, jab, crochet, avec un retour en garde entre deux. */
 function box(h, n) {

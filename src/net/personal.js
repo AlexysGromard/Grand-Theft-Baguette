@@ -5,6 +5,7 @@ import { BOUL_LABEL, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
 import { OBJ, doneBy } from '../game/objectives.js';
 import { TAX_EVERY } from '../game/taxes.js';
+import { BUFF_IDS, FRIDGE_IDS, isFood } from '../systems/inventory.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { carsOut, ringsOf } from '../systems/homes.js';
@@ -87,6 +88,12 @@ function personalOf(pl) {
   for (const k of FADES) me[k] = r1(pl[k]);
   me.search = !!pl.search;
   me.drunk = DRUNK.map((k) => r1(pl.drunk[k]));
+  // sac : geste en cours, effets, frigo et dernier aliment avalé
+  const e = pl.eating;
+  me.eat = e ? [e.id, r1(e.t), e.time] : null;
+  me.buffs = BUFF_IDS.map((k) => Math.ceil(pl.buffs?.[k] || 0));
+  me.frigo = FRIDGE_IDS.map((k) => Math.ceil(pl.frigo?.[k] || 0));
+  me.ate = [pl.ateId || '', pl.ateN || 0];
   me.owned = WEAP.filter((w) => pl.owned[w]);
   me.ammo = AMMO.map((w) => pl.ammo[w]);
   me.over = pl.over ? [OVER.indexOf(pl.over.type), Math.round(pl.over.t)] : null;
@@ -197,6 +204,17 @@ function readPersonal(m) {
   o.search = m.search === true;
   if (!Array.isArray(m.drunk) || m.drunk.length !== DRUNK.length || !m.drunk.every(num)) return null;
   o.drunk = Object.fromEntries(DRUNK.map((k, i) => [k, m.drunk[i]]));
+  const timers = (v, ids) =>
+    Object.fromEntries(ids.map((k, i) => [k, Array.isArray(v) && num(v[i]) && v[i] > 0 ? v[i] : 0]));
+  const e = m.eat;
+  o.eating =
+    Array.isArray(e) && isFood(e[0]) && num(e[1]) && num(e[2]) && e[2] > 0
+      ? { id: e[0], t: e[1], time: e[2] }
+      : null;
+  o.buffs = timers(m.buffs, BUFF_IDS);
+  o.frigo = timers(m.frigo, FRIDGE_IDS);
+  o.ateId = isFood(m.ate?.[0]) ? m.ate[0] : '';
+  o.ateN = int(m.ate?.[1]) ? m.ate[1] : 0;
   if (
     !Array.isArray(m.owned) ||
     !Array.isArray(m.ammo) ||

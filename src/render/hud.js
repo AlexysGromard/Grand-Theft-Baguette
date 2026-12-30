@@ -1,4 +1,4 @@
-// HUD : argent, vie, gyrophares, objectifs, minimap, compteur, messages.
+// HUD : argent, vie, gyrophares, tutoriel, minimap, compteur, messages.
 import { DPR, H, W, ctx } from '../core/canvas.js';
 import { pad as gamepad, padText } from '../core/pad.js';
 import { S, mouse, player, pp } from '../core/state.js';
@@ -8,13 +8,14 @@ import { doorAt } from '../systems/venues.js';
 import { SEEN, heistSpot } from '../systems/heist.js';
 import { NIGHT } from '../world/louvreHeist.js';
 import { garageHint, homeHint } from '../systems/homes.js';
-import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
 import { drawMinimap } from '../ui/minimap.js';
 import { KMH, UNITS_PER_METER } from '../world/layout.js';
 import { lightsOn, signalLit } from '../entities/vehicles.js';
 import { STAGES, stageOf } from '../systems/drunk.js';
+import { FOOD, buffText, countOf } from '../systems/inventory.js';
+import { drawTuto } from '../ui/tuto.js';
 import { radarAhead } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
 import { isThirdPerson, view } from '../game/view.js';
@@ -85,6 +86,19 @@ function drawCrosshair() {
   ctx.lineCap = 'butt';
 }
 
+/** Geste en cours (manger, boire, se soigner) : une petite jauge sous le viseur. */
+function drawEating() {
+  const e = player.eating;
+  if (!e || !FOOD[e.id]) return;
+  const w = 140,
+    y = H / 2 + 34;
+  bar(W / 2 - w / 2, y, w, 8, e.t / e.time, '#ffd23f');
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  otext(`${FOOD[e.id].icon} ${FOOD[e.id].name}`, W / 2, y - 6, '600 13px system-ui', '#fff', '#000', 3);
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'right';
+}
 /** Casse du Louvre : ce que les gardiens ont vu, et les secondes sans lasers. */
 function drawHeist() {
   const h = player.heist;
@@ -198,10 +212,12 @@ function drawHUD() {
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
   }
-  const wl =
-    WLABEL[player.weapon] +
-    (WDEF[player.weapon].melee ? '' : '  ' + player.ammo[player.weapon]) +
-    (player.weapon === 'petanque' ? padText(`  ·  ${BOUL_LABEL[player.boulMode]} (T)`) : '');
+  const held = player.held && FOOD[player.held],
+    wl = held
+      ? `${held.icon} ${held.name}  x${countOf(player, player.held)}`
+      : WLABEL[player.weapon] +
+        (WDEF[player.weapon].melee ? '' : '  ' + player.ammo[player.weapon]) +
+        (player.weapon === 'petanque' ? padText(`  ·  ${BOUL_LABEL[player.boulMode]} (T)`) : '');
   ctx.textAlign = 'right';
   otext(wl, W - pad, top + 104, `600 15px system-ui`, '#fff', '#000', 4);
   otext(
@@ -225,19 +241,10 @@ function drawHUD() {
       '#000',
       3,
     );
-  // objectifs
-  const todo = OBJ.filter((o) => !o.done).slice(0, 3);
-  if (todo.length && !sm) {
-    ctx.fillStyle = 'rgba(10,12,18,.62)';
-    rrPath(pad, pad, 300, 30 + todo.length * 22, 10);
-    ctx.fill();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    otext('OBJECTIFS', pad + 12, pad + 9, '15px ' + AF, '#ffd23f');
-    todo.forEach((o, i) => {
-      otext('□ ' + padText(o.t), pad + 12, pad + 31 + i * 22, '13px system-ui', '#e8e8e8');
-    });
-  }
+  const fx = buffText(player);
+  if (fx) otext(fx, W - pad, top + 164, '600 13px system-ui', '#b8f5c0', '#000', 3);
+  drawEating();
+  if (!player.mission && !sm) drawTuto(pad);
   // minimap
   const ms = sm ? 150 : 200,
     mx = pad,

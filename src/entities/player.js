@@ -24,6 +24,7 @@ import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
 import { DISPATCH, HEAT_PER, HEAT_STARS, MAX_WANTED, starsOf } from '../systems/wanted.js';
 import { drunkLevel, wobble } from '../systems/drunk.js';
+import { damageCut, startEating } from '../systems/inventory.js';
 import { crewOf } from './police.js';
 import { lightsOn } from './vehicles.js';
 
@@ -85,14 +86,19 @@ function cycleBoulMode(pl) {
 /** Touches 1 à 5 : une catégorie, appuyer encore passe à l'arme suivante de la catégorie. */
 function selectCategory(pl, n) {
   const own = WEAP.filter((w) => WDEF[w].cat === n && pl.owned[w]);
-  if (own.length) pl.weapon = own[(own.indexOf(pl.weapon) + 1) % own.length];
+  if (!own.length) return;
+  pl.weapon = own[(own.indexOf(pl.weapon) + 1) % own.length];
+  pl.held = ''; // choisir une arme range l'objet du sac
 }
 function selectWeapon(pl, w) {
   if (pl.owned[w]) {
     pl.weapon = w;
+    pl.held = '';
   }
 }
 function cycleWeapon(pl, d) {
+  // l'objet en main se range d'abord : l'arme qu'on avait revient
+  if (pl.held) return void (pl.held = '');
   const own = WEAP.filter((w) => pl.owned[w]);
   let i = own.indexOf(pl.weapon);
   i = (i + d + own.length) % own.length;
@@ -108,6 +114,7 @@ function heal(pl, n) {
 function hurtPlayer(pl, d, quiet, by = null, x = by ? pl.x - by.x : 0, y = by ? pl.y - by.y : 0) {
   if (pl.over || !S.running) return;
   const foe = by && by !== pl && S.players.includes(by) ? by : null;
+  d *= 1 - damageCut(pl); // pastis, calvados
   if (pl.armor > 0) {
     const a = Math.min(pl.armor, d * 0.7);
     pl.armor -= a;
@@ -191,7 +198,8 @@ const freeShot = (pl) => pl.weapon === 'petanque' && pl.boulMode === 'cochonnet'
  */
 function predictFire(pl) {
   const def = WDEF[pl.weapon];
-  if (pl.cd > 0 || hushed(pl) || (!def.melee && !freeShot(pl) && !(pl.ammo[pl.weapon] > 0))) return;
+  if (pl.held || pl.cd > 0 || hushed(pl) || (!def.melee && !freeShot(pl) && !(pl.ammo[pl.weapon] > 0)))
+    return;
   pl.cd = def.cd;
   pl.actN = (pl.actN || 0) + 1;
 }
@@ -220,14 +228,15 @@ function tryFire(pl) {
     pl.cd = def.cd;
     pl.actN = (pl.actN || 0) + 1; // compteur envoyé aux autres joueurs : ils voient le geste
     let hit = false;
-    const reach = def.reach;
+    const reach = def.reach,
+      dmg = def.melee * (w === 'fists' && pl.buffs?.punch > 0 ? 1.5 : 1); // sauce samouraï
     for (const p of S.peds) {
       if (p.state === 'dead') continue;
       const dx = p.x - pl.x,
         dy = p.y - pl.y,
         d = hyp(dx, dy);
       if (d < reach && d > 0 && inReach(pl, p) && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
-        hitPed(p, def.melee, (dx / d) * 3, (dy / d) * 3, 'player', 0, pl);
+        hitPed(p, dmg, (dx / d) * 3, (dy / d) * 3, 'player', 0, pl);
         hit = true;
         popText(p.x, p.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
@@ -240,7 +249,7 @@ function tryFire(pl) {
         dy = q.y - pl.y,
         d = hyp(dx, dy);
       if (d < reach && d > 0 && inReach(pl, o) && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
-        hurtPlayer(o, def.melee, false, pl);
+        hurtPlayer(o, dmg, false, pl);
         hit = true;
         popText(q.x, q.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
@@ -287,13 +296,14 @@ function tryFire(pl) {
     throwNade(pl, pl.x + fx * 10, pl.y + fy * 10, pl.x + fx * r, pl.y + fy * r, def.toss, mode, pl, up);
     return;
   }
-  const up = aimUp(pl, gun.z);
+  const up = aimUp(pl, gun.z),
+    spread = def.spread * (pl.buffs?.precision > 0 ? 0.4 : 1); // petit noir
   lightFlash(gun.x, gun.y, def.boom ? 70 : 45, def.boom ? 9 : 5, FLASH_COL.muzzle, 1, gun.z);
   for (let i = 0; i < (def.n || 1); i++)
     spawnBullet(
       gun,
-      a + rand(-def.spread, def.spread),
-      up + rand(-def.spread, def.spread) * 0.6,
+      a + rand(-spread, spread),
+      up + rand(-spread, spread) * 0.6,
       def.n ? rand(def.sp - 1.5, def.sp + 1.5) : def.sp,
       { owner: 'player', dmg: def.dmg, life: def.life || 45, by: pl, rw: pl.rewind, boom: def.boom },
     );
@@ -327,7 +337,8 @@ function walk(pl, dt, others = []) {
     { aiming } = cmd;
   let { mx, my } = cmd;
   const run = cmd.run && !aiming,
-    sp = (run ? 3.3 : 2.1) * (aiming ? 0.65 : 1) * (pl.gasOn > 0 ? 0.7 : 1);
+    sp =
+      (run ? 3.3 * (pl.buffs?.sprint > 0 ? 1.1 : 1) : 2.1) * (aiming ? 0.65 : 1) * (pl.gasOn > 0 ? 0.7 : 1);
   const lvl = drunkLevel(pl.drunk.alc);
   if (lvl > 0 && (mx || my)) {
     // ivre : on ne marche plus droit, et ivre mort on titube
@@ -366,7 +377,9 @@ const LAW = new Set(['cop', 'raid', 'mil']);
 function updatePlayer(pl, dt) {
   pl.cd = Math.max(0, pl.cd - dt);
   pl.hitCd = Math.max(0, pl.hitCd - dt);
-  const cmd = pl.cmd;
+  const cmd = pl.cmd,
+    press = cmd.fire && !pl.fireHeld;
+  pl.fireHeld = cmd.fire;
   if (pl.car) {
     if (cmd.fire && pl.cd <= 0) {
       honkPlayer(pl);
@@ -381,7 +394,10 @@ function updatePlayer(pl, dt) {
       sfxNear(pl.x, pl.y, 300, 'thump');
       popText(pl.x, pl.y - 16, 'AÏE !', '#ff6b6b');
     }
-    if (cmd.fire) tryFire(pl);
+    // objet en main : un clic le mange ou le boit, sans rien tirer
+    if (pl.held) {
+      if (press) startEating(pl);
+    } else if (cmd.fire) tryFire(pl);
   }
   let near = false;
   if (pl.wanted > 0 && pl.wanted <= 2 && !pl.search && (!pl.car || Math.abs(pl.car.fwd) < 0.4)) {

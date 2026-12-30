@@ -14,7 +14,16 @@ import { PLACES, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
 import { freeCurb } from './curb.js';
 import { weekday } from './daynight.js';
-import { cure, drink, stageOf } from './drunk.js';
+import { DRUNK_SAY, drink, stageOf } from './drunk.js';
+import {
+  addFood,
+  applyFood,
+  describe,
+  emptyFridge,
+  fridgeWait,
+  roomRefusal,
+  useRefusal,
+} from './inventory.js';
 import { priceMult } from './events.js';
 import { malus, priceTTC, r2, tvaRate } from './fisc.js';
 import { cashOnly, pay, payWay, spendable } from './payment.js';
@@ -34,12 +43,17 @@ import {
 import { HOMES, LOOKS } from './poi.js';
 import { SCRATCH_PRICE, drawScratch } from './scratch.js';
 
-const DRUNK_SAY = [
-  '',
-  'Tu te sens pompette.',
-  'La tête tourne... tu es bourré.',
-  'Tu vois double. Ivre mort.',
-];
+/** Nourriture et boisson : achetées, elles vont dans le sac (systems/inventory.js) ; les effets à la prise. */
+function food(l, id, p, flavor) {
+  const d = describe(id);
+  return {
+    l,
+    d: `${d[0].toUpperCase()}${d.slice(1)}. ${flavor}`,
+    p,
+    food: id,
+    f: () => undefined,
+  };
+}
 /** Boisson alcoolisée : n verres, les effets viennent petit à petit (systems/drunk.js). */
 function booze(pl, n, msg) {
   drink(pl.drunk, n);
@@ -68,8 +82,6 @@ function scratch(pl) {
       ? 'Remboursé : 5 € !'
       : `Gagné : ${w} € !`;
 }
-// lot de la fève : en moyenne, une galette rapporte moins qu'elle ne coûte (sinon on les achèterait à la chaîne)
-const GALETTE_WIN = 60;
 /** Ajoute n munitions de l'arme w, sans dépasser ce que garde la sauvegarde ; renvoie un refus sinon. */
 function addAmmo(pl, w, n) {
   if (pl.ammo[w] + n > AMMO_MAX) return '!Ton sac est plein. Tire un peu avant de racheter.';
@@ -163,33 +175,11 @@ const ITEMS = {
         return pick(['« Je vous écoute. »', 'Le serveur daigne tourner la tête. Victoire.']);
       },
     },
-    { l: '☕ Petit noir', d: '+10 PV. Serré, au comptoir, debout.', p: 2, f: (pl) => heal(pl, 10) },
-    {
-      l: '🫒 Apéro en terrasse',
-      d: '+20 PV. Rosé, planche de charcuterie, refaire le monde. Deux verres.',
-      p: 14,
-      f: (pl, sh) => {
-        heal(pl, 20);
-        return booze(
-          pl,
-          2,
-          'Apéro improvisé : à 19 h, vous avez réglé la dette publique et la réforme des retraites.',
-        );
-      },
-    },
-    { l: '🥪 Croque-monsieur', d: '+40 PV. Béchamel comprise.', p: 7, f: (pl) => heal(pl, 40) },
-    {
-      l: '🍺 Demi pression',
-      d: 'Un verre. Pas de quoi tituber... au premier.',
-      p: 4,
-      f: (pl) => booze(pl, 1, 'Glou glou.'),
-    },
-    {
-      l: '🥃 Pastis',
-      d: "Un verre et demi. Ça tape plus qu'on croit.",
-      p: 3,
-      f: (pl) => booze(pl, 1.5, 'Et un jaune !'),
-    },
+    food('☕ Petit noir', 'noir', 2, 'Serré, au comptoir, debout.'),
+    food('🫒 Apéro en terrasse', 'apero', 14, 'Rosé, charcuterie, refaire le monde.'),
+    food('🥪 Croque-monsieur', 'croque', 7, 'Béchamel comprise.'),
+    food('🍺 Demi pression', 'demi', 4, 'Pas de quoi tituber... au premier.'),
+    food('🥃 Pastis', 'pastis', 3, "Ça tape plus qu'on croit."),
     {
       l: '🍻 Tournée générale',
       d: "-1 étoile : les habitués jurent qu'ils ne t'ont jamais vu.",
@@ -204,31 +194,11 @@ const ITEMS = {
     },
   ],
   guinguette: [
-    {
-      l: '🐟 Friture de la Seine',
-      d: '+35 PV. Des éperlans. Pêchés ailleurs, rassure-toi.',
-      p: 9,
-      f: (pl) => heal(pl, 35),
-    },
-    {
-      l: '🦪 Moules-frites',
-      d: '+60 PV. La seule chose qui sort vite de la cuisine.',
-      p: 15,
-      f: (pl) => heal(pl, 60),
-    },
-    { l: '🍦 Glace deux boules', d: '+15 PV. La deuxième tombe toujours.', p: 4, f: (pl) => heal(pl, 15) },
-    {
-      l: '🍷 Ballon de rosé',
-      d: 'Un verre, avec un glaçon. Ne dis rien au caviste.',
-      p: 5,
-      f: (pl) => booze(pl, 1, "Les pieds au bord de l'eau, le monde va mieux."),
-    },
-    {
-      l: '🍹 Pichet de sangria',
-      d: 'Trois verres. « Pour partager », dit la carte.',
-      p: 14,
-      f: (pl) => booze(pl, 3, 'Partagé entre toi et toi.'),
-    },
+    food('🐟 Friture de la Seine', 'friture', 9, 'Des éperlans. Pêchés ailleurs, rassure-toi.'),
+    food('🦪 Moules-frites', 'moules', 15, 'La seule chose qui sort vite de la cuisine.'),
+    food('🍦 Glace deux boules', 'glace', 4, 'La deuxième tombe toujours.'),
+    food('🍷 Ballon de rosé', 'rose', 5, 'Avec un glaçon. Ne dis rien au caviste.'),
+    food('🍹 Pichet de sangria', 'sangria', 14, '« Pour partager », dit la carte.'),
     {
       l: '🪗 Une java avec Ginette',
       d: '+10 PV. Elle mène. Elle a toujours mené.',
@@ -243,32 +213,10 @@ const ITEMS = {
     },
   ],
   pharmacie: [
-    { l: '💊 Doliprane 1000', d: '+25 PV. Le remède à tout.', p: 4, f: (pl) => heal(pl, 25) },
-    {
-      l: '🩹 Trousse de secours',
-      d: 'Tous tes PV. Pansements, compresses et bonne humeur.',
-      p: 45,
-      f: (pl) => heal(pl, 100),
-    },
-    {
-      l: '💊 Alka-Seltzer',
-      d: "Soigne la gueule de bois, ou l'évite si tu le prends avant.",
-      p: 6,
-      f: (pl, sh) => {
-        cure(pl.drunk);
-        return 'Pschhh... Ton crâne te dit merci.';
-      },
-    },
-    {
-      l: '💊 Dégrisol',
-      d: 'Tu dessoûles trois fois plus vite pendant une minute et demie.',
-      p: 15,
-      f: (pl, sh) => {
-        if (!pl.drunk.alc) return '!Tu es sobre comme un chameau.';
-        pl.drunk.fast = 90 * 60;
-        return 'La pharmacienne te regarde de travers. Ça va passer.';
-      },
-    },
+    food('💊 Doliprane 1000', 'doliprane', 4, 'Le remède à tout.'),
+    food('🩹 Trousse de secours', 'trousse', 45, 'Pansements, compresses et bonne humeur.'),
+    food('💊 Alka-Seltzer', 'alka', 6, "Soigne la gueule de bois, ou l'évite."),
+    food('💊 Dégrisol', 'degrisol', 15, 'Trois fois plus vite.'),
   ],
   autoecole: [
     {
@@ -535,26 +483,9 @@ const ITEMS = {
     },
   ],
   fromagerie: [
-    { l: '🧀 Camembert de Normandie', d: '+30 PV. Au lait cru, sinon rien.', p: 4, f: (pl) => heal(pl, 30) },
-    {
-      l: '🧀 Maroilles bien fait',
-      d: "+50 PV. Les gens s'écartent dans le métro.",
-      p: 6,
-      f: (pl, sh) => {
-        heal(pl, 50);
-        return 'Ça pique les yeux. Ça te va bien.';
-      },
-    },
-    {
-      l: '🍽️ Plateau de 12 fromages',
-      d: "Tous tes PV et +25 d'armure : l'odeur éloigne les balles.",
-      p: 40,
-      f: (pl, sh) => {
-        heal(pl, 100);
-        pl.armor = Math.min(100, pl.armor + 25);
-        return 'Tu dégages une aura. Littéralement.';
-      },
-    },
+    food('🧀 Camembert de Normandie', 'camembert', 4, 'Au lait cru, sinon rien.'),
+    food('🧀 Maroilles bien fait', 'maroilles', 6, 'Ça pique les yeux.'),
+    food('🍽️ Plateau de 12 fromages', 'plateau', 40, "L'odeur éloigne les balles."),
   ],
   prefecture: [
     {
@@ -605,31 +536,10 @@ const ITEMS = {
     },
   ],
   caviste: [
-    {
-      l: '🍷 Petit rouge du comptoir',
-      d: '+10 PV et un verre. Ça réchauffe.',
-      p: 3,
-      f: (pl, sh) => {
-        heal(pl, 10);
-        return booze(pl, 1, 'Ça réchauffe.');
-      },
-    },
-    {
-      l: "🥃 Calvados hors d'âge",
-      d: "Deux verres d'un coup. Le trou normand.",
-      p: 12,
-      f: (pl) => booze(pl, 2, 'Ça brûle !'),
-    },
-    { l: '🥓 Saucisson sec', d: '+25 PV. Avec ou sans Opinel.', p: 7, f: (pl) => heal(pl, 25) },
-    {
-      l: '🍾 Champagne millésimé',
-      d: "+50 d'armure et deux verres. Le courage liquide, version chic.",
-      p: 150,
-      f: (pl, sh) => {
-        pl.armor = Math.min(100, pl.armor + 50);
-        return booze(pl, 2, 'Les bulles te rendent invincible. Enfin, tu le crois.');
-      },
-    },
+    food('🍷 Petit rouge du comptoir', 'rouge', 3, 'Ça réchauffe.'),
+    food("🥃 Calvados hors d'âge", 'calva', 12, 'Le trou normand.'),
+    food('🥓 Saucisson sec', 'saucisson', 7, 'Avec ou sans Opinel.'),
+    food('🍾 Champagne millésimé', 'champagne', 150, 'Le courage liquide, version chic.'),
   ],
   velib: [
     {
@@ -678,46 +588,10 @@ const ITEMS = {
     },
   ],
   boulangerie: [
-    {
-      l: '👑 Galette des rois',
-      d: 'Frangipane. Une chance sur six de tomber sur la fève.',
-      p: 16,
-      f: (pl, sh) => {
-        if (rnd() < 1 / 6) {
-          pl.money += GALETTE_WIN;
-          return `La fève ! Couronne en carton sur la tête, et ${GALETTE_WIN} € de la tombola du quartier.`;
-        }
-        return pick(["Pas de fève. Quelqu'un a triché, c'est sûr.", 'Pas de fève, mais une dent en moins.']);
-      },
-    },
-    {
-      l: '🥖 Baguette tradition',
-      d: 'Arme de mêlée. Croustillante et redoutable.',
-      p: 1.2,
-      f: (pl, sh) => {
-        pl.owned.baguette = true;
-        pl.bagDur = 15;
-        pl.weapon = 'baguette';
-        obj('baguette', pl);
-        return `Baguette en main ! (touche ${WDEF.baguette.cat})`;
-      },
-    },
-    {
-      l: '🥐 Croissant',
-      d: '+25 PV. Pur beurre, évidemment.',
-      p: 1.5,
-      f: (pl, sh) => {
-        heal(pl, 25);
-      },
-    },
-    {
-      l: '🍫 Pain au chocolat',
-      d: '+50 PV. (Ou chocolatine, on va pas se battre.)',
-      p: 1.8,
-      f: (pl, sh) => {
-        heal(pl, 50);
-      },
-    },
+    food('👑 Galette des rois', 'galette', 16, 'Frangipane, une chance sur six.'),
+    food('🥖 Baguette tradition', 'baguette', 1.2, 'Arme de mêlée ; la manger, c’est la perdre.'),
+    food('🥐 Croissant', 'croissant', 1.5, 'Pur beurre, évidemment.'),
+    food('🍫 Pain au chocolat', 'chocolatine', 1.8, '(Ou chocolatine, on va pas se battre.)'),
   ],
   tabac: [
     {
@@ -727,15 +601,7 @@ const ITEMS = {
       f: scratch,
     },
     { l: '📰 Le journal du jour', d: 'Les nouvelles de Paname.', p: 2.5, say: 'news', f: () => {} },
-    {
-      l: '🍬 Bonbon caramel',
-      d: "+5 PV et une blague nulle sur l'emballage.",
-      p: 0.2,
-      say: 'joke',
-      f: (pl) => {
-        heal(pl, 5);
-      },
-    },
+    food('🍬 Bonbon caramel', 'bonbon', 0.2, "Une blague nulle sur l'emballage."),
   ],
   armurerie: [
     {
@@ -943,31 +809,9 @@ const ITEMS = {
     },
   ],
   grec: [
-    {
-      l: '🥙 Grec-frites sauce blanche',
-      d: '+60 PV.',
-      p: 7,
-      f: (pl, sh) => {
-        heal(pl, 60);
-        obj('grec', pl);
-      },
-    },
-    {
-      l: '🌶️ Supplément sauce samouraï',
-      d: '+10 PV, la bouche en feu.',
-      p: 0.5,
-      f: (pl, sh) => {
-        heal(pl, 10);
-      },
-    },
-    {
-      l: '🥤 Canette',
-      d: '+15 PV.',
-      p: 2,
-      f: (pl, sh) => {
-        heal(pl, 15);
-      },
-    },
+    food('🥙 Grec-frites sauce blanche', 'grec', 7, 'Salade, tomate, oignon.'),
+    food('🌶️ Supplément sauce samouraï', 'samourai', 0.5, 'La bouche en feu.'),
+    food('🥤 Canette', 'canette', 2, 'Bien sucrée.'),
     {
       l: '🛵 Livrer une commande',
       d: "Amène le sandwich au client avant la fin du chrono. Plus c'est loin, plus ça paie.",
@@ -988,30 +832,9 @@ const ITEMS = {
     },
   ],
   frigo: [
-    {
-      l: '🥛 Yaourt (date dépassée de peu)',
-      d: 'Ça passe. Un peu de vie en plus.',
-      p: 0,
-      f: (pl) => {
-        heal(pl, 15);
-        return 'Il avait un petit goût de fromage. +15 PV.';
-      },
-    },
-    {
-      l: '🍕 Reste de pizza froide',
-      d: 'Le meilleur repas qui soit, à 3 h du matin comme à midi.',
-      p: 0,
-      f: (pl) => {
-        heal(pl, 40);
-        return 'Froide, molle, parfaite. +40 PV.';
-      },
-    },
-    {
-      l: '🍾 Champagne du frigo',
-      d: 'Gardé pour une grande occasion. Toute occasion est grande.',
-      p: 0,
-      f: (pl) => booze(pl, 2, 'Pop ! Tu fêtes... quelque chose.'),
-    },
+    food('🥛 Yaourt (date dépassée de peu)', 'yaourt', 0, 'Ça passe.'),
+    food('🍕 Reste de pizza froide', 'pizza', 0, 'Le meilleur repas qui soit, à toute heure.'),
+    food('🍾 Champagne du frigo', 'champagneFrigo', 0, 'Toute occasion est grande.'),
   ],
   tele: [
     { l: '📺 Le journal de 20 h', d: 'Les nouvelles de Paname.', p: 0, f: () => pick(TV_NEWS) },
@@ -1148,25 +971,27 @@ function costOf(it, kind, ev = S.event) {
 }
 
 /** Pourquoi la boutique `kind` est fermée en ce moment (texte), ou '' si elle est ouverte. */
-function closedWhy(kind) {
+function closedWhy(kind, pl) {
   if (S.event?.closed?.includes(kind))
     return `${S.event.icon} « Fermé pour congés annuels, réouverture le 1er septembre. »`;
-  if (kind === 'boulangerie' && weekday(S.day) === 0)
+  // le tutoriel ne doit pas attendre mardi
+  if (kind === 'boulangerie' && weekday(S.day) === 0 && pl?.tutoStep !== 'buy')
     return '🥖 Fermé le lundi. Évidemment. Il y en a une autre à deux rues... fermée aussi ?';
   return '';
 }
 
 /**
  * Achat de l'article `i` (place dans shopItems) de la boutique `sh` par le joueur `pl`. Renvoie
- * { ok, msg, say, leave } : msg est la réponse du vendeur (absente : formule de politesse), say un texte
- * de la radio à piocher par l'interface, leave : la boutique se ferme (le boulot attend dehors).
- * `label`, s'il est donné, doit être celui de l'article : la liste a pu changer depuis l'affichage.
+ * { ok, msg, say, leave, food, now } : msg est la réponse du vendeur (absente : formule de politesse), say un texte
+ * de la radio à piocher par l'interface, leave : la boutique se ferme (le boulot attend dehors), food : l'aliment
+ * acheté. `label`, s'il est donné, doit être celui de l'article : la liste a pu changer depuis l'affichage.
+ * now : la nourriture est avalée au comptoir au lieu d'aller dans le sac.
  */
-function purchase(pl, sh, i, label, phone = false) {
+function purchase(pl, sh, i, label, { phone = false, now = false } = {}) {
   const it = shopItems(pl, sh.kind)[i];
   if (!it || it.guide || (label !== undefined && label !== it.l)) return { ok: false };
   // l'écran ne s'ouvre pas, mais en ligne le serveur ne le croit pas sur parole
-  const closed = closedWhy(sh.kind);
+  const closed = closedWhy(sh.kind, pl);
   if (closed) return { ok: false, msg: closed };
   if (isOwned(it, pl))
     return {
@@ -1174,6 +999,14 @@ function purchase(pl, sh, i, label, phone = false) {
       msg: it.own ? "Tu l'as déjà. Les munitions sont juste en dessous." : "Tu l'as déjà.",
     };
   if (it.car && !pl.car) return { ok: false, msg: 'Viens avec une voiture, champion.' };
+  const food = it.food;
+  if (food) {
+    const wait = sh.kind === 'frigo' ? fridgeWait(pl, food) : 0;
+    if (wait) return { ok: false, msg: `Plus rien. Le frigo se remplit dans ${Math.ceil(wait / 3600)} min.` };
+    // le sac plein ou la vie pleine refusent l'achat avant de payer
+    const why = now ? useRefusal(pl, food) : roomRefusal(pl, food);
+    if (why) return { ok: false, msg: why };
+  }
   const c = costOf(it, sh.kind);
   if (spendable(pl, sh.kind, phone) < c.ttc)
     return {
@@ -1188,6 +1021,11 @@ function purchase(pl, sh, i, label, phone = false) {
   if (typeof r === 'string' && r[0] === '!') return { ok: false, msg: r.slice(1) };
   const card = pay(pl, sh.kind, c.ttc, phone);
   pl.fisc.tva = r2(pl.fisc.tva + c.tva);
+  if (food) {
+    if (now) applyFood(pl, food);
+    else addFood(pl, food);
+    if (sh.kind === 'frigo') emptyFridge(pl, food);
+  }
   const how = !card
     ? ''
     : card >= c.ttc
@@ -1205,14 +1043,14 @@ function purchase(pl, sh, i, label, phone = false) {
         .filter(Boolean)
         .join(', ')})`;
   sfxFor(pl, 'coin');
-  return { ok: true, msg: typeof r === 'string' ? r : undefined, say: it.say, leave: !!it.leave };
+  return { ok: true, msg: typeof r === 'string' ? r : undefined, say: it.say, leave: !!it.leave, food, now };
 }
 
 // achat d'une voiture depuis l'appli du téléphone : seulement une voiture neuve, livrée devant la concession
 const CONCESSION = SHOPS.find((s) => s.kind === 'concession');
 function phoneCar(pl, { i, l }) {
   if (pl.over || !shopItems(pl, 'concession')[i]?.ownCar) return { ok: false };
-  const r = purchase(pl, CONCESSION, i, l, true);
+  const r = purchase(pl, CONCESSION, i, l, { phone: true });
   if (r.ok && !/garage|dépôt/.test(r.msg || ''))
     r.msg = "Elle t'attend garée devant la concession, à Neuilly. Les clés sont sous le tapis.";
   return r;

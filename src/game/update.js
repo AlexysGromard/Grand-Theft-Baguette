@@ -36,6 +36,7 @@ import { spawnPickup, spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../systems/jobs.js';
 import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
+import { onDown, updInventory } from '../systems/inventory.js';
 import {
   ARMY_AFTER,
   DISPATCH,
@@ -534,6 +535,7 @@ function respawn(pl) {
   }
   // on garde ses armes et, à l'hôpital, ses munitions ; la police, elle, les confisque
   if (t !== 'dead') for (const w in pl.ammo) pl.ammo[w] = 0;
+  onDown(pl, t !== 'dead'); // le sac reste ; la police garde l'alcool et la trousse
   pl.call = null;
   pl.hp = 100;
   pl.armor = 0;
@@ -610,6 +612,7 @@ function update(dt) {
       updJob(pl, dt);
       updRent(pl, dt);
       updDrunk(pl, dt);
+      updInventory(pl, dt);
       updTaxes(pl, dt);
       updAccounts(pl, dt);
       updCliches(pl, dt);

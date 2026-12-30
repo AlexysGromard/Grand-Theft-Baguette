@@ -281,20 +281,19 @@ describe('serveur : boutiques, livraisons et objectifs de chaque joueur', { time
     expect(world.buy(pl, 99).ok).toBe(false);
   });
 
-  it('chaque joueur a ses objectifs et sa livraison', async () => {
+  it('chaque joueur a son sac et sa livraison', async () => {
     const a = world.addPlayer(),
       b = world.addPlayer();
     await at(a, 'grec');
     await at(b, 'grec');
     a.money = b.money = 100;
-    expect(world.buy(a, 0).ok).toBe(true); // grec-frites : objectif « grec »
-    expect([...a.objs]).toEqual(['grec']);
-    expect(b.objs?.size || 0).toBe(0);
+    expect(world.buy(a, 0).ok).toBe(true); // grec-frites
+    expect(a.inv).toEqual({ grec: 1 });
+    expect(b.inv?.grec).toBeUndefined();
     expect(world.buy(a, 3).ok).toBe(true); // livraison
     expect(a.job).toBeTruthy();
     expect(b.job).toBe(null);
     const me = world.snapshot(a, 0).me;
-    expect(me.objs).toEqual(['grec']);
     expect(me.job[4]).toBe(a.job.name);
     expect(world.snapshot(b, 0).me.job).toBe(null);
   });

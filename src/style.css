@@ -353,6 +353,66 @@ button {
 .sfoot .fine {
   margin: 0;
 }
+#sbag {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 14px;
+  padding: 8px 14px;
+  background: #1f2330;
+  border: 1px solid #2f3446;
+  border-radius: 12px;
+}
+#sbag b {
+  font:
+    400 17px Anton,
+    Impact,
+    sans-serif;
+  color: #ffd23f;
+}
+#sbag small {
+  color: #7d8291;
+}
+#sitems {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.sfood {
+  font-size: 26px;
+  line-height: 1.1;
+}
+.sfood sup {
+  font: 700 11px system-ui;
+  color: #cfd3de;
+}
+.sfly,
+.sbite {
+  position: fixed;
+  z-index: 100;
+  font-size: 34px;
+  line-height: 1;
+  pointer-events: none;
+}
+.sbite {
+  left: 50%;
+  top: 50%;
+  padding: 10px;
+  background: rgba(16, 18, 26, 0.85);
+  border: 2px solid #ffd23f;
+  border-radius: 50%;
+  animation: sbite 0.9s ease-out forwards;
+}
+@keyframes sbite {
+  30% {
+    transform: scale(1.35) rotate(-10deg);
+  }
+  100% {
+    transform: translateY(-50px) scale(0.6);
+    opacity: 0;
+  }
+}
 #smsg {
   min-height: 24px;
   margin: 12px 0 4px;

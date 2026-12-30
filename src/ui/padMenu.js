@@ -173,7 +173,11 @@ function menuPad(track, repeat, s, now, dt) {
   if (s.right.y) scroll(s.right.y * 14 * dt);
   if (track.hit('lb')) turnTab(-1);
   else if (track.hit('rb')) turnTab(1);
-  else if (track.hit('a')) {
+  else if (track.hit('x') && m.id === 'shop') {
+    // X en boutique : acheter et consommer tout de suite, comme Maj + clic
+    if (sel && now >= lockUntil)
+      sel.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true }));
+  } else if (track.hit('a')) {
     if (now >= lockUntil) confirm();
   } else if (editing && track.hit('b')) edit(false);
   else if (m.close && (track.hit('b') || (m.id === 'pause' && track.hit('start')))) m.close();
