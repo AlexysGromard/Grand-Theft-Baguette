@@ -37,13 +37,19 @@ function blond(geo, material) {
   const c = geo.getAttribute('color').array;
   for (let i = 0; i < c.length; i++) c[i] *= HONEY[i % 3];
 }
+// moulures et chapiteaux : leur ombre ne se voit pas et redessinait un tiers du palais dans chaque carte d'ombre
+const SMALL_PART = 16,
+  sizeOf = (geo) => {
+    geo.computeBoundingBox();
+    return geo.boundingBox.getSize(new T.Vector3()).length();
+  };
 const build = (geo, material) => {
     solid(geo, material);
     blond(geo, material);
   },
   front = (...place) => {
     const put = facing(...place);
-    return (geo, material, shadow) => {
+    return (geo, material, shadow = sizeOf(geo) > SMALL_PART) => {
       put(geo, material, shadow);
       blond(geo, material);
     };
