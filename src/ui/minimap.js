@@ -19,7 +19,8 @@ import { PROPS, STATIONS } from '../world/props.js';
 import { LINES } from '../world/metro.js';
 import { dateText } from '../systems/daynight.js';
 import { remotes } from '../net/client.js';
-import { BOUNDS, CHAIRS, SOLIDS as ND_SOLIDS, inCathedral, wx, wy } from '../world/notredame.js';
+import { venueAt } from '../world/interiors.js';
+import { CHAIRS, wx, wy } from '../world/notredame.js';
 import { PLANS, homeSolidsOf, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
 import { HOMES } from '../systems/poi.js';
@@ -44,6 +45,7 @@ MAPC.width = MAPC.height = MAP_PX;
     periph: '#6f8f4f',
     trocadero: '#d8d0c0',
     notredame: '#d8d0c0',
+    louvre: '#d8d0c0',
     pavillons: '#8fbf6e',
     entrepot: '#6b6c70',
     mall: '#55565b',
@@ -97,6 +99,19 @@ MAPC.width = MAPC.height = MAP_PX;
         m.fillStyle = '#e8e0cc';
         for (const r of [...N.towers, N.front, N.nave, ...N.aisles, N.transept, N.apse])
           m.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      } else if (b.type === 'louvre') {
+        const L = b.louvre;
+        m.fillStyle = '#e8e0cc';
+        for (const r of [...L.wings, ...L.pavilions]) m.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+        m.fillStyle = '#4a90c2';
+        for (const t of L.pools) {
+          m.beginPath();
+          for (const p of t) m.lineTo(...p);
+          m.fill();
+        }
+        m.fillStyle = '#8fb4c4'; // pyramides de verre
+        for (const p of [L.pyramid, ...L.smalls])
+          m.fillRect(p.x - p.half, p.y - p.half, 2 * p.half, 2 * p.half);
       } else if (b.type === 'trocadero') {
         const [bx0, by0, bx1, by1] = b.troca.basin;
         m.fillStyle = '#e8e0cc';
@@ -578,28 +593,29 @@ function copDots(toScreen, r) {
     }
 }
 
-/* ---------- plan de Notre-Dame ---------- */
+/* ---------- plan des monuments ---------- */
 // L'intérieur est hors de la carte : sur la minimap, on dessine son plan à la place de la campagne.
-let ndPlan = null;
-function drawNotreDamePlan() {
-  if (!ndPlan) {
-    const w = BOUNDS.x1 - BOUNDS.x0,
-      h = BOUNDS.y1 - BOUNDS.y0,
-      sc = 0.5;
-    ndPlan = document.createElement('canvas');
-    ndPlan.width = w * sc;
-    ndPlan.height = h * sc;
-    const g = ndPlan.getContext('2d');
+const venuePlans = {};
+function drawVenuePlan({ id, bounds: B, solids }) {
+  const w = B.x1 - B.x0,
+    h = B.y1 - B.y0;
+  let plan = venuePlans[id];
+  if (!plan) {
+    const sc = 0.5;
+    plan = venuePlans[id] = document.createElement('canvas');
+    plan.width = w * sc;
+    plan.height = h * sc;
+    const g = plan.getContext('2d');
     g.scale(sc, sc);
-    g.translate(-BOUNDS.x0, -BOUNDS.y0);
+    g.translate(-B.x0, -B.y0);
     g.fillStyle = '#cbbfa8';
-    g.fillRect(BOUNDS.x0, BOUNDS.y0, w, h);
+    g.fillRect(B.x0, B.y0, w, h);
     g.fillStyle = '#7a6d5c';
-    for (const c of CHAIRS) g.fillRect(wx(c.u) - 3, wy(c.v) - 3, 6, 6);
+    if (id === 'notredame') for (const c of CHAIRS) g.fillRect(wx(c.u) - 3, wy(c.v) - 3, 6, 6);
     g.fillStyle = '#3b342c';
-    for (const r of ND_SOLIDS) g.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    for (const r of solids) g.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
   }
-  ctx.drawImage(ndPlan, BOUNDS.x0, BOUNDS.y0, BOUNDS.x1 - BOUNDS.x0, BOUNDS.y1 - BOUNDS.y0);
+  ctx.drawImage(plan, B.x0, B.y0, w, h);
 }
 
 /** Chez soi : le sol de l'appartement (ou du parking), ses murs et ses meubles. */
@@ -650,7 +666,8 @@ function drawMinimap(x, y, size) {
   ctx.scale(k, k);
   ctx.translate(-P.x, -P.y);
   ctx.drawImage(MAPC, 0, 0, WORLD, WORLD);
-  if (inCathedral(P.x, P.y)) drawNotreDamePlan();
+  const venue = venueAt(P.x, P.y);
+  if (venue) drawVenuePlan(venue);
   drawHomePlan(P);
   drawCopSight();
   if (mapFilter.has('metro')) drawMetroLines(5 / k);

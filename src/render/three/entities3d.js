@@ -7,7 +7,7 @@ import { nearDoor } from '../../entities/player.js';
 import { ENTRANCES, entranceHalos } from './city3d.js';
 import { flowWater } from './water.js';
 import { sway } from './trees.js';
-import { portalOf } from '../../systems/cathedral.js';
+import { portalOf } from '../../systems/venues.js';
 import { homeDoorOf } from '../../systems/homes.js';
 import { PLANS, locate, spotsOf } from '../../world/homes.js';
 import { nadeAt } from '../../systems/ballistics.js';
@@ -392,7 +392,7 @@ function sync3D() {
   }
   for (const p of Object.values(EMO)) p.end();
   drawParticles();
-  // l'entrée devant laquelle on se tient : boutique ou métro, sinon le portail de Notre-Dame ('in' ou 'out')
+  // l'entrée devant laquelle on se tient : boutique ou métro, sinon la porte d'un monument
   const hd = !player.car && homeDoorOf(player),
     nd =
       nearDoor(player) ||

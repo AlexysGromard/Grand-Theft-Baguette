@@ -13,7 +13,7 @@ import { launchFirework } from '../systems/fireworks.js';
 import { collideCircle, nearestBlock } from '../world/city.js';
 import { posAt } from '../systems/rewind.js';
 import { FIGHT, alarm } from '../systems/danger.js';
-import { hushed, portalOf } from '../systems/cathedral.js';
+import { hushed, portalOf } from '../systems/venues.js';
 import { homeDoorOf } from '../systems/homes.js';
 import { homeSpotAt } from '../world/homes.js';
 import { endStep, fallDamage, fallOf, feetOf, ground, startStep } from './jump.js';
@@ -507,7 +507,7 @@ function interact(pl) {
   if (!S.running || pl.over || S.paused) return;
   // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
   const sh = nearDoor(pl),
-    door = sh ? 'shop' : portalOf(pl) ? 'cathedral' : homeDoorOf(pl) ? 'home' : null;
+    door = sh ? 'shop' : portalOf(pl) ? 'portal' : homeDoorOf(pl) ? 'home' : null;
   if (!door) return;
   if (!pl.car) pl.doorN = (pl.doorN || 0) + 1; // le geste d'ouvrir, que voient aussi les autres joueurs
   if (sh) emit(door, sh, pl);

@@ -1,8 +1,7 @@
 // Sauvegarde de la progression dans le localStorage (argent, armes, objectifs, permis, position).
 import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
-import { inCathedral } from '../world/notredame.js';
-import { EXIT } from '../systems/cathedral.js';
+import { venueExit } from '../systems/venues.js';
 import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
@@ -56,8 +55,8 @@ function snapshot() {
   rememberCars(player);
   const onFoot = !player.car,
     at = onFoot ? player : player.car,
-    // dans Notre-Dame, le parvis ; dans un appartement ou son parking, la porte cochère
-    out = onFoot && inCathedral(player.x, player.y) ? EXIT : homeExit(at.x, at.y);
+    // dans un monument, sa porte sur la ville ; dans un appartement ou son parking, la porte cochère
+    out = (onFoot && venueExit(player.x, player.y)) || homeExit(at.x, at.y);
   return {
     v: 1,
     map: MAP_VERSION,

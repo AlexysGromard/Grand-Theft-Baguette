@@ -18,6 +18,7 @@ import { FLOOR, parcelsOf } from './buildings.js';
 import { PEDESTRIAN, pedestrianRect, rectWalk } from './roads.js';
 import { interiorSolids, offMap } from './interiors.js';
 import { homeFront } from './homes.js';
+import { palacePlan } from './louvre.js';
 import { ARC_PIERS, AVENUE, AV_HALF, AV_ROAD, ETOILE_C, RO, blockShift } from './etoile.js';
 
 // un tirage seedé par bloc : changer un quartier ne redistribue pas les arbres et les toits des autres
@@ -341,6 +342,9 @@ function buildBlocks() {
         // arbres de part et d'autre du parvis
         for (let x = I.x0 + 30; x < fx - 20; x += 45)
           for (const z of [I.y0 + 25, I.y1 - 25]) b.ptrees.push([x, z, rr(13, 17)]);
+      } else if (t === 'louvre') {
+        b.louvre = palacePlan(I);
+        b.solids.push(...b.louvre.solids);
       } else if (t === 'trocadero') {
         // palais de Chaillot : deux ailes au nord qui s'ouvrent vers la Seine, bassin au milieu des jardins
         const cx = (I.x0 + I.x1) / 2;
@@ -421,6 +425,7 @@ const PARVIS_WALK = rectWalk(
   ndBlock.nd.cz + 150,
   'Parvis de Notre-Dame',
 );
+const LOUVRE = blocks.flat().find((b) => b.type === 'louvre').louvre;
 const landBlocks = blocks.flat().filter((b) => b.type !== 'seine' && b.type !== 'periph');
 function blockAt(x, y) {
   const bx = Math.floor(x / SEG),
@@ -590,6 +595,7 @@ function closestOnSeg(px, py, ax, ay, bx, by) {
 export {
   BOLLARD_STEP,
   FOUNTAIN,
+  LOUVRE,
   PARVIS_WALK,
   blockAt,
   blocks,

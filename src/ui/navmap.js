@@ -63,6 +63,13 @@ function build(c) {
         m.fillStyle = c.built;
         m.fillRect(I.x0, I.y0, I.x1 - I.x0, I.y1 - I.y0);
       }
+      if (b.type === 'louvre') {
+        m.fillStyle = c.built;
+        for (const r of [...b.louvre.wings, ...b.louvre.pavilions])
+          m.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+        const p = b.louvre.pyramid;
+        m.fillRect(p.x - p.half, p.y - p.half, 2 * p.half, 2 * p.half);
+      }
       m.fillStyle = c.green;
       for (const r of b.talus || []) m.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
     }

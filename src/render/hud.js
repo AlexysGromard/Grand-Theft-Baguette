@@ -4,7 +4,7 @@ import { pad as gamepad, padText } from '../core/pad.js';
 import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
 import { BOUL_LABEL, WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
-import { portalOf } from '../systems/cathedral.js';
+import { doorAt } from '../systems/venues.js';
 import { garageHint, homeHint } from '../systems/homes.js';
 import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
@@ -336,7 +336,7 @@ function drawHUD() {
     else if (c.wheelieT > 30) hint = `🏍️ Wheeling ! ${(c.wheelieT / 60).toFixed(1)} s`;
   } else if (!S.over) {
     const d = nearDoor(player),
-      portal = !d && portalOf(player),
+      portal = !d && doorAt(player),
       home = !d && !portal && homeHint(player);
     if (d)
       hint =
@@ -347,7 +347,7 @@ function drawHUD() {
             : d.kind === 'metro'
               ? 'E - Prendre le '
               : 'E - Entrer : ') + d.name;
-    else if (portal) hint = portal === 'in' ? 'E - Entrer dans Notre-Dame' : 'E - Sortir sur le parvis';
+    else if (portal) hint = portal.hint;
     else if (home) hint = home;
     else {
       const c = nearCar(player),

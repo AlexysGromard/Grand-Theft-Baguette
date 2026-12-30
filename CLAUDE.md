@@ -26,7 +26,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - `core/` : état global (`state.js`), réglages, utilitaires (`mulberry` pour l'aléatoire déterministe)
 - `world/` : la ville. **Modules purs** (ni DOM ni three.js) donc testables : `layout.js` (dimensions),
   `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`,
-  `quais.js` et `berges.js` (quais bas, accès et guinguettes)
+  `quais.js` et `berges.js` (quais bas, accès et guinguettes), `notredame.js` et `louvre.js` (monuments qui se visitent,
+  hors carte : plan, murs, portes ; leurs portes et visiteurs passent par `systems/venues.js`)
 - `entities/` : joueur, piétons, véhicules, police. Conduite : réglages communs dans `TUNE`
   (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`.
   Hauteur : `jump.js` (saut, `feetOf` donne l'altitude des pieds) et `systems/ballistics.js` (tirs)
@@ -93,7 +94,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
   `surfaces.js` (CC0, `CREDITS.md`), à l'échelle réelle ; `textured()` en habille un matériau.
 - Façades (`facadeMaterial.js`) : un seul shader dessine murs, fenêtres en retrait, volets et pièces derrière les vitres,
   d'après les attributs `wall` et `look` posés par `facades.js`. Un style de plus = une entrée dans `WALL`. Seul ce qui
-  dépasse du mur est modélisé (corniches, balcons, devantures) ; toits dans `roofs.js`, Arc et Notre-Dame dans `landmarks3d.js`.
+  dépasse du mur est modélisé (corniches, balcons, devantures) ; toits dans `roofs.js`, Arc et Notre-Dame dans `landmarks3d.js`, Louvre
+  dans `palace3d.js` (dehors), `louvre3d.js` (dedans) et `paintings.js` (toiles peintes par le code).
 - Mobilier (`kit.js`) : `place(nom, construction, repère)` ajoute un objet au lot commun (un seul appel de dessin pour
   tout). Formes biseautées dans `shapes.js`, peintures dans `PAINT`, images dans `kitAtlas.js` ; `hideKit(id)` efface un
   objet cassé. Objets mobiles : `Movers`. Arbres : `trees.js` et `treeModel.js` (3 niveaux de détail, fondus dans le shader).

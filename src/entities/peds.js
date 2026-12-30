@@ -10,7 +10,16 @@ import { feetOf } from './jump.js';
 import { MUZZLE, climb } from '../systems/ballistics.js';
 import { FLASH_COL, inGas, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { spawnPickup } from '../systems/pickups.js';
-import { PARVIS_WALK, blocks, collideCircle, los, nearestBlock, nearestS, perimPos } from '../world/city.js';
+import {
+  LOUVRE,
+  PARVIS_WALK,
+  blocks,
+  collideCircle,
+  los,
+  nearestBlock,
+  nearestS,
+  perimPos,
+} from '../world/city.js';
 import { DISPATCH, searchPoint, searchSpread } from '../systems/wanted.js';
 import { NB, ORIGIN, RC, RING } from '../world/layout.js';
 import { BRIDGE_WALKS } from '../world/seine.js';
@@ -215,7 +224,7 @@ function updFolk(p, dt) {
   p.scan = 12;
   const d = dangerNear(p.x, p.y);
   if (d) return scare(p, d.x, d.y);
-  if (p.sayT <= 0 && rnd() < 0.02 && S.players.some((pl) => hyp(pl.x - p.x, pl.y - p.y) < 260))
+  if (f.say && p.sayT <= 0 && rnd() < 0.02 && S.players.some((pl) => hyp(pl.x - p.x, pl.y - p.y) < 260))
     say(p, pick(f.say));
 }
 /** Le passant part en courant à l'opposé de (fx, fy) : à travers la ville s'il est dans une rue, sinon le long de sa promenade. */
@@ -840,6 +849,7 @@ function spawnCiv(P, init) {
     if (!b) continue;
     // touristes sur le parvis, flâneurs dans les rues piétonnes
     if (b.type === 'notredame' && rnd() < 0.7) b = PARVIS_WALK;
+    else if (b.type === 'louvre' && rnd() < 0.6) b = LOUVRE.walk;
     else if (rnd() < 0.25) {
       const w = PEDESTRIAN_WALKS.find((q) => hyp(q.pr.x0 - P.x, q.pr.y0 - P.y) < 1100);
       if (w) b = w;
