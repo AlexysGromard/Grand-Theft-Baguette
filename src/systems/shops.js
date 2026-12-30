@@ -8,7 +8,6 @@ import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { AMMO_MAX } from '../game/saveFormat.js';
 import { passTime } from '../game/metro.js';
-import { obj } from '../game/objectives.js';
 import { SHOPS } from '../world/places.js';
 import { PLACES, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
@@ -99,7 +98,6 @@ function gun(w, l, d, p, n, ammoL, ammoP) {
         pl.owned[w] = true;
         if (n) pl.ammo[w] += n;
         pl.weapon = w;
-        obj('arme', pl);
         return `Équipé : touche ${WDEF[w].cat}.`;
       },
     },
@@ -155,7 +153,6 @@ function homeItem(k, h) {
     tab: n ? '🔑 Habitables' : '📈 Investissement',
     f: (pl, sh) => {
       pl.homes.push(k);
-      obj('proprio', pl);
       const moved = n ? moveIn(pl, k).length : 0,
         cars = moved ? ` Tes voitures t'attendent au parking (${moved}).` : '';
       return n
@@ -613,7 +610,6 @@ const ITEMS = {
         pl.owned.pistol = true;
         pl.ammo.pistol += 24;
         pl.weapon = 'pistol';
-        obj('arme', pl);
         return 'Pistolet équipé (touche 2).';
       },
     },
@@ -636,7 +632,6 @@ const ITEMS = {
         pl.owned.shotgun = true;
         pl.ammo.shotgun += 12;
         pl.weapon = 'shotgun';
-        obj('arme', pl);
         return 'Fusil équipé (touche 3).';
       },
     },
@@ -759,7 +754,6 @@ const ITEMS = {
         pl.wanted = 0;
         pl.calm = 0;
         pl.crsAngry = 0;
-        obj('peinture', pl);
         return "Comme neuve. Les flics n'y verront que du feu.";
       },
     },
@@ -782,7 +776,6 @@ const ITEMS = {
         exitCar(pl);
         c.remove = true;
         pl.money += v;
-        obj('revente', pl);
         return `Vendue ${fmt(v)} € cash. Elle part en pièces détachées.`;
       },
     },
@@ -834,7 +827,7 @@ const ITEMS = {
   frigo: [
     food('🥛 Yaourt (date dépassée de peu)', 'yaourt', 0, 'Ça passe.'),
     food('🍕 Reste de pizza froide', 'pizza', 0, 'Le meilleur repas qui soit, à toute heure.'),
-    food('🍾 Champagne du frigo', 'champagneFrigo', 0, 'Toute occasion est grande.'),
+    food('🍾 Champagne du frigo', 'champagnefrigo', 0, 'Toute occasion est grande.'),
   ],
   tele: [
     { l: '📺 Le journal de 20 h', d: 'Les nouvelles de Paname.', p: 0, f: () => pick(TV_NEWS) },
@@ -975,7 +968,7 @@ function closedWhy(kind, pl) {
   if (S.event?.closed?.includes(kind))
     return `${S.event.icon} « Fermé pour congés annuels, réouverture le 1er septembre. »`;
   // le tutoriel ne doit pas attendre mardi
-  if (kind === 'boulangerie' && weekday(S.day) === 0 && pl?.tutoStep !== 'buy')
+  if (kind === 'boulangerie' && weekday(S.day) === 0 && pl?.tutoStep !== 'buy' && pl?.tutoStep !== 'eat')
     return '🥖 Fermé le lundi. Évidemment. Il y en a une autre à deux rues... fermée aussi ?';
   return '';
 }

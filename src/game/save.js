@@ -1,10 +1,9 @@
-// Sauvegarde de la progression dans le localStorage (argent, armes, objectifs, permis, position).
+// Sauvegarde de la progression dans le localStorage (argent, armes, sac, permis, position).
 import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
 import { venueExit } from '../systems/venues.js';
 import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { ORIGIN } from '../world/layout.js';
-import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 import { KNOWN, readWanted, restoreWanted } from './progress.js';
 import { patronLoad, patronSave } from './casino.js';
@@ -97,7 +96,6 @@ function snapshot() {
     rate: S.rate,
     day: S.day,
     clock: S.clock,
-    objectives: OBJ.filter((o) => o.done).map((o) => o.id),
     jobs: S.jobs || 0,
     louvreT: Math.round(player.louvreT || 0),
     vanT: Math.round(player.vanT || 0),
@@ -106,6 +104,7 @@ function snapshot() {
     story: player.story,
     inv: player.inv,
     tuto: player.tuto,
+    frigo: player.frigo,
     ...patronSave(player),
   };
 }
@@ -165,6 +164,14 @@ function applyState(d) {
     inv: { ...d.inv },
     tuto: !!d.tuto,
     replay: null,
+    // ce qui ne se sauvegarde pas repart de zéro
+    held: '',
+    lastHeld: '',
+    eating: null,
+    eatCd: 0,
+    buffs: {},
+    tutoStep: '',
+    frigo: { ...d.frigo },
   });
   // les cours repartent des derniers connus (le marché est recréé à la première cotation)
   S.market = null;
@@ -183,9 +190,6 @@ function applyState(d) {
   cam.y = player.y;
   restoreWanted(player, d.wanted || 0);
   patronLoad(player, d.patronWon, d.patronLeft);
-  const done = new Set(d.objectives || []);
-  for (const o of OBJ) o.done = done.has(o.id);
-  S.allDone = OBJ.every((o) => o.done);
   S.jobs = d.jobs || 0;
 }
 
@@ -194,7 +198,7 @@ function loadGame() {
   const d = readSave();
   if (!d) return null;
   applyState(d);
-  return { money: d.money, objectives: (d.objectives || []).length, total: OBJ.length, savedAt: d.savedAt };
+  return { money: d.money, savedAt: d.savedAt };
 }
 
 /** Efface la sauvegarde et remet le joueur à zéro. */
@@ -204,7 +208,7 @@ function resetGame() {
   } catch {
     /* rien à effacer */
   }
-  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0, rate: RATE0, day: 2, clock: 9 });
+  applyState({ ...structuredClone(FRESH), jobs: 0, rate: RATE0, day: 2, clock: 9 });
 }
 
 /** Sauvegarde automatique toutes les 5 s, appelée à chaque frame de simulation. */
@@ -223,7 +227,7 @@ function disableSave() {
 /** Départ à zéro pour le multijoueur : la sauvegarde solo n'est ni lue ni écrasée. */
 function freshOnline() {
   disableSave();
-  applyState({ ...structuredClone(FRESH), objectives: [], jobs: 0, rate: RATE0, day: 2, clock: 9 });
+  applyState({ ...structuredClone(FRESH), jobs: 0, rate: RATE0, day: 2, clock: 9 });
 }
 
 addEventListener('pagehide', saveGame);

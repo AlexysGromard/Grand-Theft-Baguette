@@ -5,7 +5,7 @@ import { S, posOf } from '../core/state.js';
 import { angDiff, clamp, hyp, octant, pick, rand, rnd } from '../core/utils.js';
 import { copsNear, hitPed, makePed, say } from './peds.js';
 import { addActions } from '../game/actions.js';
-import { obj, toast } from '../game/objectives.js';
+import { toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
 import { FLASH_COL, backblast, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { MUZZLE, climb, floorUnder } from '../systems/ballistics.js';
@@ -25,6 +25,7 @@ import { MODES } from '../systems/petanque.js';
 import { DISPATCH, HEAT_PER, HEAT_STARS, MAX_WANTED, starsOf } from '../systems/wanted.js';
 import { drunkLevel, wobble } from '../systems/drunk.js';
 import { damageCut, startEating } from '../systems/inventory.js';
+import { tutoSpot } from '../systems/tutorial.js';
 import { crewOf } from './police.js';
 import { lightsOn } from './vehicles.js';
 
@@ -158,7 +159,6 @@ function addWanted(pl, n, why, min = 0) {
     toast(DISPATCH[pl.wanted].label, pl);
     sfxFor(pl, 'alert');
   }
-  if (pl.wanted >= 3) obj('w3', pl);
 }
 /** Passage à la 6e étoile, cachée : l'armée remplace la police (quête du bouton rouge, ou 5 étoiles tenues longtemps). */
 function goArmy(pl, why) {
@@ -467,7 +467,6 @@ function enterCar(pl, c) {
   ground(pl);
   emit('vehicleChange', pl);
   toast(`🚗 ${c.m.name} - « ${c.m.nick} »`, pl);
-  if (c.stolen) obj('vol', pl);
   sfxFor(pl, 'beep', 300, 0.06, 'square', 0.08);
 }
 function exitCar(pl) {
@@ -523,6 +522,8 @@ function nearCar(pl) {
 }
 function interact(pl) {
   if (!S.running || pl.over || S.paused) return;
+  // le tutoriel : parler à Josiane (systems/tutorial.js)
+  if (tutoSpot(pl)) return void emit('tutoTalk', pl);
   // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
   const sh = nearDoor(pl),
     door = sh ? 'shop' : heistSpot(pl) ? 'heist' : portalOf(pl) ? 'portal' : homeDoorOf(pl) ? 'home' : null;

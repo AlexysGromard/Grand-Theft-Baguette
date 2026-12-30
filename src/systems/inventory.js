@@ -104,7 +104,7 @@ const FOOD = {
   degrisol: { icon: '💊', name: 'Dégrisol', max: 2, sober: 90, time: 1, prop: 'pills' },
   yaourt: { icon: '🥛', name: 'Yaourt', max: 1, heal: 15, prop: 'yogurt' },
   pizza: { icon: '🍕', name: 'Pizza froide', max: 1, heal: 40, time: 2, prop: 'pizza' },
-  champagneFrigo: {
+  champagnefrigo: {
     icon: '🍾',
     name: 'Champagne du frigo',
     max: 1,
@@ -115,7 +115,7 @@ const FOOD = {
 };
 const FOOD_IDS = Object.keys(FOOD);
 const isFood = (id) => typeof id === 'string' && Object.hasOwn(FOOD, id);
-const FRIDGE_IDS = ['yaourt', 'pizza', 'champagneFrigo'];
+const FRIDGE_IDS = ['yaourt', 'pizza', 'champagnefrigo'];
 const gestureTime = (id) => Math.round((FOOD[id].time ?? (FOOD[id].drink ? 1.4 : 1.6)) * SEC);
 
 const BUFFS = {
@@ -201,7 +201,7 @@ function plainHeal(pl, f, id) {
 /** Pourquoi on n'en veut pas maintenant, ou ''. */
 function useRefusal(pl, id) {
   // le tutoriel fait manger un croissant, même à vie pleine
-  if (pl.tutoStep === 'eat' && id === 'croissant') return '';
+  if (id === 'croissant' && (pl.tutoStep === 'buy' || pl.tutoStep === 'eat')) return '';
   if (pl.hp >= 100 && plainHeal(pl, FOOD[id], id)) return 'En pleine forme : garde ça pour plus tard.';
   if (FOOD[id].sober && !pl.drunk.alc) return 'Tu es sobre comme un chameau.';
   return '';
@@ -238,7 +238,7 @@ function applyFood(pl, id) {
     const s = stageOf(d.alc);
     if (s) toast(DRUNK_SAY[s], pl);
   }
-  if (id === 'champagne' || id === 'champagneFrigo') {
+  if (id === 'champagne' || id === 'champagnefrigo') {
     const P = posOf(pl);
     popText(P.x, P.y - 24, 'POP !', '#ffe9a8', 18);
     sfxNear(P.x, P.y, 300, 'beep', 900, 0.08, 'triangle', 0.2, 180);

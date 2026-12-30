@@ -257,7 +257,7 @@ describe('serveur : tir, état personnel et effets', { timeout: 30_000 }, () => 
   });
 });
 
-describe('serveur : boutiques, livraisons et objectifs de chaque joueur', { timeout: 30_000 }, () => {
+describe('serveur : boutiques et livraisons de chaque joueur', { timeout: 30_000 }, () => {
   const at = async (pl, kind) => {
     const { SHOPS } = await import('../src/world/places.js');
     const sh = SHOPS.find((s) => s.kind === kind);
@@ -275,7 +275,7 @@ describe('serveur : boutiques, livraisons et objectifs de chaque joueur', { time
     pl.money = 1000;
     expect(world.buy(pl, 0).ok).toBe(true);
     expect(pl.owned.pistol).toBe(true);
-    expect(pl.money).toBe(1000 - 360 + 100); // 300 € HT + 20 % de TVA, + la prime de l objectif « arme »
+    expect(pl.money).toBe(1000 - 360); // 300 € HT + 20 % de TVA
     expect(pl.fisc.tva).toBe(60);
     expect(world.buy(pl, 0).ok).toBe(false); // déjà possédé
     expect(world.buy(pl, 99).ok).toBe(false);

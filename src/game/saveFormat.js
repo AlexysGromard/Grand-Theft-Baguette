@@ -48,8 +48,8 @@ function sanitizeInv(raw) {
 
 /**
  * @param {unknown} raw  objet issu de JSON.parse
- * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[], homes: string[], looks: string[], companies: string[], missions?: string[], places?: Object<string, number> }} known
- *   armes, armes à munitions, objectifs, véhicules achetables, biens immobiliers, tenues, entreprises cotées,
+ * @param {{ weapons: string[], ammo: string[], cars: string[], homes: string[], looks: string[], companies: string[], missions?: string[], places?: Object<string, number> }} known
+ *   armes, armes à munitions, véhicules achetables, biens immobiliers, tenues, entreprises cotées,
  *   missions de la campagne et places de parking de chaque bien habitable
  * @returns {object|null} sauvegarde propre, ou null si elle est inutilisable
  */
@@ -65,9 +65,6 @@ function sanitizeSave(raw, known) {
   const ammo = Object.fromEntries(known.ammo.map((w) => [w, int(rawAmmo[w], 0, AMMO_MAX, 0)]));
 
   const weapon = known.weapons.includes(raw.weapon) && owned[raw.weapon] ? raw.weapon : 'fists';
-  const objectives = Array.isArray(raw.objectives)
-    ? [...new Set(raw.objectives.filter((id) => typeof id === 'string' && known.objectives.includes(id)))]
-    : [];
 
   const cars = Array.isArray(raw.cars)
     ? [...new Set(raw.cars.filter((k) => typeof k === 'string' && known.cars.includes(k)))]
@@ -198,7 +195,6 @@ function sanitizeSave(raw, known) {
     cost,
     market,
     fisc,
-    objectives,
     jobs: int(raw.jobs, 0, 1e6, 0),
     // délais avant de pouvoir revoler la Joconde ou braquer un autre fourgon (images) : recharger la partie
     // ne doit pas les remettre à zéro
@@ -215,6 +211,12 @@ function sanitizeSave(raw, known) {
     story: sanitizeStory(raw.story, known.missions || []),
     inv: sanitizeInv(raw.inv),
     tuto: raw.tuto === true,
+    // temps avant que le frigo ait de nouveau chaque aliment (images)
+    frigo: Object.fromEntries(
+      ['yaourt', 'pizza', 'champagnefrigo']
+        .map((k) => [k, num(raw.frigo?.[k], 0, COOLDOWN_MAX, 0)])
+        .filter(([, v]) => v > 0),
+    ),
   };
 }
 

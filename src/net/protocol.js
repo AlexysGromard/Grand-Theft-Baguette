@@ -13,7 +13,7 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const MODEL_RE = /^[a-z0-9]{1,12}$/;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const WEAPON_RE = /^[a-z][a-z0-9]{0,11}$/; // frf2, aa52 : des chiffres aussi
-const ITEM_RE = /^[a-zA-Z]{1,16}$/;
+const ITEM_RE = /^[a-z]{1,16}$/;
 const MAX_SPEED = 20;
 const MAX_Z = 400; // hauteur des pieds : bien plus que le plus haut des sauts
 const MAX_UP = 1.55; // presque à la verticale

@@ -8,7 +8,7 @@ import { makePed, say } from '../entities/peds.js';
 import { addWanted } from '../entities/player.js';
 import { addActions } from '../game/actions.js';
 import { passTime } from '../game/metro.js';
-import { obj, toast } from '../game/objectives.js';
+import { toast } from '../game/objectives.js';
 import { busted } from '../game/update.js';
 import { LOUVRE, collideCircle } from '../world/city.js';
 import { JOCONDE, PATROLS, SERVICE_DOOR, inLouvre, roomAt } from '../world/louvre.js';
@@ -93,7 +93,6 @@ function sold(pl) {
     pl,
   );
   sfxFor(pl, 'coin');
-  obj('joconde', pl);
 }
 
 /* ---------- ce que le joueur doit faire ---------- */

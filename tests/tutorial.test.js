@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { S, makePlayer } from '../src/core/state.js';
+import { runAction } from '../src/game/actions.js';
+import josiane from '../src/missions/josiane/index.js';
+import { startEating, updInventory } from '../src/systems/inventory.js';
+import { purchase, shopItems } from '../src/systems/shops.js';
+import { TUTO_REWARD, updTutorial } from '../src/systems/tutorial.js';
+import { SHOPS } from '../src/world/places.js';
+
+S.running = true;
+const bakery = SHOPS.find((s) => s.name.includes('Chez Josiane'));
+const tick = (pl, frames = 1) => {
+  for (let i = 0; i < frames; i++) {
+    updInventory(pl, 1);
+    updTutorial(pl);
+  }
+};
+const croissant = (pl) => shopItems(pl, 'boulangerie').findIndex((it) => it.food === 'croissant');
+
+describe('tutoriel « Premier jour à Paname »', () => {
+  it('GPS, Josiane, croissant acheté puis mangé : 100 € une seule fois', () => {
+    const pl = Object.assign(makePlayer(josiane.at.x, josiane.at.y), { inv: {} });
+    tick(pl);
+    expect(pl.tutoStep).toBe('gps');
+    runAction(pl, 'tutoGps');
+    expect(pl.tutoStep).toBe('talk');
+    expect(runAction(pl, 'tutoTalk')).toBe(true);
+    expect(pl.tutoStep).toBe('buy');
+    expect(purchase(pl, bakery, croissant(pl)).ok).toBe(true);
+    tick(pl);
+    expect(pl.tutoStep).toBe('eat');
+    const money = pl.money;
+    expect(startEating(pl, 'croissant')).toBe(true); // même à vie pleine
+    tick(pl, 100);
+    expect(pl.tuto).toBe(true);
+    expect(pl.money).toBe(money + TUTO_REWARD);
+    tick(pl, 100);
+    expect(pl.money).toBe(money + TUTO_REWARD);
+  });
+
+  it('un croissant avalé au comptoir compte aussi ; loin de Josiane, rien à dire', () => {
+    const pl = Object.assign(makePlayer(josiane.at.x + 300, josiane.at.y), { inv: {} });
+    tick(pl);
+    expect(runAction(pl, 'tutoTalk')).toBe(false);
+    pl.tutoStep = 'buy';
+    tick(pl);
+    expect(purchase(pl, bakery, croissant(pl), undefined, { now: true }).ok).toBe(true);
+    tick(pl);
+    expect(pl.tuto).toBe(true);
+  });
+});

@@ -1,17 +1,20 @@
 // Ce qui ne concerne que le joueur de ce navigateur : ses commandes, lues au clavier, à la souris et à la
 // caméra, et les réactions aux événements de la simulation.
 import { sfxBeep, sfxBoom, updAudio } from '../audio/audio.js';
+import { JOKES } from '../audio/radioScript.js';
 import { on } from '../core/events.js';
 import { pad } from '../core/pad.js';
 import { settings } from '../core/settings.js';
 import { K, S, cam, mouse, player, pp } from '../core/state.js';
-import { clamp, hyp } from '../core/utils.js';
+import { clamp, hyp, pick } from '../core/utils.js';
 import { aimTarget, mouseGround } from '../render/three/camera.js';
 import { openShop } from '../ui/shop.js';
 import { KMH, ORIGIN } from '../world/layout.js';
 import { RADAR_WARN, radarAhead } from '../world/places.js';
 import { act } from './act.js';
-import { updGps } from './gps.js';
+import { gps, updGps } from './gps.js';
+import { nearJosiane } from '../systems/tutorial.js';
+import { toast } from './objectives.js';
 import { saveGame, updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
 import { predictFire, walk } from '../entities/player.js';
@@ -194,7 +197,28 @@ function updLocal(dt) {
   updAudio(dt);
   if (S.running) {
     updGps(dt);
+    checkTutoGps();
+    updJoke();
     updSave();
+  }
+}
+
+// le bonbon caramel livre sa blague une fois croqué
+let heardAte = 0;
+function updJoke() {
+  if (player.ateN === heardAte) return;
+  heardAte = player.ateN;
+  if (player.ateId === 'bonbon') toast(`🍬 ${pick(JOKES)}`);
+}
+
+// tutoriel : le GPS vers Josiane, réglé ici sur la carte, est signalé à la simulation (ou au serveur)
+let gpsTold = false;
+function checkTutoGps() {
+  const w = gps.waypoint;
+  if (player.tutoStep !== 'gps' || !w || !nearJosiane(w.x, w.y)) gpsTold = false;
+  else if (!gpsTold) {
+    gpsTold = true;
+    act('tutoGps');
   }
 }
 
@@ -225,6 +249,10 @@ on('portal', async (pl) => {
   player.y = cam.y = r.y;
   if (Number.isFinite(r.a)) player.a = view.yaw = r.a;
   S.fadeT = 1;
+});
+// tutoriel : E devant Josiane (la simulation, ou le serveur, vérifie qu'on est bien à côté d'elle)
+on('tutoTalk', (pl) => {
+  if (pl === player) act('tutoTalk');
 });
 // casse du Louvre : se cacher, décrocher la toile, couper les lasers (la simulation, ou le serveur, décide)
 on('heist', async (pl) => {

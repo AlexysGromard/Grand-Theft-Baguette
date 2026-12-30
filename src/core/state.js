@@ -38,7 +38,6 @@ const S = {
   thief: null, // joueur pour qui le Louvre est fermé la nuit (systems/heist.js)
   runs: [], // parties de mission en cours (systems/missions.js)
   muted: false,
-  allDone: false,
 };
 /**
  * Commandes d'un joueur pour la prochaine étape de simulation, remplies par le navigateur (game/local.js)

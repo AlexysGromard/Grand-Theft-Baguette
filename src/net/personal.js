@@ -3,7 +3,6 @@
 import { noAmmo } from '../core/state.js';
 import { BOUL_LABEL, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
-import { OBJ, doneBy } from '../game/objectives.js';
 import { TAX_EVERY } from '../game/taxes.js';
 import { sanitizeInv, sanitizeStory } from '../game/saveFormat.js';
 import { ALL, missionIds } from '../missions/registry.js';
@@ -118,6 +117,7 @@ function personalOf(pl) {
   me.buffs = BUFF_IDS.map((k) => Math.ceil(pl.buffs?.[k] || 0));
   me.frigo = FRIDGE_IDS.map((k) => Math.ceil(pl.frigo?.[k] || 0));
   me.ate = [pl.ateId || '', pl.ateN || 0];
+  me.tutoStep = pl.tuto ? '' : pl.tutoStep || '';
   me.owned = WEAP.filter((w) => pl.owned[w]);
   me.ammo = AMMO.map((w) => pl.ammo[w]);
   me.over = pl.over ? [OVER.indexOf(pl.over.type), Math.round(pl.over.t)] : null;
@@ -136,7 +136,6 @@ function personalOf(pl) {
         j.kind || '',
       ]
     : null;
-  me.objs = [...doneBy(pl)];
   const h = pl.heist;
   me.heist = h
     ? [
@@ -321,6 +320,7 @@ function readPersonal(m) {
   o.frigo = timers(m.frigo, FRIDGE_IDS);
   o.ateId = isFood(m.ate?.[0]) ? m.ate[0] : '';
   o.ateN = int(m.ate?.[1]) ? m.ate[1] : 0;
+  o.tutoStep = ['gps', 'talk', 'buy', 'eat'].includes(m.tutoStep) ? m.tutoStep : '';
   if (
     !Array.isArray(m.owned) ||
     !Array.isArray(m.ammo) ||
@@ -363,7 +363,6 @@ function readPersonal(m) {
           take: t[6],
         }
       : null;
-  o.objs = Array.isArray(m.objs) ? new Set(m.objs.filter((id) => OBJ.some((x) => x.id === id))) : new Set();
   o.assets = m.assets === undefined ? undefined : readAssets(m.assets);
   o.live = m.live === undefined ? undefined : readLive(m.live);
   o.rings = Array.isArray(m.rings) ? m.rings.filter((s) => str(s, 40)).slice(0, 5) : [];

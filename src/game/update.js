@@ -21,7 +21,7 @@ import { roadblock, spawnCopCar } from '../entities/police.js';
 import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnRingCar, updCar } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { spawnTraffic } from '../entities/traffic.js';
-import { flashed, obj, permisVoided, toast } from './objectives.js';
+import { flashed, permisVoided, toast } from './objectives.js';
 import {
   popText,
   throwNade,
@@ -37,6 +37,7 @@ import { updJob } from '../systems/jobs.js';
 import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
 import { onDown, updInventory } from '../systems/inventory.js';
+import { updTutorial } from '../systems/tutorial.js';
 import {
   ARMY_AFTER,
   DISPATCH,
@@ -384,7 +385,6 @@ function updWanted(pl, dt) {
         "😎 Les flics ont lâché l'affaire. Quelques patrouilles ratissent encore le coin, fais profil bas.",
         pl,
       );
-      obj('seme', pl);
     } else toast('Gyrophares : ' + pl.wanted, pl);
   }
 }
@@ -469,11 +469,6 @@ function updManifLeader(dt) {
       say(c, pick(CRS_SAY));
     }
   }
-  if (S.running)
-    for (const pl of S.players) {
-      const P = posOf(pl);
-      if (hyp(P.x - M.x, P.y - RC(RING + 2)) < 380) obj('manif', pl);
-    }
 }
 // en ligne : part de l'argent liquide qu'un joueur tué par un autre laisse tomber, à ramasser
 const KILL_DROP = 0.25;
@@ -613,6 +608,7 @@ function update(dt) {
       updRent(pl, dt);
       updDrunk(pl, dt);
       updInventory(pl, dt);
+      updTutorial(pl);
       updTaxes(pl, dt);
       updAccounts(pl, dt);
       updCliches(pl, dt);

@@ -15,6 +15,7 @@ import { KMH, UNITS_PER_METER } from '../world/layout.js';
 import { lightsOn, signalLit } from '../entities/vehicles.js';
 import { STAGES, stageOf } from '../systems/drunk.js';
 import { FOOD, buffText, countOf } from '../systems/inventory.js';
+import { tutoSpot } from '../systems/tutorial.js';
 import { drawTuto } from '../ui/tuto.js';
 import { radarAhead } from '../world/places.js';
 import { stationName } from '../audio/radio.js';
@@ -366,11 +367,13 @@ function drawHUD() {
     else if (c.burn) hint = '🔥 Burn ! Lâche Espace pour un départ canon';
     else if (c.wheelieT > 30) hint = `🏍️ Wheeling ! ${(c.wheelieT / 60).toFixed(1)} s`;
   } else if (!S.over) {
-    const d = nearDoor(player),
-      spot = !d && heistSpot(player),
-      portal = !d && !spot && doorAt(player),
-      home = !d && !spot && !portal && homeHint(player);
-    if (d)
+    const tuto = tutoSpot(player),
+      d = !tuto && nearDoor(player),
+      spot = !tuto && !d && heistSpot(player),
+      portal = !tuto && !d && !spot && doorAt(player),
+      home = !tuto && !d && !spot && !portal && homeHint(player);
+    if (tuto) hint = tuto.hint;
+    else if (d)
       hint =
         (d.home
           ? 'E - '

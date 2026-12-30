@@ -82,9 +82,8 @@ describe('le casse', { timeout: 60_000 }, () => {
     expect(pl.wanted).toBe(2);
     const before = pl.money;
     toFence(pl);
-    expect(pl.money - before).toBe(30500); // 30 000 € de paie, 500 € d'objectif
+    expect(pl.money - before).toBe(30000);
     expect([pl.heist, pl.job]).toEqual([null, null]);
-    expect(pl.objs.has('joconde')).toBe(true);
     expect(jobs.startJob(pl, 'joconde')[0]).toBe('!');
   });
 
@@ -100,7 +99,7 @@ describe('le casse', { timeout: 60_000 }, () => {
     expect(pl.wanted).toBe(4);
     const before = pl.money;
     toFence(pl);
-    expect(pl.money - before).toBe(25500);
+    expect(pl.money - before).toBe(25000);
   });
 
   it('tirer donne l’alarme', async () => {

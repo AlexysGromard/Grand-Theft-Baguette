@@ -6,7 +6,7 @@ import { hyp, shade } from '../core/utils.js';
 import { makePed } from '../entities/peds.js';
 import { feetOf } from '../entities/jump.js';
 import { carFx, makeCar } from '../entities/vehicles.js';
-import { OBJ, toast } from '../game/objectives.js';
+import { toast } from '../game/objectives.js';
 import { hitsBody, hitsCar, stepNade } from '../systems/ballistics.js';
 import { FLASH_COL, backblast, debris, fireball, flyShot, lightFlash, popText } from '../systems/effects.js';
 import { addRocket, groundBurst } from '../systems/fireworks.js';
@@ -179,7 +179,7 @@ function applyPersonal(me) {
   for (const k of [...COUNTS, ...CENTS, ...LEVELS]) pl[k] = me[k];
   pl.search = me.search;
   pl.drunk = me.drunk;
-  for (const k of ['eating', 'buffs', 'frigo', 'ateId', 'ateN']) pl[k] = me[k];
+  for (const k of ['eating', 'buffs', 'frigo', 'ateId', 'ateN', 'tutoStep']) pl[k] = me[k];
   if (pl.over) pl.held = '';
   if (me.assets) {
     Object.assign(pl, me.assets);
@@ -196,8 +196,6 @@ function applyPersonal(me) {
   if (!pl.owned[pl.weapon]) pl.weapon = 'fists';
   pl.job = me.job;
   pl.heist = me.heist;
-  for (const o of OBJ) o.done = me.objs.has(o.id);
-  S.allDone = OBJ.every((o) => o.done);
   for (const s of me.toasts) toast(s);
   if (me.big) pl.big = me.big;
   const was = pl.over;

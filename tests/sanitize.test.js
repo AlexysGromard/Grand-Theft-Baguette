@@ -5,7 +5,6 @@ import { sanitizeSettings } from '../src/core/settings.js';
 const known = {
   weapons: ['fists', 'baguette', 'pistol', 'shotgun'],
   ammo: ['pistol', 'shotgun'],
-  objectives: ['vol', 'grec', 'w3'],
   cars: ['clio', 'chiron'],
   homes: ['bonne', 'studio'],
   looks: ['mariniere', 'costard'],
@@ -56,7 +55,6 @@ const valid = {
   loans: [],
   bonds: [],
   av: { value: 0, paid: 0, risk: 0, age: 0, t: 0 },
-  objectives: ['vol', 'grec'],
   jobs: 2,
   louvreT: 600,
   vanT: 0,
@@ -69,6 +67,7 @@ const valid = {
   story: { done: {}, cd: {}, flags: { gege: 'sauve' } },
   inv: { croissant: 2 },
   tuto: true,
+  frigo: { yaourt: 100 },
 };
 
 describe('sanitizeSave', () => {
@@ -218,17 +217,15 @@ describe('sanitizeSave', () => {
     });
   });
 
-  it('ignore les armes et objectifs inconnus', () => {
+  it('ignore les armes inconnues', () => {
     const s = sanitizeSave(
       {
         ...valid,
         owned: { fists: false, bazooka: true, pistol: 'oui', shotgun: true },
-        objectives: ['vol', 'vol', 'hack', 3],
       },
       known,
     );
     expect(s.owned).toEqual({ fists: true, pistol: false, shotgun: true });
-    expect(s.objectives).toEqual(['vol']);
     expect(s.weapon).toBe('fists'); // le pistolet n'est plus possédé
   });
 

@@ -76,22 +76,21 @@ describe('progression gardée par le serveur (#137)', () => {
     const a = makePlayer(2000 + ORIGIN, 2000 + ORIGIN);
     Object.assign(a, { money: 4321.5, bank: 100, permis: 7, wanted: 3, jobs: 2 });
     a.owned.pistol = true;
-    a.objs = new Set(['vol']);
+    a.inv = { croissant: 2 };
     const saved = JSON.parse(JSON.stringify(progressOf(a)));
     const b = makePlayer();
     applyProgress(b, readProgress(saved));
     expect([b.money, b.bank, b.permis, b.wanted, b.jobs]).toEqual([4321.5, 100, 7, 3, 2]);
     expect(b.owned.pistol).toBe(true);
-    expect([...b.objs]).toEqual(['vol']);
+    expect(b.inv).toEqual({ croissant: 2 });
     expect([b.x, b.y]).toEqual([2000 + ORIGIN, 2000 + ORIGIN]);
   });
 
   it('borne une progression trafiquée', () => {
-    const d = readProgress({ v: 1, map: 2, money: 1e15, wanted: 99, permis: -4, objectives: ['inconnu'] });
+    const d = readProgress({ v: 1, map: 2, money: 1e15, wanted: 99, permis: -4 });
     expect(d.money).toBe(1e9);
     expect(d.wanted).toBe(5);
     expect(d.permis).toBe(0);
-    expect(d.objectives).toEqual([]);
     expect(readProgress('pas un objet')).toBe(null);
   });
 });
