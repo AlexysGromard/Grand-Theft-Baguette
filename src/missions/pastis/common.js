@@ -1,4 +1,5 @@
 // Ce que partagent les missions du commandant Pastis (pur).
+import { angDiff } from '../../core/utils.js';
 import { POLICE_DOOR } from '../../world/places.js';
 
 /** Devant le commissariat central, à quelques pas de la porte. */
@@ -11,9 +12,16 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const teamDist = (m, p) => Math.min(...m.team.map((pl) => dist(posOf(pl), p)));
 
 const GUNS = ['pistol', 'shotgun', 'frf2', 'famas', 'aa52', 'lrac'];
-/** Première arme à feu chargée du joueur, celle en main en priorité, ou null. */
-const gunOf = (pl) =>
-  [pl.weapon, ...GUNS].find((w) => GUNS.includes(w) && pl.owned[w] && pl.ammo[w] > 0) || null;
+
+/** Le joueur à pied braque-t-il son arme à feu sur `t` (visée dans sa direction, à moins de `range`) ? */
+function aimsAt(pl, t, range = 220) {
+  if (pl.car || pl.over || !GUNS.includes(pl.weapon) || !pl.cmd.look || dist(pl, t) > range) return false;
+  const look = { x: pl.cmd.lookX, y: pl.cmd.lookY },
+    to = Math.atan2(t.y - pl.y, t.x - pl.x),
+    aim = Math.atan2(look.y - pl.y, look.x - pl.x);
+  // à bout portant, un petit écart du viseur fait un grand angle : le point visé compte aussi
+  return dist(look, t) < 30 || Math.abs(angDiff(to, aim)) < 0.35;
+}
 
 /**
  * Une phrase chacun son tour, toutes les `every` images, dite à l'équipe et, en bulle, par l'acteur `actor`. Les
@@ -29,4 +37,4 @@ function chatter(m, dt, who, lines, every = 12 * 60, actor = null) {
   if (actor) m.order(actor, { say: line });
 }
 
-export { PASTIS_AT, chatter, dist, gunOf, posOf, teamDist };
+export { PASTIS_AT, aimsAt, chatter, dist, posOf, teamDist };

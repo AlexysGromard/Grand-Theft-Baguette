@@ -56,11 +56,6 @@ export async function setup() {
     pl.cmd.use = false;
     run(1);
   };
-  const choose = (pl, id) => {
-    run(1);
-    if (!act(pl, 'choose', id, pl.choice.n)) throw new Error(`choix ${id} refusé`);
-    run(1);
-  };
   const shop = (word) => {
     const s = SHOPS.find((x) => x.name.includes(word));
     return { x: s.dx, y: s.dy };
@@ -77,6 +72,7 @@ export async function setup() {
       const [p] = foes().sort((a, b) => near(pl, a) - near(pl, b));
       const d = near(pl, p),
         reach = pl.weapon === 'fists' ? 24 : 200;
+      pl.cmd.look = false;
       pl.a = Math.atan2(p.y - pl.y, p.x - pl.x);
       if (d > reach && !pl.car) {
         pl.x += Math.cos(pl.a) * 2.1 * sim.STEP;
@@ -96,6 +92,19 @@ export async function setup() {
     run(2);
   };
 
+  /** Arme au poing, braquée sur `at` (ou baissée sans `at`). */
+  const aim = (pl, at) => {
+    if (at) pl.weapon = 'pistol';
+    Object.assign(pl.cmd, at ? { look: true, lookX: at.x, lookY: at.y } : { look: false });
+  };
+  /** Relance `id` après un échec, sans attendre le délai. */
+  const restart = (pl, id) => {
+    pl.story.cd = {};
+    goto(pl, { x: pastis.at.x - 10, y: pastis.at.y });
+    run(2);
+    if (!act(pl, 'start', id)) throw new Error(`mission ${id} refusée`);
+  };
+
   return {
     world,
     S,
@@ -106,13 +115,14 @@ export async function setup() {
     goto,
     player,
     start,
+    restart,
     join,
     hold,
-    choose,
     shop,
     actors,
     actor,
     fight,
     expire,
+    aim,
   };
 }

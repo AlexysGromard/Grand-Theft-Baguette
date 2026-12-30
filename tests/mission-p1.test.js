@@ -1,4 +1,4 @@
-// P1, la tournée des étrennes : négocier ou racketter, seul ou à deux, et les échecs.
+// P1, la tournée des étrennes : braquer ou négocier, l'ordre des visites, l'échec et la reprise, à deux.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setup } from './helpers/pastis.js';
 
@@ -7,85 +7,136 @@ beforeEach(async () => {
   g = await setup();
 });
 
-const CLOSE = { grec: 'Sandwich-Frites', tabac: 'Le Narval', caviste: "Le Pinard d'Or" };
+const WORDS = { grec: 'Sandwich-Frites', tabac: 'Le Narval', caviste: "Le Pinard d'Or" };
+const keeper = () => g.actor('shop');
+const talkAt = () => g.S.runs[0].m.vars.shop;
 
-/** Va à la boutique `word`, maintient E, puis répond. */
-function visit(pl, word, answer) {
-  g.goto(pl, g.shop(word));
+/** Arrive devant la boutique, ce qui lance l'accueil. */
+function arrive(pl, id) {
+  const d = g.shop(WORDS[id]);
+  g.goto(pl, { x: d.x - 20, y: d.y });
+  g.run(3);
+  expect(talkAt()).toBe(id);
+}
+/** E devant le commerçant : il demande un service. */
+function talk(pl, id) {
+  arrive(pl, id);
+  g.goto(pl, keeper());
+  g.hold(pl, 30);
+}
+/** Braque le commerçant jusqu'au bout, en se défendant à l'occasion. */
+function threaten(pl, id) {
+  arrive(pl, id);
+  const k = { x: keeper().x, y: keeper().y };
+  g.goto(pl, { x: k.x - 60, y: k.y });
+  for (let t = 0; t < 8 * 60 && pl.mission.step.startsWith('accueil'); t++) {
+    g.aim(pl, k);
+    pl.hp = 100;
+    g.run(1);
+  }
+  g.aim(pl);
+}
+/** Rend le service demandé. */
+function serve(pl) {
+  if (g.actor('voleur')) {
+    const v = g.actor('voleur');
+    g.goto(pl, v);
+    g.run(3);
+  } else {
+    pl.weapon = 'pistol';
+    g.run(60 * 3, () => void (pl.hp = 100));
+    g.fight(pl);
+  }
+  pl.hp = 100;
+}
+function handOver(pl) {
+  expect(pl.mission.step).toBe('rapporter');
+  g.goto(pl, g.pastis.at);
   g.hold(pl, 50);
-  if (answer) g.choose(pl, answer);
 }
 
-describe('mission p1 : la tournée des étrennes', { timeout: 60_000 }, () => {
-  it('se réussit en négociant, les compléments retenus sur la prime', () => {
+describe('mission p1 : la tournée des étrennes', { timeout: 120_000 }, () => {
+  it('se réussit en parlant : bagarre, poursuite, fusillade, et il manque une part', () => {
     const pl = g.start('p1');
     const money = pl.money;
-    expect(pl.mission).toMatchObject({ step: 'v1', n: 1, total: 4 });
-    visit(pl, CLOSE.grec);
-    expect(pl.choice.options.map((o) => o.id)).toEqual(['force', 'nego']);
-    g.choose(pl, 'nego');
-    visit(pl, CLOSE.tabac, 'tournee');
-    visit(pl, CLOSE.caviste, 'part');
-    expect(pl.mission.step).toBe('rapporter');
-    g.goto(pl, g.pastis.at);
-    g.hold(pl, 50);
+    expect(pl.owned.pistol).toBe(true); // l'arme de service prêtée
+    talk(pl, 'grec');
+    expect(pl.mission.step).toBe('action1');
+    serve(pl);
+    talk(pl, 'tabac');
+    expect(g.actor('voleur')).toBeDefined();
+    serve(pl);
+    talk(pl, 'caviste');
+    expect(g.actors().filter((e) => e.actor.key.startsWith('moretti'))).toHaveLength(3); // à la troisième visite, ils viennent à trois
+    serve(pl);
+    handOver(pl);
     expect(pl.story.done.p1).toBe(true);
-    expect(pl.money - money).toBe(2000 - 250 - 200 - 500);
-    expect(pl.wanted).toBe(0);
+    expect(pl.money - money).toBeGreaterThanOrEqual(2000 - 600);
+    expect(pl.money - money).toBeLessThan(1600);
+    expect(pl.owned.pistol).toBeFalsy();
     expect(g.actors()).toEqual([]);
   });
 
-  it('se réussit en force : arme au poing, bagarre aux poings et fusillade', () => {
+  it('se réussit arme braquée : plein tarif, l alarme et le fusil, la police', () => {
     const pl = g.start('p1');
-    Object.assign(pl, { owned: { fists: true, pistol: true }, ammo: { ...pl.ammo, pistol: 30 } });
     const money = pl.money;
-    visit(pl, CLOSE.tabac, 'force');
-    expect(pl.weapon).toBe('pistol');
-    expect(pl.wanted).toBe(2);
+    threaten(pl, 'grec');
+    expect(pl.mission.step).toBe('v2');
+    expect(pl.wanted).toBe(1);
     pl.wanted = pl.heat = 0;
-    visit(pl, CLOSE.grec, 'cogner');
-    expect(pl.mission.step).toBe('bagarre');
-    g.fight(pl);
-    expect(pl.over).toBeNull();
-    pl.hp = 100;
-    visit(pl, CLOSE.caviste, 'feu');
-    expect(pl.mission.step).toBe('fusillade');
-    g.fight(pl);
-    expect(pl.over).toBeNull();
-    g.goto(pl, g.pastis.at);
-    g.hold(pl, 50);
-    expect(pl.money - money).toBe(2000);
-    expect(g.actors()).toEqual([]);
+    // prévenue, la buraliste déclenche l'alarme
+    threaten(pl, 'tabac');
+    expect(pl.wanted).toBeGreaterThanOrEqual(2);
+    expect(pl.mission.step).toBe('v3');
+    pl.wanted = pl.heat = 0;
+    threaten(pl, 'caviste');
+    expect(pl.mission.step).toBe('action3'); // il sort le fusil
+    serve(pl);
+    pl.wanted = pl.heat = 0;
+    handOver(pl);
+    expect(pl.money - money).toBeGreaterThanOrEqual(2000);
   });
 
-  it('frapper avant de répondre lance la bagarre, et le temps écoulé rate la mission', () => {
+  it('accueille selon le commerçant et l ordre : la première visite au tabac ne déclenche rien', () => {
     const pl = g.start('p1');
-    visit(pl, CLOSE.grec, 'nego');
-    visit(pl, CLOSE.tabac);
-    const thug = g.actor('bras0');
-    thug.actor.hit(thug, 10, 0, 0, 'fist', 0, pl);
-    g.run(2);
-    expect(pl.mission.step).toBe('bagarre');
+    arrive(pl, 'tabac');
+    g.goto(pl, { x: keeper().x - 60, y: keeper().y });
+    g.aim(pl, keeper());
+    g.run(30);
+    expect(pl.wanted).toBe(0);
+    expect(g.actor('mari')).toBeUndefined();
+  });
+
+  it('rate au temps, puis reprend à la visite suivante', () => {
+    const pl = g.start('p1');
+    threaten(pl, 'grec');
+    pl.wanted = pl.heat = 0;
     g.expire();
     expect(pl.mission).toBeNull();
-    expect(pl.story.done.p1).toBeUndefined();
-    expect(pl.talk.at(-1).text).toMatch(/Pornichet/);
+    expect(pl.talk.at(-1).text).toMatch(/facteur/);
     expect(g.actors()).toEqual([]);
+    g.restart(pl, 'p1');
+    expect(pl.mission).toMatchObject({ step: 'v2', n: 2 });
+    arrive(pl, 'tabac');
+    expect(pl.mission.step).toBe('accueil2');
   });
 
-  it('à deux : l équipier touche la moitié', () => {
+  it('à deux : l équipier reçoit l arme et la moitié', () => {
     const lead = g.start('p1');
     const mate = g.join('p1', lead);
+    expect(mate.owned.pistol).toBe(true);
     const [a, b] = [lead.money, mate.money];
-    visit(lead, CLOSE.grec, 'nego');
-    visit(lead, CLOSE.tabac, 'tournee');
-    visit(lead, CLOSE.caviste, 'part');
-    expect(mate.mission.step).toBe('rapporter');
-    g.goto(lead, g.pastis.at);
+    // l'équipier attend à l'écart (au milieu de la bagarre, il paierait l'hôpital)
     g.goto(mate, g.pastis.at);
-    g.hold(lead, 50);
-    expect(lead.money - a).toBe(1050);
-    expect(mate.money - b).toBe(525);
+    for (const id of ['grec', 'tabac', 'caviste']) {
+      talk(lead, id);
+      serve(lead);
+    }
+    handOver(lead);
+    expect(lead.money - a).toBeGreaterThanOrEqual(1400);
+    expect(mate.money - b).toBeGreaterThanOrEqual(700);
+    expect(mate.money - b).toBeLessThan(800);
     expect(mate.story.done.p1).toBe(true);
+    expect(mate.owned.pistol).toBeFalsy();
   });
 });
