@@ -222,10 +222,16 @@ describe("failles d'argent", { timeout: 30_000 }, () => {
   it('recharger après la Joconde ne fait pas oublier les étoiles', async () => {
     const { readProgress, progressOf, applyProgress } = await import('../src/game/progress.js');
     const { HEAT_STARS } = await import('../src/systems/wanted.js');
+    const { NIGHT } = await import('../src/world/louvreHeist.js');
+    const { updJob } = await import('../src/systems/jobs.js');
     const pl = world.addPlayer(),
       sh = at(pl, 'musee');
     S.running = true;
-    expect(shops.purchase(pl, sh, item(pl, 'musee', 'Joconde')).ok).toBe(true);
+    expect(shops.purchase(pl, sh, item(pl, 'musee', 'imper')).ok).toBe(true);
+    // il sort du musée avec le tableau, alarme donnée
+    Object.assign(pl.heist, { step: NIGHT, art: true, alarm: true });
+    S.thief = pl;
+    updJob(pl, 1);
     expect(pl.wanted).toBe(4);
     const back = world.addPlayer();
     applyProgress(back, readProgress(JSON.parse(JSON.stringify(progressOf(pl)))));

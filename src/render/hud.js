@@ -5,6 +5,8 @@ import { S, mouse, player, pp } from '../core/state.js';
 import { PI, clamp, fmt, hyp } from '../core/utils.js';
 import { BOUL_LABEL, WDEF, WLABEL, nearCar, nearDoor } from '../entities/player.js';
 import { doorAt } from '../systems/venues.js';
+import { SEEN, heistSpot } from '../systems/heist.js';
+import { NIGHT } from '../world/louvreHeist.js';
 import { garageHint, homeHint } from '../systems/homes.js';
 import { OBJ } from '../game/objectives.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
@@ -83,6 +85,28 @@ function drawCrosshair() {
   ctx.lineCap = 'butt';
 }
 
+/** Casse du Louvre : ce que les gardiens ont vu, et les secondes sans lasers. */
+function drawHeist() {
+  const h = player.heist;
+  if (h?.step !== NIGHT || h.alarm) return;
+  const w = 220,
+    y = H / 2 - 110;
+  if (h.sus > 0) {
+    bar(W / 2 - w / 2, y, w, 10, Math.min(1, h.sus / SEEN), h.sus < 70 ? '#ffd23f' : '#ff5a4f');
+    ctx.textBaseline = 'bottom';
+    otext('👁️ ON TE VOIT', W / 2, y - 6, '18px ' + AF, '#fff', '#000', 4);
+  }
+  if (h.cut > 0)
+    otext(
+      `⚡ Lasers coupés : ${Math.ceil(h.cut / 60)} s`,
+      W / 2,
+      y + 24,
+      '700 15px system-ui',
+      '#8fe3ff',
+      '#000',
+      4,
+    );
+}
 function drawHUD() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (S.fadeT > 0) {
@@ -336,8 +360,9 @@ function drawHUD() {
     else if (c.wheelieT > 30) hint = `🏍️ Wheeling ! ${(c.wheelieT / 60).toFixed(1)} s`;
   } else if (!S.over) {
     const d = nearDoor(player),
-      portal = !d && doorAt(player),
-      home = !d && !portal && homeHint(player);
+      spot = !d && heistSpot(player),
+      portal = !d && !spot && doorAt(player),
+      home = !d && !spot && !portal && homeHint(player);
     if (d)
       hint =
         (d.home
@@ -347,6 +372,7 @@ function drawHUD() {
             : d.kind === 'metro'
               ? 'E - Prendre le '
               : 'E - Entrer : ') + d.name;
+    else if (spot) hint = spot.hint;
     else if (portal) hint = portal.hint;
     else if (home) hint = home;
     else {
@@ -366,6 +392,7 @@ function drawHUD() {
     ctx.textBaseline = 'middle';
     otext('🖱️ Clique pour contrôler la caméra', W / 2, H * 0.62, '700 16px system-ui', '#fff', '#000', 4);
   }
+  drawHeist();
   if (player.arrest > 0) {
     const w = 220;
     bar(W / 2 - w / 2, H / 2 + 60, w, 10, player.arrest / 100, '#3d7bff');

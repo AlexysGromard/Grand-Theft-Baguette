@@ -48,6 +48,7 @@ import {
 import { HOURS_PER_FRAME } from '../systems/daynight.js';
 import { updDangers } from '../systems/danger.js';
 import { bells, updCathedral } from '../systems/cathedral.js';
+import { updHeist } from '../systems/heist.js';
 import { updMuseum } from '../systems/museum.js';
 import { updHomes } from '../systems/homes.js';
 import { declare, updTaxes } from './taxes.js';
@@ -619,6 +620,7 @@ function update(dt) {
   }
   population(dt);
   updCathedral(dt);
+  updHeist();
   updMuseum(dt);
   updHomes(dt);
   bells();

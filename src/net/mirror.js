@@ -188,6 +188,7 @@ function applyPersonal(me) {
   if (bought) pl.weapon = bought;
   if (!pl.owned[pl.weapon]) pl.weapon = 'fists';
   pl.job = me.job;
+  pl.heist = me.heist;
   for (const o of OBJ) o.done = me.objs.has(o.id);
   S.allDone = OBJ.every((o) => o.done);
   for (const s of me.toasts) toast(s);
@@ -380,6 +381,8 @@ function place(e, t) {
 /** Positions affichées, une fois par image (dt en images à 60 i/s, pour l'animation de marche). */
 function updMirror(now, dt) {
   if (!active) return;
+  // les lasers battent au même rythme entre deux instantanés
+  if (player.heist) player.heist.clock += dt;
   const t = now - offset - DELAY;
   for (const c of S.cars) {
     if (c.__own) continue;

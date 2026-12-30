@@ -28,6 +28,8 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
   `city.js` (blocs, solides), `places.js` (boutiques), `props.js` (mobilier), `navigation.js`, `gps.js`,
   `quais.js` et `berges.js` (quais bas, accès et guinguettes), `notredame.js` et `louvre.js` (monuments qui se visitent,
   hors carte : plan, murs, portes ; leurs portes et visiteurs passent par `systems/venues.js`)
+- Vol de la Joconde : règles dans `systems/heist.js` (un voleur à la fois, `S.thief`), lasers et regard des gardiens
+  dans `world/louvreHeist.js` (pur), rendu dans `render/three/heist3d.js`
 - `entities/` : joueur, piétons, véhicules, police. Conduite : réglages communs dans `TUNE`
   (`carPhysics.js`), caractère de chaque véhicule dans `MODELS` (`vehicles.js`), son dans `audio/engineSound.js`.
   Hauteur : `jump.js` (saut, `feetOf` donne l'altitude des pieds) et `systems/ballistics.js` (tirs)
@@ -109,7 +111,7 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - Personnages : `people3d.js` relie la simulation au dessin. Squelette et contacts au sol dans `rig.js` et `motion.js`
   (purs : pose calculée sur le CPU, envoyée au GPU dans une texture d'os), mains et armes dans `hands.js` et `weapons.js`,
   tenues dans `outfits.js`, rendu de la foule dans `crowd.js`. `public/people/` est fabriqué par `tools/people/build.py`.
-- Un shader qui fait `discard` coûte 2 à 3 ms sur les grandes surfaces : `seeThrough.js` ne rend les murs ajourables
+- Un shader qui fait `discard` coûte 2 à 6 ms sur les grandes surfaces : `seeThrough.js` ne rend les murs ajourables
   que si l'un d'eux cache le joueur. Le sol, l'eau puis le ciel se dessinent en dernier (`renderOrder`).
 - Les deux passes finales du composer ont `renderToScreen = true` (sinon écran noir en qualité basse).
 - Lueur (`postfx.js`) : ne brille que ce qui dépasse 2,4 en lumière linéaire, donc une lampe se règle par l'intensité de son

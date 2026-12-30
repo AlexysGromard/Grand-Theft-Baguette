@@ -2,7 +2,7 @@
 import { sfxFor } from '../core/sfx.js';
 import { S, posOf } from '../core/state.js';
 import { fmt, pick, ri, rnd, shade } from '../core/utils.js';
-import { WDEF, addWanted, exitCar, heal, nearDoor } from '../entities/player.js';
+import { WDEF, exitCar, heal, nearDoor } from '../entities/player.js';
 import { copsNear } from '../entities/peds.js';
 import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
@@ -670,18 +670,11 @@ const ITEMS = {
         ]),
     },
     {
-      l: '🖼️ Voler la Joconde',
-      d: '+25 000 € (un collectionneur attend), et 4 étoiles aux fesses.',
+      l: '🕶️ Un type en imper te fait signe',
+      d: "Vole la Joconde : 25 000 €, et 5 000 € de plus sans déclencher l'alarme.",
       p: 0,
-      f: (pl, sh) => {
-        if (pl.louvreT > 0)
-          return `!Elle est en restauration. Reviens dans ${Math.ceil(pl.louvreT / 3600)} min.`;
-        pl.money += 25000;
-        pl.louvreT = 60 * 60 * 10;
-        addWanted(pl, 1, 'Vol de la Joconde ! Toutes les unités !', 4);
-        obj('joconde', pl);
-        return 'Tu ressors avec la Joconde sous le bras. Cours !';
-      },
+      job: '+ 30 000 €',
+      f: (pl, sh) => startJob(pl, 'joconde', sh),
     },
   ],
   boulangerie: [

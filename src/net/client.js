@@ -81,6 +81,7 @@ function snapshotOf(p) {
     hit: count(p.hit),
     door: count(p.door),
     pick: count(p.pick),
+    art: !!p.art,
   };
 }
 
