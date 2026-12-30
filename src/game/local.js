@@ -216,10 +216,10 @@ async function pushDoor() {
 on('shop', async (shop, pl) => {
   if (pl === player && (await pushDoor())) openShop(shop);
 });
-// portail de Notre-Dame : la simulation (en ligne, le serveur) fait passer le joueur, puis fondu au noir
-on('cathedral', async (pl) => {
+// portes de Notre-Dame et du Louvre : la simulation (en ligne, le serveur) fait passer le joueur, puis fondu au noir
+on('portal', async (pl) => {
   if (pl !== player || S.fadeT > 0 || !(await pushDoor())) return;
-  const r = await act('cathedral');
+  const r = await act('portal');
   if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.y)) return;
   player.x = cam.x = r.x;
   player.y = cam.y = r.y;

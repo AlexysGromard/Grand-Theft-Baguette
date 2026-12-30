@@ -6,6 +6,7 @@ import { ARC, ETOILE_C } from '../../world/etoile.js';
 import { ctex, scene } from './engine.js';
 import { lit, patchShader } from './materials.js';
 import { sheet } from './roofs.js';
+import { seeThrough } from './seeThrough.js';
 import { textured } from './surfaces.js';
 
 const { PI } = Math;
@@ -34,6 +35,7 @@ const stone = flood(textured('stone', { color: '#d9cfba', vertexColors: true }))
   glass = lit({ color: '#1b2230', roughness: 0.2 }),
   wood = flood(lit({ color: '#5a2a1c', roughness: 0.6 })),
   lead = { x: sheet('#7d868c'), z: sheet('#7d868c') };
+for (const m of [stone, worn]) seeThrough(m, true);
 
 /* ---------- outils ---------- */
 /** Occlusion dans les sommets : plus la pierre est en retrait du mur (z < 0), plus elle est sombre. */
@@ -780,4 +782,19 @@ function lightLandmarks(k) {
   roseMat.emissive.setScalar(0.9 * k);
 }
 
-export { buildArc, buildCathedral, lightLandmarks };
+export {
+  balustrade,
+  bay,
+  buildArc,
+  buildCathedral,
+  circle,
+  facing,
+  figure,
+  lightLandmarks,
+  plate,
+  rect,
+  slab,
+  solid,
+  stone,
+  worn,
+};

@@ -20,9 +20,8 @@ import { insideSolid } from '../world/city.js';
 import { HOME_KINDS, PLANS, SLOTS, locate, toWorld } from '../world/homes.js';
 import { GARAGE_REACH, HOME_SITES } from '../world/homeSites.js';
 import { offMap } from '../world/interiors.js';
-import { inCathedral } from '../world/notredame.js';
 import { HALF_ROAD, KMH, NB, PARK, RC, SEG } from '../world/layout.js';
-import { EXIT } from './cathedral.js';
+import { venueExit } from './venues.js';
 import { cure } from './drunk.js';
 import { HOMES } from './poi.js';
 import { callOffPursuit } from './wanted.js';
@@ -611,10 +610,10 @@ function homeExit(x, y) {
   const L = locate(x, y);
   return L ? HOME_SITES[L.kind].door : null;
 }
-/** Où placer le joueur sur les cartes et le GPS : chez lui ou dans Notre-Dame, à la porte sur la rue. */
+/** Où placer le joueur sur les cartes et le GPS : chez lui ou dans un monument, à la porte sur la rue. */
 function streetPos(P) {
   if (!offMap(P.x, P.y)) return P;
-  return homeExit(P.x, P.y) || (inCathedral(P.x, P.y) ? EXIT : P);
+  return homeExit(P.x, P.y) || venueExit(P.x, P.y) || P;
 }
 
 addActions({

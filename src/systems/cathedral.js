@@ -1,19 +1,13 @@
-// Notre-Dame (#105) : entrer par le portail central et ressortir sur le parvis, et la vie à l'intérieur
-// (visiteurs, fidèles assis, sacristain, orgue et cloches). Le plan est dans world/notredame.js.
-import { sfxFor, sfxNear } from '../core/sfx.js';
-import { S, posOf } from '../core/state.js';
+// La vie dans Notre-Dame (#105) : visiteurs, fidèles assis, sacristain, orgue et cloches. Le plan est dans
+// world/notredame.js, le portail dans venues.js.
+import { sfxNear } from '../core/sfx.js';
+import { S } from '../core/state.js';
 import { hyp, pick, rand, ri, rnd } from '../core/utils.js';
-import { addActions } from '../game/actions.js';
-import { toast } from '../game/objectives.js';
 import { makePed, say } from '../entities/peds.js';
-import { blocks, perimPos } from '../world/city.js';
-import { ARRIVAL, CHAIRS, CY, DOOR, LENGTH, WALKS, inCathedral, wx, wy } from '../world/notredame.js';
+import { CHAIRS, CY, LENGTH, WALKS, wx, wy } from '../world/notredame.js';
+import { DOORS, crossPortal, guests, portalOf, stroller } from './venues.js';
 
-const ND = blocks.flat().find((b) => b.type === 'notredame').nd;
-// portail central vu du parvis, et l'endroit où l'on ressort
-const PORTAL = { x: ND.fx - 12, y: ND.cz },
-  EXIT = { x: ND.fx - 46, y: ND.cz, a: Math.PI },
-  REACH = 46;
+const PORTAL = DOORS.find((d) => d.id === 'in'); // vu du parvis
 const CENTER = { x: wx(LENGTH / 2), y: CY };
 
 const VISITORS = 18,
@@ -36,48 +30,6 @@ const SACRISTAN_SAY = [
   "La quête, c'est par là.",
 ];
 
-/** 'in' devant le portail (dehors), 'out' au revers du portail (dedans), sinon null. */
-function portalOf(pl) {
-  if (pl.car || pl.over) return null;
-  const P = posOf(pl);
-  if (inCathedral(P.x, P.y)) return hyp(P.x - DOOR.x, P.y - DOOR.y) < REACH ? 'out' : null;
-  return hyp(P.x - PORTAL.x, P.y - PORTAL.y) < REACH ? 'in' : null;
-}
-const inside = (pl) => !pl.car && inCathedral(pl.x, pl.y);
-
-/** Passe le portail : renvoie la nouvelle position, ou null si on ne peut pas. */
-function crossPortal(pl) {
-  const w = portalOf(pl);
-  if (!w) return null;
-  if (w === 'in' && pl.wanted > 0) {
-    toast('⛪ Porte close : messe en cours. Revenez sans les gyrophares.', pl);
-    return null;
-  }
-  const to = w === 'in' ? ARRIVAL : EXIT;
-  Object.assign(pl, { x: to.x, y: to.y, a: to.a, low: false, kx: 0, ky: 0 });
-  if (w === 'in') toast('⛪ Bienvenue à Notre-Dame de Paris. Armes rangées, voix basse.', pl);
-  sfxFor(pl, 'thud', 0.6);
-  return { x: to.x, y: to.y, a: to.a };
-}
-
-/** Tirer ou frapper dans la cathédrale : refusé, avec un rappel à l'ordre de temps en temps. */
-function hushed(pl) {
-  if (!inside(pl)) return false;
-  if (!pl.hushT || S.time > pl.hushT) {
-    toast(pick(['🤫 Chut ! On est dans une cathédrale.', '🤫 Pas de ça ici.', '🤫 Rangez-moi ça.']), pl);
-    pl.hushT = S.time + 240;
-  }
-  return true;
-}
-
-function visitor() {
-  const w = pick(WALKS),
-    s = rand(0, w.pr.P),
-    [x, y] = perimPos(w.pr, s),
-    p = makePed('civ', x, y);
-  Object.assign(p, { blk: w, s, dirS: rnd() < 0.5 ? 1 : -1, nd: true, spd: rand(0.4, 0.7) });
-  return p;
-}
 function faithful(used) {
   for (let t = 0; t < 8; t++) {
     const c = CHAIRS[ri(0, CHAIRS.length - 1)],
@@ -112,7 +64,7 @@ function sacristan() {
 
 /** La cathédrale s'anime tant qu'un joueur y est ; vide, on la laisse au calme. */
 function updCathedral(dt) {
-  const there = S.players.filter((pl) => !pl.over && inside(pl));
+  const there = guests('notredame');
   if (!there.length) {
     for (const p of S.peds) if (p.nd) p.remove = true;
     return;
@@ -129,7 +81,7 @@ function updCathedral(dt) {
       used.add(p.seat);
     } else walkers++;
   }
-  if (walkers < VISITORS && rnd() < 0.2 * dt) S.peds.push(visitor());
+  if (walkers < VISITORS && rnd() < 0.2 * dt) S.peds.push(stroller(WALKS, 'nd'));
   if (seated < FAITHFUL && rnd() < 0.3 * dt) {
     const p = faithful(used);
     if (p) S.peds.push(p);
@@ -159,9 +111,7 @@ function bells() {
   if (first) return;
   const n = h % 12 || 12;
   sfxNear(CENTER.x, CENTER.y, 3000, 'bell', n);
-  sfxNear(ND.fx, ND.cz, 1500, 'bell', n);
+  sfxNear(PORTAL.x, PORTAL.y, 1500, 'bell', n);
 }
 
-addActions({ cathedral: { run: (pl) => crossPortal(pl) } });
-
-export { EXIT, PORTAL, bells, crossPortal, hushed, portalOf, updCathedral };
+export { PORTAL, bells, crossPortal, portalOf, updCathedral };
