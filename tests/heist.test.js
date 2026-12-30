@@ -1,7 +1,7 @@
 // Mission « Vole la Joconde » (#175) : déroulé, gardiens, lasers, échecs et partie à plusieurs.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-let world, S, H, LV, heist, jobs, update, venues, runAction, LOUVRE, RIVER;
+let world, S, H, LV, heist, update, venues, runAction, LOUVRE, RIVER, ROCCO;
 beforeEach(async () => {
   vi.resetModules();
   world = await import('../server/world.js');
@@ -9,12 +9,12 @@ beforeEach(async () => {
   H = await import('../src/world/louvreHeist.js');
   LV = await import('../src/world/louvre.js');
   heist = await import('../src/systems/heist.js');
-  jobs = await import('../src/systems/jobs.js');
   venues = await import('../src/systems/venues.js');
   ({ update } = await import('../src/game/update.js'));
   ({ runAction } = await import('../src/game/actions.js'));
   ({ LOUVRE } = await import('../src/world/city.js'));
   ({ RIVER } = await import('../src/world/seine.js'));
+  ({ ROCCO } = await import('../src/missions/rocco/spot.js'));
   S.running = true;
 });
 
@@ -33,11 +33,15 @@ const guards = () => S.peds.filter((p) => p.night && !p.remove);
 /** Sans gardiens, pour les étapes où leur ronde n'est pas le sujet. */
 const sendGuardsHome = () => (S.peds = S.peds.filter((p) => !p.night));
 
-/** Un voleur qui a accepté le coup et attend la fermeture dans la réserve. */
+/** Lance R1 chez Rocco ; faux si elle est refusée. */
+function ask(pl) {
+  go(pl, ROCCO);
+  return runAction(pl, 'mission', { k: 'start', id: 'r1' });
+}
+/** Un voleur qui a accepté le coup de Rocco et attend la fermeture dans la réserve. */
 function thief(name = 'Arsène') {
   const pl = world.addPlayer(name);
-  go(pl, LOUVRE.tickets);
-  jobs.startJob(pl, 'joconde');
+  ask(pl);
   go(pl, H.HIDEOUT);
   return pl;
 }
@@ -82,10 +86,11 @@ describe('le casse', { timeout: 60_000 }, () => {
     expect(pl.wanted).toBe(2);
     const before = pl.money;
     toFence(pl);
-    expect(pl.money - before).toBe(30500); // 30 000 € de paie, 500 € d'objectif
-    expect([pl.heist, pl.job]).toEqual([null, null]);
-    expect(pl.objs.has('joconde')).toBe(true);
-    expect(jobs.startJob(pl, 'joconde')[0]).toBe('!');
+    expect(pl.money - before).toBe(30000); // 25 000 € et la prime de discrétion
+    expect([pl.heist, pl.job, pl.mission]).toEqual([null, null, null]);
+    expect([pl.story.done.r1, pl.story.flags.r1]).toEqual([true, 'discret']);
+    expect(ask(pl)).toBe(false);
+    expect(heist.startHeist(pl)[0]).toBe('!');
   });
 
   it('en force : un gardien frappé donne l’alarme, 4 étoiles dehors et 25 000 €', () => {
@@ -100,7 +105,8 @@ describe('le casse', { timeout: 60_000 }, () => {
     expect(pl.wanted).toBe(4);
     const before = pl.money;
     toFence(pl);
-    expect(pl.money - before).toBe(25500);
+    expect(pl.money - before).toBe(25000);
+    expect(pl.story.flags.r1).toBe('force');
   });
 
   it('tirer donne l’alarme', async () => {
@@ -190,7 +196,8 @@ describe('les échecs', { timeout: 60_000 }, () => {
     expect(pl.louvreT).toBeGreaterThan(0);
   };
   const lost = (pl) => {
-    expect([pl.heist, pl.job]).toEqual([null, null]);
+    expect([pl.heist, pl.job, pl.mission]).toEqual([null, null, null]);
+    expect(pl.story.done.r1).toBeFalsy();
     reopened(pl);
   };
   const loaded = () => {
@@ -238,6 +245,9 @@ describe('à plusieurs', { timeout: 60_000 }, () => {
   it('un seul voleur dans le musée fermé, et la porte reste close aux autres', () => {
     const a = closed(),
       b = thief('Lupin');
+    expect([b.heist, b.mission]).toEqual([null, null]); // une seule partie de Rocco à la fois
+    heist.startHeist(b); // et même avec un casse en main, le musée fermé ne prend qu'un voleur
+    go(b, H.HIDEOUT);
     expect(act(b)).toBe(true); // refusé : pas de fondu
     expect([b.heist.step, S.thief]).toEqual([H.HIDE, a]);
     go(b, LOUVRE.entry);

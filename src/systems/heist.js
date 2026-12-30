@@ -1,6 +1,7 @@
-// Mission « Vole la Joconde » (#175) : planque jusqu'à la fermeture, casse entre gardiens et lasers, fuite jusqu'au
-// receleur. Un boulot comme les autres (pl.job) ; l'état du casse est dans pl.heist, envoyé en ligne à ce seul
-// joueur. Un voleur à la fois : S.thief. Lasers et regards dans world/louvreHeist.js.
+// Vol de la Joconde (#175) : planque jusqu'à la fermeture, casse entre gardiens et lasers, fuite jusqu'au
+// receleur. Lancé par la mission R1 de Rocco (missions/rocco/r1.js) ; l'état du casse est dans pl.heist, envoyé en
+// ligne à ce seul joueur, et son GPS dans pl.job. Un voleur à la fois : S.thief. Lasers et regards dans
+// world/louvreHeist.js.
 import { sfxFor, sfxNear } from '../core/sfx.js';
 import { emit } from '../core/events.js';
 import { S, posOf } from '../core/state.js';
@@ -9,7 +10,7 @@ import { makePed, say } from '../entities/peds.js';
 import { addWanted } from '../entities/player.js';
 import { addActions } from '../game/actions.js';
 import { passTime } from '../game/metro.js';
-import { obj, toast } from '../game/objectives.js';
+import { toast } from '../game/objectives.js';
 import { busted } from '../game/update.js';
 import { LOUVRE, collideCircle } from '../world/city.js';
 import { JOCONDE, PATROLS, SERVICE_DOOR, inLouvre, roomAt } from '../world/louvre.js';
@@ -28,7 +29,6 @@ import {
 } from '../world/louvreHeist.js';
 import { QUAY_WALKS } from '../world/quais.js';
 import { dangerNear } from './danger.js';
-import { popText } from './effects.js';
 
 const SEC = 60,
   MIN = 60 * SEC;
@@ -39,9 +39,7 @@ const COOLDOWN = 10 * MIN,
   RUN_T = 6 * MIN,
   TAKE = 2.5 * SEC, // pour décrocher le tableau
   CUT = 40 * SEC, // lasers coupés au boîtier
-  LATE = 45 * SEC, // sorti sans bruit : le vol n'est découvert qu'après
-  PAY = 25000,
-  QUIET_BONUS = 5000;
+  LATE = 45 * SEC; // sorti sans bruit : le vol n'est découvert qu'après
 
 const REACH = 28,
   WALK = 1.1, // ronde
@@ -57,13 +55,13 @@ const near = (P, q, r = REACH) => hyp(P.x - q.x, P.y - q.y) < r;
 const inside = (pl) => !pl.car && inLouvre(pl.x, pl.y);
 
 /* ---------- lancer, perdre, réussir ---------- */
-/** Lance la mission ; renvoie le message de la billetterie ('!...' = refusé). `mission` : la campagne paie. */
-function startHeist(pl, { mission = false } = {}) {
+/** Lance le casse, pour la mission de la campagne ; renvoie '' ou le refus ('!...'). */
+function startHeist(pl) {
   if (pl.louvreT > 0) return `!Elle est en restauration. Reviens dans ${Math.ceil(pl.louvreT / MIN)} min.`;
-  pl.heist = { step: HIDE, art: false, alarm: false, clock: 0, cut: 0, sus: 0, take: 0, mission };
+  pl.heist = { step: HIDE, art: false, alarm: false, clock: 0, cut: 0, sus: 0, take: 0, mission: true };
   pl.job = { kind: 'joconde', icon: '🖼️', label: '', x: 0, y: 0, t: VISIT_T };
   guide(pl);
-  return '🕶️ « Petit format, grand sourire. 25 000 €. Entre en visiteur, cache-toi dans la réserve, attends la fermeture. »';
+  return '';
 }
 /** Rend le musée : les gardiens de nuit s'en vont, les visiteurs peuvent revenir. */
 function reopen(pl) {
@@ -71,7 +69,7 @@ function reopen(pl) {
   S.thief = null;
   for (const p of S.peds) if (p.night) p.remove = true;
 }
-/** La mission s'arrête là. Le tableau, s'il était dans le dos du voleur, retourne au musée. */
+/** Le casse s'arrête là. Le tableau, s'il était dans le dos du voleur, retourne au musée. */
 function dropHeist(pl, msg = '') {
   const h = pl.heist;
   if (!h) return;
@@ -80,23 +78,12 @@ function dropHeist(pl, msg = '') {
   if (pl.job?.kind === 'joconde') pl.job = null;
   if (msg) toast(msg + (h.art ? ' Le tableau retourne au musée.' : ''), pl);
 }
+/** La toile est chez le receleur : la mission paie (systems/missions.js). */
 function sold(pl) {
-  const { mission, alarm } = pl.heist,
-    quiet = !alarm,
-    n = PAY + (quiet ? QUIET_BONUS : 0);
+  const quiet = !pl.heist.alarm;
   pl.jobs++;
   pl.heist = pl.job = null;
-  obj('joconde', pl);
-  if (mission) return emit('heistSold', pl, quiet);
-  pl.money += n; // au noir : ni URSSAF ni fiche de paie
-  popText(FENCE.x, FENCE.y - 16, `+${n} €`, '#7fe08a', 22);
-  toast(
-    quiet
-      ? '🖼️ « Sans un bruit... Respect. » 30 000 € en liquide, prime de discrétion comprise.'
-      : "🖼️ « Tout Paris t'a entendu, mais c'est bien elle. » 25 000 € en liquide.",
-    pl,
-  );
-  sfxFor(pl, 'coin');
+  emit('heistSold', pl, quiet);
 }
 
 /* ---------- ce que le joueur doit faire ---------- */
@@ -420,8 +407,6 @@ export {
   LATE,
   NIGHT,
   NIGHT_T,
-  PAY,
-  QUIET_BONUS,
   RUN,
   SEEN,
   TAKE,

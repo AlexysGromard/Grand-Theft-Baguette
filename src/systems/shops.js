@@ -669,13 +669,6 @@ const ITEMS = {
           'Tu as surtout vu la boutique de souvenirs.',
         ]),
     },
-    {
-      l: '🕶️ Un type en imper te fait signe',
-      d: "Vole la Joconde : 25 000 €, et 5 000 € de plus sans déclencher l'alarme.",
-      p: 0,
-      job: '+ 30 000 €',
-      f: (pl, sh) => startJob(pl, 'joconde', sh),
-    },
   ],
   boulangerie: [
     {
