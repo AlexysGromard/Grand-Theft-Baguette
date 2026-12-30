@@ -16,6 +16,7 @@ import { FIGHT, alarm } from '../systems/danger.js';
 import { hushed, portalOf } from '../systems/venues.js';
 import { homeDoorOf } from '../systems/homes.js';
 import { heistSpot } from '../systems/heist.js';
+import { missionSpot } from '../systems/missions.js';
 import { homeSpotAt } from '../world/homes.js';
 import { endStep, fallDamage, fallOf, feetOf, ground, startStep } from './jump.js';
 import { GUINGUETTES } from '../world/berges.js';
@@ -507,7 +508,13 @@ function nearCar(pl) {
 }
 function interact(pl) {
   if (!S.running || pl.over || S.paused) return;
-  // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
+  // E = personnages des missions et boutiques (les voitures, c'est F : voir vehicleAction)
+  const ms = missionSpot(pl);
+  if (ms) {
+    // l'action d'une étape se fait en maintenant E (cmd.use), rien à déclencher ici
+    if (ms.kind !== 'use') emit('mission', ms, pl);
+    return;
+  }
   const sh = nearDoor(pl),
     door = sh ? 'shop' : heistSpot(pl) ? 'heist' : portalOf(pl) ? 'portal' : homeDoorOf(pl) ? 'home' : null;
   if (!door) return;

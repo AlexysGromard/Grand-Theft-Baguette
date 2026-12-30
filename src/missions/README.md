@@ -43,7 +43,7 @@ export default {
       time: 4 * 60 * 60, // facultatif : échec à zéro
       enter(m) {},
       update(m, dt) {}, // rien, m.next('clé'), m.fail('raison') ou m.win()
-      use: { at: (m) => ({ x, y }), hint: 'E - Charger', hold: 90, do: (m) => m.next('livrer') }, // E maintenue
+      use: { at: (m) => ({ x, y }), hint: 'E - Charger', hold: 90, do: (m, pl) => m.next('livrer') }, // E maintenue (r : 30)
       gauge: (m) => ({ label: 'Repéré', value: m.spotted('garde') }), // facultatif, ou null
     },
   },
@@ -76,5 +76,10 @@ export default {
 
 `pl.mission`, `pl.talk`, `pl.choice`, `pl.invite` (équipe à rejoindre ici), `pl.busy` ; marqueurs et liste :
 `missionMarkers(pl)` et `missionList(pl)` (`progress.js`) ; touche E : `missionSpot(pl)` (`systems/missions.js`).
-Actions : `act('mission', { k: 'start' | 'join' | 'replay' | 'abort' | 'choose', id, n })`. `replay` renvoie
-`{ x, y, label }` (poser le GPS) si le personnage est loin.
+Actions : `act('mission', { k: 'start' | 'join' | 'replay' | 'abort' | 'choose', id, n })` : `id` de mission
+(`choose` : id de l'option et `n` de la question). `replay` renvoie `{ x, y, label }`, où poser le GPS.
+
+## Tester
+
+`tests/campagne.test.js` : une mission d'essai ajoutée à une histoire, jouée par `server/world.js` sans
+navigateur. Voitures et passants créés pour une mission : `.mission = m` (jamais nettoyés par la ville).
