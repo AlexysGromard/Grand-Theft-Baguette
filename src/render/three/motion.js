@@ -285,9 +285,9 @@ function animate(rig, b, o, act, dt) {
   if (fight > 0) {
     // en marchant, seul le haut du corps se bat
     const legs = 1 - max(walk, air);
-    for (const [clip, frame, w] of punch.clips) {
+    for (const [clip, frame, w, low] of punch.clips) {
       blend(rig, pose, clip, frame, w * fight, m.upper, 0);
-      if (legs > 0) blend(rig, pose, clip, frame, w * fight * legs, m.legs);
+      if (legs > 0) blend(rig, pose, clip, frame, w * fight * legs * low, m.legs);
     }
   }
   if (act.flinch > 0)

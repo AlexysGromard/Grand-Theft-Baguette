@@ -9,12 +9,13 @@ const { max, min, sin } = Math;
 const HOLD_AIM = 45, // images pendant lesquelles on garde l'arme épaulée après un tir
   BLEND = 6, // d'un coup de poing au suivant
   GUARD = 60, // images où il reste en garde après un coup de poing
-  // enchaînement : l'animation, son image quand le poing part, juste avant l'impact, et sa vitesse
+  // enchaînement : l'animation, son image quand le poing part, juste avant l'impact, sa vitesse,
+  // et la part que suivent les jambes (le crochet d'origine plonge jusqu'au sol)
   PUNCHES = [
     ['jab', 3],
     ['cross', 4],
     ['jab', 3],
-    ['hook', 6, 0.6],
+    ['hook', 6, 0.6, 0.35],
   ];
 const quat = (...m) => {
   const q = new Float32Array(4);
@@ -156,14 +157,18 @@ function box(h, n) {
     return;
   }
   if (!h.shot) h.from = h.fight;
-  const [clip, from, rate = 1] = PUNCHES[(n + 3) % 4],
+  const [clip, from, rate = 1, legs = 1] = PUNCHES[(n + 3) % 4],
     frame = from + h.shot * rate,
-    clips = [];
-  if (h.shot < BLEND && h.last) clips.push([...h.last, 1]);
-  clips.push([clip, frame, h.last ? min(1, (h.shot + 1) / BLEND) : 1]);
-  if (h.shot >= BLEND) h.last = [clip, frame];
+    clips = [],
+    play = (name, f, low, w) => {
+      if (low < 1) clips.push(['jab', 0, w, 1]);
+      clips.push([name, f, w, low]);
+    };
+  if (h.shot < BLEND && h.last) play(...h.last, 1);
+  play(clip, frame, legs, h.last ? min(1, (h.shot + 1) / BLEND) : 1);
+  if (h.shot >= BLEND) h.last = [clip, frame, legs];
   const guard = clamp((h.shot - 16) / 8, 0, 1);
-  if (guard) clips.push(['jab', 0, guard]);
+  if (guard) clips.push(['jab', 0, guard, 1]);
   h.fight = min(h.from + (1 - h.from) * min(1, (h.shot + 1) / 3), (GUARD + 14 - h.shot) / 14);
   h.punch = { clips, w: h.fight };
 }
