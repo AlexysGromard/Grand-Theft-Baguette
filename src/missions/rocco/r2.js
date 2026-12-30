@@ -14,7 +14,8 @@ const LOOP = WORLD + 2 * 2500, // tour complet d'un bateau, marge hors de la vil
   EXIT = { 1: WORLD - ORIGIN, [-1]: ORIGIN },
   SPAN = WORLD - 2 * ORIGIN, // la Seine dans Paris
   SHORTEST = 75 * SEC, // moins que cela dans Paris, la poursuite serait perdue d'avance
-  LENT = 16; // balles du FR-F2 prêté
+  LENT = 16, // balles du FR-F2 prêté
+  BLACK_MARKET = 4000; // ce que Rocco paie de plus qu'un Louvre reconnaissant
 
 const inParis = (x) => x > ORIGIN && x < WORLD - ORIGIN;
 /** Distance restant au bateau avant de sortir de Paris. */
@@ -41,15 +42,21 @@ const abreast = (b, ahead) => ({
 /** Ponts que le bateau n'a pas encore passés, du plus proche au plus lointain. */
 const bridgesAhead = (b) =>
   BRIDGES.filter((br) => inParis(br.x) && (br.x - b.x) * b.dir > br.half).sort((u, v) => (u.x - v.x) * b.dir);
-/** `pl` est-il sur le pont du bateau ? Le serveur ne connaît pas pl.boat : sa position suffit. */
-const onBoard = (pl, b) =>
-  pl.boat === b ||
-  (!pl.car &&
-    !pl.low &&
-    !pl.over &&
-    !bridgeAt(pl.x, pl.y) &&
-    Math.abs(pl.x - b.x) < b.len / 2 &&
-    Math.abs(pl.y - b.y) < b.w / 2);
+/**
+ * `pl` est-il sur la péniche ? Le serveur ignore pl.boat, et sous un pont la position seule le placerait sur le
+ * tablier : qui était à bord le reste tant qu'il est dans les limites du bateau.
+ */
+function onBoard(m, pl) {
+  const b = BOATS[m.vars.boat],
+    within =
+      !pl.car && !pl.low && !pl.over && Math.abs(pl.x - b.x) < b.len / 2 && Math.abs(pl.y - b.y) < b.w / 2,
+    on = pl.boat === b || (within && (m.vars.aboard.has(pl) || !bridgeAt(pl.x, pl.y)));
+  if (on) m.vars.aboard.add(pl);
+  else m.vars.aboard.delete(pl);
+  return on;
+}
+/** Qui est à bord (tout le monde est examiné à chaque fois, pour suivre chacun sous les ponts). */
+const crewAboard = (m) => m.team.filter((pl) => onBoard(m, pl)).length > 0;
 
 /** Où aller pour monter : le prochain pont qu'on peut atteindre avant le bateau, sinon le quai. */
 function intercept(m) {
@@ -69,31 +76,14 @@ const GOON = { shirt: '#26262c', pants: '#1b1b20', hair: '#2a1a10', hat: null, h
   FENCE_LOOK = { shirt: '#b59d74', pants: '#2a2a2a', hat: 'beret' };
 const BOSS = { name: 'Le receleur', emoji: '🧐', color: '#b59d74' },
   HEAVY = { name: 'Gros bras', emoji: '🕶️', color: '#8b8f99' };
-
-/** Le FR-F2 laissé sur le quai : prêté, on le rend à la fin avec ce qu'il reste. */
-function lend(m) {
-  for (const pl of m.team) {
-    if (m.vars.lent.has(pl)) continue;
-    m.vars.lent.set(pl, { owned: !!pl.owned.frf2, ammo: pl.ammo.frf2 || 0 });
-    pl.owned.frf2 = true;
-    pl.ammo.frf2 = (pl.ammo.frf2 || 0) + LENT;
-  }
-}
-function takeBack(pl, before) {
-  pl.ammo.frf2 = Math.min(pl.ammo.frf2 || 0, before.ammo);
-  if (before.owned) return;
-  pl.owned.frf2 = false;
-  if (pl.weapon === 'frf2') pl.weapon = 'fists';
-}
-/** À chaque pas, à toutes les étapes : un équipier parti (mort, abandon) rend le fusil, les morts restent morts. */
-function tick(m) {
-  for (const [pl, before] of m.vars.lent)
-    if (!m.team.includes(pl)) {
-      takeBack(pl, before);
-      m.vars.lent.delete(pl);
-    }
-  buryDead(m);
-}
+// selon la fin de la partie (cleanup)
+const FAILED = {
+  death: 'Fusillé sur la Seine ? Toutes mes condoléances à votre pull.',
+  arrest: 'En garde à vue ? Oubliez mon nom. Surtout le vrai.',
+  timeout: 'La toile vous attendait. Elle s’est lassée, comme moi.',
+  abort: 'Quelle tristesse. Je n’ai jamais entendu parler de cette toile. Ni de vous.',
+  fail: 'La péniche est à Rouen. La toile aussi. Mon loyer, lui, est toujours là.',
+};
 
 function quayGoons(m) {
   const y = quayY(1),
@@ -145,7 +135,7 @@ function carryFallen(m) {
 function boatCrew(m) {
   const i = pickBoat(here(m.pl)),
     b = BOATS[i];
-  Object.assign(m.vars, { boat: i, bx: b.x, riders: [] });
+  Object.assign(m.vars, { boat: i, bx: b.x, riders: [], aboard: new Set() });
   m.vars.left = m.vars.left0 = remaining(b);
   const posts = [
     ['gars0', 55, -10, 'pistol', GOON],
@@ -195,7 +185,7 @@ function jumper(m) {
     b = BOATS[m.vars.boat];
   if (!w || w.jumped || (b.x - w.x) * b.dir < -40) return;
   w.jumped = true;
-  if (!m.team.some((pl) => onBoard(pl, b))) return;
+  if (!crewAboard(m)) return;
   rider(m, 'renfort2', { offset: { u: 20, v: -8 }, weapon: 'bat', look: GOON2, range: 460 });
   m.say(HEAVY, 'Surpriiiise !');
 }
@@ -244,7 +234,7 @@ export default {
   total: 5,
   first: 'quai',
   setup(m) {
-    Object.assign(m.vars, { lent: new Map(), foes: [] });
+    m.vars.foes = [];
     m.say(
       'rocco',
       m.pl.story.flags.r1 === 'force'
@@ -252,11 +242,8 @@ export default {
         : 'Le receleur a payé ma part en billets de Monopoly. La rue de la Paix ne paie pas mon loyer. Allez le voir.',
     );
   },
-  cleanup(m) {
-    for (const [pl, before] of m.vars.lent) takeBack(pl, before);
-    m.vars.lent.clear();
-    if (!m.vars.won)
-      m.say('rocco', 'Quelle tristesse. Je n’ai jamais entendu parler de cette toile. Ni de vous.');
+  cleanup(m, issue) {
+    if (FAILED[issue]) m.say('rocco', FAILED[issue]);
   },
   steps: {
     quai: {
@@ -276,27 +263,24 @@ export default {
     embuscade: {
       n: 2,
       text: 'Sors vivant de l’embuscade',
-      hint: (m) => `${m.team[0].ammo.frf2 ? 'Choisis le FR-F2 et abats' : 'Abats'} les gros bras, ou file`,
+      hint: 'Prends le FR-F2 (Tab) et abats les gros bras, ou file',
       target: () => ({ x: FENCE.x, y: quayY(1), label: 'Les gros bras' }),
       enter(m) {
         m.vars.t = 0;
         quayGoons(m);
-        lend(m);
+        m.lend('frf2', LENT);
         m.say(HEAVY, 'Rocco avait dit que tu viendrais seul. Le patron, lui, est déjà sur l’eau.');
         m.say('rocco', 'Regardez derrière la caisse : un FR-F2. Prêté, pas offert.');
       },
       update(m, dt) {
-        tick(m);
+        buryDead(m);
         m.vars.t += dt;
         if (!m.alive('quai') || m.vars.t > 45 * SEC) m.next('poursuite');
       },
     },
     poursuite: {
       n: 3,
-      text: (m) =>
-        m.team.some((pl) => onBoard(pl, BOATS[m.vars.boat]))
-          ? 'Nettoie le pont de la péniche'
-          : 'Monte à bord ou abats l’équipage',
+      text: (m) => (crewAboard(m) ? 'Nettoie le pont de la péniche' : 'Monte à bord ou abats l’équipage'),
       hint: (m) => {
         const b = BOATS[m.vars.boat],
           how = 'Saute à bord depuis un pont ou un quai bas (Espace), ou tire des berges (FR-F2)';
@@ -305,22 +289,21 @@ export default {
           : `La péniche arrive par ${b.dir > 0 ? 'l’ouest' : 'l’est'}. ${how}`;
       },
       target: (m) =>
-        m.team.some((pl) => onBoard(pl, BOATS[m.vars.boat]))
+        crewAboard(m)
           ? { x: BOATS[m.vars.boat].x, y: BOATS[m.vars.boat].y, label: 'La péniche' }
           : intercept(m),
       gauge: (m) => ({ label: 'La péniche file', value: 1 - remaining(BOATS[m.vars.boat]) / m.vars.left0 }),
       enter(m) {
         boatCrew(m);
-        lend(m); // et pour un équipier arrivé après l'embuscade
         m.say('rocco', 'La péniche ! Ils vous attendent à bord. Soyez précis, ou soyez mouillé.');
       },
       update(m, dt) {
-        tick(m);
+        buryDead(m);
         carryFallen(m);
         calmFence(m);
         if (gone(m)) return escaped(m);
         dropStragglers(m);
-        const aboard = m.team.some((pl) => onBoard(pl, BOATS[m.vars.boat]));
+        const aboard = crewAboard(m);
         if (aboard && !m.vars.boarded) {
           m.vars.boarded = true;
           m.say(HEAVY, 'Un passager clandestin ! À la flotte !');
@@ -343,7 +326,7 @@ export default {
       target: (m) => ({ ...canvasAt(m), label: 'La toile' }),
       enter(m) {
         const b = BOATS[m.vars.boat],
-          aboard = m.team.some((pl) => onBoard(pl, b));
+          aboard = crewAboard(m);
         if (aboard) {
           m.say(
             m.get('receleur')?.alive ? BOSS : HEAVY,
@@ -360,7 +343,7 @@ export default {
         m.say(BOSS, 'J’me rends ! La voilà, sur le quai ! Dites à Rocco que je démissionne !');
       },
       update(m) {
-        tick(m);
+        buryDead(m);
         carryFallen(m);
         calmFence(m);
         if (!m.vars.quay && gone(m)) escaped(m);
@@ -372,6 +355,7 @@ export default {
         r: 100,
         do(m) {
           m.remove('toile');
+          m.carry('toile');
           m.next('rocco');
         },
       },
@@ -385,7 +369,7 @@ export default {
       enter(m) {
         m.say('rocco', 'Vous avez la toile ? Venez, venez. J’ai un aveu minuscule à vous faire.');
       },
-      update: tick,
+      update: buryDead,
       use: {
         at: () => ROCCO,
         hint: 'E - Montrer la toile à Rocco',
@@ -395,8 +379,8 @@ export default {
           m.choice(
             'Rocco : « C’est moi qui ai prévenu le receleur. Et cette toile est une copie. Enfin, peut-être. »',
             [
-              { id: 'rocco', label: 'La vendre à Rocco' },
-              { id: 'louvre', label: 'La rendre au Louvre' },
+              { id: 'rocco', label: 'La vendre à Rocco : +4 000 €, mais le Louvre porte plainte' },
+              { id: 'louvre', label: 'La rendre au Louvre : la police oublie ton nom' },
             ],
             done,
           );
@@ -415,20 +399,28 @@ function canvasAt(m) {
 }
 
 function done(m, id) {
-  const method = m.vars.boarded ? 'abordage' : 'tireur';
-  m.vars.won = true;
-  Object.assign(m.pl.story.flags, { r2: method, toile: id });
-  if (id === 'rocco')
-    m.say('rocco', 'Excellent choix. Je la revendrai à un ami du maire. Deux fois, s’il est distrait.');
-  else
-    m.say('rocco', 'Au Louvre ? Ils l’accrocheront à côté de l’autre. Personne ne saura laquelle est vraie.');
+  const method = m.vars.boarded ? 'abordage' : 'tireur',
+    { shots, kills, damageTaken } = m.stats;
   m.say(
     'rocco',
     method === 'abordage'
       ? 'Sauter sur une péniche ! Vous avez l’élégance d’un pigeon, mais l’efficacité d’un huissier.'
       : 'Tout ça depuis la berge ? Poli, discret, sans tremper les chaussures. J’approuve.',
   );
+  if (kills >= 4 && shots <= kills + 1)
+    m.say('rocco', 'Et une balle par tête. Chirurgical, presque élégant.');
+  else if (damageTaken >= 60) m.say('rocco', 'Vous saignez sur mon imper. Reculez, il est de location.');
+  if (id === 'rocco') {
+    // il paie plus, mais la copie se remarque : la police s'en mêle
+    m.say('rocco', 'Excellent choix. Je la revendrai à un ami du maire. Deux fois, s’il est distrait.');
+    m.wanted(3, 'Le Louvre porte plainte pour recel !');
+  } else {
+    m.say('rocco', 'Au Louvre ? Ils l’accrocheront à côté de l’autre. Personne ne saura laquelle est vraie.');
+    m.clearWanted();
+  }
   m.win({
-    note: id === 'rocco' ? 'Rocco paie, en vrai cette fois' : 'Le Louvre paie, sans poser de questions',
+    bonus: id === 'rocco' ? BLACK_MARKET : 0,
+    flags: { r2: method, toile: id },
+    note: id === 'rocco' ? 'Rocco paie, en vrai cette fois' : 'Le Louvre remercie : la police oublie ton nom',
   });
 }

@@ -1,13 +1,27 @@
 // R2 « Copie conforme » : embuscade, péniche à l'abordage ou au fusil, rapport à Rocco, échecs et équipe.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-let world, S, update, runAction, ROCCO, FENCE, BOATS, jumpBoat, ORIGIN, WORLD, PATH, fromWall, hurtFoes;
+let world,
+  S,
+  update,
+  runAction,
+  progressOf,
+  ROCCO,
+  FENCE,
+  BOATS,
+  jumpBoat,
+  ORIGIN,
+  WORLD,
+  PATH,
+  fromWall,
+  hurtFoes;
 beforeEach(async () => {
   vi.resetModules();
   world = await import('../server/world.js');
   ({ S } = await import('../src/core/state.js'));
   ({ update } = await import('../src/game/update.js'));
   ({ runAction } = await import('../src/game/actions.js'));
+  ({ progressOf } = await import('../src/game/progress.js'));
   ({ ROCCO } = await import('../src/missions/rocco/spot.js'));
   ({ FENCE } = await import('../src/world/louvreHeist.js'));
   ({ BOATS, jumpBoat } = await import('../src/systems/boats.js'));
@@ -75,7 +89,7 @@ function bringBack(pl, choice = 'rocco') {
   pl.cmd.use = true;
   runSafe(pl, 60);
   pl.cmd.use = false;
-  expect(pl.mission.step).toBe('rocco');
+  expect([pl.mission.step, pl.carry]).toEqual(['rocco', 'toile']);
   pl.boat = null;
   go(pl, ROCCO);
   run(1);
@@ -99,7 +113,7 @@ describe('acteurs (défaut connu, contourné dans R2)', { timeout: 60_000 }, () 
 });
 
 describe('R2, Copie conforme', { timeout: 60_000 }, () => {
-  it('à l’abordage : la péniche reste la sienne, l’équipage à bord, et paie 8 000 €', () => {
+  it('à l’abordage : vendue à Rocco, 12 000 € mais le Louvre porte plainte', () => {
     const pl = world.addPlayer();
     expect(start(pl)).toBe(true);
     run(1);
@@ -107,8 +121,9 @@ describe('R2, Copie conforme', { timeout: 60_000 }, () => {
     ambush(pl);
     const b = boat(),
       x = b.x;
-    // prêt du FR-F2, repris à la fin
+    // prêt du FR-F2 : jamais sauvegardé, repris à la fin
     expect([pl.owned.frf2, pl.ammo.frf2]).toEqual([true, 16]);
+    expect(progressOf(pl).owned.frf2).toBeFalsy();
     run(30);
     expect(b.x - x).toBeCloseTo(30 * b.speed * b.dir);
     const gars = foe('gars0');
@@ -121,22 +136,44 @@ describe('R2, Copie conforme', { timeout: 60_000 }, () => {
     clearOut(pl);
     const money = pl.money;
     bringBack(pl);
-    expect(pl.money - money).toBe(8000);
+    expect(pl.money - money).toBe(12000);
+    expect(pl.wanted).toBeGreaterThanOrEqual(2);
     expect(pl.story.flags).toMatchObject({ r2: 'abordage', toile: 'rocco' });
-    expect([pl.owned.frf2, pl.ammo.frf2, pl.mission]).toEqual([false, 0, null]);
+    expect([pl.owned.frf2, pl.ammo.frf2, pl.mission, pl.carry]).toEqual([false, 0, null, null]);
     expect(S.peds.some((p) => p.type === 'actor')).toBe(false);
   });
 
-  it('au fusil depuis la berge : le receleur jette la toile sur le quai', () => {
+  it('au fusil depuis la berge : la toile jetée sur le quai, rendue au Louvre, les étoiles tombent', () => {
     const pl = world.addPlayer();
     start(pl);
     ambush(pl);
     clearOut(pl);
     expect(pl.mission.step).toBe('toile');
     expect(S.missionProps.some((o) => o.kind === 'briefcase')).toBe(true);
+    const money = pl.money;
     bringBack(pl, 'louvre');
+    expect([pl.money - money, pl.wanted]).toEqual([8000, 0]);
     expect(pl.story.flags).toMatchObject({ r2: 'tireur', toile: 'louvre' });
     expect(S.missionProps).toEqual([]);
+  });
+
+  it('en ligne, sans pl.boat côté serveur, le passage sous un pont ne débarque personne', () => {
+    const pl = world.addPlayer();
+    start(pl);
+    ambush(pl);
+    const b = boat();
+    const sail = (x) => {
+      S.runs[0].vars.left = Infinity; // le bateau est déplacé à la main
+      b.x = x;
+      Object.assign(pl, { x, y: b.y, low: false, boat: null });
+      runSafe(pl, 1);
+    };
+    sail(3536 - b.dir * 200);
+    sail(3536); // sous le pont d'Iéna
+    expect(pl.mission.text).toBe('Nettoie le pont de la péniche');
+    clearOut(pl);
+    expect(pl.mission.step).toBe('toile');
+    expect(S.missionProps.some((o) => o.kind === 'briefcase')).toBe(false);
   });
 
   it('un tir de FR-F2 depuis le quai touche un homme sur la péniche', () => {
@@ -166,6 +203,7 @@ describe('R2, Copie conforme', { timeout: 60_000 }, () => {
     expect(pl.mission).toBe(null);
     expect([pl.owned.frf2, pl.ammo.frf2, pl.story.done.r2]).toEqual([false, 0, undefined]);
     expect(pl.story.cd.r2).toBeGreaterThan(0);
+    expect(pl.talk.at(-1).text).toContain('Rouen');
   });
 
   it('échoue au temps écoulé avant même d’arriver au quai', () => {
@@ -195,14 +233,11 @@ describe('R2, Copie conforme', { timeout: 60_000 }, () => {
     runSafe(a, 1);
     clearOut(a);
     const money = [a.money, b.money];
-    a.boat = null;
-    Object.assign(b, { x: a.x, y: a.y, low: a.low, boat: b.boat });
-    // l'équipier à bord fait tomber la toile dans les mains de l'équipe
-    Object.assign(a, { x: b.x, y: b.y });
-    go(a, { x: b.x, y: b.y });
-    a.boat = b.boat;
-    bringBack(a);
+    // le meneur saute à son tour : la toile se reprend à bord
+    board(a);
+    bringBack(a, 'louvre');
     expect([a.money - money[0], b.money - money[1]]).toEqual([8000, 4000]);
+    expect(b.story.flags).toMatchObject({ r2: 'abordage', toile: 'louvre' });
     expect(b.owned.frf2).toBe(false);
   });
 });
