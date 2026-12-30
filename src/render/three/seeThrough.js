@@ -1,7 +1,7 @@
 // « Vue au travers » : les murs situés entre la caméra et le joueur deviennent ajourés (trame de pixels),
 // directement dans le shader. Ça marche sur la ville fusionnée (un seul maillage pour plusieurs immeubles),
 // là où l'ancienne méthode rendait transparent un immeuble entier. Les ombres ne sont pas touchées.
-// Un shader qui efface des pixels empêche le GPU d'écarter d'avance ceux qui sont cachés (2 à 3 ms par image) :
+// Un shader qui efface des pixels empêche le GPU d'écarter d'avance ceux qui sont cachés (2 à 6 ms par image) :
 // les murs gardent donc leur matériau plein tant que rien ne cache le joueur. Ce qui dépasse des façades (stores,
 // balcons) couvre peu de pixels et n'est pas dans les boîtes de collision de la caméra : il reste toujours ajourable.
 import * as T from 'three';

@@ -166,7 +166,7 @@ function cam3D() {
 }
 
 const RAY = new T.Raycaster();
-// Vue du dessus : large zone ajourée autour du joueur. 3e personne : la caméra évite déjà les murs, on
+// Zone ajourée autour du joueur, large en vue du dessus. 3e personne : la caméra évite déjà les murs, on
 // n'ajoure que ce qui coupe vraiment la ligne de vue (sinon les façades voisines seraient tramées).
 const SEE_THROUGH_TOP = 40,
   SEE_THROUGH_TPS = 10;
@@ -184,8 +184,10 @@ function occlude() {
   if (!S.running) return setSeeThrough(camera.position, camera.position, 0);
   const P = pp();
   TV.set(P.x, 12, P.y);
-  if (!isThirdPerson()) return setSeeThrough(camera.position, TV, SEE_THROUGH_TOP);
-  setSeeThrough(camera.position, TV, SEE_THROUGH_TPS, [-HALF_BODY, 0, HALF_BODY].some(blocked));
+  // dans toutes les vues, les murs ne sont ajourés que s'ils cachent le joueur : le reste du temps, ils coûtaient
+  // plusieurs millisecondes par image (voir seeThrough.js)
+  const radius = isThirdPerson() ? SEE_THROUGH_TPS : SEE_THROUGH_TOP;
+  setSeeThrough(camera.position, TV, radius, [-HALF_BODY, 0, HALF_BODY].some(blocked));
 }
 const PLANE = new T.Plane(new T.Vector3(0, 1, 0), -10),
   NDC = new T.Vector2(),
