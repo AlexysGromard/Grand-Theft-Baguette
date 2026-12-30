@@ -1,6 +1,6 @@
 // D1 « La Poudre » : reprendre le camion d'artifices à Vitry et le ramener à Dédé sans le secouer. La cargaison
 // (poudre) baisse avec chaque dégât du camion ; à zéro, c'est le bouquet final. Deux méthodes : en douce (la nuit,
-// les vigiles voient mal, et le barrage se laisse baratiner) ou en force ; les bretelles du périph l'évitent.
+// les vigiles voient mal, et on s'arrête au contrôle) ou en force ; les bretelles du périph l'évitent.
 import { S } from '../../core/state.js';
 import { hyp, pick } from '../../core/utils.js';
 import { blocks } from '../../world/city.js';
@@ -213,10 +213,10 @@ function spawnChaser(m, c) {
     weapon: 'bat',
     crew: [{ weapon: 'fists', look: VIGILE }],
   });
-  m.say(
-    'dede',
-    'Une grosse berline noire colle à tes fesses : les gorilles de Vasselin ! Sème-les ou casse-les !',
-  );
+  m.call('dede', [
+    'HEIN ? Une grosse berline noire te colle aux fesses ?',
+    'Les gorilles de Vasselin ! Sème-les ou casse-les !',
+  ]);
   m.say(
     { name: 'Gorille de Vasselin', emoji: '🕶️', color: '#7a5cc7' },
     "Rends les pétards, c'est pour le parc !",
@@ -225,6 +225,7 @@ function spawnChaser(m, c) {
 
 function arrive(m, c) {
   const v = m.vars,
+    st = m.stats,
     nice = v.poudre >= 80;
   bouquet(DROP, 3);
   m.say(
@@ -233,17 +234,36 @@ function arrive(m, c) {
       ? "Pas une rayure ! T'as des mains de pâtissier. Je peux pleurer, là ?"
       : 'Il est tout cabossé... Comme moi. On est frères, lui et moi.',
   );
-  m.say(
-    'dede',
-    v.passage === 'force'
-      ? "Et la porte d'Italie en miettes. HEIN ? Ah, ça, on l'a entendu !"
-      : 'Ni vu ni connu. Enfin, un peu vu. Surtout par les pigeons.',
-  );
+  m.say('dede', methodLine(v, st));
+  if (st.civHits > 0) m.say('dede', "Et le passant sur le capot, c'était compris dans la livraison ?");
+  if (m.team.some((pl) => pl.wanted > 0)) {
+    m.clearWanted();
+    m.say('dede', 'Sous la bâche, ni vu ni connu. Les flics ont perdu ta trace, et moi mes lunettes.');
+  }
   m.news('Dédé la Mèche aurait été aperçu avec un camion de la mairie. « HEIN ? » a-t-il déclaré.');
   m.win({
     bonus: nice ? 1000 : 0,
     note: nice ? 'Livré sans une rayure (+1 000 €)' : `Poudre sauvée : ${Math.ceil(v.poudre)} %`,
   });
+}
+
+/** Ce que Dédé retient de la manière. */
+function methodLine(v, st) {
+  if (st.kills >= 4) return `T'as refroidi ${st.kills} types pour des pétards. J'approuve, mais de loin.`;
+  if (v.passage === 'force') return "Et la porte d'Italie en miettes. HEIN ? Ah, ça, on l'a entendu !";
+  if (!v.alerte && !st.shots && !st.kills) return "Pas un coup de feu. T'es un fantôme qui sait conduire.";
+  if (v.passage === 'bretelles') return "Par les bretelles ? Même moi j'ose pas, et j'ai peur de rien.";
+  return 'Ni vu ni connu. Enfin, un peu vu. Surtout par les pigeons.';
+}
+
+/** Le SMS de Dédé quand ça rate, selon la façon de rater. */
+function failLine(m, issue) {
+  if (m.vars.boum)
+    return "Toutes mes fusées en plein jour... Au moins c'était beau. Reviens, j'en ai d'autres. Non.";
+  if (issue === 'death') return 'Mort au volant de MES pétards ? Les jeunes, aucune tenue.';
+  if (issue === 'arrest') return "Si les flics demandent, tu m'as jamais vu. Et moi, j'entends rien.";
+  if (issue === 'abort') return "Tu me plantes là ? Même mes fusées mouillées ne m'ont jamais fait ça.";
+  return 'HEIN ? Raté ? Repasse quand tu sais tenir un volant.';
 }
 
 export default {
@@ -253,6 +273,7 @@ export default {
   reward: 4000,
   risk: 'élevé',
   coop: true,
+  place: 'vitry',
   total: 4,
   first: 'approcher',
   setup(m) {
@@ -263,6 +284,9 @@ export default {
       "Vasselin m'a viré et il a gardé MES fusées. Dans un camion rouge, à Vitry. Va me le chercher !",
     );
     m.say('dede', "Et tu le cognes pas. Un choc de trop et c'est le 14 juillet sur ta tête.");
+  },
+  cleanup(m, issue) {
+    if (issue !== 'win') m.sms('dede', failLine(m, issue));
   },
   steps: {
     approcher: {
@@ -284,6 +308,7 @@ export default {
               S.clock = 23;
               ctx.say('dede', 'On attend... On attend... HEIN ? Ah, il fait nuit. Vas-y !');
             },
+            { default: 'jour', time: 20 * 60 },
           );
       },
       update(m) {
@@ -323,19 +348,15 @@ export default {
         );
         if (v.alerte) {
           m.wanted(1, 'Les vigiles ont appelé les flics !');
-          m.say(
-            'dede',
-            "Ils ont appelé la cavalerie. Barrage porte d'Italie, reste en vie, et mes fusées aussi !",
-          );
+          m.call('dede', [
+            'Allô ? HEIN ? Ils ont appelé la cavalerie ?',
+            "Barrage porte d'Italie. Reste en vie, et mes fusées aussi !",
+          ]);
         } else {
-          m.say(
-            'dede',
-            "Du travail d'artiste ! Y a juste un barrage porte d'Italie, pour les « confettis ».",
-          );
-          m.say(
-            'dede',
-            "Arrête-toi et fais l'innocent, fonce, ou prends les bretelles. Moi je dis : les bretelles.",
-          );
+          m.call('dede', [
+            "Allô ? T'es au volant ? Du travail d'artiste !",
+            "Barrage porte d'Italie, pour les « confettis ». Arrête-toi et fais l'innocent, fonce, ou les bretelles.",
+          ]);
         }
       },
       update(m, dt) {

@@ -143,6 +143,7 @@ describe('D1 La Poudre', { timeout: 60_000 }, () => {
     expect(pl.over).toBeFalsy();
     expect(pl.story.done.d1).toBeUndefined();
     expect(pl.story.cd.d1).toBeGreaterThan(progress.FAIL_CD - 100);
+    expect(pl.talk.at(-1)).toMatchObject({ kind: 'sms', name: 'Dédé la Mèche' });
     pl.story.cd = {};
     pl.wanted = 0;
     Object.assign(pl, { x: dede.at.x, y: dede.at.y });
