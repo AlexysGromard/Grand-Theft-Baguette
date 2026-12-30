@@ -409,17 +409,18 @@ function enterCar(pl, c) {
   }
   if (c.driver && !c.player) {
     const lx = Math.sin(c.a),
-      ly = -Math.cos(c.a);
+      ly = -Math.cos(c.a),
+      out = c.m.w / 2 + 22; // jeté hors de portée de la portière : le voleur a la place de monter
     if (c.cop || c.m.police) {
       addWanted(pl, c.m.crs || c.m.raid ? 2 : 1, "Vol d'un véhicule de police !");
-      const p = makePed(crewOf(c.m), c.x + lx * (c.m.w / 2 + 12), c.y + ly * (c.m.w / 2 + 12));
+      const p = makePed(crewOf(c.m), c.x + lx * out, c.y + ly * out);
       p.van = true;
       p.state = 'chase';
       p.target = pl;
       collideCircle(p, 0, 0, 7);
       S.peds.push(p);
     } else {
-      const p = makePed('civ', c.x + lx * (c.m.w / 2 + 12), c.y + ly * (c.m.w / 2 + 12));
+      const p = makePed('civ', c.x + lx * out, c.y + ly * out);
       p.blk = nearestBlock(p.x, p.y);
       p.state = 'return';
       p.fleeT = 200;

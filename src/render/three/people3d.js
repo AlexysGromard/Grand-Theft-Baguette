@@ -7,10 +7,10 @@ import { feetOf } from '../../entities/jump.js';
 import { LOOKS } from '../../systems/poi.js';
 import { addPerson, beginCrowd, endCrowd, theRig } from './crowd.js';
 import { ctex, scene } from './engine.js';
-import { carry, holdWeapon, makeHands, reachOut, steer, weaponAt } from './hands.js';
+import { carry, holdWeapon, makeHands, reachOut, steer, touch, weaponAt } from './hands.js';
 import { UNIT_BOX, color } from './instancing.js';
 import { lit, patchShader } from './materials.js';
-import { animate, makeBody, ride } from './motion.js';
+import { animate, makeBody, makeSettled, ride, settle } from './motion.js';
 import { dress } from './outfits.js';
 import { POOL, local } from './pools.js';
 import { axis, qmul, turn } from './rig.js';
@@ -376,6 +376,61 @@ function drawRider(h, matrix, look, seat) {
   addPerson(wear, h.__body, at, 0);
 }
 
+/**
+ * Un personnage qui monte dans un véhicule ou en descend. h garde l'état de son animation ; look, son apparence, key,
+ * à changer avec elle ; o, sa place debout { x, y, a, moving } dans le monde ; car, le repère du véhicule
+ * { x, y, alt, a } ; seat, son siège (voir ride) avec z, son décalage ; sit, part assise ; hold : ce que touchent ses
+ * mains, { l, r } en [point du repère du véhicule, part] ; astride : côté d'où il enfourche une selle.
+ */
+function drawBoarding(h, look, key, o, car, seat, sit, hold, astride) {
+  const rig = theRig();
+  if (!rig) return;
+  const wear = wearOf(rig, h, look, key),
+    b = h.__body,
+    k = wear.size,
+    c = Math.cos(car.a),
+    n = Math.sin(car.a),
+    local = {
+      x: ((o.x - car.x) * c + (o.y - car.y) * n) / k,
+      y: (feetOf(o) - car.alt) / k,
+      z: ((o.y - car.y) * c - (o.x - car.x) * n) / k,
+      a: o.a - car.a,
+    };
+  touch(h.__hands, hold, local, k);
+  Object.assign(act, {
+    down: false,
+    sit: false,
+    crouch: false,
+    air: false,
+    flinch: 0,
+    push: null,
+    punch: null,
+  });
+  Object.assign(act, { moving: o.moving, y: feetOf(o), size: k, steady: !o.moving, idle: 'idle', grip: 0 });
+  Object.assign(act, { hands: h.__hands, lean: 0.35 * (hold?.lean || 0), twist: 0, dip: 0, up: 0 });
+  animate(rig, b, o, act, dt);
+  at.k = k;
+  let body = b;
+  if (sit > 0) {
+    const s = (h.__seat ??= { body: makeBody(rig, wear.sex, wear.seed), hands: makeHands() });
+    steer(s.hands, seat.bars);
+    ride(rig, s.body, seat, s.hands, dt);
+    body = settle(rig, (h.__settled ??= makeSettled(rig)), b, local, s.body, seat.z || 0, sit, {
+      size: k,
+      duck: astride ? 0.15 : 1,
+      astride,
+    });
+    axis(at.q, 0, 0, 1, 0, -car.a);
+    at.p = [car.x, car.alt, car.y];
+  } else {
+    axis(at.q, 0, 0, 1, 0, -o.a);
+    at.p = [o.x, act.y, o.y];
+  }
+  addPerson(wear, body, at, 0);
+}
+/** Temps de jeu écoulé depuis l'image précédente, en images. */
+const elapsed = () => dt;
+
 let frameK = 1, // images de 60 i/s écoulées depuis la précédente : l'effet ne dépend pas de l'écran
   lastFrame = 0,
   dt = 0, // temps écoulé dans la partie : en pause, les personnages se figent avec elle
@@ -397,4 +452,4 @@ function endPeople() {
   glass.end();
 }
 
-export { beginPeople, drawPed, drawRider, endPeople, frameK, gunOf, plook };
+export { beginPeople, drawBoarding, drawPed, drawRider, elapsed, endPeople, frameK, gunOf, plook };

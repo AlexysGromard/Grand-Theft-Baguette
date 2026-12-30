@@ -546,4 +546,62 @@ function ride(rig, b, at, hands, dt) {
   }
 }
 
-export { animate, makeBody, palmOf, ride };
+/** Pose où un corps passe de l'extérieur d'un véhicule à son siège (settle). */
+const makeSettled = (rig) => ({ pose: makePose(rig.bones.length) });
+/**
+ * Entre debout et assis dans un véhicule, dans le repère de celui-ci. b : le corps debout, posé par animate() en
+ * at { x, y, z, a }, à l'échelle du corps (size) ; s : le corps assis, posé par ride(), décalé de z ; k : part
+ * assise. Le corps se baisse pour passer sous le toit (duck), ou lance sa jambe par-dessus la selle (astride : côté d'où il monte).
+ */
+function settle(rig, out, b, at, s, z, k, { size = 1, duck = 0, astride = 0 }) {
+  const { index: I, parent } = rig,
+    J = rig.joint[b.sex],
+    { Q, P } = out.pose,
+    bump = sin(PI * k),
+    m = masksOf(rig).upper,
+    follow = (i) => {
+      const o = parent[i] * 3,
+        [x, y, z] = [J[i * 3] - J[o], J[i * 3 + 1] - J[o + 1], J[i * 3 + 2] - J[o + 2]];
+      turn(P, i * 3, Q, parent[i] * 4, x, y, z, P, o);
+    };
+  axis(tmp, 0, 0, 1, 0, -at.a);
+  const c = cos(at.a),
+    n = sin(at.a),
+    [x0, y0, z0] = b.pose.P,
+    from = [at.x + x0 * c - z0 * n, at.y + y0, at.z + x0 * n + z0 * c],
+    to = [s.pose.P[0] / size, s.pose.P[1] / size, (s.pose.P[2] + z) / size];
+  // il se plie avant de passer sous le toit, et se redresse une fois assis
+  P[0] = from[0] + (to[0] - from[0]) * k;
+  P[1] = from[1] + (to[1] - from[1]) * (astride ? k * k : k ** 0.8) + abs(astride) * 2.2 * bump;
+  P[2] = from[2] + (to[2] - from[2]) * (astride ? Math.sqrt(k) : k ** 1.3);
+  axis(bent, 0, n, 0, -c, duck * sin(PI * k ** 0.6));
+  for (let i = 0, o = 0; i < parent.length; i++, o += 4) {
+    qmul(Q, o, tmp, 0, b.pose.Q, o);
+    // à vitesse constante : les avant-bras font presque un demi-tour
+    let d = 0;
+    for (let j = 0; j < 4; j++) d += Q[o + j] * s.pose.Q[o + j];
+    const w = Math.acos(min(1, abs(d))),
+      even = w > 0.05 ? 1 / sin(w) : 0,
+      p = even ? sin((1 - k) * w) * even : 1 - k,
+      q = (even ? sin(k * w) * even : k) * (d < 0 ? -1 : 1);
+    for (let j = 0; j < 4; j++) Q[o + j] = Q[o + j] * p + s.pose.Q[o + j] * q;
+    // après le mélange : avant, le chemin le plus court pourrait changer de sens en route
+    if (m[i] && duck) qmul(Q, o, bent, 0, Q, o);
+    if (parent[i] >= 0) follow(i);
+  }
+  // objets portés : rangés le temps de passer
+  P.fill(-400, parent.length * 3);
+  for (const [side, f] of FEET.entries()) {
+    const o = I[f] * 3,
+      over = astride && (side ? 1 : -1) !== astride ? 1 : 0.25; // la jambe qui passe par-dessus
+    if (bump < 0.02) continue;
+    const ankle = astride ? -5 * over * bump : 0,
+      [hx, hz] = [cos(at.a * (1 - k)), sin(at.a * (1 - k))];
+    reach(rig, b.sex, out.pose, I[f] - 2, I[f], P[o] + ankle, P[o + 1] + (astride ? 9 : 7) * over * bump, P[o + 2], hx, 0.4, hz); // prettier-ignore
+    follow(I[f] + 1);
+  }
+  return out;
+}
+const bent = new Float32Array(4);
+
+export { animate, makeBody, makeSettled, palmOf, ride, settle };

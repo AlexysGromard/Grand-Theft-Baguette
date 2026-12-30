@@ -100,7 +100,10 @@ Workflow d'équipe, format des commits et style : @CONTRIBUTING.md
 - Véhicules : `cars3d.js` les dessine tous en deux appels (tôle, vitres). Formes dans `carBody.js`, un style par modèle dans
   `carStyles.js`, `vanStyles.js`, `trucks3d.js` et `bikes3d.js`, construits à l'avance par `vehicleWorker.js` (modules purs) ;
   hauteurs dans `SHAPES`, que la simulation lit. `cars3d.js` écrit dans des champs internes de `BatchedMesh` : à revoir si
-  `three` change de version.
+  `three` change de version. Portière du conducteur découpée dans la caisse finie par `carDoors.js` et ouverte par
+  `c.doorShown` (0 à 1) ; `doorOf` (`vehicleModels.js`) donne la poignée, le seuil et le siège.
+- Monter et descendre : pur habillage, la simulation change `pl.car` d'un coup. `boarding.js` (pur) décrit le trajet et
+  les temps, `boarding3d.js` le joue pour le joueur local et les autres ; accélérer l'abrège.
 - Personnages : `people3d.js` relie la simulation au dessin. Squelette et contacts au sol dans `rig.js` et `motion.js`
   (purs : pose calculée sur le CPU, envoyée au GPU dans une texture d'os), mains et armes dans `hands.js` et `weapons.js`,
   tenues dans `outfits.js`, rendu de la foule dans `crowd.js`. `public/people/` est fabriqué par `tools/people/build.py`.

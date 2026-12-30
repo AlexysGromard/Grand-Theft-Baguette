@@ -244,10 +244,29 @@ function carry(h, kind, clock) {
   }
 }
 
+/**
+ * Mains posées sur un véhicule : hold, { l, r } en [point, part], dans le repère du véhicule ; at, place et cap du
+ * personnage dans ce repère, à l'échelle du corps (size).
+ */
+function touch(h, hold, at, size) {
+  h.pose = h.punch = null;
+  h.lean = h.twist = h.dip = h.l.w = h.r.w = 0;
+  const c = Math.cos(at.a),
+    s = Math.sin(at.a);
+  axis(_q, 0, 0, 0, 1, 0.9);
+  for (const side of ['l', 'r']) {
+    const [p, w] = hold?.[side] || [];
+    if (!(w > 0)) continue;
+    const dx = p[0] / size - at.x,
+      dz = p[2] / size - at.z;
+    grab(h[side], dx * c + dz * s, p[1] / size - at.y, dz * c - dx * s, _q, BAR[side], w, 0.8);
+  }
+}
+
 /** Mains sur un guidon : bars, la poignée droite. */
 function steer(h, [x, y, z]) {
   grab(h.r, x, y, z, UP, BAR.r, 1, 0.9);
   grab(h.l, x, y, -z, UP, BAR.l, 1, 0.9);
 }
 
-export { carry, holdWeapon, makeHands, reachOut, steer, weaponAt };
+export { carry, holdWeapon, makeHands, reachOut, steer, touch, weaponAt };
