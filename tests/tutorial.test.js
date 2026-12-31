@@ -3,7 +3,8 @@ import { S, makePlayer } from '../src/core/state.js';
 import { runAction } from '../src/game/actions.js';
 import josiane from '../src/missions/josiane/index.js';
 import { startEating, toggleHeld, updInventory } from '../src/systems/inventory.js';
-import { purchase, shopItems } from '../src/systems/shops.js';
+import { missionSpot } from '../src/systems/missions.js';
+import { closedWhy, purchase, shopItems } from '../src/systems/shops.js';
 import { TUTO_REWARD, eatStep, updTutorial } from '../src/systems/tutorial.js';
 import { SHOPS } from '../src/world/places.js';
 
@@ -53,5 +54,19 @@ describe('tutoriel « Premier jour à Paname »', () => {
     expect(purchase(pl, bakery, croissant(pl), undefined, { now: true }).ok).toBe(true);
     tick(pl);
     expect(pl.tuto).toBe(true);
+  });
+
+  it('un E de trop après Josiane ne lance pas sa mission, et les congés d’août ne bloquent pas', () => {
+    const pl = Object.assign(makePlayer(josiane.at.x, josiane.at.y), { inv: {} });
+    S.running = true;
+    pl.tutoStep = 'buy';
+    expect(missionSpot(pl)).toBe(null);
+    S.event = { icon: '🏖️', closed: ['boulangerie'] };
+    expect(closedWhy('boulangerie', pl)).toBe('');
+    pl.tutoStep = '';
+    pl.tuto = true;
+    expect(missionSpot(pl)).toMatchObject({ kind: 'start', story: 'josiane' });
+    expect(closedWhy('boulangerie', pl)).toMatch(/congés/);
+    S.event = null;
   });
 });

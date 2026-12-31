@@ -7,7 +7,7 @@ import { TAX_EVERY } from '../game/taxes.js';
 import { sanitizeInv, sanitizeStory } from '../game/saveFormat.js';
 import { CARRY } from '../missions/progress.js';
 import { ALL, missionIds } from '../missions/registry.js';
-import { BUFF_IDS, FRIDGE_IDS, isFood } from '../systems/inventory.js';
+import { BAG_MAX, BUFF_IDS, FRIDGE_IDS, isFood } from '../systems/inventory.js';
 import { isEmote } from '../systems/emotes.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
@@ -308,7 +308,7 @@ function readAssets(a) {
     shares: perCompany(a.shares),
     cost: perCompany(a.cost),
     story: sanitizeStory(a.story, missionIds()),
-    inv: sanitizeInv(a.inv),
+    inv: sanitizeInv(a.inv, BAG_MAX),
     tuto: a.tuto === true,
     busy: readBusy(a.busy),
     replay: str(a.replay, 24) ? a.replay : null,

@@ -13,6 +13,7 @@ import { HOMES, LOOKS } from '../systems/poi.js';
 import { insideSolid } from '../world/city.js';
 import { PLACES } from '../world/homes.js';
 import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
+import { BAG_MAX } from '../systems/inventory.js';
 import { HEAT_STARS } from '../systems/wanted.js';
 import { patronLoad, patronSave } from './casino.js';
 import { sanitizeSave } from './saveFormat.js';
@@ -29,6 +30,7 @@ const KNOWN = {
   looks: Object.keys(LOOKS),
   companies: COMPANIES.map((c) => c.id),
   places: PLACES,
+  foods: BAG_MAX,
   // relu à chaque validation : les missions de test s'ajoutent après le chargement
   get missions() {
     return missionIds();

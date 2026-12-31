@@ -10,7 +10,7 @@ const COOLDOWN_MAX = 60 * 60 * 10; // le plus long délai de jeu enregistré : 1
 const AMMO_MAX = 9999; // munitions d'une arme : la boutique n'en vend pas au-delà, la sauvegarde non plus
 const CD_MAX = 60 * 60 * 30; // délai d'une mission : 30 minutes pour la finale, en images
 const ID = /^(?!__)[a-z0-9_]{1,24}$/; // identifiants d'objets et de choix (jamais __proto__)
-const INV_MAX = 64,
+const KINDS_MAX = 8,
   STACK_MAX = 99,
   FLAGS_MAX = 32;
 
@@ -48,22 +48,23 @@ function sanitizeStory(raw, missions) {
   return story;
 }
 
-/** Inventaire : { id: quantité de 1 à 99 }, au plus 64 sortes. */
-function sanitizeInv(raw) {
+/** Sac : { id: quantité }, au plus KINDS_MAX sortes. `foods` : ce qu'il peut contenir (id -> maximum). */
+function sanitizeInv(raw, foods = null) {
   if (!isPlainObject(raw)) return {};
+  const max = (k) => (foods ? (Object.hasOwn(foods, k) ? foods[k] : 0) : STACK_MAX);
   return Object.fromEntries(
     Object.entries(raw)
-      .filter(([k, v]) => ID.test(k) && Number.isInteger(v) && v > 0)
-      .slice(0, INV_MAX)
-      .map(([k, v]) => [k, Math.min(STACK_MAX, v)]),
+      .filter(([k, v]) => ID.test(k) && Number.isInteger(v) && v > 0 && max(k) > 0)
+      .slice(0, KINDS_MAX)
+      .map(([k, v]) => [k, Math.min(max(k), v)]),
   );
 }
 
 /**
  * @param {unknown} raw  objet issu de JSON.parse
- * @param {{ weapons: string[], ammo: string[], cars: string[], homes: string[], looks: string[], companies: string[], missions?: string[], places?: Object<string, number> }} known
+ * @param {{ weapons: string[], ammo: string[], cars: string[], homes: string[], looks: string[], companies: string[], missions?: string[], foods?: Object<string, number>, places?: Object<string, number> }} known
  *   armes, armes à munitions, véhicules achetables, biens immobiliers, tenues, entreprises cotées,
- *   missions de la campagne et places de parking de chaque bien habitable
+ *   missions de la campagne, aliments du sac (id -> maximum) et places de parking de chaque bien habitable
  * @returns {object|null} sauvegarde propre, ou null si elle est inutilisable
  */
 function sanitizeSave(raw, known) {
@@ -222,7 +223,7 @@ function sanitizeSave(raw, known) {
     day: int(raw.day, 0, 1e6, 2),
     clock: num(raw.clock, 0, 23.99, 9),
     story: sanitizeStory(raw.story, known.missions || []),
-    inv: sanitizeInv(raw.inv),
+    inv: sanitizeInv(raw.inv, known.foods),
     tuto: raw.tuto === true,
     // temps avant que le frigo ait de nouveau chaque aliment (images)
     frigo: Object.fromEntries(

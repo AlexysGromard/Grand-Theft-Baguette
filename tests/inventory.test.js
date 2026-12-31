@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { S, makePlayer } from '../src/core/state.js';
 import { hurtPlayer, selectCategory, selectWeapon, updatePlayer } from '../src/entities/player.js';
 import {
+  BAG_MAX,
   FOOD,
   MAX_KINDS,
   addFood,
@@ -15,6 +16,8 @@ import {
   updInventory,
 } from '../src/systems/inventory.js';
 import { purchase, shopItems } from '../src/systems/shops.js';
+import { armsToSave } from '../src/missions/progress.js';
+import { sanitizeInv } from '../src/game/saveFormat.js';
 import { buyBeer } from '../src/game/cliches.js';
 import { updPersonal } from '../src/game/update.js';
 import { SHOPS } from '../src/world/places.js';
@@ -260,5 +263,45 @@ describe('sac', () => {
     updPersonal(pl, 2);
     expect(carried(pl)).toEqual(['croissant']);
     expect(pl.toasts.at(-1).s).toContain('Confisqué : munitions, alcool, trousse.');
+  });
+});
+
+describe('sac, prêts et comptoir', () => {
+  const bakery = SHOPS.find((s) => s.kind === 'boulangerie');
+  const buyNow = (pl, sh, id) => {
+    const i = shopItems(pl, sh.kind).findIndex((it) => it.food === id);
+    return purchase(pl, sh, i, undefined, { now: true });
+  };
+
+  it('au comptoir aussi, une prise à la fois', () => {
+    const pl = Object.assign(player(), { hp: 10, money: 500 });
+    expect(buyNow(pl, bakery, 'croissant').ok).toBe(true);
+    const { hp, money } = pl;
+    expect(buyNow(pl, bakery, 'croissant').ok).toBe(false);
+    expect([pl.hp, pl.money]).toEqual([hp, money]); // refusé avant de payer
+    run(pl, 121);
+    expect(buyNow(pl, bakery, 'croissant').ok).toBe(true);
+  });
+
+  it('la trousse ne se consomme pas au comptoir', () => {
+    const pl = Object.assign(player(), { hp: 10, money: 5000 }),
+      sh = SHOPS.find((s) => shopItems(pl, s.kind).some((it) => it.food === 'trousse'));
+    expect(buyNow(pl, sh, 'trousse').ok).toBe(false);
+    expect([pl.hp, pl.money]).toEqual([10, 5000]);
+  });
+
+  it('une baguette achetée pendant un prêt reste à soi', () => {
+    const pl = player();
+    pl.lent = { baguette: { owned: false, ammo: 0 } };
+    pl.owned.baguette = true;
+    addFood(pl, 'baguette');
+    expect(armsToSave(pl).owned.baguette).toBe(true);
+  });
+
+  it('une sauvegarde ne remplit pas le sac au-delà des règles', () => {
+    const inv = sanitizeInv({ croissant: 99, caviar: 3, baguette: 1, trousse: 5 }, BAG_MAX);
+    expect(inv).toEqual({ croissant: FOOD.croissant.max, trousse: 1 });
+    const all = Object.fromEntries(Object.keys(BAG_MAX).map((id) => [id, 1]));
+    expect(Object.keys(sanitizeInv(all, BAG_MAX))).toHaveLength(MAX_KINDS);
   });
 });
