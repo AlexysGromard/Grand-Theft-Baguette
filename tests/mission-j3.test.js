@@ -91,6 +91,22 @@ describe('J3, le concours', { timeout: 90_000 }, () => {
     expect(w.said(pl, 'Unanimité')).toBe(true);
   });
 
+  it('en route, chaque choc secoue Josiane, jusqu’à l’hôpital', async () => {
+    const { w, pl, m } = await aboard();
+    w.run(2);
+    w.actor('clio').car.hp -= 10;
+    w.run(2);
+    expect(w.actor('josiane').hp).toBe(95);
+    for (let i = 0; i < 10 && w.S.runs.length; i++) {
+      m.vars.shock = 0; // le répit après un choc est passé
+      w.actor('clio').car.hp -= 5; // un coup de fourgon
+      w.run(2);
+    }
+    expect(w.S.runs).toEqual([]);
+    expect(w.said(pl, 'Sainte-Baguette')).toBe(true);
+    expect(w.said(pl, 'L’hôpital aussi')).toBe(true);
+  });
+
   it('Josiane blessée ou Théo perdu : la mission échoue', async () => {
     const a = await aboard();
     a.w.run(10);

@@ -20,7 +20,7 @@ const OPERA = frontOf('Opéra', 'S'); // le jury siège sur son trottoir sud
 const JURY = { x: OPERA.x, y: OPERA.y };
 const ARRIVE = 210;
 const VAN_FAR = 900,
-  VAN_FUEL = 75 * 60; // au pire, ils tombent en panne : la course n'est jamais sans issue
+  SHOCK = 5; // PV que Josiane perd à chaque choc sur la route
 const SPOT = 230, // plus près, Théo finit par remarquer qu'on le suit
   LOST = 1800;
 
@@ -49,15 +49,28 @@ function hurt(m) {
   return true;
 }
 
-/** Josiane commente la conduite : chocs et vitesse, pas plus d'une remarque toutes les 6 s. */
-function backseat(m, dt) {
+/**
+ * Josiane commente la conduite (chocs et vitesse, pas plus d'une remarque toutes les 6 s). En route, chaque choc la
+ * blesse un peu : à la moitié de ses forces, c'est l'hôpital.
+ */
+function backseat(m, dt, rough = false) {
   const v = m.vars,
     c = m.pl.car,
-    hp = c ? c.hp : null,
-    bumped = v.carHp !== null && hp !== null && v.carHp - hp >= 3;
-  v.carHp = hp;
+    bumped = !!c && c === v.car && v.carHp - c.hp >= 3,
+    j = josiane(m),
+    aboard = !!c && j?.car === c;
+  v.car = c;
+  v.carHp = c ? c.hp : 0;
+  if (v.shock > 0) v.shock -= dt;
+  else if (rough && bumped && aboard) {
+    v.shock = 90;
+    const hp = j.hp - SHOCK;
+    m.order('josiane', { hp });
+    if (hp === 75) m.say('josiane', 'Aïe, mon dos ! Je tiens la baguette, pas la carrosserie !');
+    if (hp === 55) m.say('josiane', 'Encore deux chocs comme ça et je finis à Sainte-Baguette !');
+  }
   if (v.talk > 0) return void (v.talk -= dt);
-  if (!c || josiane(m)?.car !== c) return;
+  if (!aboard) return;
   const line = bumped
     ? [
         'Mes miches !',
@@ -116,17 +129,11 @@ function vans(m, dt) {
       return c?.alive && hyp(c.x - P.x, c.y - P.y) < VAN_FAR;
     });
   v.away = close ? 0 : v.away + dt;
-  v.fuel += dt;
-  if (v.away < 240 && v.fuel < VAN_FUEL) return;
+  if (v.away < 240) return;
   v.vans = 'semes';
   m.remove('fourgon1');
   m.remove('fourgon2');
-  m.say(
-    'josiane',
-    v.away < 240
-      ? 'Panne sèche ! PainPain met même pas de gasoil dans ses fourgons.'
-      : 'Semés ! Jean-Eudes doit être en train de décongeler de rage.',
-  );
+  m.say('josiane', 'Semés ! Jean-Eudes doit être en train de décongeler de rage.');
 }
 
 /** Le verdict dépend de ce qu'on a fait : Théo suivi ou percuté, et la claque au maire. */
@@ -175,12 +182,13 @@ export default {
     Object.assign(m.vars, {
       vans: null,
       away: 0,
-      fuel: 0,
       t: 0,
       talk: 0,
       bumps: 0,
       fast: 0,
-      carHp: null,
+      car: null,
+      carHp: 0,
+      shock: 0,
       nag: 0,
       susp: 0,
       lost: 0,
@@ -218,13 +226,14 @@ export default {
       text: (m) => (m.vars.vans === 'on' ? 'Sème les fourgons PainPain' : 'Conduis Josiane à l’Opéra'),
       hint: (m) =>
         m.vars.vans === 'on'
-          ? 'Ils doivent te perdre avant le jury : accélère et tourne souvent.'
-          : 'Les passagers n’aiment pas les chocs. Le jury attend côté sud de l’Opéra.',
+          ? 'Chaque choc secoue Josiane. Sème-les avant le jury : accélère et tourne souvent.'
+          : 'Chaque choc secoue Josiane. Le jury attend côté sud de l’Opéra.',
       target: () => ({ ...JURY, label: 'Jury, Opéra' }),
+      gauge: (m) => ({ label: 'Josiane', value: Math.max(0, ((josiane(m)?.hp ?? 100) - 50) / 50) }),
       update(m, dt) {
-        if (hurt(m)) return;
         const v = m.vars;
-        backseat(m, dt);
+        backseat(m, dt, true);
+        if (hurt(m)) return;
         vans(m, dt);
         if (!v.vans && m.pl.car && (v.t += dt) > 2 * 60) {
           v.vans = 'on';
@@ -234,7 +243,7 @@ export default {
               at,
               angle: at.a,
               mode: 'chase',
-              speed: 55,
+              speed: 70,
               hp: 120,
               color: '#7fc7e0',
             }),
