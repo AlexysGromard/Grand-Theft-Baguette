@@ -15,6 +15,7 @@ const PREF = SHOPS.find((s) => s.kind === 'prefecture');
 const GEGE_AT = { x: OBERKAMPF.x0 + 300, y: OBERKAMPF.y1 - 20 };
 const DEUCHE = { x: GEGE_AT.x + 80, y: OBERKAMPF.y1 + 18, a: Math.PI };
 const PLANQUE = { x: LATIN.x0 + 300, y: LATIN.y0 + 20 };
+const PLANQUE_DEUCHE = { x: PLANQUE.x + 80, y: LATIN.y0 - 18, a: 0 };
 const DOCKS = { x: DOCKS_B.x1 - 130, y: DOCKS_B.y1 - 180 };
 const PREF_DOOR = { x: PREF.dx, y: PREF.dy };
 
@@ -73,14 +74,15 @@ const shaken = (m, keys, far) =>
     const a = m.get(k);
     return !a || !a.alive || teamDist(m, a) > far;
   });
-function spawnGege(m) {
+/** Gégé et sa 2CV : chez lui, ou devant la planque quand on reprend après un échec. */
+function spawnGege(m, at = GEGE_AT, park = DEUCHE) {
   m.ally('gege', {
-    at: GEGE_AT,
+    at,
     follow: false,
     hp: 160,
     look: { shirt: '#4a7c59', pants: '#5a4632', hair: '#7a5c3a', size: 1.02 },
   });
-  m.car('deuche', { model: 'deuxcv', at: DEUCHE, angle: DEUCHE.a, driver: false });
+  m.car('deuche', { model: 'deuxcv', at: park, angle: park.a, driver: false });
 }
 
 /** Gégé monte la garde sur son trottoir tant qu'on ne l'a pas rejoint ; vrai quand il se met à suivre. */
@@ -234,22 +236,44 @@ export default {
         if (!gegeSafe(m)) return;
         m.vars.wait += dt;
         const g = m.get('gege');
-        if (!m.alive('truand') || (m.vars.wait > 3 * 60 && g && dist(g, m.vars.ambush) > 900))
-          m.next('choisir');
+        if (!m.alive('truand') || (m.vars.wait > 3 * 60 && g && dist(g, m.vars.ambush) > 900)) m.next('abri');
+      },
+    },
+    abri: {
+      n: 2,
+      text: 'Mets Gégé à l’abri à la planque',
+      hint: 'Le barrage est derrière toi. Gégé doit arriver entier.',
+      target: () => ({ x: PLANQUE.x, y: PLANQUE.y, label: 'Planque du Quartier Latin' }),
+      time: 6 * 60 * 60,
+      update(m, dt) {
+        if (!gegeSafe(m)) return;
+        gegeChats(m, dt, CHATTER);
+        if (!gegeNear(m, PLANQUE, 260)) return;
+        m.say(GEGE, 'C’est ça, la planque ? Il y a mon nom sur la sonnette. En gros.');
+        m.next('choisir');
       },
     },
     choisir: {
       n: 3,
       checkpoint: true,
-      text: 'Aux docks (Pastis) ou à la préfecture (Lorgnon) ?',
-      hint: 'Le lieu décide. Docks : grosse prime, la police. Préfecture : moins d’argent, casier effacé.',
-      target: () => ({ x: DOCKS.x, y: DOCKS.y, label: 'Docks (Pastis)' }),
+      text: (m) =>
+        m.vars.following
+          ? 'Aux docks (Pastis) ou à la préfecture (Lorgnon) ?'
+          : 'Reprends Gégé devant la planque',
+      hint: (m) =>
+        m.vars.following
+          ? 'Le lieu décide. Docks : grosse prime, la police. Préfecture : moins d’argent, casier effacé.'
+          : 'Approche-toi de lui. Sa 2CV est garée à côté.',
+      target: (m) =>
+        m.vars.following
+          ? { x: DOCKS.x, y: DOCKS.y, label: 'Docks (Pastis)' }
+          : { x: PLANQUE.x, y: PLANQUE.y, label: 'Gégé' },
       time: 7 * 60 * 60,
       enter(m) {
-        // au point de reprise, Gégé est rentré chez lui : on repasse le prendre
+        // au point de reprise, Gégé attend devant la planque : on repasse le prendre
         if (!m.get('gege')) {
           m.vars.following = false;
-          spawnGege(m);
+          spawnGege(m, PLANQUE, PLANQUE_DEUCHE);
         }
         // les deux camps attendent : on les voit sur la carte
         m.walker('lorgnon', { at: PREF_DOOR, path: [PREF_DOOR], look: LORGNON_LOOK, marker: 'ally' });

@@ -31,10 +31,13 @@ function toCall(pl) {
   drive(pl, { x: pl.x - 1200, y: pl.y });
   expect(pl.mission.step).toBe('embuscade');
   expect(g.S.peds.filter((p) => p.actor?.key.startsWith('truand'))).toHaveLength(3);
-  // on force le passage jusqu'à la planque
-  drive(pl, planque);
+  // on force le passage, sans encore arriver
+  drive(pl, { x: planque.x - 500, y: planque.y - 40 });
   g.run(4 * 60);
+  expect(pl.mission.step).toBe('abri');
+  drive(pl, { x: planque.x, y: planque.y - 40 });
   expect(pl.mission.step).toBe('choisir');
+  return planque;
 }
 /** Gare la voiture à `at`, descend avec Gégé et maintient E. */
 function handOver(pl, at) {
@@ -89,7 +92,7 @@ describe('mission p3 : témoin à décharge', { timeout: 200_000 }, () => {
 
   it('rate si Gégé tombe ; après l appel, on reprend à l appel', () => {
     const pl = g.start('p3');
-    toCall(pl);
+    const planque = toCall(pl);
     Object.assign(gege(), { hp: 0, state: 'dead' });
     g.run(3);
     expect(pl.mission).toBeNull();
@@ -99,8 +102,13 @@ describe('mission p3 : témoin à décharge', { timeout: 200_000 }, () => {
     g.world.carAction(pl, false);
     g.restart(pl, 'p3');
     expect(pl.mission.step).toBe('choisir');
+    // Gégé attend devant la planque, pas chez lui, et l'objectif mène à lui avant les docks
+    expect(Math.hypot(gege().x - planque.x, gege().y - planque.y)).toBeLessThan(40);
+    expect(pl.mission.text).toBe('Reprends Gégé devant la planque');
+    expect(pl.mission.target).toMatchObject({ x: planque.x, y: planque.y, label: 'Gégé' });
     g.goto(pl, gege());
     g.run(3);
+    expect(pl.mission.target.label).toBe('Docks (Pastis)');
     board(pl);
     handOver(pl, places().docks);
     expect(pl.mission.step).toBe('fuite');
