@@ -93,7 +93,7 @@ async function finale(g) {
   }
   await g.shot(0, '1-bande', 1500);
 
-  await g.press(0, 'e', 900);
+  await g.press(0, 'e', 2000);
   await g.until(async () => (await g.state(0)).choice, { label: 'choix des renforts' });
   await g.shot(0, '2-renforts');
   await g.press(0, 'Digit2'); // Josiane et Dédé
@@ -121,7 +121,7 @@ async function finale(g) {
   // déjà à bord (pl.boat) : on marche sur le pont jusqu'au maire, dans la page qui décide de sa position
   const v2 = await g.sim(actor, 0, 'vasselin');
   await g.eval(0, ({ pl }, p) => Object.assign(pl, { x: p.x + 14, y: p.y }), v2);
-  await g.press(0, 'e', 1700);
+  await g.press(0, 'e', 3000);
   await waitStep(g, 'rocco');
   await g.shot(0, '5-coupure');
 

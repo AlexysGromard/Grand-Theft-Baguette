@@ -535,7 +535,7 @@ export default {
           const v = m.get('vasselin');
           return v ? { x: v.x, y: v.y } : null;
         },
-        r: 45,
+        r: 60, // en ligne, le bateau de chaque navigateur peut avoir un peu d'avance sur celui du serveur
         hold: 90,
         hint: 'E - Subtiliser le contrat',
         do: (m) => blackout(m),
