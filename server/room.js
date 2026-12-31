@@ -27,6 +27,7 @@ import {
 import { applyProgress, progressOf, readProgress } from '../src/game/progress.js';
 import { on } from '../src/core/events.js';
 import { leaveHomes } from '../src/systems/homes.js';
+import { LOOKS } from '../src/systems/poi.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   action,
@@ -64,7 +65,7 @@ const Player = schema(
     eat: t.boolean(), // en train de manger ou boire
     emote: t.string(), // geste en cours (enveloppe, java...)
     vest: t.boolean(), // gilet pare-balles sur le dos
-    camo: t.boolean(), // tenue treillis
+    outfit: t.string(), // tenue portée
     moving: t.boolean(),
     dead: t.boolean(),
     low: t.boolean(),
@@ -131,7 +132,7 @@ class ParisRoom extends Room {
         eat: !!pl.eating,
         emote: pl.emote?.kind || '',
         vest: !!pl.vest && pl.armor > 0,
-        camo: pl.look === 'treillis',
+        outfit: Object.hasOwn(LOOKS, pl.look) ? pl.look : '',
         moving: v.moving,
         dead: pl.over?.type === 'dead',
         low: v.low,

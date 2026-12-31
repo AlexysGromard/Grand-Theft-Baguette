@@ -184,11 +184,11 @@ function playerLook(m) {
   if (!worn.has(key)) worn.set(key, { ...plook(), helmet: m.scooter && m.moto !== 'velo' && '#1a1a1a' });
   return worn.get(key);
 }
-/** Tenue de qui conduit : le joueur, le pilote d'un deux-roues, ou quelqu'un au hasard mais toujours le même. */
+/** Tenue de qui conduit : le joueur, un autre joueur, le pilote d'un deux-roues, ou quelqu'un au hasard. */
 const riderOf = (c) =>
   c.player && c.cabin !== 'owner'
     ? playerLook(c.m)
-    : c.rider || someone[(c.id * 7) % someone.length] || someone[0];
+    : (c.cabin !== 'owner' && c.driverLook) || c.rider || someone[(c.id * 7) % someone.length] || someone[0];
 const hex = (c) => color(c).getHex();
 
 /** Place un véhicule dans l'image. */

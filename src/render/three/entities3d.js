@@ -14,7 +14,6 @@ import { PLANS, locate, spotsOf } from '../../world/homes.js';
 import { nadeAt } from '../../systems/ballistics.js';
 import { BOATS } from '../../systems/boats.js';
 import { FOOD } from '../../systems/inventory.js';
-import { LOOKS } from '../../systems/poi.js';
 import { WATER_Y } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
 import { lit } from './materials.js';
@@ -29,7 +28,7 @@ import { drawCar } from './cars3d.js';
 import { drawHeist3d } from './heist3d.js';
 import { drawStory3d } from './mission3d.js';
 import { drawScenes } from './scenes3d.js';
-import { beginPeople, drawPed, endPeople, frameK, gunOf, plook, plookKey } from './people3d.js';
+import { beginPeople, drawPed, endPeople, frameK, gunOf, plook, plookKey, remoteOutfit } from './people3d.js';
 import { drawParticles } from './particles3d.js';
 import { POOL, local } from './pools.js';
 import { Movers, hideKit } from './kit.js';
@@ -349,21 +348,21 @@ function drawGinette(dancer, key) {
   drawPed(g, GINETTE, true, false, { hold: g.hold, gun: 'emote_dance' });
 }
 
-const CAMO = { stripes: false, shirt: LOOKS.treillis.shirt, pants: LOOKS.treillis.pants };
-
 /** Autres joueurs en ligne : mêmes pièces que les voitures et les piétons, donc aucun appel de dessin en plus. */
 function drawRemotes(blink) {
   for (const r of remotes.values()) {
     const s = r.view;
     if (!s || Math.abs(s.x - camLook.x) >= 1400 || Math.abs(s.y - camLook.z) >= 1400) continue;
-    if (r.car) drawCar(r.car, blink);
+    const { look, key } = remoteOutfit(r, s);
+    if (r.car) {
+      r.car.driverLook = look; // au volant, dans les mêmes habits
+      drawCar(r.car, blink);
+    }
     if (drawPassage(r) || r.car) continue;
     const dancing = s.emote === 'dance';
-    // le treillis du tuyau se voit aussi des autres ; le béret garde la couleur du nom
-    const look = s.camo ? { ...r.look, ...CAMO } : r.look;
-    drawPed(s, s.vest ? { ...look, vest: true } : look, s.moving || dancing, s.dead, {
+    drawPed(s, look, s.moving || dancing, s.dead, {
       hold: r,
-      key: `${s.camo ? 'camo' : 'plain'}${s.vest ? '+vest' : ''}`,
+      key,
       gun: gestureProp(s.emote) || inHand(s.item) || s.weapon,
       eat: s.eat,
       n: s.act,
@@ -453,9 +452,10 @@ function sync3D() {
   entranceHalos.near.begin();
   entranceHalos.far.begin();
   // un geste au comptoir (java, enveloppe...) se verrait mal dans le halo de la porte : on l'éteint
-  const acting = [player.emote && player, ...[...remotes.values()].map((r) => r.view?.emote && r.view)].filter(
-    Boolean,
-  );
+  const acting = [
+    player.emote && player,
+    ...[...remotes.values()].map((r) => r.view?.emote && r.view),
+  ].filter(Boolean);
   for (const e of ENTRANCES) {
     if (acting.some((p) => Math.abs(p.x - e.x) < 40 && Math.abs(p.y - e.y) < 40)) continue;
     (e.door === nd ? entranceHalos.near : entranceHalos.far).push(

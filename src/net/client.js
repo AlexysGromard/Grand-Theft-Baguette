@@ -8,6 +8,7 @@ import { WEAP, WLABEL } from '../entities/player.js';
 import { toast } from '../game/objectives.js';
 import { isFood } from '../systems/inventory.js';
 import { isEmote } from '../systems/emotes.js';
+import { LOOKS } from '../systems/poi.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
 import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
@@ -78,7 +79,7 @@ function snapshotOf(p) {
     eat: !!p.eat,
     emote: p.emote,
     vest: !!p.vest,
-    camo: !!p.camo,
+    outfit: Object.hasOwn(LOOKS, p.outfit) ? p.outfit : '',
     moving: p.moving,
     dead: p.dead,
     low: p.low,

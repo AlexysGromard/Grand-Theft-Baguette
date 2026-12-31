@@ -20,6 +20,20 @@ const vested = (pl) => !!pl.vest && pl.armor > 0;
 const plook = () => ({ type: 'player', skin: '#f1c9a5', ...LOOKS[player.look], vest: vested(player) });
 /** Change avec l'apparence : le personnage se rhabille. */
 const plookKey = () => (vested(player) ? player.look + '+vest' : player.look);
+/**
+ * Tenue d'un autre joueur, d'après ce que le serveur dit de lui (s) : ses habits et son gilet, avec le béret de la
+ * couleur de son nom. Gardée pour ne pas le rhabiller à chaque image.
+ */
+function remoteOutfit(r, s) {
+  const key = `${s.outfit}${s.vest ? '+vest' : ''}`;
+  r.worn ||= new Map();
+  if (!r.worn.has(key)) {
+    const o = LOOKS[s.outfit],
+      habits = o && { shirt: o.shirt, stripes: o.stripes, pants: o.pants };
+    r.worn.set(key, { ...r.look, ...habits, vest: s.vest });
+  }
+  return { look: r.worn.get(key), key };
+}
 
 const _p = new T.Vector3(),
   _s = new T.Vector3(),
@@ -466,5 +480,5 @@ export {
   gunOf,
   plook,
   plookKey,
-  vested,
+  remoteOutfit,
 };
