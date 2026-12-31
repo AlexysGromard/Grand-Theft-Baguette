@@ -130,7 +130,12 @@ function walkTo(p, T, spd, dt, stop = 6) {
   p.y += Math.sin(h) * st;
   collideCircle(p, 0, 0, 7);
   pushOutOfProps(p, 7);
-  A.stall = hyp(p.x - ox, p.y - oy) < st * 0.5 ? (A.stall || 0) + dt : Math.max(0, (A.stall || 0) - dt);
+  // coincé contre un mur pendant le pas, ou ramené en arrière depuis le pas d'avant par une voiture à l'arrêt
+  const held = A.fromX !== undefined && hyp(ox - A.fromX, oy - A.fromY) < st * 0.5;
+  A.fromX = ox;
+  A.fromY = oy;
+  A.stall =
+    held || hyp(p.x - ox, p.y - oy) < st * 0.5 ? (A.stall || 0) + dt : Math.max(0, (A.stall || 0) - dt);
   if (A.stall > 8) {
     A.stall = 0;
     if (++A.blocks > 3) {
