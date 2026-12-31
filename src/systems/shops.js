@@ -16,12 +16,12 @@ import { weekday } from './daynight.js';
 import { DRUNK_SAY, drink, stageOf } from './drunk.js';
 import {
   addFood,
-  applyFood,
+  eatAtCounter,
   describe,
   emptyFridge,
   fridgeWait,
   roomRefusal,
-  useRefusal,
+  counterRefusal,
 } from './inventory.js';
 import { priceMult } from './events.js';
 import { malus, priceTTC, r2, tvaRate } from './fisc.js';
@@ -960,10 +960,11 @@ function costOf(it, kind, ev = S.event) {
 
 /** Pourquoi la boutique `kind` est fermée en ce moment (texte), ou '' si elle est ouverte. */
 function closedWhy(kind, pl) {
-  if (S.event?.closed?.includes(kind))
+  // le tutoriel ne doit attendre ni mardi ni septembre
+  const first = kind === 'boulangerie' && (pl?.tutoStep === 'buy' || pl?.tutoStep === 'eat');
+  if (!first && S.event?.closed?.includes(kind))
     return `${S.event.icon} « Fermé pour congés annuels, réouverture le 1er septembre. »`;
-  // le tutoriel ne doit pas attendre mardi
-  if (kind === 'boulangerie' && weekday(S.day) === 0 && pl?.tutoStep !== 'buy' && pl?.tutoStep !== 'eat')
+  if (!first && kind === 'boulangerie' && weekday(S.day) === 0)
     return '🥖 Fermé le lundi. Évidemment. Il y en a une autre à deux rues... fermée aussi ?';
   return '';
 }
@@ -992,7 +993,7 @@ function purchase(pl, sh, i, label, { phone = false, now = false } = {}) {
     const wait = sh.kind === 'frigo' ? fridgeWait(pl, food) : 0;
     if (wait) return { ok: false, msg: `Plus rien. Le frigo se remplit dans ${Math.ceil(wait / 3600)} min.` };
     // le sac plein ou la vie pleine refusent l'achat avant de payer
-    const why = now ? useRefusal(pl, food) : roomRefusal(pl, food);
+    const why = now ? counterRefusal(pl, food) : roomRefusal(pl, food);
     if (why) return { ok: false, msg: why };
   }
   const c = costOf(it, sh.kind);
@@ -1010,7 +1011,7 @@ function purchase(pl, sh, i, label, { phone = false, now = false } = {}) {
   const card = pay(pl, sh.kind, c.ttc, phone);
   pl.fisc.tva = r2(pl.fisc.tva + c.tva);
   if (food) {
-    if (now) applyFood(pl, food);
+    if (now) eatAtCounter(pl, food);
     else addFood(pl, food);
     if (sh.kind === 'frigo') emptyFridge(pl, food);
   }

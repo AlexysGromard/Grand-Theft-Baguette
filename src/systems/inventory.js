@@ -178,6 +178,8 @@ const FOOD = {
   },
 };
 const FOOD_IDS = Object.keys(FOOD);
+/** Ce que le sac peut contenir (id -> maximum), pour relire une sauvegarde ; la baguette est dans pl.owned. */
+const BAG_MAX = Object.fromEntries(FOOD_IDS.filter((k) => k !== 'baguette').map((k) => [k, FOOD[k].max]));
 const isFood = (id) => typeof id === 'string' && Object.hasOwn(FOOD, id);
 const FRIDGE_IDS = ['yaourt', 'pizza', 'champagnefrigo'];
 const gestureTime = (id) => Math.round((FOOD[id].time ?? (FOOD[id].drink ? 1.4 : 1.6)) * SEC);
@@ -239,11 +241,13 @@ function addFood(pl, id) {
     pl.owned.baguette = true;
     pl.bagDur = 15;
     pl.weapon = 'baguette';
+    if (pl.lent?.baguette) pl.lent.baguette.owned = true; // payée pendant un prêt, elle reste à soi
   } else bag(pl)[id] = countOf(pl, id) + 1;
 }
 function removeFood(pl, id) {
   if (id === 'baguette') {
     pl.owned.baguette = false;
+    if (pl.lent?.baguette) pl.lent.baguette.owned = false;
     if (pl.weapon === 'baguette') pl.weapon = 'fists';
     return;
   }
@@ -282,6 +286,18 @@ function useRefusal(pl, id) {
   if (pl.hp >= 100 && plainHeal(pl, FOOD[id], id)) return 'En pleine forme : garde ça pour plus tard.';
   if (FOOD[id].sober && !pl.drunk.alc) return 'Tu es sobre comme un chameau.';
   return '';
+}
+
+/** Pourquoi on ne peut pas avaler `id` au comptoir, ou ''. */
+function counterRefusal(pl, id) {
+  if (FOOD[id].still) return 'Ça ne se prend pas au comptoir. Mets-la dans ton sac.';
+  if (pl.eating || pl.eatCd > 0) return "Finis d'abord ta bouchée, ou mets-le dans ton sac.";
+  return useRefusal(pl, id);
+}
+/** Avale `id` au comptoir, sans passer par le sac ; le délai entre deux prises vaut aussi. */
+function eatAtCounter(pl, id) {
+  applyFood(pl, id);
+  pl.eatCd = TAKE_CD;
 }
 
 /** Commence à manger ou boire l'objet en main. Vrai si le geste part. */
@@ -435,14 +451,16 @@ const buffLines = (pl) =>
 const damageCut = (pl) => (pl.buffs?.tough > 0 ? 0.25 : pl.buffs?.resist > 0 ? 0.15 : 0);
 
 export {
+  BAG_MAX,
   BUFF_IDS,
+  counterRefusal,
+  eatAtCounter,
   FOOD,
   FOOD_IDS,
   FRIDGE_IDS,
   MAX_KINDS,
   TAKE_CD,
   addFood,
-  applyFood,
   buffLines,
   carried,
   countOf,
@@ -460,5 +478,4 @@ export {
   startEating,
   toggleHeld,
   updInventory,
-  useRefusal,
 };

@@ -200,6 +200,7 @@ function applyPersonal(me) {
   // arme achetée à l'instant : on la prend en main, comme en solo
   const bought = Object.keys(me.owned).find((w) => !pl.owned[w]);
   pl.owned = me.owned;
+  if (pl.held === 'baguette' && !pl.owned.baguette) pl.held = ''; // cassée ou croquée
   pl.ammo = me.ammo;
   if (bought) pl.weapon = bought;
   if (!pl.owned[pl.weapon]) pl.weapon = 'fists';

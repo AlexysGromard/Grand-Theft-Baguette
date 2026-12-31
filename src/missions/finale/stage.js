@@ -133,7 +133,7 @@ function suspicion(m, aboard, keys, dt) {
   for (const pl of aboard) {
     if (pl.look !== 'costard') rate += 0.004;
     if (pl.moving && pl.cmd?.run) rate += 0.006;
-    if (GUNS.includes(pl.weapon)) rate += 0.003;
+    if (!pl.held && GUNS.includes(pl.weapon)) rate += 0.003;
     const close = mayor && hyp(pl.x - mayor.x, pl.y - mayor.y) < 50,
       watched = keys.some((k) => {
         const g = m.get(k);

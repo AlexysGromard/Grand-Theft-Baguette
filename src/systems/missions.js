@@ -83,6 +83,8 @@ function missionSpot(pl) {
     };
   for (const story of ALL) {
     if (dist(pl, story.at) > REACH) continue;
+    // le tutoriel l'envoie d'abord acheter un croissant : un E de trop ne lance pas la mission
+    if (story.id === 'josiane' && (pl.tutoStep === 'buy' || pl.tutoStep === 'eat')) continue;
     const mission = offered(pl, story);
     if (!mission || (story === FINALE && !story.unlock(pl.story.done))) continue;
     const why = lockReason(pl, story, mission);
