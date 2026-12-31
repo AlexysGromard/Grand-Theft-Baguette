@@ -57,8 +57,9 @@ function arrive(pl) {
   pl.hp = 100;
   run(5 * 60 + 2);
 }
+/** Jusqu'à 110 s : le jeu clôt lui-même une vague coincée au bout de 100 s (GIVE_UP). */
 function clearWave(pl, next) {
-  for (let i = 0; i < 45 && pl.mission.step !== next; i++) {
+  for (let i = 0; i < 110 && pl.mission.step !== next; i++) {
     pl.hp = 100;
     kill();
     run(60);
