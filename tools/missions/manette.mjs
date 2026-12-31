@@ -68,10 +68,12 @@ await withGame({ out: 'manette', timeout: 240_000 }, async (g) => {
   await press('b');
   await g.until(async () => (await g.state(0)).mission?.id === 'j1', { label: 'J1 lancée' });
   await g.shot(0, '3-mission', 600);
-  await near(g, 0, await g.sim(actor, 0, 'moby'));
+  const moby = await g.sim(actor, 0, 'moby');
+  // à portée de main : plus loin, B ne prend pas la mobylette
+  await g.teleport(0, moby.x, moby.y).catch(() => g.teleport(0, moby.x, moby.y - 24));
   await press('b', 2200);
   await waitStep(g, 'pichon');
-  await near(g, 0, await g.sim(actor, 0, 'moby'));
+  await near(g, 0, { x: moby.x, y: moby.y + 26 });
   await press('y');
   await g.until(async () => (await g.state(0)).car, { label: 'sur la mobylette' });
   const from = (await g.state(0)).car;
@@ -83,10 +85,18 @@ await withGame({ out: 'manette', timeout: 240_000 }, async (g) => {
   if (Math.hypot(to.x - from.x, to.y - from.y) < 60) throw new Error('la mobylette n’avance pas');
   done('B lance et agit, Y monte, RT accélère');
 
+  await g.until(
+    async () => {
+      await press('y');
+      await g.wait(700);
+      return !(await g.state(0)).car;
+    },
+    { label: 'descendu' },
+  );
+
   // choix : la croix répond
   await g.sim(({ pl, S }) => {
     S.runs[0].m.fail('essai');
-    pl.car = null;
     Object.assign(pl.story, { cd: {}, done: { ...pl.story.done, a: true, b: true, c: true } });
   });
   await g.wait(1500);
