@@ -14,7 +14,7 @@ import { nextLevy } from '../game/taxes.js';
 import { isOnline, requestBuy } from '../net/client.js';
 import { tvaRate } from '../systems/fisc.js';
 import { cashOnly, spendable } from '../systems/payment.js';
-import { FOOD, carried, countOf } from '../systems/inventory.js';
+import { FOOD, FRIDGE_IDS, carried, countOf, fridgeWait } from '../systems/inventory.js';
 import { closedWhy, costOf, isOwned, purchase, resale, shopItems } from '../systems/shops.js';
 import { KMH } from '../world/layout.js';
 import { openBank } from './bank.js';
@@ -189,6 +189,9 @@ function showMoney() {
     ),
   );
 }
+/** Minutes avant que le frigo ait de nouveau cet article (0 : il y est). */
+const emptyFor = (it) =>
+  S.shop.kind === 'frigo' && it.food ? Math.ceil(fridgeWait(player, it.food) / 3600) : 0;
 function renderShop() {
   shown = shownState();
   const sh = S.shop,
@@ -213,8 +216,9 @@ function renderShop() {
     ...list.map(({ it }, i) => {
       const owned = isOwned(it, player),
         poor = !owned && spendable(player, sh.kind) < costOf(it, sh.kind).ttc,
-        b = el('button', 'item' + (owned ? ' owned' : '') + (poor ? ' poor' : ''));
-      b.disabled = owned || poor || (it.car && !player.car);
+        wait = emptyFor(it),
+        b = el('button', 'item' + (owned ? ' owned' : '') + (poor ? ' poor' : '') + (wait ? ' empty' : ''));
+      b.disabled = owned || poor || !!wait || (it.car && !player.car);
       const m = it.ownCar && MODELS[it.ownCar];
       // icône : modèle de voiture, ou premier mot du libellé quand c'est un emoji
       const [first, ...rest] = it.l.split(' '),
@@ -241,7 +245,7 @@ function renderShop() {
         }
         b.append(st);
       }
-      b.append(el('span', 'p', priceText(it, owned)));
+      b.append(el('span', 'p', wait ? `Vide : ${wait} min` : priceText(it, owned)));
       b.onclick = (e) => buy(i, e.shiftKey);
       return b;
     }),
@@ -351,7 +355,8 @@ const shownState = () =>
     { ...player.fisc, t: 0 },
     player.drunk.alc > 0,
     player.inv,
-    player.frigo,
+    // en minutes : le compte à rebours, image par image, recréerait les boutons sans arrêt en ligne
+    FRIDGE_IDS.map((id) => Math.ceil(fridgeWait(player, id) / 3600)),
   ]);
 let shown = '';
 // argent, voiture ou livraison changés par le serveur (à chaque instantané) : la boutique ouverte suit

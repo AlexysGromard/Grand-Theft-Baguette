@@ -340,6 +340,12 @@ button {
 .item.poor .p {
   color: #ff8a80;
 }
+.item.empty {
+  opacity: 0.45;
+}
+.item.empty .ic {
+  filter: grayscale(1);
+}
 .item.owned .p {
   font: 600 14px system-ui;
 }
