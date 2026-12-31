@@ -56,6 +56,7 @@ const idleCmd = () => ({
   my: 0,
   run: false,
   aiming: false,
+  aimHeld: false, // clic droit ou LT maintenu : l'arme est braquée, dans toutes les vues
   turn: false,
   look: false,
   lookX: 0,

@@ -95,7 +95,10 @@ export async function setup() {
   /** Arme au poing, braquée sur `at` (ou baissée sans `at`). */
   const aim = (pl, at) => {
     if (at) pl.weapon = 'pistol';
-    Object.assign(pl.cmd, at ? { look: true, lookX: at.x, lookY: at.y } : { look: false });
+    Object.assign(
+      pl.cmd,
+      at ? { aimHeld: true, look: true, lookX: at.x, lookY: at.y } : { aimHeld: false, look: false },
+    );
   };
   /** Relance `id` après un échec, sans attendre le délai. */
   const restart = (pl, id) => {

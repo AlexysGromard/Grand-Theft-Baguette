@@ -60,6 +60,7 @@ function sanitizeState(m) {
     moving: m.moving === true,
     fire: m.fire === true,
     use: m.use === true, // E maintenue (action d'une étape de mission)
+    aimHeld: m.aimHeld === true, // arme braquée (clic droit ou LT)
     // distance du point visé, pour les armes de jet (0 : le joueur ne vise pas)
     aim: num(m.aim) ? Math.min(MAX_AIM, Math.max(0, m.aim)) : 0,
     // montée du tir, en radians (null : vue du dessus, on ne vise pas en hauteur)

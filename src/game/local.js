@@ -42,7 +42,7 @@ function readInput() {
   c.run = !!(K.ShiftLeft || K.ShiftRight) || d.run;
   c.steering = settings.steering;
   c.yaw = viewYaw();
-  c.look = c.aiming = c.turn = c.jump = false;
+  c.look = c.aiming = c.aimHeld = c.turn = c.jump = false;
   c.up = null;
   c.mx = c.my = 0;
   view.onTarget = false;
@@ -51,6 +51,7 @@ function readInput() {
   c.jump = !!K.Space || d.jump;
   const tps = isThirdPerson();
   c.aiming = tps && (view.aiming || mouse.down);
+  c.aimHeld = view.aiming; // en vue du dessus, le personnage suit toujours la souris : ceci dit l'intention
   c.turn = tps && !c.aiming;
   const ahead = clamp(fwd - d.y, -1, 1),
     right = clamp(strafe + d.x, -1, 1);

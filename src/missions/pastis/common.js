@@ -13,9 +13,13 @@ const teamDist = (m, p) => Math.min(...m.team.map((pl) => dist(posOf(pl), p)));
 
 const GUNS = ['pistol', 'shotgun', 'frf2', 'famas', 'aa52', 'lrac'];
 
-/** Le joueur à pied braque-t-il son arme à feu sur `t` (visée dans sa direction, à moins de `range`) ? */
+/**
+ * Le joueur à pied braque-t-il son arme à feu sur `t` (clic droit ou LT maintenu, visée dans sa direction, à moins
+ * de `range`) ? Regarder vers lui ne suffit pas : en vue du dessus, le personnage suit la souris en permanence.
+ */
 function aimsAt(pl, t, range = 220) {
-  if (pl.car || pl.over || !GUNS.includes(pl.weapon) || !pl.cmd.look || dist(pl, t) > range) return false;
+  const braced = pl.cmd.aimHeld && pl.cmd.look;
+  if (pl.car || pl.over || !braced || !GUNS.includes(pl.weapon) || dist(pl, t) > range) return false;
   const look = { x: pl.cmd.lookX, y: pl.cmd.lookY },
     to = Math.atan2(t.y - pl.y, t.x - pl.x),
     aim = Math.atan2(look.y - pl.y, look.x - pl.x);

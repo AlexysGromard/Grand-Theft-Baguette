@@ -107,6 +107,34 @@ describe('mission p1 : la tournée des étrennes', { timeout: 120_000 }, () => {
     expect(g.actor('mari')).toBeUndefined();
   });
 
+  it('regarder le caviste arme en main ne braque pas (vue du dessus) ; on peut lui parler', () => {
+    const pl = g.start('p1');
+    arrive(pl, 'caviste');
+    pl.weapon = 'pistol';
+    g.goto(pl, { x: keeper().x - 40, y: keeper().y });
+    // en vue du dessus, le personnage suit la souris : cmd.look est toujours vrai
+    Object.assign(pl.cmd, { look: true, lookX: keeper().x, lookY: keeper().y });
+    g.run(60);
+    expect(g.actor('cav0')).toBeUndefined();
+    g.hold(pl, 30);
+    expect(pl.mission.step).toBe('action1');
+    expect(g.actor('moretti0')).toBeDefined();
+  });
+
+  it('en ligne, le serveur ne braque que si le navigateur tient la visée', () => {
+    const pl = g.start('p1');
+    arrive(pl, 'caviste');
+    g.goto(pl, { x: keeper().x - 60, y: keeper().y });
+    pl.a = 0;
+    const msg = { aim: 60, up: null, fire: false, use: false, weapon: 'pistol' };
+    g.world.commandFromClient(pl, { ...msg, aimHeld: false });
+    g.run(60);
+    expect(pl.mission.step).toBe('accueil1');
+    g.world.commandFromClient(pl, { ...msg, aimHeld: true });
+    g.run(60);
+    expect(pl.mission.step).toBe('action1'); // le fusil sort
+  });
+
   it('rate au temps, puis reprend à la visite suivante', () => {
     const pl = g.start('p1');
     threaten(pl, 'grec');

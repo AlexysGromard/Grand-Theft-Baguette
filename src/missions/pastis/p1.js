@@ -274,14 +274,14 @@ const visit = (n) => ({
 const greet = (n) => ({
   n,
   text: (m) => `Braque-${shopOf(m).him} ou parle-lui`,
-  hint: 'Sors le pistolet (touche 2) et vise sans tirer. Ou parle avec E.',
+  hint: 'Sors le pistolet (touche 2) et maintiens la visée (clic droit ou LT) sans tirer. Ou parle avec E.',
   target: atShop,
   time: 3 * 60 * 60,
   gauge: (m) => (m.vars.aim > 0 ? { label: 'Intimidation', value: m.vars.aim } : null),
   enter(m) {
     const shop = shopOf(m),
       prev = byId(visited(m).at(-1))?.name;
-    Object.assign(m.vars, { aim: 0, aimed: false });
+    Object.assign(m.vars, { aim: 0, aimed: false, held: 0 });
     m.walker('shop', { at: shop.keeper, path: [shop.keeper], look: shop.look });
     m.say(shop, shop.lines[visited(m).length](prev));
   },
@@ -301,14 +301,17 @@ const greet = (n) => ({
     // une fois les gros bras sortis, les tenir en joue intimide aussi (ils se mettent devant)
     const goons = m.vars.aimed ? GOONS.map((key) => m.get(key)).filter((a) => a?.alive) : [];
     const aiming = m.team.some((pl) => [shop.keeper, ...goons].some((t) => aimsAt(pl, t)));
+    // il faut tenir en joue une demi-seconde : un coup de viseur au passage ne compte pas
+    m.vars.held = aiming ? m.vars.held + dt : 0;
     // une balle perdue dans le commerçant : il comprend le message
-    if ((aiming || k.hp < k.maxHp) && !m.vars.aimed) {
+    if ((m.vars.held >= 30 || k.hp < k.maxHp) && !m.vars.aimed) {
       m.vars.aimed = true;
       shop.aim(m, w);
       if (m.step !== `accueil${n}`) return;
     }
+    const pressing = m.vars.aimed && aiming;
     if (k.hp < k.maxHp) m.vars.aim = 1;
-    else m.vars.aim = Math.max(0, Math.min(1, m.vars.aim + (aiming ? dt / shop.holdAim : -dt / (8 * 60))));
+    else m.vars.aim = Math.max(0, Math.min(1, m.vars.aim + (pressing ? dt / shop.holdAim : -dt / (8 * 60))));
     if (m.vars.aim < 1) return;
     m.vars.brutal++;
     m.wanted(1, 'Un racket à main armée');
