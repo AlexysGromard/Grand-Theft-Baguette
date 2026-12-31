@@ -26,8 +26,14 @@ function join(name, dx = 0) {
   return pl;
 }
 const foes = () => S.peds.filter((p) => p.actor?.role === 'foe' && p.hp > 0);
-const kill = (list = foes()) =>
-  list.forEach((p) => Object.assign(p, { hp: 0, state: 'dead', actor: p.actor }));
+const kill = (list = foes()) => list.forEach((p) => Object.assign(p, { hp: 0, state: 'dead' }));
+const actor = (key) => S.peds.find((p) => p.actor?.key === key);
+const trucks = () => S.cars.filter((c) => c.actor?.key.startsWith('camionnette') && !c.wreck);
+/** Les trois camionnettes en travers de l'entrée nord. */
+const barricade3 = () =>
+  trucks().forEach((c, i) =>
+    Object.assign(c, { x: d2.ZONE.x0 + 45 + i * 75, y: d2.ZONE.y0 + 60, a: 0, vx: 0, vy: 0 }),
+  );
 function hold(pl, at, frames) {
   Object.assign(pl, { x: at.x, y: at.y - 4 });
   pl.cmd.use = true;
@@ -41,13 +47,18 @@ function prepare(pl) {
   for (const at of d2.MORTARS) hold(pl, at, 90);
   expect(pl.mission.step).toBe('preparer');
 }
-/** Passe la pause et fait descendre les fourgons, loin de la bagarre. */
+/** E près de Dédé : on lance la vague sans attendre la fin de la préparation. */
+function launch(pl, step) {
+  hold(pl, d2.DEDE, 70);
+  expect(pl.mission.step).toBe(step);
+}
+/** Laisse arriver la vague, loin de la bagarre. */
 function arrive(pl) {
   pl.hp = 100;
   run(5 * 60 + 2);
 }
 function clearWave(pl, next) {
-  for (let i = 0; i < 20 && pl.mission.step !== next; i++) {
+  for (let i = 0; i < 45 && pl.mission.step !== next; i++) {
     pl.hp = 100;
     kill();
     run(60);
@@ -60,29 +71,59 @@ function light(pl) {
   expect(pl.mission.step).toBe('bouquet');
   run(6 * 60 + 30);
 }
+/** Jusqu'à la dernière vague, Kevin à portée de voix : la question est posée. */
+function meetKevin(pl) {
+  run(2);
+  prepare(pl);
+  launch(pl, 'vague1');
+  arrive(pl);
+  clearWave(pl, 'pause2');
+  launch(pl, 'vague2');
+  arrive(pl);
+  clearWave(pl, 'pause3');
+  launch(pl, 'vague3');
+  arrive(pl);
+  const kevin = actor('kevin');
+  Object.assign(pl, { x: kevin.x + 100, y: kevin.y });
+  run(2);
+  expect(pl.choice.options.map((o) => o.id)).toEqual(['rallie', 'battu']);
+  return kevin;
+}
 
 describe('D2 Le Siège du pont d Iéna', { timeout: 240_000 }, () => {
-  it('au combat : trois vagues, Kevin rallié, bouquet et prime', () => {
+  it('au combat : trois vagues, Kevin hésite sans être mêlé à la bagarre, rallié, bouquet et prime', () => {
     const pl = join('A');
     run(2);
     prepare(pl);
     expect(S.clock).toBeGreaterThan(21);
-    hold(pl, d2.DEDE, 70); // prêt avant la fin des 90 s
-    expect(pl.mission.step).toBe('vague1');
+    launch(pl, 'vague1'); // prêt avant la fin des 90 s
     arrive(pl);
     expect(foes()).toHaveLength(4);
-    clearWave(pl, 'vague2');
+    clearWave(pl, 'pause2');
+    launch(pl, 'vague2');
     arrive(pl);
     expect(S.cars.filter((c) => c.actor?.key.startsWith('van'))).toHaveLength(2);
     run(12 * 60);
     expect(foes().length).toBeGreaterThanOrEqual(4);
-    clearWave(pl, 'vague3');
+    clearWave(pl, 'pause3');
+    launch(pl, 'vague3');
     arrive(pl);
-    const kevin = S.peds.find((p) => p.actor?.key === 'kevin');
+    const kevin = actor('kevin');
     Object.assign(pl, { x: kevin.x + 100, y: kevin.y });
     run(2);
-    expect(pl.choice.options.map((o) => o.id)).toEqual(['rallie', 'battu']);
+    const { n } = pl.choice;
+    // on prend son temps : la bagarre continue autour, Dédé tire, Kevin reste hors du coup
+    for (let i = 0; i < 8; i++) {
+      pl.hp = 100;
+      run(60);
+    }
+    expect(foes().length).toBeGreaterThan(0);
+    expect(pl.choice?.n).toBe(n);
+    expect(actor('kevin')).toBe(kevin);
+    expect(kevin.hp).toBe(160);
     answer(pl, 'rallie');
+    run(2);
+    expect(actor('kevin').actor.role).toBe('ally');
     clearWave(pl, 'allumer');
     const money = pl.money;
     light(pl);
@@ -91,30 +132,65 @@ describe('D2 Le Siège du pont d Iéna', { timeout: 240_000 }, () => {
     expect(pl.money).toBe(money + 10000 + 1000 + 500);
   });
 
-  it('pont barré par des véhicules : moins d assaillants, par le quai ; Kevin abattu', () => {
+  it('frapper Kevin pendant qu il hésite : il se bat, et la question disparaît', () => {
+    const pl = join('A');
+    const kevin = meetKevin(pl);
+    kevin.actor.hit(kevin, 10, 0, 0, 'player', 0, pl);
+    run(2);
+    expect(pl.choice).toBe(null);
+    expect(pl.mission.step).toBe('vague3b');
+    expect(actor('kevin').actor.role).toBe('foe');
+    clearWave(pl, 'allumer');
+    light(pl);
+    expect(pl.story.flags.kevin).toBe('battu');
+  });
+
+  it('pont barré : des casseurs cognent le barrage, les autres font le tour, et il se répare entre les vagues', () => {
     const pl = join('A');
     run(2);
     prepare(pl);
-    const cars = S.cars.filter((c) => c.actor?.key.startsWith('camionnette'));
-    cars.forEach((c, i) =>
-      Object.assign(c, { x: d2.ZONE.x0 + 45 + i * 75, y: d2.ZONE.y0 + 60, a: 0, vx: 0, vy: 0 }),
-    );
+    barricade3();
     expect(barricade.coverage(S.cars, d2.ZONE)).toBeGreaterThan(d2.BARRED);
     run(2);
     expect(pl.mission.gauge.value).toBe(1);
-    run(90 * 60 + 2);
-    expect(pl.mission.step).toBe('vague1');
+    launch(pl, 'vague1');
     arrive(pl);
-    expect(foes()).toHaveLength(3);
-    clearWave(pl, 'vague2');
+    expect(foes()).toHaveLength(2); // les casseurs ; les autres font encore le tour
+    run(8 * 60);
+    expect(foes().every((p) => p.y < d2.ZONE.y0 + 60)).toBe(true);
+    expect(Math.min(...trucks().map((c) => c.hp))).toBeLessThan(90);
+    expect(pl.mission.gauge.label).toMatch(/Barrage/);
+    expect(S.missionProps.every((o) => o.hp === o.maxHp)).toBe(true);
+    run(8 * 60);
+    expect(foes()).toHaveLength(4);
+    clearWave(pl, 'pause2');
+    trucks().forEach((c) => Object.assign(c, { x: c.x - 600 }));
+    barricade3();
+    launch(pl, 'vague2');
     arrive(pl);
-    run(12 * 60);
-    expect(foes()).toHaveLength(3);
-    clearWave(pl, 'vague3');
+    run(20 * 60);
+    expect(foes()).toHaveLength(4);
+    clearWave(pl, 'pause3');
+    launch(pl, 'vague3');
     arrive(pl);
-    clearWave(pl, 'allumer'); // Kevin est tombé avec les autres
+    clearWave(pl, 'allumer'); // Kevin n'a pas eu de réponse : il est tombé avec les autres
     light(pl);
     expect(pl.story.flags.kevin).toBe('battu');
+  });
+
+  it('barrage laissé sans surveillance : il saute, les casseurs passent, la pause remplace les camionnettes', () => {
+    const pl = join('A');
+    run(2);
+    prepare(pl);
+    barricade3();
+    launch(pl, 'vague1');
+    Object.assign(pl, { x: dede.at.x, y: dede.at.y + 900 });
+    for (let i = 0; i < 60 && barricade.coverage(S.cars, d2.ZONE) >= d2.BARRED; i++) run(60);
+    expect(barricade.coverage(S.cars, d2.ZONE)).toBeLessThan(d2.BARRED);
+    run(60);
+    expect(S.runs[0].vars.wave.smashers).toEqual([]);
+    clearWave(pl, 'pause2');
+    expect(trucks()).toHaveLength(3);
   });
 
   it('laissés libres, les gorilles attaquent les mortiers et la mission échoue sans rien bloquer', () => {
@@ -151,21 +227,24 @@ describe('D2 Le Siège du pont d Iéna', { timeout: 240_000 }, () => {
     expect(S.peds.some((p) => p.actor?.key.startsWith('f1.'))).toBe(true);
   });
 
-  it('une vague perdue se reprend là, avec les mortiers et le matériel prêté', () => {
+  it('une vague perdue se reprend à la pause, mortiers en place, avec le temps de refaire le barrage', () => {
     const pl = join('A');
     run(2);
     prepare(pl);
-    hold(pl, d2.DEDE, 70);
+    launch(pl, 'vague1');
     arrive(pl);
-    clearWave(pl, 'vague2');
+    clearWave(pl, 'pause2');
+    launch(pl, 'vague2');
     act(pl, 'abort');
     expect(pl.owned.grenade).toBeFalsy();
     pl.story.cd = {};
     Object.assign(pl, { x: dede.at.x, y: dede.at.y });
     expect(act(pl, 'start', 'd2')).toBe(true);
     run(2);
-    expect(pl.mission.step).toBe('vague2');
+    expect(pl.mission.step).toBe('pause2');
+    expect(S.runs[0].vars.prep).toBeGreaterThan(80 * 60);
     expect(S.missionProps).toHaveLength(3);
+    expect(trucks()).toHaveLength(3);
     expect(pl.owned.grenade).toBe(true);
   });
 
@@ -194,8 +273,10 @@ describe('D2 Le Siège du pont d Iéna', { timeout: 240_000 }, () => {
       b.hp = 100;
       clearWave(a, next);
     };
-    step('vague2');
-    step('vague3');
+    step('pause2');
+    launch(b, 'vague2');
+    step('pause3');
+    launch(b, 'vague3');
     arrive(a);
     step('allumer');
     const money = b.money;

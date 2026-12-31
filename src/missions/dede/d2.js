@@ -1,12 +1,14 @@
 // D2 « Le Siège du pont d'Iéna » : poser 3 mortiers, préparer le pont, tenir 3 vagues des gorilles de Vasselin,
-// puis allumer. Deux méthodes : tenir au combat, ou barrer l'entrée nord avec des véhicules (moins d'assaillants,
-// presque tous par le quai). Kevin, l'ancien apprenti, mène la dernière vague : le battre ou le rallier, ce que la
-// finale relit (flags.kevin).
+// puis allumer. Deux méthodes. De face : les gorilles remontent le pont jusqu'aux mortiers. Barrage de véhicules à
+// l'entrée nord : des casseurs s'acharnent dessus (s'il saute, tout le monde passe) et les autres font le tour par le
+// quai, plus tard. On le répare entre les vagues. Kevin, l'ancien apprenti, mène la dernière : le battre ou le
+// rallier, ce que la finale relit (flags.kevin).
+import { sfxNear } from '../../core/sfx.js';
 import { S } from '../../core/state.js';
 import { hyp } from '../../core/utils.js';
 import { HALF_ROAD, LANE, PARK, RC } from '../../world/layout.js';
 import { BRIDGES, SEINE_ROW } from '../../world/seine.js';
-import { coverage } from './barricade.js';
+import { blockers, coverage, extent } from './barricade.js';
 import { bouquet } from './bouquet.js';
 
 const bridge = BRIDGES.find((b) => b.kind === 'iena');
@@ -23,7 +25,10 @@ const QUAY_PATH = [-350, -200, -60]
   .concat({ x: bridge.x - 60, y: SOUTH - 70 });
 const BARRED = 0.45, // part de la largeur à couvrir pour que le pont soit barré
   PREP = 90 * 60,
+  PAUSE = 30 * 60, // entre deux vagues
   BREATHER = 5 * 60,
+  DETOUR = 15 * 60, // retard de ceux qui font le tour d'un pont barré
+  SMASH = 100 / (25 * 60), // un casseur vient à bout d'un véhicule en 25 s
   GIVE_UP = 100 * 60, // une vague coincée quelque part finit par se débiner
   MORTAR_HP = 260,
   DEDE_HP = 300,
@@ -36,11 +41,39 @@ const GORILLE = { name: 'Gorille de Vasselin', emoji: '🕶️', color: '#7a5cc7
 
 const night = () => S.clock >= 20 || S.clock < 6;
 const clock = (f) => `${Math.floor(f / 3600)}:${String(Math.floor(f / 60) % 60).padStart(2, '0')}`;
-const cover = () => coverage(S.cars, ZONE);
+// les fourgons des gorilles ne font pas partie de notre barrage
+const barrierCars = () => S.cars.filter((c) => !c.actor?.key?.startsWith('van'));
+const cover = () => coverage(barrierCars(), ZONE);
+const wall = () => blockers(barrierCars(), ZONE);
 const mortarsGauge = (m) => ({
   label: 'Mortiers',
   value: MORTARS.reduce((s, _, i) => s + (m.get(`mortier${i}`)?.hp || 0), 0) / (3 * MORTAR_HP),
 });
+const barredGauge = () => ({ label: 'Pont barré', value: Math.min(1, cover() / BARRED) });
+
+/** Les camionnettes de Dédé, côté Trocadéro. `lost` : seulement rafistoler, et remplacer celles qui ont brûlé. */
+function spawnTrucks(m, lost = false) {
+  for (const [i, [model, dx]] of [
+    ['master', -200],
+    ['trafic', 200],
+    ['kangoo', 300],
+  ].entries()) {
+    const key = `camionnette${i}`,
+      a = lost && m.get(key);
+    if (a && a.alive && !a.car.burning) {
+      m.order(key, { hp: 100 });
+      continue;
+    }
+    m.car(key, {
+      model,
+      at: { x: bridge.x + dx, y: RC(SEINE_ROW) + PARK },
+      angle: 0,
+      driver: false,
+      color: '#c0392b',
+      marker: 'prop',
+    });
+  }
+}
 
 /** Dédé sur le pont, avec son vieux pétard : il se défend. Faux si le plafond d'acteurs est atteint. */
 const spawnDede = (m) =>
@@ -77,20 +110,40 @@ function lost(m) {
 
 /* ---------- les assaillants ---------- */
 /**
- * Un gorille en `at`, qui s'en prend à un mortier ('mortier'), à Dédé ('dede') ou au meneur (true). Il attend son
- * tour dans la file tant que le plafond d'acteurs est atteint : la vague n'est pas vaincue sans s'être montrée.
+ * Un gorille en `at`, qui s'en prend à un mortier ('mortier'), à Dédé ('dede'), au meneur (true) ou au barrage
+ * ('barrage'), après `delay` images. Il attend aussi son tour tant que le plafond d'acteurs est atteint : la vague
+ * n'est pas vaincue sans s'être montrée.
  */
-const goon = (m, at, weapon, goal, opts) => m.vars.wave.queue.push({ at, weapon, goal, opts });
+const goon = (m, at, weapon, goal, opts, delay = 0) =>
+  m.vars.wave.queue.push({ at, weapon, goal, opts, delay });
 /** Un gorille qui arrive par le quai : il suit le trottoir, puis attaque une fois sur le pont. */
-const flank = (m, at, weapon, goal) => goon(m, at, weapon, goal, { aggressive: false, path: QUAY_PATH });
-function muster(m) {
+const flank = (m, at, weapon, goal, delay = 0) =>
+  goon(m, at, weapon, goal, { aggressive: false, path: [QUAY, ...QUAY_PATH] }, delay);
+/** Il fait le tour d'un pont barré : par le quai, et plus tard. */
+const detour = (m, i, weapon, goal) => flank(m, detourAt(i), weapon, goal, DETOUR);
+/** Un casseur va cogner un véhicule du barrage. */
+const smasher = (m, at) => goon(m, at, 'bat', 'barrage');
+
+function muster(m, dt) {
   const w = m.vars.wave;
-  w.queue = w.queue.filter(({ at, weapon, goal, opts }) => {
-    const key = `f${w.n}.${w.keys.length}`;
-    if (!m.foe(key, { at, weapon, look: VILLAGE, hp: weapon === 'shotgun' ? 80 : 60, ...opts })) return true;
+  w.queue = w.queue.filter((s) => {
+    if (s.delay > 0) {
+      s.delay -= dt;
+      return true;
+    }
+    const { at, weapon, goal } = s,
+      key = `f${w.n}.${w.keys.length}`,
+      cars = wall(),
+      car = goal === 'barrage' && cars[w.smashers.length % cars.length],
+      // un seul point : avec un chemin, un ennemi ferait des allers et retours
+      opts = car ? { aggressive: false, path: [stand(car)] } : s.opts,
+      ped = m.foe(key, { at, weapon, look: VILLAGE, hp: weapon === 'shotgun' ? 80 : 60, ...opts });
+    if (!ped) return true;
     w.keys.push(key);
-    if (opts) w.coming.push({ key, goal });
-    else attack(m, key, goal);
+    if (weapon === 'shotgun') w.big = key;
+    if (car) w.smashers.push({ key, ped, car, hit: 0 });
+    else if (opts) w.coming.push({ key, goal });
+    else attack(m, key, goal === 'barrage' ? 'mortier' : goal);
     return false;
   });
   if (w.kevin) w.kevin = !spawnKevin(m);
@@ -110,34 +163,78 @@ function onBridge(m) {
     return false;
   });
 }
+
+/** Où se plante un casseur : contre le flanc nord du véhicule. */
+const stand = (c) => ({ x: c.x, y: c.y - extent(c).y / 2 - 10 });
+/** Les casseurs cognent le barrage ; quand il cède, toute la bande se rue sur les mortiers. */
+function smash(m, dt) {
+  const w = m.vars.wave;
+  w.smashing = false;
+  if (!w.smashers.length) return;
+  if (cover() < BARRED) {
+    for (const s of w.smashers) attack(m, s.key, 'mortier');
+    w.smashers = [];
+    m.say(GORILLE, 'Le barrage a sauté ! Foncez sur les mortiers !');
+    m.say('dede', 'Mon bouchon ! Ils ont fait sauter mon bouchon !');
+    return;
+  }
+  const cars = wall().filter((c) => !c.burning);
+  w.smashers = w.smashers.filter(({ ped }) => ped.hp > 0 && ped.state !== 'dead');
+  for (const s of w.smashers) {
+    if (!cars.includes(s.car)) {
+      if (!cars.length) continue;
+      s.car = cars[0];
+      m.order(s.key, { path: [stand(s.car)] });
+    }
+    const { ped, car } = s;
+    // à terre ou pris dans la bagarre, il ne cogne pas
+    if (ped.state !== 'hold' || hyp(ped.x - car.x, ped.y - car.y) > car.m.l / 2 + 30) continue;
+    w.smashing = true;
+    ped.a = Math.atan2(car.y - ped.y, car.x - ped.x);
+    car.hp -= SMASH * dt;
+    if ((s.hit += dt) > 45) {
+      s.hit = 0;
+      ped.actN = (ped.actN || 0) + 1; // le coup de batte, vu par tous
+      sfxNear(car.x, car.y, 500, 'crash', 1.5);
+    }
+    if (car.hp <= 0 && !car.burning) Object.assign(car, { hp: 0, burning: 150 });
+  }
+}
+const barrierGauge = () => ({
+  label: 'Barrage : on le défonce !',
+  value: Math.max(0, Math.min(1, ...wall().map((c) => c.hp / 100))),
+});
 const north = (dx) => ({ x: bridge.x + dx, y: NORTH - 90 });
 const quayAt = (i) => ({ x: QUAY.x - i * 30, y: QUAY.y });
-const extra = (m, at, send = goon) => {
-  // un gorille de plus par équipier
-  for (let i = 1; i < m.team.length; i++) send(m, at(i), 'pistol', true);
-};
+const detourAt = (i) => ({ x: QUAY.x - 150 - i * 30, y: QUAY.y });
+/** Un gorille de plus par équipier, là où la vague arrive. */
+function extra(m, send) {
+  for (let i = 1; i < m.team.length; i++) send(i);
+}
 
 function onFoot(m) {
   if (m.vars.barre) {
-    goon(m, north(0), 'pistol', true);
-    flank(m, quayAt(0), 'bat', 'mortier');
-    flank(m, quayAt(1), 'fists', 'mortier');
-    m.say(GORILLE, 'Le pont est bouché ! Faites le tour par le quai, bande de cornichons !');
+    smasher(m, north(-20));
+    smasher(m, north(20));
+    detour(m, 0, 'bat', 'mortier');
+    detour(m, 1, 'pistol', true);
+    extra(m, (i) => detour(m, i + 1, 'pistol', true));
+    m.say(GORILLE, 'Le pont est bouché ! Vous deux, cassez-moi ça ! Les autres, on fait le tour !');
   } else {
     goon(m, north(-60), 'bat', 'mortier');
     goon(m, north(-20), 'bat', 'mortier');
     goon(m, north(20), 'fists', 'mortier');
     goon(m, north(60), 'pistol', true);
+    extra(m, (i) => goon(m, north(i * 25), 'pistol', true));
     m.say(GORILLE, 'Le maire veut des drones ! Cassez-moi ces pétoires !');
   }
-  extra(m, (i) => north(i * 25));
 }
 
-function vans(m) {
+/** Fourgons venant des bouts du quai, côté Trocadéro ; devant un pont barré, ils s'arrêtent net. */
+function sendVans(m, sides) {
   const stop = m.vars.barre ? NORTH - 20 : NORTH + 110;
-  // un de chaque bout du quai, côté Trocadéro
-  for (const [i, side] of [-1, 1].entries()) {
-    const key = `van${i}`;
+  for (const side of sides) {
+    const key = side < 0 ? 'van0' : 'van1';
     m.car(key, {
       model: 'fourgon',
       at: { x: bridge.x + side * 900, y: RC(SEINE_ROW) - side * LANE },
@@ -149,6 +246,15 @@ function vans(m) {
     });
     m.vars.wave.vans.push({ key, side, t: 0 });
   }
+}
+
+function fourgons(m) {
+  sendVans(m, [-1, 1]);
+  if (m.vars.barre) {
+    detour(m, 0, 'bat', 'mortier');
+    detour(m, 1, 'fists', 'mortier');
+    extra(m, (i) => detour(m, i + 1, 'pistol', true));
+  } else extra(m, (i) => flank(m, quayAt(i), 'pistol', true));
   m.say('dede', "Des camionnettes violettes ! Des deux côtés ! Je les reconnais à l'oreille. La bonne.");
 }
 
@@ -169,21 +275,23 @@ function unload(m, dt) {
             y: c.y + Math.cos(c.a) * k * (c.m.w / 2 + 16),
           }
         : north(k * 60);
-    goon(m, door(1), 'pistol', true);
-    if (!m.vars.barre) goon(m, door(-1), 'bat', 'mortier');
-    else if (v.side < 0) flank(m, quayAt(0), 'bat', 'mortier');
-    if (v.side < 0) extra(m, (i) => quayAt(i + 1), flank);
+    if (m.vars.barre) smasher(m, door(1));
+    else {
+      goon(m, door(1), 'pistol', true);
+      goon(m, door(-1), 'bat', 'mortier');
+    }
     return false;
   });
 }
 
 function spawnKevin(m) {
-  const k = m.foe('kevin', {
+  // tant qu'il hésite, un passant : ni gorille ni protégé, personne ne l'alerte ni ne lui tire dessus
+  const k = m.walker('kevin', {
     at: QUAY,
     weapon: 'pistol',
     look: KEVIN,
     hp: KEVIN_HP,
-    aggressive: false,
+    speed: 1.4,
     path: QUAY_PATH,
   });
   if (!k) return false;
@@ -193,19 +301,25 @@ function spawnKevin(m) {
   return true;
 }
 
-function quay(m) {
+/** Dernière vague : Kevin par le quai, et un fourgon par le Trocadéro. */
+function kevinWave(m) {
   flank(m, quayAt(1), 'pistol', 'dede');
   flank(m, quayAt(2), 'bat', 'mortier');
-  flank(m, quayAt(3), 'shotgun', true);
-  extra(m, (i) => quayAt(i + 3), flank);
+  if (!m.vars.barre) flank(m, quayAt(3), 'shotgun', true);
+  sendVans(m, [1]);
+  extra(m, (i) => flank(m, quayAt(i + 3), 'pistol', true));
   m.vars.wave.kevin = true;
   m.vars.kevin = 'absent';
 }
 
 /* ---------- Kevin ---------- */
+/** Il a choisi son camp : le passant devient un gorille armé, là où il est. */
 function fightKevin(m, line) {
+  const a = m.get('kevin');
   m.vars.kevin = 'combat';
-  m.order('kevin', { aggressive: true, attack: true });
+  m.remove('kevin');
+  if (m.foe('kevin', { at: { x: a.x, y: a.y }, weapon: 'pistol', look: KEVIN, hp: KEVIN_HP }))
+    m.order('kevin', { hp: a.hp, attack: true });
   m.say(KEV, line);
 }
 
@@ -216,25 +330,32 @@ function rally(m) {
   m.ally('kevin', { at: { x: a.x, y: a.y }, look: KEVIN, hp: 200, weapon: 'pistol', follow: false });
   m.order('kevin', { go: { x: DEDE.x + 40, y: DEDE.y } });
   // ses collègues perdent le moral : le plus gros s'en va
-  const big = m.vars.wave.keys.find((k, i) => i === 2 && m.get(k)?.alive);
-  if (big) m.remove(big);
+  const { big } = m.vars.wave;
+  if (big && m.get(big)?.alive) m.remove(big);
   m.say(KEV, 'Ma blouse... Avec mon prénom brodé ? Bon. Les gars, je démissionne !');
   m.say(GORILLE, 'Et mes tickets-resto ?! Kevin ! KEVIN !');
   m.say('dede', "Mon petit ! Viens là. Non, pas là, à gauche, j'entends rien de ce côté.");
 }
+
+/** Le combat a commencé sans réponse : une nouvelle étape efface la question de l'écran. */
+const unask = (m) => m.vars.asked && m.step === 'vague3' && m.next('vague3b');
 
 function kevinStep(m) {
   const v = m.vars,
     k = m.get('kevin');
   if (v.kevin === 'absent' || v.kevin === 'rallie' || v.kevin === 'battu') return;
   if (!k?.alive) {
+    if (v.kevin === 'attend') unask(m);
     v.kevin = 'battu';
     m.say(KEV, 'Aïe... Dites à Vasselin que je pose un arrêt maladie.');
     m.say('dede', 'Il a toujours eu la tête dure. Pas assez, visiblement.');
     return;
   }
   if (v.kevin !== 'attend') return;
-  if (k.hp < KEVIN_HP) return fightKevin(m, "TU M'AS TIRÉ DESSUS ! La mutuelle va prendre cher !");
+  if (k.hp < KEVIN_HP) {
+    unask(m);
+    return fightKevin(m, "TU M'AS TIRÉ DESSUS ! La mutuelle va prendre cher !");
+  }
   if (v.asked) return;
   if (m.near(k, 240) || hyp(k.x - DEDE.x, k.y - DEDE.y) < 160) {
     v.asked = true;
@@ -260,7 +381,7 @@ function kevinStep(m) {
 /** Ce que Dédé retient de la manière. */
 function methodLine(v, st) {
   if (st.civHits > 0) return 'Superbe. Les passants touchés sont priés de ne pas porter plainte.';
-  if (v.bouchon) return "Boucher un pont et attendre ? C'est ça, le génie parisien.";
+  if (v.tenu) return "Boucher un pont et attendre ? C'est ça, le génie parisien.";
   if (st.damageTaken < 20) return "Pas une égratignure ? T'étais sûr d'être là ?";
   if (st.kills >= 10)
     return `${st.kills} gorilles au tapis ! HEIN ? Moi je n'en ai compté que trois et demi.`;
@@ -268,24 +389,71 @@ function methodLine(v, st) {
 }
 
 /* ---------- les vagues ---------- */
+/** Le temps de se préparer : avant la première vague, entre deux, et à la reprise. */
+function countdown(m, dt, next) {
+  if (lost(m)) return;
+  if (cover() >= BARRED && !m.vars.bouchon) {
+    m.vars.bouchon = true;
+    m.say('dede', "Ça, c'est un bouchon ! Le périph un vendredi soir. Bravo.");
+  }
+  if ((m.vars.prep -= dt) <= 0) m.next(next);
+}
+const ready = (next) => ({
+  at: () => DEDE,
+  hint: "E - On est prêts, qu'ils viennent !",
+  hold: 60,
+  do: (m) => m.next(next),
+});
+const prepTarget = () =>
+  cover() >= BARRED ? { ...DEDE, label: 'Dédé' } : { ...MOUTH, label: 'Entrée nord du pont' };
+
+/** Pause avant la vague `n` : on y reprend après un échec, avec le temps de refaire le barrage. */
+function pause(n) {
+  const next = `vague${n}`;
+  return {
+    n: 3,
+    checkpoint: true,
+    text: (m) => `La vague ${n}/3 approche (${clock(m.vars.prep)})`,
+    hint: () =>
+      cover() >= BARRED
+        ? 'Barrage en place. E près de Dédé pour lancer.'
+        : "Refais le barrage à l'entrée nord, ou E près de Dédé pour les attendre de face.",
+    target: prepTarget,
+    gauge: barredGauge,
+    use: ready(next),
+    enter(m) {
+      m.vars.prep = m.resume === `pause${n}` ? PREP : PAUSE;
+      // les fourgons abandonnés dégagent le pont ; le cousin de Dédé rafistole ou remplace les camionnettes
+      m.remove('van0');
+      m.remove('van1');
+      spawnTrucks(m, true);
+      m.say(
+        'dede',
+        'Ils reprennent leur souffle. Mon cousin rafistole les camionnettes au gros scotch. Vite !',
+      );
+    },
+    update: (m, dt) => countdown(m, dt, next),
+  };
+}
+
 function wave(n, label, spawn, next) {
   return {
     n: 3,
-    // une vague perdue se reprend là, mortiers en place
-    checkpoint: n > 1,
     text: `Vague ${n}/3 : ${label}`,
-    hint: (m) =>
-      m.vars.wave.wait > 0
-        ? 'Ils arrivent ! Mets-toi à couvert et vise.'
-        : n === 3
-          ? "Kevin arrive par le quai, à l'ouest. Ne le touche pas si tu veux lui parler."
-          : m.vars.barre
-            ? "Le barrage tient : surveille le quai, à l'ouest."
-            : "Repousse-les avant qu'ils cassent les mortiers.",
-    target: () => ({ ...MORTARS[1], label: 'Les mortiers' }),
-    gauge: mortarsGauge,
+    hint: (m) => {
+      const w = m.vars.wave;
+      if (w.wait > 0) return 'Ils arrivent ! Mets-toi à couvert et vise.';
+      if (w.smashers.length) return 'Descends les casseurs avant que le barrage saute !';
+      if (n === 3) return "Kevin arrive par le quai, à l'ouest. Ne le touche pas si tu veux lui parler.";
+      return m.vars.barre
+        ? "Le barrage tient : les autres font le tour par le quai, à l'ouest."
+        : 'Ils foncent sur les mortiers : arrête-les sur le pont.';
+    },
+    target: (m) =>
+      m.vars.wave.smashing ? { ...MOUTH, label: 'Le barrage' } : { ...MORTARS[1], label: 'Les mortiers' },
+    gauge: (m) => (m.vars.wave.smashing ? barrierGauge() : mortarsGauge(m)),
     enter(m) {
-      m.vars.wave = { n, wait: BREATHER, t: 0, keys: [], queue: [], vans: [], coming: [] };
+      m.vars.wave = { n, wait: BREATHER, t: 0, keys: [], queue: [], vans: [], coming: [], smashers: [] };
     },
     update(m, dt) {
       if (lost(m)) return;
@@ -293,18 +461,20 @@ function wave(n, label, spawn, next) {
       if (w.wait > 0) {
         if ((w.wait -= dt) <= 0) {
           m.vars.barre = cover() >= BARRED;
+          m.vars.tenu ||= m.vars.barre;
           spawn(m);
         }
         return;
       }
       unload(m, dt);
-      muster(m);
+      muster(m, dt);
       onBridge(m);
+      smash(m, dt);
       if (n === 3) kevinStep(m);
       // le temps ne compte qu'une fois la vague arrivée
       if (w.keys.length && (w.t += dt) > GIVE_UP) {
         w.keys.forEach((k) => m.remove(k));
-        Object.assign(w, { queue: [], vans: [], kevin: false });
+        Object.assign(w, { queue: [], vans: [], smashers: [], kevin: false });
         if (n === 3 && m.vars.kevin !== 'rallie') {
           m.remove('kevin');
           m.vars.kevin = 'battu';
@@ -317,6 +487,7 @@ function wave(n, label, spawn, next) {
     },
   };
 }
+const lastWave = wave(3, 'Kevin, par le quai', kevinWave, 'allumer');
 
 export default {
   id: 'd2',
@@ -331,19 +502,7 @@ export default {
   setup(m) {
     Object.assign(m.vars, { posed: 0, kevin: 'battu', barre: false, dede: spawnDede(m) });
     // trois camionnettes à Dédé, garées côté Trocadéro : de quoi barrer le pont
-    for (const [i, [model, dx]] of [
-      ['master', -200],
-      ['trafic', 200],
-      ['kangoo', 300],
-    ].entries())
-      m.car(`camionnette${i}`, {
-        model,
-        at: { x: bridge.x + dx, y: RC(SEINE_ROW) + PARK },
-        angle: 0,
-        driver: false,
-        color: '#c0392b',
-        marker: 'prop',
-      });
+    spawnTrucks(m);
     if (S.players.length === 1 && !night()) {
       S.clock = 22;
       m.say(
@@ -397,42 +556,33 @@ export default {
     preparer: {
       n: 2,
       text: (m) => `Prépare le pont (${clock(m.vars.prep)})`,
-      hint: (m) =>
+      hint: () =>
         cover() >= BARRED
           ? 'Pont barré ! E près de Dédé pour lancer quand tu veux.'
-          : "Gare les camionnettes en travers de l'entrée nord, ou E près de Dédé si tu préfères te battre.",
-      target: () =>
-        cover() >= BARRED ? { ...DEDE, label: 'Dédé' } : { ...MOUTH, label: 'Entrée nord du pont' },
-      gauge: () => ({ label: 'Pont barré', value: Math.min(1, cover() / BARRED) }),
-      use: {
-        at: () => DEDE,
-        hint: "E - On est prêts, qu'ils viennent !",
-        hold: 60,
-        do: (m) => m.next('vague1'),
-      },
+          : "Gare les camionnettes en travers de l'entrée nord, ou E près de Dédé pour te battre de face.",
+      target: prepTarget,
+      gauge: barredGauge,
+      use: ready('vague1'),
       enter(m) {
         m.vars.prep = PREP;
         m.say(
           'dede',
-          "Ils arrivent dans une minute et demie. T'as une pétoire ? Une grenade ? N'importe quoi !",
+          'Ils arrivent dans une minute et demie. De face : tiens-les à coups de pétard, devant mes mortiers.',
         );
         m.say(
           'dede',
-          "Ou tu barres le pont avec mes camionnettes : ils devront passer par le quai, à l'ouest.",
+          'Ou barre le pont avec mes camionnettes : ils devront les casser ou faire le tour. Toi, tu les cueilles.',
         );
       },
-      update(m, dt) {
-        if (lost(m)) return;
-        if (cover() >= BARRED && !m.vars.bouchon) {
-          m.vars.bouchon = true;
-          m.say('dede', "Ça, c'est un bouchon ! Le périph un vendredi soir. Bravo.");
-        }
-        if ((m.vars.prep -= dt) <= 0) m.next('vague1');
-      },
+      update: (m, dt) => countdown(m, dt, 'vague1'),
     },
-    vague1: wave(1, 'les gorilles à pied', onFoot, 'vague2'),
-    vague2: wave(2, 'les fourgons', vans, 'vague3'),
-    vague3: wave(3, 'Kevin, par le quai', quay, 'allumer'),
+    vague1: wave(1, 'les gorilles à pied', onFoot, 'pause2'),
+    pause2: pause(2),
+    vague2: wave(2, 'les fourgons', fourgons, 'pause3'),
+    pause3: pause(3),
+    vague3: lastWave,
+    // la même vague, Kevin ayant choisi son camp sans attendre la réponse
+    vague3b: { ...lastWave, text: 'Vague 3/3 : Kevin a choisi son camp', enter() {} },
     allumer: {
       n: 4,
       text: 'Allume les mortiers',
