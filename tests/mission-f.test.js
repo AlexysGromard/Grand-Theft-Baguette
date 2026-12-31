@@ -17,8 +17,10 @@ beforeEach(async () => {
   // les quatre histoires ne sont pas sur cette branche : une mission faite chacune suffit à ouvrir la finale
   const { STORIES } = await import('../src/missions/registry.js');
   for (const s of STORIES) if (!s.missions.length) s.missions = [{ id: `x${s.id}`, title: 'x', steps: {} }];
+  storyIds = STORIES.flatMap((s) => s.missions.map((m) => m.id));
   S.running = true;
 });
+let storyIds;
 
 /**
  * Les joueurs sont invulnérables ici, et la police ne les arrête pas (sauf `calm = false`) : la difficulté se juge
@@ -37,7 +39,7 @@ function run(frames, team = S.players) {
 const go = (pl, p) => Object.assign(pl, { x: p.x, y: p.y, low: !!p.low, boat: null });
 function player(name, flags = {}) {
   const pl = world.addPlayer(name);
-  for (const id of ['xjosiane', 'xpastis', 'xrocco', 'xdede']) pl.story.done[id] = true;
+  for (const id of storyIds) pl.story.done[id] = true;
   Object.assign(pl.story.flags, flags);
   go(pl, FINALE_AT);
   return pl;
