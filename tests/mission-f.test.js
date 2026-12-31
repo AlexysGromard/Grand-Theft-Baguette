@@ -308,12 +308,12 @@ describe('F, 14 Juillet', { timeout: 120_000 }, () => {
     expect(pl.mission.text).toBe('Tiens bon : les CRS chargent');
     expect(S.peds.some((p) => p.actor?.key.startsWith('vig'))).toBe(false);
     expect(S.cars.some((c) => c.actor?.key.startsWith('vig'))).toBe(false);
-    // attendre ne suffit plus : tant qu'un CRS est debout, il faut protéger Rocco
+    // attendre ne suffit plus : tant qu'un CRS est debout (insensible aux tirs de Rocco ici), il faut le protéger
     const rocco1 = ped('rocco');
     deploy(pl, 'crs');
     hurt(pl, 'crs1');
     for (let i = 0; i < 240 && pl.mission; i++) {
-      for (const p of S.peds) if (p.actor?.key.startsWith('crs0')) p.hp = 90;
+      for (const p of S.peds) if (p.actor?.key.startsWith('crs0')) p.actor.hit = () => {};
       rocco1.hp = 600;
       run(60);
     }
