@@ -5,7 +5,7 @@ import { withGame } from './harness.mjs';
 const door = async ({ load }, kind) => {
   const { SHOPS } = await load('src/world/places.js'),
     sh = SHOPS.find((s) => s.kind === kind);
-  return { x: sh.dx, y: sh.dy, low: !!sh.low };
+  return { x: sh.dx, y: sh.dy, low: !!sh.low, along: sh.side === 'N' || sh.side === 'S' ? [12, 0] : [0, 12] };
 };
 const purse = ({ pl }) => ({ money: pl.money, bank: pl.bank, inv: { ...pl.inv }, wanted: pl.wanted });
 const seen = async ({ load }) => {
@@ -33,8 +33,8 @@ await withGame({ online: 2, out: 'achats-duo', timeout: 400_000 }, async (g) => 
       ),
     );
   const enter = async (kind, who = [0, 1]) => {
-    const at = await g.sim(door, 0, kind);
-    for (const i of who) await g.teleport(i, { ...at, x: at.x + i * 12 });
+    const { along, ...at } = await g.sim(door, 0, kind);
+    for (const i of who) await g.teleport(i, { ...at, x: at.x + i * along[0], y: at.y + i * along[1] });
     for (const i of who) {
       await g.press(i, 'e');
       await g.until(async () => (await g.state(i)).shop, { label: `${kind} ouverte pour j${i + 1}` });
@@ -67,6 +67,7 @@ await withGame({ online: 2, out: 'achats-duo', timeout: 400_000 }, async (g) => 
   // une arme achetée par l'un n'arrive pas chez l'autre
   await reset(20_000);
   await enter('armurerie');
+  await g.pages[0].locator('#shop .tab').filter({ hasText: 'Protection' }).click();
   await item(0, 'Gilet pare-balles').click();
   await g.wait(800);
   const armor = await Promise.all([0, 1].map((i) => g.sim(({ pl }) => pl.armor, i)));
@@ -95,6 +96,8 @@ await withGame({ online: 2, out: 'achats-duo', timeout: 400_000 }, async (g) => 
     pl.wanted = 1;
     S.peds = S.peds.filter((q) => q.type !== 'cop');
   });
+  await g.wait(400);
+  await item(0, 'plaît').click(); // sans le mot magique, le serveur n'entend rien
   await g.wait(400);
   await item(0, 'Tournée').click();
   await g.until(async () => (await g.eval(1, seen))?.emote === 'toast', {
