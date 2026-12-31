@@ -386,8 +386,15 @@ button {
   gap: 14px;
 }
 .sfood {
+  position: relative;
   font-size: 26px;
   line-height: 1.1;
+  text-align: center;
+}
+.sfood em {
+  display: block;
+  font: 600 10px system-ui;
+  color: #9aa1b2;
 }
 .sfood sup {
   font: 700 11px system-ui;

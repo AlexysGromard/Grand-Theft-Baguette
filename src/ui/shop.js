@@ -263,6 +263,8 @@ function renderBag(sells) {
       chip.title = FOOD[id].name;
       const n = countOf(player, id);
       if (n > 1) chip.append(el('sup', null, 'x' + n));
+      // même dessin pour plusieurs aliments : un mot les distingue
+      if (FOOD[id].tag) chip.append(el('em', null, FOOD[id].tag));
       return chip;
     }),
   );
