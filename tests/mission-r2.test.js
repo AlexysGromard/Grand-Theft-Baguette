@@ -167,6 +167,36 @@ describe('R2, Copie conforme', { timeout: 60_000 }, () => {
     expect(S.missionProps.some((o) => o.kind === 'briefcase')).toBe(false);
   });
 
+  it('le receleur part toujours sur une péniche, même si un bateau-mouche est mieux placé', () => {
+    const pl = world.addPlayer();
+    start(pl);
+    // les trois péniches viennent de quitter Paris, un bateau-mouche est au milieu
+    for (const b of BOATS)
+      if (b.kind === 'peniche') b.x = b.dir > 0 ? WORLD - ORIGIN + 100 : ORIGIN - 100;
+      else b.x = 3000;
+    ambush(pl);
+    expect(boat().kind).toBe('peniche');
+  });
+
+  it('en ligne, monter près de la proue ou de la poupe est vu, mais pas depuis le quai', () => {
+    for (const end of [1, -1]) {
+      const pl = world.addPlayer();
+      start(pl);
+      ambush(pl);
+      const b = boat(),
+        // le bateau du navigateur dépasse celui du serveur, qui ne connaît pas pl.boat
+        at = () => ({ x: b.x + end * (b.len / 2 + 28), y: b.y, boat: null });
+      Object.assign(pl, at(), { low: true });
+      runSafe(pl, 1);
+      expect(pl.mission.text).toBe('Monte à bord ou abats l’équipage');
+      Object.assign(pl, at(), { low: false });
+      runSafe(pl, 1);
+      expect(pl.mission.text).toBe('Nettoie le pont de la péniche');
+      world.removePlayer(pl);
+      run(1);
+    }
+  });
+
   it('un tir de FR-F2 depuis le quai touche un homme sur la péniche', () => {
     const pl = world.addPlayer();
     start(pl);

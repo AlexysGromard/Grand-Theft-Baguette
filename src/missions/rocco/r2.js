@@ -15,12 +15,13 @@ const LOOP = WORLD + 2 * 2500, // tour complet d'un bateau, marge hors de la vil
   SPAN = WORLD - 2 * ORIGIN, // la Seine dans Paris
   SHORTEST = 75 * SEC, // moins que cela dans Paris, la poursuite serait perdue d'avance
   LENT = 16, // balles du FR-F2 prêté
+  DRIFT = 30, // écart des bateaux toléré avant recalage (net/mirror.js)
   BLACK_MARKET = 4000; // ce que Rocco paie de plus qu'un Louvre reconnaissant
 
 const inParis = (x) => x > ORIGIN && x < WORLD - ORIGIN;
 /** Distance restant au bateau avant de sortir de Paris. */
 const remaining = (b) => ((((EXIT[b.dir] - b.x) * b.dir) % LOOP) + LOOP) % LOOP;
-/** Le bateau sur lequel le receleur est parti : déjà là ou bientôt, et pour assez longtemps. */
+/** La péniche sur laquelle le receleur est parti : déjà là ou bientôt, et pour assez longtemps. */
 function pickBoat(P) {
   const cost = (b) => {
     const left = remaining(b),
@@ -29,7 +30,9 @@ function pickBoat(P) {
     // à égalité, le plus proche, et de préférence côté rive gauche (celle du receleur)
     return wait * 2 + Math.max(0, SHORTEST - stay) * 4 + Math.abs(b.x - P.x) / 6 + (b.dir < 0 ? 15 * SEC : 0);
   };
-  return BOATS.map((b, i) => i).sort((i, j) => cost(BOATS[i]) - cost(BOATS[j]))[0];
+  return BOATS.map((b, i) => i)
+    .filter((i) => BOATS[i].kind === 'peniche') // jamais un bateau-mouche : on parle d'une péniche
+    .sort((i, j) => cost(BOATS[i]) - cost(BOATS[j]))[0];
 }
 
 const here = (pl) => pl.car || pl;
@@ -44,13 +47,14 @@ const bridgesAhead = (b) =>
   BRIDGES.filter((br) => inParis(br.x) && (br.x - b.x) * b.dir > br.half).sort((u, v) => (u.x - v.x) * b.dir);
 /**
  * `pl` est-il sur la péniche ? Le serveur ignore pl.boat, et sous un pont la position seule le placerait sur le
- * tablier : qui était à bord le reste tant qu'il est près du bateau. La marge couvre le retard du bateau du
- * serveur sur celui du navigateur, qui porte le joueur.
+ * tablier : qui était à bord le reste tant qu'il est près du bateau. Les marges couvrent le décalage entre le
+ * bateau du serveur et celui du navigateur, qui porte le joueur (à la proue ou à la poupe, il dépasse).
  */
 function onBoard(m, pl) {
   const b = BOATS[m.vars.boat],
     was = m.vars.aboard.has(pl),
-    pad = was ? 90 : 0,
+    // la première fois : l'écart que le navigateur tolère avant de recaler son bateau, plus la latence
+    pad = was ? 90 : DRIFT + (pl.remote ? Math.min(15, (pl.rtt ?? 80) * 0.06) * b.speed : 0),
     within =
       !pl.car &&
       !pl.low &&
