@@ -29,6 +29,7 @@ import { setPaused } from './ui/menu.js';
 import { menuPad, openMenu, resetFocus } from './ui/padMenu.js';
 import { closePhone, openPhone, phoneBack, phoneHandsFree, phoneKey, phoneOpen } from './ui/phone.js';
 import { closeWheel, openWheel, pointWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
+import { choosePad } from './ui/story.js';
 
 const LONG_MS = 350; // appui long : Select ouvre la carte, croix bas allume les pleins phares
 const HANG_MS = 700; // croix du haut maintenue : raccrocher
@@ -204,13 +205,16 @@ function phonePad(now, walking) {
 }
 
 function wheelPad(s, car) {
-  if (track.hit('lb') && !wheelOpen()) {
-    wheelKind = car ? 'radio' : 'weapon';
-    openWheel(wheelKind);
+  // à pied, RB maintenu ouvre le sac (appui bref : arme <-> objet) ; LB la roue des armes ou de la radio
+  if (!wheelOpen()) {
+    if (track.hit('lb')) wheelKind = car ? 'radio' : 'weapon';
+    else if (!car && track.hit('rb')) wheelKind = 'bag';
+    else wheelKind = null;
+    if (wheelKind) openWheel(wheelKind);
   }
   if (!wheelKind) return;
   if (hyp(s.right.x, s.right.y) > 0.5) pointWheel(s.right.x, s.right.y);
-  if (track.hold('lb')) return;
+  if (track.hold(wheelKind === 'bag' ? 'rb' : 'lb')) return;
   releaseWheel(wheelKind);
   wheelKind = null;
 }
@@ -239,6 +243,10 @@ function playPad(s, now, dt) {
     closePhone();
     return openMap();
   }
+  // choix d'un dialogue : la croix répond, avant les armes et l'ouverture du téléphone ; téléphone sorti, elle
+  // reste à lui. En appel, le haut n'est pas une réponse : il décroche et raccroche
+  if (!phoneOpen() || phoneHandsFree())
+    for (const b of ['left', 'up', 'down', 'right']) if (track.hit(b) && choosePad(b)) track.eat(b);
   phoneButton(now);
   const phone = phonePad(now, walking);
   wheelPad(s, car);
@@ -252,7 +260,6 @@ function playPad(s, now, dt) {
     if (track.hit('x')) act('signal', 2);
   } else {
     if (track.hit('x') && boardBoat()) track.eat('x');
-    if (track.hit('rb')) cycleWeapon(player, 1);
     if (track.hit('l3') && player.weapon === 'petanque') act('boulMode');
   }
 
@@ -262,6 +269,7 @@ function playPad(s, now, dt) {
   if ((look.x || look.y) && isThirdPerson()) padLook(look.x, look.y, dt);
   hold(free && track.hold(car ? 'l3' : 'rt'), free && !car && track.hold('lt'), car && track.hold('r3'));
   pad.drive = {
+    use: !phone && track.hold('b'),
     x: s.left.x,
     y: s.left.y,
     gas: s.rt - s.lt,

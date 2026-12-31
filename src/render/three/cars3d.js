@@ -1,7 +1,7 @@
 // Véhicules : une géométrie par modèle et par niveau de détail, construite par code, et tous les véhicules visibles
 // dessinés en deux appels (carrosseries, vitres). Ce qui les distingue à l'image est dans vehicleMaterials.js.
 import * as T from 'three';
-import { S, player } from '../../core/state.js';
+import { S } from '../../core/state.js';
 import { breathe, progress } from '../../core/loading.js';
 import { PI, clamp } from '../../core/utils.js';
 import { BODY } from '../../entities/carPhysics.js';
@@ -12,7 +12,7 @@ import { camera, renderer, scene } from './engine.js';
 import { color } from './instancing.js';
 import { FIXED, MOVE, MeshBuilder, toGeometry } from './meshBuilder.js';
 import { POOL } from './pools.js';
-import { drawRider, plook } from './people3d.js';
+import { drawRider, plook, plookKey } from './people3d.js';
 import { buildParts, doorOf } from './vehicleModels.js';
 import { COLS, MAX, carTex, glassMaterial, paintMaterial, shadowMaterial } from './vehicleMaterials.js';
 
@@ -180,15 +180,15 @@ const someone = SHIRTS.flatMap((shirt) => SKINS.map((skin) => ({ shirt, skin, pa
 /** Tenue du joueur au volant, gardée tant qu'il n'en change pas ; casque à moto, béret à vélo. */
 const worn = new Map();
 function playerLook(m) {
-  const key = player.look + (m.scooter ? m.moto : '');
+  const key = plookKey() + (m.scooter ? m.moto : '');
   if (!worn.has(key)) worn.set(key, { ...plook(), helmet: m.scooter && m.moto !== 'velo' && '#1a1a1a' });
   return worn.get(key);
 }
-/** Tenue de qui conduit : le joueur, le pilote d'un deux-roues, ou quelqu'un au hasard mais toujours le même. */
+/** Tenue de qui conduit : le joueur, un autre joueur, le pilote d'un deux-roues, ou quelqu'un au hasard. */
 const riderOf = (c) =>
   c.player && c.cabin !== 'owner'
     ? playerLook(c.m)
-    : c.rider || someone[(c.id * 7) % someone.length] || someone[0];
+    : (c.cabin !== 'owner' && c.driverLook) || c.rider || someone[(c.id * 7) % someone.length] || someone[0];
 const hex = (c) => color(c).getHex();
 
 /** Place un véhicule dans l'image. */

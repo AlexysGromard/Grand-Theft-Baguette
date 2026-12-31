@@ -20,6 +20,7 @@ const S = {
   nades: [],
   boules: [], // pétanque : boules et cochonnet posés au sol
   debris: [], // morceaux de mobilier renversé
+  missionProps: [], // objets des missions (systems/actorProps.js)
   bonnClosed: 0, // le bonneteur a fui : temps avant son retour
   broken: [], // mobilier cassé en ce moment (effacé du décor fusionné)
   parking: [], // places des voitures garées au lancement, où la ville les remet (systems/repair.js)
@@ -36,8 +37,9 @@ const S = {
   shop: null,
   dangers: [], // coups de feu, explosions entendus (systems/danger.js)
   thief: null, // joueur pour qui le Louvre est fermé la nuit (systems/heist.js)
+  restos: [], // stands ouverts après un don (systems/restos.js)
+  runs: [], // parties de mission en cours (systems/missions.js)
   muted: false,
-  allDone: false,
 };
 /**
  * Commandes d'un joueur pour la prochaine étape de simulation, remplies par le navigateur (game/local.js)
@@ -54,12 +56,14 @@ const idleCmd = () => ({
   my: 0,
   run: false,
   aiming: false,
+  aimHeld: false, // clic droit ou LT maintenu : l'arme est braquée, dans toutes les vues
   turn: false,
   look: false,
   lookX: 0,
   lookY: 0,
   up: null, // montée du tir (3e personne) ; null : à plat
   fire: false,
+  use: false, // E maintenue (action d'une étape de mission)
   brake: false,
   jump: false,
   yaw: 0,
@@ -105,6 +109,14 @@ const PERSONAL = {
   financeT: 0, // banque : temps depuis la dernière échéance
   clicheT: 0,
   metroFrom: null,
+  mission: null, // étape de mission affichée (systems/missions.js)
+  talk: [], // répliques récentes des personnages : { n, name, emoji, color, text }
+  choice: null, // choix à faire en mission : { n, prompt, options: [{ id, label }] }
+  invite: null, // équipe qu'on peut rejoindre ici : { story, id, name, title }
+  busy: {}, // histoires jouées par un autre joueur : id -> pseudo
+  replay: null, // mission à rejouer, choisie dans la liste « Missions »
+  lent: null, // armes prêtées par une mission : id -> { owned, ammo } d'avant le prêt (jamais sauvegardées)
+  carry: null, // objet de mission porté, visible des autres : 'dossier' | 'toile' | 'mallette'
 };
 /** Munitions de chaque arme à feu ou de jet (voir WEAPONS dans entities/player.js). */
 const noAmmo = () => ({
@@ -136,7 +148,6 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     cars: [], // modèles achetés à la concession
     boulMode: 'pointer',
     ammo: noAmmo(),
-    permis: 12,
     look: 'mariniere', // tenue achetée à la friperie
     looks: ['mariniere'], // tenues dans l'armoire
     homes: [], // biens immobiliers (loyers)
@@ -145,6 +156,16 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     safe: 0, // argent dans le coffre-fort de l'appartement : on ne le perd pas en mourant
     drunk: { alc: 0, peak: 0, hang: 0, fast: 0, inv: 0 }, // alcool (systems/drunk.js)
     patron: false, // table secrète du casino débloquée
+    held: '', // aliment du sac tenu à la place de l'arme (systems/inventory.js)
+    lastHeld: '',
+    eating: null, // geste en cours { id, t, time, hit }
+    eatCd: 0,
+    buffs: {}, // effets en cours : nom -> images restantes
+    frigo: {}, // aliment du frigo -> images avant qu'il revienne
+    ateId: '', // dernier aliment avalé, et un compteur, pour les interfaces
+    ateN: 0,
+    emote: null, // geste en cours, visible de tous (systems/emotes.js)
+    vest: false, // gilet pare-balles porté (tant qu'il reste de l'armure)
     cd: 0,
     walk: 0,
     moving: false,
@@ -163,6 +184,9 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     cost: {}, // prix de revient des actions (pour la flat tax sur les plus-values)
     fisc: freshFisc(),
     taxEvery: 30, // minutes de jeu entre deux prélèvements (réglage du joueur)
+    story: { done: {}, cd: {}, flags: {}, at: {} }, // progression de la campagne (missions/progress.js)
+    inv: {}, // inventaire : id d'objet -> quantité
+    tuto: false, // tutoriel terminé
     ...structuredClone(PERSONAL),
   };
 }

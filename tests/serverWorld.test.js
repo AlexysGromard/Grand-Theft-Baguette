@@ -133,6 +133,25 @@ describe('serveur : déplacements envoyés par les navigateurs', { timeout: 30_0
     }
   });
 
+  it('juge lui-même si le joueur court, sans se fier à ce qu il annonce', () => {
+    const { pl } = besideParkedCar(66);
+    let t = 1000;
+    const go = (speed) => {
+      for (let i = 0; i < 12; i++) {
+        t += 66.7;
+        pl.budget = 100;
+        world.moveFromClient(pl, state({ t, x: pl.x, y: pl.y + (i % 2 ? 4 : -4) * speed, moving: true }));
+        pl.movedAt = performance.now() - 66.7;
+      }
+    };
+    go(2.1);
+    expect(pl.cmd.run).toBe(false);
+    go(3.3);
+    expect(pl.cmd.run).toBe(true);
+    go(2.1);
+    expect(pl.cmd.run).toBe(false);
+  });
+
   it('un tricheur qui met du temps de côté ne peut pas le dépenser d un coup pour sauter loin', async () => {
     const { RIVER } = await import('../src/world/seine.js');
     // au milieu de la Seine (permise à pied, à cause des bateaux) : rien ne barre la route sur des milliers d'unités
@@ -257,7 +276,7 @@ describe('serveur : tir, état personnel et effets', { timeout: 30_000 }, () => 
   });
 });
 
-describe('serveur : boutiques, livraisons et objectifs de chaque joueur', { timeout: 30_000 }, () => {
+describe('serveur : boutiques et livraisons de chaque joueur', { timeout: 30_000 }, () => {
   const at = async (pl, kind) => {
     const { SHOPS } = await import('../src/world/places.js');
     const sh = SHOPS.find((s) => s.kind === kind);
@@ -275,26 +294,25 @@ describe('serveur : boutiques, livraisons et objectifs de chaque joueur', { time
     pl.money = 1000;
     expect(world.buy(pl, 0).ok).toBe(true);
     expect(pl.owned.pistol).toBe(true);
-    expect(pl.money).toBe(1000 - 360 + 100); // 300 € HT + 20 % de TVA, + la prime de l objectif « arme »
+    expect(pl.money).toBe(1000 - 360); // 300 € HT + 20 % de TVA
     expect(pl.fisc.tva).toBe(60);
     expect(world.buy(pl, 0).ok).toBe(false); // déjà possédé
     expect(world.buy(pl, 99).ok).toBe(false);
   });
 
-  it('chaque joueur a ses objectifs et sa livraison', async () => {
+  it('chaque joueur a son sac et sa livraison', async () => {
     const a = world.addPlayer(),
       b = world.addPlayer();
     await at(a, 'grec');
     await at(b, 'grec');
     a.money = b.money = 100;
-    expect(world.buy(a, 0).ok).toBe(true); // grec-frites : objectif « grec »
-    expect([...a.objs]).toEqual(['grec']);
-    expect(b.objs?.size || 0).toBe(0);
+    expect(world.buy(a, 0).ok).toBe(true); // grec-frites
+    expect(a.inv).toEqual({ grec: 1 });
+    expect(b.inv?.grec).toBeUndefined();
     expect(world.buy(a, 3).ok).toBe(true); // livraison
     expect(a.job).toBeTruthy();
     expect(b.job).toBe(null);
     const me = world.snapshot(a, 0).me;
-    expect(me.objs).toEqual(['grec']);
     expect(me.job[4]).toBe(a.job.name);
     expect(world.snapshot(b, 0).me.job).toBe(null);
   });

@@ -21,6 +21,7 @@ import { covered, groundY } from '../world/quais.js';
 import { BLAST, alarm } from '../systems/danger.js';
 import { LANES, dipAt, ringNearest, ringPoint } from '../world/periph.js';
 import { aiSignal, ringExit, updTraffic } from './traffic.js';
+import { inFight } from '../systems/actorCrew.js';
 
 /* ================= VÉHICULES ================= */
 // mass : poids en tonnes (chocs entre véhicules, mobilier renversé). tier : gamme des voitures ;
@@ -970,6 +971,7 @@ function wake(c) {
 }
 function driverExit(c) {
   if (!c.driver || c.player) return;
+  if (c.actor) return c.actor.eject(c, null);
   c.driver = false;
   const lx = Math.sin(c.a),
     ly = -Math.cos(c.a);
@@ -992,7 +994,8 @@ function explode(c) {
   c.burning = 0;
   c.siren = false;
   c.ai = false;
-  blast(c.x, c.y, 115, culprit(c), c, !!c.lastHitBy, groundY(c.x, c.y, c.low) + 8);
+  // un véhicule de mission qui saute ne vaut pas d'étoiles
+  blast(c.x, c.y, 115, culprit(c), c, !!c.lastHitBy && !c.mission, groundY(c.x, c.y, c.low) + 8);
   if (c.player) hurtPlayer(c.player, 999, false, attacker(c));
   c.vx *= 0.2;
   c.vy *= 0.2;
@@ -1040,7 +1043,11 @@ function blast(x, y, R0, by = null, skip = null, report = !!by, z = floorUnder(x
     const d = body(pl);
     if (d < R0) hurtPlayer(pl, 85 * (1 - d / R0), false, by, pl.x - x, pl.y - y);
   }
-  if (report && by) witnessBlast(x, y, by);
+  for (const o of S.missionProps) {
+    const d = far(o.x, o.y, z, z);
+    if (d < R0 + o.r) o.hit(120 * (1 - Math.max(0, d - o.r) / R0), by);
+  }
+  if (report && by && !inFight(by)) witnessBlast(x, y, by);
 }
 /** Centres des cercles de collision le long du véhicule (plus nombreux sur un bus ou un camion). */
 function carCircles(c) {
@@ -1206,14 +1213,18 @@ function carPeds() {
       rad = c.m.w / 2 + 6;
     const lethal = sp > 1.6 && !c.ai && !c.cop;
     for (const p of S.peds) {
-      if (p.state === 'dead' || !p.low !== !c.low) continue;
+      if (p.state === 'dead' || p.state === 'ride' || !p.low !== !c.low) continue;
       if (Math.abs(p.x - c.x) > 70 || Math.abs(p.y - c.y) > 70) continue;
       const q = closestOnSeg(p.x, p.y, ax, ay, bx, by),
         dx = p.x - q[0],
         dy = p.y - q[1],
         d = hyp(dx, dy);
       if (d < rad) {
-        if (lethal && p.state !== 'knock') {
+        // un protégé n'est jamais fauché ; un véhicule de mission conduit par son personnage ne fauche ni les
+        // passants ni les siens
+        const role = p.actor?.role;
+        const spared = role ? role === 'ally' || (role === 'foe' && !c.player) : !c.player && c.mission;
+        if (lethal && !spared && p.state !== 'knock') {
           const guilty = culprit(c);
           hitPed(
             p,
@@ -1439,6 +1450,8 @@ function updCar(c, dt) {
     c.x += c.vx * dt;
     c.y += c.vy * dt;
   } else if (c.player) driveCar(c, dt);
+  else if (c.actor)
+    c.actor.drive(c, dt); // véhicule de mission (systems/actorCars.js)
   else if (c.cop) updCopCar(c, dt);
   else {
     carPhysics(c, 0, 0, false, dt);

@@ -21,7 +21,7 @@ import { roadblock, spawnCopCar } from '../entities/police.js';
 import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnRingCar, updCar } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { spawnTraffic } from '../entities/traffic.js';
-import { flashed, obj, permisVoided, toast } from './objectives.js';
+import { flashed, toast } from './objectives.js';
 import {
   popText,
   throwNade,
@@ -36,6 +36,10 @@ import { spawnPickup, spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../systems/jobs.js';
 import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
+import { FOOD, onDown, updInventory } from '../systems/inventory.js';
+import { updTutorial } from '../systems/tutorial.js';
+import { updEmote } from '../systems/emotes.js';
+import { updRestos } from '../systems/restos.js';
 import {
   ARMY_AFTER,
   DISPATCH,
@@ -49,6 +53,7 @@ import { HOURS_PER_FRAME } from '../systems/daynight.js';
 import { updDangers } from '../systems/danger.js';
 import { bells, updCathedral } from '../systems/cathedral.js';
 import { updHeist } from '../systems/heist.js';
+import { updMissions } from '../systems/missions.js';
 import { updMuseum } from '../systems/museum.js';
 import { updHomes } from '../systems/homes.js';
 import { declare, updTaxes } from './taxes.js';
@@ -279,6 +284,7 @@ function cleanup() {
   S.cars = S.cars.filter((c) => {
     if (c.player || S.players.some((pl) => pl.job?.van === c || pl.job?.car === c)) return true;
     if (c.remove) return false;
+    if (c.mission) return true; // véhicule de mission : retiré par sa partie
     const d = nearestDist(c.x, c.y);
     if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;
     if ((c.wreck || abandoned(c)) && d > 1600) return false;
@@ -286,6 +292,7 @@ function cleanup() {
   });
   S.peds = S.peds.filter((p) => {
     if (p.remove) return false;
+    if (p.mission) return true;
     if (p.state === 'dead' && p.deadT <= 0) return false;
     if (p.type === 'civ' && (p.state === 'walk' || p.folk) && nearestDist(p.x, p.y) > 1700) return false;
     return true;
@@ -383,7 +390,6 @@ function updWanted(pl, dt) {
         "😎 Les flics ont lâché l'affaire. Quelques patrouilles ratissent encore le coin, fais profil bas.",
         pl,
       );
-      obj('seme', pl);
     } else toast('Gyrophares : ' + pl.wanted, pl);
   }
 }
@@ -468,11 +474,6 @@ function updManifLeader(dt) {
       say(c, pick(CRS_SAY));
     }
   }
-  if (S.running)
-    for (const pl of S.players) {
-      const P = posOf(pl);
-      if (hyp(P.x - M.x, P.y - RC(RING + 2)) < 380) obj('manif', pl);
-    }
 }
 // en ligne : part de l'argent liquide qu'un joueur tué par un autre laisse tomber, à ramasser
 const KILL_DROP = 0.25;
@@ -516,6 +517,16 @@ function busted(pl) {
 function respawn(pl) {
   const t = pl.over.type;
   pl.over = null;
+  // le sac reste ; la police, elle, garde l'alcool et la trousse, et le dit
+  const taken = onDown(pl, t !== 'dead'),
+    seized = [
+      'munitions',
+      taken.some((id) => FOOD[id].drinks) && 'alcool',
+      taken.includes('trousse') && 'trousse',
+    ].filter(Boolean);
+  // tombé sur un bateau ou un quai bas : l'hôpital et le commissariat sont en ville
+  pl.boat = null;
+  pl.low = false;
   if (t === 'dead') {
     const s = SHOPS.filter((s) => s.kind === 'hopital').reduce((a, b) =>
       hyp(a.dx - pl.x, a.dy - pl.y) < hyp(b.dx - pl.x, b.dy - pl.y) ? a : b,
@@ -530,13 +541,14 @@ function respawn(pl) {
     const fine = Math.min(100, Math.max(0, pl.money));
     pl.money -= fine;
     if (fine > 0) pl.fine = fine;
-    toast('🚔 Sorti de garde à vue. Munitions confisquées, amende : 100 €.', pl);
+    toast(`🚔 Sorti de garde à vue. Confisqué : ${seized.join(', ')}. Amende : 100 €.`, pl);
   }
   // on garde ses armes et, à l'hôpital, ses munitions ; la police, elle, les confisque
   if (t !== 'dead') for (const w in pl.ammo) pl.ammo[w] = 0;
   pl.call = null;
   pl.hp = 100;
   pl.armor = 0;
+  pl.vest = false;
   pl.arrest = 0;
   // l'hôpital ou la cellule de dégrisement : on ressort sobre (la gueule de bois, elle, reste)
   Object.assign(pl.drunk, { alc: 0, peak: 0, fast: 0, inv: 0 });
@@ -610,10 +622,12 @@ function update(dt) {
       updJob(pl, dt);
       updRent(pl, dt);
       updDrunk(pl, dt);
+      updInventory(pl, dt);
+      updTutorial(pl);
+      updEmote(pl, dt);
       updTaxes(pl, dt);
       updAccounts(pl, dt);
       updCliches(pl, dt);
-      permisVoided(pl, dt);
       if (pl.louvreT > 0) pl.louvreT -= dt;
       if (pl.fenceT > 0) pl.fenceT -= dt;
     }
@@ -623,6 +637,8 @@ function update(dt) {
   updHeist();
   updMuseum(dt);
   updHomes(dt);
+  updRestos(dt);
+  if (S.running) updMissions(dt);
   bells();
   updRepair(dt);
   cleanup();

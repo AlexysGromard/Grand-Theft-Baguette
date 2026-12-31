@@ -6,8 +6,8 @@ import { hyp, shade } from '../core/utils.js';
 import { makePed } from '../entities/peds.js';
 import { feetOf } from '../entities/jump.js';
 import { carFx, makeCar } from '../entities/vehicles.js';
-import { OBJ, toast } from '../game/objectives.js';
-import { hitsBody, hitsCar, stepNade } from '../systems/ballistics.js';
+import { toast } from '../game/objectives.js';
+import { hitsBody, hitsCar, hitsProp, stepNade } from '../systems/ballistics.js';
 import { FLASH_COL, backblast, debris, fireball, flyShot, lightFlash, popText } from '../systems/effects.js';
 import { addRocket, groundBurst } from '../systems/fireworks.js';
 import { COMPANIES } from '../systems/market.js';
@@ -15,10 +15,11 @@ import { PROPS, breakProp, repairProp } from '../world/props.js';
 import { readShared } from './shared.js';
 import { tune } from '../entities/vehicles.js';
 import { readFx } from './fx.js';
+import { countOf } from '../systems/inventory.js';
 import { CENTS, COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
 import { BOATS } from '../systems/boats.js';
 import { clockOffset, lerpAngle } from './interp.js';
-import { SNAP_HZ, readCarLook, readPedLook, readPickup, readRow } from './snapshot.js';
+import { SNAP_HZ, readCarLook, readPedLook, readPickup, readProp, readRow } from './snapshot.js';
 
 const DELAY = 130; // retard d'affichage : deux instantanés d'avance pour interpoler malgré la gigue
 const GAP = 1000 / SNAP_HZ;
@@ -26,6 +27,7 @@ const KEEP = 4;
 
 const cars = new Map(),
   peds = new Map(),
+  props = new Map(), // objets de mission
   picks = new Map();
 let offset = Infinity; // horloge locale - horloge du serveur (voir clockOffset)
 let offsetAt = 0;
@@ -35,6 +37,7 @@ let active = false;
 function resetMirror() {
   cars.clear();
   peds.clear();
+  props.clear();
   picks.clear();
   offset = Infinity;
   active = false;
@@ -107,6 +110,7 @@ function applySnapshot(m, now) {
     S.cars = [];
     S.peds = [];
     S.pickups = [];
+    S.missionProps = [];
     S.bullets = [];
     S.gas = [];
     S.nades = [];
@@ -149,9 +153,14 @@ function applySnapshot(m, now) {
     const k = readPickup(r);
     if (k) picks.set(k.id, { ...k, t: Math.random() * 10, life: 1e9 });
   }
+  for (const r of m.o || []) {
+    const o = readProp(r);
+    if (o) props.set(o.id, o);
+  }
   for (const id of m.g || []) {
     cars.delete(id);
     peds.delete(id);
+    props.delete(id);
     picks.delete(id);
   }
   if (Array.isArray(m.b))
@@ -168,6 +177,7 @@ function applySnapshot(m, now) {
   S.cars = [...cars.values()].filter((e) => e.__own || (e.__buf.length && !e.driven));
   S.peds = [...peds.values()].filter((e) => e.__buf.length);
   S.pickups = [...picks.values()];
+  S.missionProps = [...props.values()];
   return missing;
 }
 
@@ -177,20 +187,26 @@ function applyPersonal(me) {
   const pl = player;
   for (const k of [...COUNTS, ...CENTS, ...LEVELS]) pl[k] = me[k];
   pl.search = me.search;
+  pl.vest = me.vest;
   pl.drunk = me.drunk;
-  if (me.assets) Object.assign(pl, me.assets);
+  for (const k of ['eating', 'buffs', 'frigo', 'ateId', 'ateN', 'tutoStep', 'emote']) pl[k] = me[k];
+  if (pl.over) pl.held = '';
+  if (me.assets) {
+    Object.assign(pl, me.assets);
+    if (pl.held && !countOf(pl, pl.held)) pl.held = ''; // mangé ou confisqué
+  }
+  if (me.live) Object.assign(pl, me.live);
   pl.ringNames = me.rings; // visiteurs à l'interphone (le serveur garde les sonneries)
   for (const k of FADES) pl[k] = Math.max(pl[k], me[k]);
   // arme achetée à l'instant : on la prend en main, comme en solo
   const bought = Object.keys(me.owned).find((w) => !pl.owned[w]);
   pl.owned = me.owned;
+  if (pl.held === 'baguette' && !pl.owned.baguette) pl.held = ''; // cassée ou croquée
   pl.ammo = me.ammo;
   if (bought) pl.weapon = bought;
   if (!pl.owned[pl.weapon]) pl.weapon = 'fists';
   pl.job = me.job;
   pl.heist = me.heist;
-  for (const o of OBJ) o.done = me.objs.has(o.id);
-  S.allDone = OBJ.every((o) => o.done);
   for (const s of me.toasts) toast(s);
   if (me.big) pl.big = me.big;
   const was = pl.over;
@@ -199,6 +215,8 @@ function applyPersonal(me) {
     if (!was) emit('playerDown', pl);
   } else if (was) {
     pl.over = null;
+    pl.boat = null;
+    pl.low = false;
     pl.x = me.x;
     pl.y = me.y;
     emit('respawn', pl);
@@ -327,7 +345,8 @@ function updEffects(dt, bodies = []) {
       if (
         S.peds.some((p) => p.state !== 'dead' && on(p)) ||
         (hyp(b.x - b.x0, b.y - b.y0) > OWN_SHOT && bodies.some(on)) ||
-        S.cars.some((c) => c !== player.car && !c.wreck && hitsCar(c, b.x, b.y, b.z))
+        S.cars.some((c) => c !== player.car && !c.wreck && hitsCar(c, b.x, b.y, b.z)) ||
+        S.missionProps.some((o) => !o.broken && hitsProp(o, b.x, b.y, b.z))
       )
         b.life = 0;
     }
@@ -349,10 +368,12 @@ function forgetAbsent(m) {
     new Set((Array.isArray(list) ? list : []).map((l) => (Array.isArray(l) ? l[0] : l?.id)));
   const keepCars = ids(m.nc),
     keepPeds = ids(m.np),
-    keepPicks = ids(m.k);
+    keepPicks = ids(m.k),
+    keepProps = ids(m.o);
   for (const [id, c] of cars) if (!keepCars.has(id) && !c.__own) cars.delete(id);
   for (const id of peds.keys()) if (!keepPeds.has(id)) peds.delete(id);
   for (const id of picks.keys()) if (!keepPicks.has(id)) picks.delete(id);
+  for (const id of props.keys()) if (!keepProps.has(id)) props.delete(id);
 }
 
 function setPos(e, s) {

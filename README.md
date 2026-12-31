@@ -46,7 +46,7 @@ Après une modification du code, relancer `npm run test:prod` reconstruit le sit
 
 ### Jouer en ligne
 
-Sur l'écran titre, « Jouer en ligne » demande un pseudo puis rejoint l'unique partie (10 joueurs maximum). La première fois, cela crée un compte sans mot de passe : le navigateur garde une clé, et le serveur garde la progression en ligne (argent, armes, objectifs, position), séparée de la sauvegarde solo. Depuis l'application « Compte » du téléphone, on peut créer une passkey ou obtenir un code de récupération pour retrouver son compte sur un autre ordinateur, ou supprimer son compte. Le monde ne se met pas en pause dans les menus. Pour tester à plusieurs sur le même ordinateur, ouvrir plusieurs onglets.
+Sur l'écran titre, « Jouer en ligne » demande un pseudo puis rejoint l'unique partie (10 joueurs maximum). La première fois, cela crée un compte sans mot de passe : le navigateur garde une clé, et le serveur garde la progression en ligne (argent, armes, sac, missions, position), séparée de la sauvegarde solo. Depuis l'application « Compte » du téléphone, on peut créer une passkey ou obtenir un code de récupération pour retrouver son compte sur un autre ordinateur, ou supprimer son compte. Le monde ne se met pas en pause dans les menus. Pour tester à plusieurs sur le même ordinateur, ouvrir plusieurs onglets.
 
 ### Vérifier avant de pousser
 
@@ -64,24 +64,27 @@ npm run build     # build de production dans dist/ ; npm run preview pour le ser
 | À pied    | `ZQSD` / `WASD` bouger (par rapport à la caméra) · `Maj` courir · `Espace` sauter · souris : caméra · clic droit viser · clic gauche frapper / tirer |
 | Au volant | `Z` accélérer · `S` freiner / reculer · `Q` `D` tourner · `Espace` frein à main · `C` maintenu regarder derrière · `H` ou clic klaxon                |
 | Vues      | `V` change de vue : à pied Épaule → Épaule éloignée → Dessus ; en voiture Poursuite → Poursuite éloignée → Capot → Dessus                            |
-| Radio     | `R` station suivante · `R` maintenu : roue des stations (Radio Musette, Paname Info, éteinte)                                                        |
+| Radio     | `R` au volant : station suivante · `R` maintenu : roue des stations (Radio Musette, Paname Info, éteinte)                                            |
+| Sac       | `R` à pied : arme ou objet · `R` maintenu : roue du sac · clic gauche : manger ou boire · en boutique, `Maj` + clic : consommer tout de suite        |
 | Armes     | `Tab` maintenu : roue des armes · `1`–`4` ou molette : changer d'arme                                                                                |
 | Partout   | `F` monter / descendre de voiture · `E` entrer dans une boutique · `G` carte et GPS · `P` / `Échap` pause et réglages · `M` son                      |
 
 **Manette** (Xbox, PlayStation ou compatible) : la brancher et appuyer sur un bouton suffit. Les textes à l'écran passent aux boutons de la manette, et reviennent au clavier dès qu'on y touche.
 
-| Mode      | Boutons (noms Xbox)                                                                                                                                                                                                                         |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| À pied    | sticks : bouger et caméra · `A` maintenu courir · `X` sauter · `LT` viser · `RT` frapper / tirer · `RB` et croix ◀ ▶ changer d'arme · `L3` mode de pétanque · croix ▼ acheter une bière                                                     |
-| Au volant | `RT` accélérer · `LT` freiner / reculer · `RB` frein à main · `L3` klaxon · `R3` maintenu regarder derrière · croix ◀ ▶ clignotants, ▼ phares (maintenu : pleins phares) · `X` warnings                                                     |
-| Partout   | `Y` monter / descendre · `B` entrer dans une boutique · `LB` maintenu : roue des armes ou de la radio · `Select` vue (maintenu : carte) · croix ▲ téléphone (pendant un appel : décrocher, maintenue refuser ou raccrocher) · `Start` pause |
-| Menus     | croix ou stick gauche : choisir · `A` valider · `B` fermer · `LB` `RB` onglets · stick droit défiler · sur la carte, sticks : curseur et plan, `LT` `RT` zoom, `X` couper le GPS                                                            |
+| Mode      | Boutons (noms Xbox)                                                                                                                                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| À pied    | sticks : bouger et caméra · `A` maintenu courir · `X` sauter · `LT` viser · `RT` frapper / tirer (objet en main : manger) · croix ◀ ▶ et `LB` changer d'arme · `RB` arme ou objet (maintenu : sac) · `L3` mode de pétanque · croix ▼ acheter une bière |
+| Au volant | `RT` accélérer · `LT` freiner / reculer · `RB` frein à main · `L3` klaxon · `R3` maintenu regarder derrière · croix ◀ ▶ clignotants, ▼ phares (maintenu : pleins phares) · `X` warnings                                                                |
+| Partout   | `Y` monter / descendre · `B` entrer dans une boutique · `LB` maintenu : roue des armes ou de la radio · `Select` vue (maintenu : carte) · croix ▲ téléphone (pendant un appel : décrocher, maintenue refuser ou raccrocher) · `Start` pause            |
+| Menus     | croix ou stick gauche : choisir · `A` valider · `B` fermer · `LB` `RB` onglets · stick droit défiler · sur la carte, sticks : curseur et plan, `LT` `RT` zoom, `X` couper le GPS                                                                       |
 
 Sensibilité, zone morte des sticks, axe vertical, vibrations et aide à la visée se règlent dans le menu pause. Écrire du texte (pseudo, messages) demande un clavier. Il faut que le navigateur reconnaisse la manette (disposition « standard » de l'API Gamepad), et certains n'activent le son qu'après un clic ou une touche.
 
 **Caméra** : en vue épaule ou poursuite, le premier clic capture la souris pour orienter la caméra (`Échap` la libère et met en pause). La caméra évite les murs, se rapproche par-dessus l'épaule en visée et se recentre toute seule derrière la voiture. Au clavier, sans toucher la souris, elle repasse aussi progressivement dans le dos du personnage quand il marche (désactivable dans le menu pause). En vue du dessus, on vise en pointant le sol à la souris. Sensibilité, inversion de l'axe vertical et vues par défaut se règlent dans le menu pause.
 
 **Carte et GPS** : la minimap suit le joueur (elle tourne avec la caméra poursuite et dézoome avec la vitesse) et montre en bleu la zone vue par les flics quand tu es recherché. `G` ouvre le plan de Paname : un clic pose un repère, le GPS trace l'itinéraire par les rues (minimap, carte et au sol) et annonce les virages en voiture. Les livraisons du grec utilisent le GPS automatiquement.
+
+**Missions** : un marqueur jaune « ! » signale sur les cartes les personnages qui ont une mission (grisé : survole-le sur la grande carte pour savoir pourquoi). `E` à côté d'eux la lance ; l'étape, la destination et les répliques s'affichent à l'écran. Les choix se font avec `1` `2` `3`, la souris ou la croix de la manette. L'application « Missions » du téléphone suit la progression, permet de rejouer ou d'abandonner, et « Messages » garde les répliques.
 
 Pendant qu'une roue est ouverte, le temps est ralenti : on vise un secteur à la souris puis on relâche la touche (ou on clique). Les touches affichées en jeu s'adaptent au clavier (AZERTY ou QWERTY, détecté automatiquement, modifiable dans le menu pause). La partie est sauvegardée automatiquement dans le navigateur.
 
@@ -98,7 +101,7 @@ src/
   world/                plan de la ville, collisions, boutiques / radars, mobilier urbain (props.js)
   entities/             véhicules, police, piétons, joueurs
   systems/              projectiles, particules, objets à ramasser, livraisons, pigeons, bateaux
-  game/                 boucle de simulation (update.js), joueur local (local.js), objectifs, sauvegarde
+  game/                 boucle de simulation (update.js), joueur local (local.js), messages, sauvegarde
   ui/                   boutiques, minimap et grande carte, roues de sélection, écran titre / menu pause / bandeau d'erreur
   audio/                sons et radio (Web Audio, voix pré-générées)
   net/                  multijoueur côté navigateur : protocole (partagé avec le serveur), connexion, interpolation

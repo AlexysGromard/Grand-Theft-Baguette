@@ -27,6 +27,7 @@ import {
 import { applyProgress, progressOf, readProgress } from '../src/game/progress.js';
 import { on } from '../src/core/events.js';
 import { leaveHomes } from '../src/systems/homes.js';
+import { LOOKS } from '../src/systems/poi.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   action,
@@ -60,6 +61,11 @@ const Player = schema(
     car: t.string(),
     color: t.string(),
     weapon: t.string(),
+    item: t.string(), // aliment tenu à la place de l'arme
+    eat: t.boolean(), // en train de manger ou boire
+    emote: t.string(), // geste en cours (enveloppe, java...)
+    vest: t.boolean(), // gilet pare-balles sur le dos
+    outfit: t.string(), // tenue portée
     moving: t.boolean(),
     dead: t.boolean(),
     low: t.boolean(),
@@ -72,6 +78,7 @@ const Player = schema(
     door: t.uint16(),
     pick: t.uint16(),
     art: t.boolean(), // la Joconde dans le dos
+    carry: t.string(), // objet de mission porté (dossier, toile, mallette), ou ''
   },
   'Player',
 );
@@ -122,6 +129,11 @@ class ParisRoom extends Room {
         car: pl.car?.model || '',
         color: pl.car?.color || '',
         weapon: pl.weapon,
+        item: pl.car ? '' : pl.held,
+        eat: !!pl.eating,
+        emote: pl.emote?.kind || '',
+        vest: !!pl.vest && pl.armor > 0,
+        outfit: Object.hasOwn(LOOKS, pl.look) ? pl.look : '',
         moving: v.moving,
         dead: pl.over?.type === 'dead',
         low: v.low,
@@ -132,6 +144,7 @@ class ParisRoom extends Room {
         door: v.door,
         pick: (pl.pickN || 0) & 0xffff,
         art: !!pl.heist?.art && !pl.car,
+        carry: (!pl.car && pl.carry) || '',
       });
     },
     // le navigateur a perdu le fil : il veut toute la ville autour de lui
@@ -145,8 +158,8 @@ class ParisRoom extends Room {
         i = m?.i,
         l = m?.l;
       if (!pl || !Number.isInteger(i) || i < 0 || i > 200 || typeof l !== 'string' || l.length > 120) return;
-      const { ok, msg, say, leave } = buy(pl, i, l);
-      client.send('shop', { ok, msg, say, leave });
+      const { ok, msg, leave, gesture, food, now } = buy(pl, i, l, m.n === true);
+      client.send('shop', { ok, msg, leave, gesture, food, now });
     },
     // action du joueur (game/actions.js) : le nom et l'argument sont jugés par l'action elle-même
     a(client, m) {
@@ -340,10 +353,12 @@ class ParisRoom extends Room {
     }, 60_000);
     this.clock.setInterval(() => this.relayCalls(this.calls.tick(performance.now())), 1000);
     this.clock.setInterval(() => this.saveAll(), SAVE_EVERY);
-    // dormir chez soi enregistre la partie
-    on('slept', (pl) => {
+    // dormir chez soi enregistre la partie ; les délais et réussites de mission aussi, tout de suite
+    const save = (pl) => {
       for (const [sid, p] of this.sims) if (p === pl) this.saveOne(sid);
-    });
+    };
+    on('slept', save);
+    on('progress', save);
   }
 
   /** Enregistre la progression d'une session (pas pendant une mort ou une arrestation : elle va changer). */

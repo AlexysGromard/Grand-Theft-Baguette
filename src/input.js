@@ -26,6 +26,8 @@ import { closePhone, openPhone, phoneBack, phoneKey, phoneOpen } from './ui/phon
 import { togglePerfOverlay } from './render/quality.js';
 import { jumpBoat } from './systems/boats.js';
 import { isOnline, requestCar } from './net/client.js';
+import { choiceAt } from './render/missionHud.js';
+import { choice, choose } from './ui/story.js';
 
 /** Monter ou descendre de voiture. En ligne, c'est le serveur qui choisit la voiture et fait monter ou descendre. */
 function toggleCar() {
@@ -70,7 +72,8 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (S.shop) {
-    if (/^Digit[1-9]$/.test(e.code)) buy(+e.code.slice(5) - 1);
+    // Maj + chiffre : acheter et consommer tout de suite
+    if (/^Digit[1-9]$/.test(e.code)) buy(+e.code.slice(5) - 1, e.shiftKey);
     if (e.code === 'ArrowRight' || (e.code === 'Tab' && !e.shiftKey)) shopTab(1);
     if (e.code === 'ArrowLeft' || (e.code === 'Tab' && e.shiftKey)) shopTab(-1);
     if (e.code === 'Escape' || e.code === 'KeyE') {
@@ -113,6 +116,11 @@ addEventListener('keydown', (e) => {
       return;
     }
   }
+  // choix d'un dialogue : 1, 2, 3 répondent (au lieu de changer d'arme)
+  if (choice() && /^Digit[1-3]$/.test(e.code)) {
+    if (!e.repeat && choose(+e.code.slice(5) - 1) && wantLock()) requestLock();
+    return;
+  }
   K[e.code] = true;
   const k = e.key.toLowerCase();
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code))
@@ -145,7 +153,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyX') act('lights');
     if (e.code === 'KeyZ') act('beam');
   }
-  if (e.code === 'KeyR' && player.car && S.running && !S.over) openWheel('radio');
+  if (e.code === 'KeyR' && S.running && !S.over) openWheel(player.car ? 'radio' : 'bag');
   if ((e.code === 'KeyP' || e.code === 'Escape') && S.running && !S.over) setPaused(true);
   if (k === 'm' && S.running) {
     S.muted = !S.muted;
@@ -156,7 +164,10 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => {
   K[e.code] = false;
   if (e.code === 'Tab') releaseWheel('weapon');
-  if (e.code === 'KeyR') releaseWheel('radio');
+  if (e.code === 'KeyR') {
+    releaseWheel('radio');
+    releaseWheel('bag');
+  }
   if (e.code === 'KeyC') view.lookBack = false;
 });
 addEventListener('blur', () => {
@@ -170,6 +181,7 @@ cv.addEventListener('mousemove', (e) => {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
     if (S.mapOpen) mapMove();
+    else cv.style.cursor = !choice() ? '' : choiceAt(mouse.x, mouse.y) < 0 ? 'default' : 'pointer';
   } else if (wheelOpen()) {
     // souris capturée : la roue de sélection suit un curseur virtuel
     mouse.x = clamp(mouse.x + e.movementX, 0, W);
@@ -186,6 +198,11 @@ cv.addEventListener('mousedown', (e) => {
     if (!S.mapOpen) relockAfter(e); // trajet en métro : on repart directement
     return;
   }
+  // choix affiché : la souris est libre pour cliquer une réponse, et ne tire pas à côté
+  if (choice()) {
+    if (e.button === 0 && choose(choiceAt(mouse.x, mouse.y)) && wantLock()) requestLock();
+    return;
+  }
   // en 3e personne, le premier clic sert à capturer la souris (pas de tir)
   if (wantLock() && !isLocked() && !wheelOpen() && !lockUnavailable()) return requestLock();
   if (e.button === 2) view.aiming = true;
@@ -198,9 +215,9 @@ addEventListener('mouseup', (e) => {
 });
 
 /* ---------- capture de la souris (vue 3e personne) ---------- */
-/** La souris doit être capturée : vue 3e personne en jeu, sans menu ni carte ouverts. */
+/** La souris doit être capturée : vue 3e personne en jeu, sans menu, carte ni choix à cliquer. */
 function wantLock() {
-  return isThirdPerson() && !S.paused && !S.shop && !S.mapOpen;
+  return isThirdPerson() && !S.paused && !S.shop && !S.mapOpen && !choice();
 }
 /**
  * Recapture la souris après la fermeture d'un menu, sauf si on l'a fermé avec Échap : Échap est la touche

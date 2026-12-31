@@ -5,7 +5,7 @@ import { S, posOf } from '../core/state.js';
 import { angDiff, clamp, hyp, octant, pick, rand, rnd } from '../core/utils.js';
 import { copsNear, hitPed, makePed, say } from './peds.js';
 import { addActions } from '../game/actions.js';
-import { obj, toast } from '../game/objectives.js';
+import { toast } from '../game/objectives.js';
 import { busted, wasted } from '../game/update.js';
 import { FLASH_COL, backblast, lightFlash, popText, spawnBullet, throwNade } from '../systems/effects.js';
 import { MUZZLE, climb, floorUnder } from '../systems/ballistics.js';
@@ -16,6 +16,7 @@ import { FIGHT, alarm } from '../systems/danger.js';
 import { hushed, portalOf } from '../systems/venues.js';
 import { homeDoorOf } from '../systems/homes.js';
 import { heistSpot } from '../systems/heist.js';
+import { missionSpot } from '../systems/missions.js';
 import { homeSpotAt } from '../world/homes.js';
 import { endStep, fallDamage, fallOf, feetOf, ground, startStep } from './jump.js';
 import { GUINGUETTES } from '../world/berges.js';
@@ -24,8 +25,13 @@ import { STATIONS } from '../world/props.js';
 import { MODES } from '../systems/petanque.js';
 import { DISPATCH, HEAT_PER, HEAT_STARS, MAX_WANTED, starsOf } from '../systems/wanted.js';
 import { drunkLevel, wobble } from '../systems/drunk.js';
+import { damageCut, startEating } from '../systems/inventory.js';
+import { danceHeading } from '../systems/emotes.js';
+import { tutoSpot } from '../systems/tutorial.js';
 import { crewOf } from './police.js';
 import { lightsOn } from './vehicles.js';
+import { meleeActors, pushOutOfProps } from '../systems/actors.js';
+import { inFight } from '../systems/actorCrew.js';
 
 /* ================= JOUEUR ================= */
 const WEAP = [
@@ -85,14 +91,19 @@ function cycleBoulMode(pl) {
 /** Touches 1 à 5 : une catégorie, appuyer encore passe à l'arme suivante de la catégorie. */
 function selectCategory(pl, n) {
   const own = WEAP.filter((w) => WDEF[w].cat === n && pl.owned[w]);
-  if (own.length) pl.weapon = own[(own.indexOf(pl.weapon) + 1) % own.length];
+  if (!own.length) return;
+  pl.weapon = own[(own.indexOf(pl.weapon) + 1) % own.length];
+  pl.held = ''; // choisir une arme range l'objet du sac
 }
 function selectWeapon(pl, w) {
   if (pl.owned[w]) {
     pl.weapon = w;
+    pl.held = '';
   }
 }
 function cycleWeapon(pl, d) {
+  // l'objet en main se range d'abord : l'arme qu'on avait revient
+  if (pl.held) return void (pl.held = '');
   const own = WEAP.filter((w) => pl.owned[w]);
   let i = own.indexOf(pl.weapon);
   i = (i + d + own.length) % own.length;
@@ -108,9 +119,11 @@ function heal(pl, n) {
 function hurtPlayer(pl, d, quiet, by = null, x = by ? pl.x - by.x : 0, y = by ? pl.y - by.y : 0) {
   if (pl.over || !S.running) return;
   const foe = by && by !== pl && S.players.includes(by) ? by : null;
+  d *= 1 - damageCut(pl); // pastis, calvados
   if (pl.armor > 0) {
     const a = Math.min(pl.armor, d * 0.7);
     pl.armor -= a;
+    if (pl.armor <= 0) pl.vest = false; // le gilet est fichu
     d -= a;
   }
   pl.hp -= d;
@@ -151,7 +164,6 @@ function addWanted(pl, n, why, min = 0) {
     toast(DISPATCH[pl.wanted].label, pl);
     sfxFor(pl, 'alert');
   }
-  if (pl.wanted >= 3) obj('w3', pl);
 }
 /** Passage à la 6e étoile, cachée : l'armée remplace la police (quête du bouton rouge, ou 5 étoiles tenues longtemps). */
 function goArmy(pl, why) {
@@ -186,12 +198,22 @@ function aimPoint(pl) {
 // le cochonnet est gratuit et réutilisable : il ne consomme pas de boule
 const freeShot = (pl) => pl.weapon === 'petanque' && pl.boulMode === 'cochonnet';
 /**
+ * Un clic commencé avec un aliment en main ne tire pas une fois celui-ci avalé : il faut relâcher. Vrai tant que le
+ * tir est retenu ; à appeler à chaque pas, clic ou non.
+ */
+function holdsFire(pl) {
+  if (!pl.cmd.fire) pl.fireLock = false;
+  else if (pl.held) pl.fireLock = true;
+  return !!pl.fireLock;
+}
+/**
  * En ligne, dans le navigateur : joue tout de suite le geste (coup, recul, lancer) au rythme du serveur, qui
  * décide seul de ce qui est tiré et touché.
  */
 function predictFire(pl) {
   const def = WDEF[pl.weapon];
-  if (pl.cd > 0 || hushed(pl) || (!def.melee && !freeShot(pl) && !(pl.ammo[pl.weapon] > 0))) return;
+  if (pl.held || pl.cd > 0 || hushed(pl) || (!def.melee && !freeShot(pl) && !(pl.ammo[pl.weapon] > 0)))
+    return;
   pl.cd = def.cd;
   pl.actN = (pl.actN || 0) + 1;
 }
@@ -220,14 +242,15 @@ function tryFire(pl) {
     pl.cd = def.cd;
     pl.actN = (pl.actN || 0) + 1; // compteur envoyé aux autres joueurs : ils voient le geste
     let hit = false;
-    const reach = def.reach;
+    const reach = def.reach,
+      dmg = def.melee * (w === 'fists' && pl.buffs?.punch > 0 ? 1.5 : 1); // sauce samouraï
     for (const p of S.peds) {
-      if (p.state === 'dead') continue;
+      if (p.state === 'dead' || p.state === 'ride') continue;
       const dx = p.x - pl.x,
         dy = p.y - pl.y,
         d = hyp(dx, dy);
       if (d < reach && d > 0 && inReach(pl, p) && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
-        hitPed(p, def.melee, (dx / d) * 3, (dy / d) * 3, 'player', 0, pl);
+        hitPed(p, dmg, (dx / d) * 3, (dy / d) * 3, 'player', 0, pl);
         hit = true;
         popText(p.x, p.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
@@ -240,11 +263,12 @@ function tryFire(pl) {
         dy = q.y - pl.y,
         d = hyp(dx, dy);
       if (d < reach && d > 0 && inReach(pl, o) && Math.abs(angDiff(a, Math.atan2(dy, dx))) < 1) {
-        hurtPlayer(o, def.melee, false, pl);
+        hurtPlayer(o, dmg, false, pl);
         hit = true;
         popText(q.x, q.y - 16, pick(MELEE_WORDS[w]), '#ffd93b', 18);
       }
     }
+    if (meleeActors(pl, reach, def.melee)) hit = true;
     if (hit) {
       sfxNear(pl.x, pl.y, 400, 'noise', 0.08, 0.3, 700);
       alarm(pl.x, pl.y, FIGHT);
@@ -287,13 +311,14 @@ function tryFire(pl) {
     throwNade(pl, pl.x + fx * 10, pl.y + fy * 10, pl.x + fx * r, pl.y + fy * r, def.toss, mode, pl, up);
     return;
   }
-  const up = aimUp(pl, gun.z);
+  const up = aimUp(pl, gun.z),
+    spread = def.spread * (pl.buffs?.precision > 0 ? 0.4 : 1); // petit noir
   lightFlash(gun.x, gun.y, def.boom ? 70 : 45, def.boom ? 9 : 5, FLASH_COL.muzzle, 1, gun.z);
   for (let i = 0; i < (def.n || 1); i++)
     spawnBullet(
       gun,
-      a + rand(-def.spread, def.spread),
-      up + rand(-def.spread, def.spread) * 0.6,
+      a + rand(-spread, spread),
+      up + rand(-spread, spread) * 0.6,
       def.n ? rand(def.sp - 1.5, def.sp + 1.5) : def.sp,
       { owner: 'player', dmg: def.dmg, life: def.life || 45, by: pl, rw: pl.rewind, boom: def.boom },
     );
@@ -312,9 +337,17 @@ function tryFire(pl) {
   });
   alarm(pl.x, pl.y);
   if (copsNear(pl, 550)) {
-    if (pl.wanted < 1) addWanted(pl, 1, 'Coups de feu signalés !');
-    else pl.calm = 0;
+    if (pl.wanted >= 1) pl.calm = 0;
+    else if (!inFight(pl) || longShootout(pl)) addWanted(pl, 1, 'Coups de feu signalés !');
   }
+}
+// contre les truands d'une mission, la police laisse le temps de se défendre : une fusillade qui dure l'attire
+const SELF_DEFENCE = 8 * 60,
+  CEASEFIRE = 10 * 60;
+function longShootout(pl) {
+  if (!(S.time - pl.shotAt < CEASEFIRE)) pl.shootoutAt = S.time;
+  pl.shotAt = S.time;
+  return S.time - pl.shootoutAt > SELF_DEFENCE;
 }
 /**
  * Déplacement à pied et saut, selon les commandes. En ligne, ils sont calculés par le navigateur du joueur ;
@@ -324,10 +357,13 @@ function walk(pl, dt, others = []) {
   const cars = others.length ? S.cars.concat(others) : S.cars,
     from = startStep(pl, dt);
   const cmd = pl.cmd,
-    { aiming } = cmd;
+    { aiming } = cmd,
+    dance = danceHeading(pl);
   let { mx, my } = cmd;
+  if (dance !== null) mx = my = 0; // on danse sur place
   const run = cmd.run && !aiming,
-    sp = (run ? 3.3 : 2.1) * (aiming ? 0.65 : 1) * (pl.gasOn > 0 ? 0.7 : 1);
+    sp =
+      (run ? 3.3 * (pl.buffs?.sprint > 0 ? 1.1 : 1) : 2.1) * (aiming ? 0.65 : 1) * (pl.gasOn > 0 ? 0.7 : 1);
   const lvl = drunkLevel(pl.drunk.alc);
   if (lvl > 0 && (mx || my)) {
     // ivre : on ne marche plus droit, et ivre mort on titube
@@ -357,16 +393,21 @@ function walk(pl, dt, others = []) {
   pl.kx *= f;
   pl.ky *= f;
   collideCircle(pl, 0, 0, 8);
+  pushOutOfProps(pl, 8);
   endStep(pl, dt, from, cars);
-  // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus)
-  if (cmd.look) pl.a = Math.atan2(cmd.lookY - pl.y, cmd.lookX - pl.x);
+  // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus) ; en dansant, il tourne
+  if (dance !== null) pl.a = dance;
+  else if (cmd.look) pl.a = Math.atan2(cmd.lookY - pl.y, cmd.lookX - pl.x);
 }
 const LAW = new Set(['cop', 'raid', 'mil']);
 /** pl.remote : joueur en ligne, dont le navigateur calcule les déplacements (le serveur les vérifie). */
 function updatePlayer(pl, dt) {
   pl.cd = Math.max(0, pl.cd - dt);
   pl.hitCd = Math.max(0, pl.hitCd - dt);
-  const cmd = pl.cmd;
+  const cmd = pl.cmd,
+    press = cmd.fire && !pl.fireHeld,
+    locked = holdsFire(pl);
+  pl.fireHeld = cmd.fire;
   if (pl.car) {
     if (cmd.fire && pl.cd <= 0) {
       honkPlayer(pl);
@@ -381,7 +422,10 @@ function updatePlayer(pl, dt) {
       sfxNear(pl.x, pl.y, 300, 'thump');
       popText(pl.x, pl.y - 16, 'AÏE !', '#ff6b6b');
     }
-    if (cmd.fire) tryFire(pl);
+    // objet en main : un clic le mange ou le boit, sans rien tirer
+    if (pl.held) {
+      if (press) startEating(pl);
+    } else if (cmd.fire && !locked) tryFire(pl);
   }
   let near = false;
   if (pl.wanted > 0 && pl.wanted <= 2 && !pl.search && (!pl.car || Math.abs(pl.car.fwd) < 0.4)) {
@@ -408,7 +452,9 @@ function enterCar(pl, c) {
     popText(c.x, c.y - 20, 'DEHORS !', '#ff6b6b', 18);
     sfxNear(c.x, c.y, 400, 'thump');
   }
-  if (c.driver && !c.player) {
+  if (c.actor && c.driver && !c.player)
+    c.actor.eject(c, pl); // véhicule de mission
+  else if (c.driver && !c.player) {
     const lx = Math.sin(c.a),
       ly = -Math.cos(c.a),
       out = c.m.w / 2 + 22; // jeté hors de portée de la portière : le voleur a la place de monter
@@ -431,7 +477,7 @@ function enterCar(pl, c) {
       if (copsNear(c, 450)) addWanted(pl, 1, "Vol de voiture sous le nez d'un flic !");
     }
   } else if (c.m.police) addWanted(pl, c.m.crs || c.m.raid ? 2 : 1, "Vol d'un véhicule de police !");
-  if (c.owner !== pl && !c.stolen && c.m.tier >= 3) {
+  if (c.owner !== pl && !c.stolen && !c.mission && c.m.tier >= 3) {
     // une sportive se remarque, une voiture de luxe a une alarme et un traceur
     if (c.m.tier >= 4) {
       addWanted(pl, 2, 'Alarme ! Vol de voiture de luxe signalé !');
@@ -451,7 +497,6 @@ function enterCar(pl, c) {
   ground(pl);
   emit('vehicleChange', pl);
   toast(`🚗 ${c.m.name} - « ${c.m.nick} »`, pl);
-  if (c.stolen) obj('vol', pl);
   sfxFor(pl, 'beep', 300, 0.06, 'square', 0.08);
 }
 function exitCar(pl) {
@@ -507,7 +552,15 @@ function nearCar(pl) {
 }
 function interact(pl) {
   if (!S.running || pl.over || S.paused) return;
-  // E = boutiques uniquement (les voitures, c'est F : voir vehicleAction)
+  // le tutoriel : parler à Josiane (systems/tutorial.js)
+  if (tutoSpot(pl)) return void emit('tutoTalk', pl);
+  // E = personnages des missions et boutiques (les voitures, c'est F : voir vehicleAction)
+  const ms = missionSpot(pl);
+  if (ms) {
+    // l'action d'une étape se fait en maintenant E (cmd.use), rien à déclencher ici
+    if (ms.kind !== 'use') emit('mission', ms, pl);
+    return;
+  }
   const sh = nearDoor(pl),
     door = sh ? 'shop' : heistSpot(pl) ? 'heist' : portalOf(pl) ? 'portal' : homeDoorOf(pl) ? 'home' : null;
   if (!door) return;
@@ -582,6 +635,7 @@ export {
   exitCar,
   goArmy,
   heal,
+  holdsFire,
   honkPlayer,
   hurtPlayer,
   interact,

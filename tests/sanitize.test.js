@@ -5,7 +5,6 @@ import { sanitizeSettings } from '../src/core/settings.js';
 const known = {
   weapons: ['fists', 'baguette', 'pistol', 'shotgun'],
   ammo: ['pistol', 'shotgun'],
-  objectives: ['vol', 'grec', 'w3'],
   cars: ['clio', 'chiron'],
   homes: ['bonne', 'studio'],
   looks: ['mariniere', 'costard'],
@@ -32,7 +31,6 @@ const valid = {
   safe: 500.5,
   patron: true,
   ammo: { pistol: 24, shotgun: 0 },
-  permis: 9,
   bagDur: 0,
   bank: 0,
   livret: 0,
@@ -56,7 +54,6 @@ const valid = {
   loans: [],
   bonds: [],
   av: { value: 0, paid: 0, risk: 0, age: 0, t: 0 },
-  objectives: ['vol', 'grec'],
   jobs: 2,
   louvreT: 600,
   vanT: 0,
@@ -66,6 +63,11 @@ const valid = {
   rate: 0.041,
   day: 13,
   clock: 18.5,
+  story: { done: {}, cd: {}, flags: { gege: 'sauve' }, at: {} },
+  inv: { croissant: 2 },
+  tuto: true,
+  frigo: { yaourt: 100 },
+  vest: false,
 };
 
 describe('sanitizeSave', () => {
@@ -199,7 +201,6 @@ describe('sanitizeSave', () => {
         hp: 1e9,
         armor: -5,
         money: 'beaucoup',
-        permis: 99,
         x: 'nord',
         ammo: { pistol: 1e12, shotgun: NaN },
       },
@@ -209,23 +210,27 @@ describe('sanitizeSave', () => {
       hp: 100,
       armor: 0,
       money: 0,
-      permis: 12,
       x: null,
       ammo: { pistol: 9999, shotgun: 0 },
     });
   });
 
-  it('ignore les armes et objectifs inconnus', () => {
+  it('relit une sauvegarde d’avant la fin des objectifs et des points de permis', () => {
+    const s = sanitizeSave({ ...valid, permis: 3, objectives: ['vol'], voidT: 40 }, known);
+    expect(s.money).toBe(valid.money);
+    expect(s).not.toHaveProperty('permis');
+    expect(s).not.toHaveProperty('objectives');
+  });
+
+  it('ignore les armes inconnues', () => {
     const s = sanitizeSave(
       {
         ...valid,
         owned: { fists: false, bazooka: true, pistol: 'oui', shotgun: true },
-        objectives: ['vol', 'vol', 'hack', 3],
       },
       known,
     );
     expect(s.owned).toEqual({ fists: true, pistol: false, shotgun: true });
-    expect(s.objectives).toEqual(['vol']);
     expect(s.weapon).toBe('fists'); // le pistolet n'est plus possédé
   });
 

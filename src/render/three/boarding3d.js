@@ -7,7 +7,7 @@ import { groundY } from '../../world/quais.js';
 import { seatOf } from './bikes3d.js';
 import { boardAt, boardPlan, leaveAt, onDoor, runOff, spotOf } from './boarding.js';
 import { entryDoor } from './cars3d.js';
-import { drawBoarding, elapsed, plook } from './people3d.js';
+import { drawBoarding, elapsed, plook, plookKey, remoteOutfit } from './people3d.js';
 
 const NEAR = 60, // plus loin du véhicule d'une image à l'autre, c'est une téléportation
   FRESH = 12, // images : en ligne, le conducteur éjecté peut arriver un peu avant son voleur
@@ -175,7 +175,13 @@ function drawPassage(h) {
         hold[near === 'l' ? 'r' : 'l'] = [[entry.seat.seat[0], 14, entry.side * (c.m.w / 2 - 2)], g.pull];
     }
   }
-  const [look, key] = h === player ? [plook(), player.look] : [h.look || h];
+  const own = h === player,
+    view = !own && h.view,
+    { look, key } = own
+      ? { look: plook(), key: plookKey() }
+      : view
+        ? remoteOutfit(h, view)
+        : { look: h.look || h };
   drawBoarding(h, look, key, o, frame, entry.seat, sit, hold, entry.spot ? entry.side : 0);
   return true;
 }

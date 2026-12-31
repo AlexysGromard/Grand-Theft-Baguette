@@ -1,20 +1,23 @@
 // Ce qui ne concerne que le joueur de ce navigateur : ses commandes, lues au clavier, à la souris et à la
 // caméra, et les réactions aux événements de la simulation.
 import { sfxBeep, sfxBoom, updAudio } from '../audio/audio.js';
+import { JOKES } from '../audio/radioScript.js';
 import { on } from '../core/events.js';
 import { pad } from '../core/pad.js';
 import { settings } from '../core/settings.js';
 import { K, S, cam, mouse, player, pp } from '../core/state.js';
-import { clamp, hyp } from '../core/utils.js';
+import { clamp, hyp, pick } from '../core/utils.js';
 import { aimTarget, mouseGround } from '../render/three/camera.js';
 import { openShop } from '../ui/shop.js';
 import { KMH, ORIGIN } from '../world/layout.js';
 import { RADAR_WARN, radarAhead } from '../world/places.js';
 import { act } from './act.js';
-import { updGps } from './gps.js';
+import { gps, updGps } from './gps.js';
+import { nearJosiane } from '../systems/tutorial.js';
+import { toast } from './objectives.js';
 import { saveGame, updSave } from './save.js';
 import { isThirdPerson, moveYaw, onVehicleChange, updView, view, viewYaw } from './view.js';
-import { predictFire, walk } from '../entities/player.js';
+import { holdsFire, predictFire, walk } from '../entities/player.js';
 import { carPairs, pushOutOfCars, updCar } from '../entities/vehicles.js';
 import { updEffects } from '../net/mirror.js';
 import { leaveCar, remoteBodies, remoteCars } from '../net/client.js';
@@ -37,11 +40,12 @@ function readInput() {
   c.fwd = clamp(fwd + d.gas, -1, 1);
   c.strafe = clamp(strafe + d.steer, -1, 1);
   c.fire = mouse.down;
+  c.use = S.running && !S.over && !player.car && (!!K.KeyE || !!d.use);
   c.brake = !!K.Space || d.brake;
   c.run = !!(K.ShiftLeft || K.ShiftRight) || d.run;
   c.steering = settings.steering;
   c.yaw = viewYaw();
-  c.look = c.aiming = c.turn = c.jump = false;
+  c.look = c.aiming = c.aimHeld = c.turn = c.jump = false;
   c.up = null;
   c.mx = c.my = 0;
   view.onTarget = false;
@@ -49,7 +53,10 @@ function readInput() {
   if (!S.running || S.over || player.car || atDoor) return;
   c.jump = !!K.Space || d.jump;
   const tps = isThirdPerson();
-  c.aiming = tps && (view.aiming || mouse.down);
+  // avec un aliment en main, le clic mange : on ne vise pas
+  const attack = mouse.down && !player.held;
+  c.aiming = tps && (view.aiming || attack);
+  c.aimHeld = view.aiming; // en vue du dessus, le personnage suit toujours la souris : ceci dit l'intention
   c.turn = tps && !c.aiming;
   const ahead = clamp(fwd - d.y, -1, 1),
     right = clamp(strafe + d.x, -1, 1);
@@ -119,8 +126,10 @@ let atDoor = false; // il ouvre une porte (pushDoor)
 function predict(dt) {
   S.time += dt;
   player.cd = Math.max(0, player.cd - dt);
+  if (player.emote) player.emote.t += dt; // entre deux instantanés : la java tourne sans à-coups
   if (S.running && !S.over) {
-    if (!player.car && player.cmd.fire) predictFire(player);
+    const locked = holdsFire(player); // à chaque image : le relâchement compte aussi
+    if (!player.car && player.cmd.fire && !locked) predictFire(player);
     // les voitures des autres joueurs ne sont pas dans S.cars (dessinées à part) : obstacles en plus
     const others = remoteCars();
     if (!player.car) {
@@ -194,7 +203,28 @@ function updLocal(dt) {
   updAudio(dt);
   if (S.running) {
     updGps(dt);
+    checkTutoGps();
+    updJoke();
     updSave();
+  }
+}
+
+// le bonbon caramel livre sa blague une fois croqué
+let heardAte = 0;
+function updJoke() {
+  if (player.ateN === heardAte) return;
+  heardAte = player.ateN;
+  if (player.ateId === 'bonbon') toast(`🍬 ${pick(JOKES)}`);
+}
+
+// tutoriel : le GPS vers Josiane, réglé ici sur la carte, est signalé à la simulation (ou au serveur)
+let gpsTold = false;
+function checkTutoGps() {
+  const w = gps.waypoint;
+  if (player.tutoStep !== 'gps' || !w || !nearJosiane(w.x, w.y)) gpsTold = false;
+  else if (!gpsTold) {
+    gpsTold = true;
+    act('tutoGps');
   }
 }
 
@@ -216,6 +246,14 @@ async function pushDoor() {
 on('shop', async (shop, pl) => {
   if (pl === player && (await pushDoor())) openShop(shop);
 });
+// E près d'un personnage : la mission démarre ou on rejoint l'équipe (la simulation, ou le serveur, décide)
+on('mission', (spot, pl) => {
+  if (pl === player) act('mission', { k: spot.kind === 'join' ? 'join' : 'start', id: spot.id });
+});
+// délais et réussites : sauvegardés tout de suite, recharger la page ne les efface pas
+on('progress', (pl) => {
+  if (pl === player) saveGame();
+});
 // portes de Notre-Dame et du Louvre : la simulation (en ligne, le serveur) fait passer le joueur, puis fondu au noir
 on('portal', async (pl) => {
   if (pl !== player || S.fadeT > 0 || !(await pushDoor())) return;
@@ -225,6 +263,10 @@ on('portal', async (pl) => {
   player.y = cam.y = r.y;
   if (Number.isFinite(r.a)) player.a = view.yaw = r.a;
   S.fadeT = 1;
+});
+// tutoriel : E devant Josiane (la simulation, ou le serveur, vérifie qu'on est bien à côté d'elle)
+on('tutoTalk', (pl) => {
+  if (pl === player) act('tutoTalk');
 });
 // casse du Louvre : se cacher, décrocher la toile, couper les lasers (la simulation, ou le serveur, décide)
 on('heist', async (pl) => {

@@ -2,6 +2,8 @@
 // Même format que la sauvegarde du solo, relu par la même validation (saveFormat.js), avec les étoiles en
 // plus : se déconnecter ne doit pas suffire à semer la police. Le monde (Bourse, heure) n'en fait pas partie.
 import { AMMO, WEAP } from '../entities/player.js';
+import { missionIds } from '../missions/registry.js';
+import { armsToSave, lookToSave, storyToSave } from '../missions/progress.js';
 import { MODELS } from '../entities/vehicles.js';
 import { venueExit } from '../systems/venues.js';
 import { freshDrunk } from '../systems/drunk.js';
@@ -11,24 +13,28 @@ import { HOMES, LOOKS } from '../systems/poi.js';
 import { insideSolid } from '../world/city.js';
 import { PLACES } from '../world/homes.js';
 import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
+import { BAG_MAX } from '../systems/inventory.js';
 import { HEAT_STARS } from '../systems/wanted.js';
 import { patronLoad, patronSave } from './casino.js';
-import { OBJ, doneBy } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 
 const MAP_VERSION = 2;
 const MAX_WANTED = 5;
 
-/** Ce que la validation accepte : armes, objectifs, véhicules, biens, tenues et entreprises qui existent. */
+/** Ce que la validation accepte : armes, véhicules, biens, tenues et entreprises qui existent. */
 const KNOWN = {
   weapons: WEAP,
   ammo: AMMO,
-  objectives: OBJ.map((o) => o.id),
   cars: Object.keys(MODELS).filter((k) => MODELS[k].tier || MODELS[k].cat),
   homes: Object.keys(HOMES),
   looks: Object.keys(LOOKS),
   companies: COMPANIES.map((c) => c.id),
   places: PLACES,
+  foods: BAG_MAX,
+  // relu à chaque validation : les missions de test s'ajoutent après le chargement
+  get missions() {
+    return missionIds();
+  },
 };
 
 /** Progression de `pl`, prête à être enregistrée (JSON). */
@@ -49,18 +55,14 @@ function progressOf(pl) {
     armor: Math.round(pl.armor),
     // un voiturier encore en route : son pourboire n'est pas perdu si la partie s'arrête là
     money: pl.money + (pl.valet ? VALET_TIP : 0),
-    weapon: pl.weapon,
-    owned: pl.owned,
     cars: pl.cars,
     homes: pl.homes,
-    look: pl.look,
+    look: lookToSave(pl),
     looks: pl.looks,
     garage: pl.garage,
     carSt: pl.carSt,
     safe: pl.safe,
     patron: pl.patron,
-    ammo: pl.ammo,
-    permis: pl.permis,
     bagDur: pl.bagDur,
     bank: pl.bank,
     livret: pl.livret,
@@ -71,12 +73,17 @@ function progressOf(pl) {
     loans: pl.loans,
     bonds: pl.bonds,
     av: pl.av,
-    objectives: [...doneBy(pl)],
     jobs: pl.jobs || 0,
     louvreT: Math.round(pl.louvreT || 0),
     vanT: Math.round(pl.vanT || 0),
     fenceT: Math.round(pl.fenceT || 0),
     wanted: Math.round(pl.wanted || 0),
+    story: storyToSave(pl),
+    ...armsToSave(pl),
+    inv: pl.inv,
+    tuto: pl.tuto,
+    frigo: pl.frigo,
+    vest: pl.vest,
     ...patronSave(pl),
   };
 }
@@ -114,7 +121,6 @@ function applyProgress(pl, d) {
     patron: d.patron,
     drunk: freshDrunk(),
     ammo: structuredClone(d.ammo),
-    permis: d.permis,
     bagDur: d.bagDur,
     bank: d.bank,
     livret: d.livret,
@@ -129,7 +135,11 @@ function applyProgress(pl, d) {
     louvreT: d.louvreT || 0,
     vanT: d.vanT || 0,
     fenceT: d.fenceT || 0,
-    objs: new Set(d.objectives),
+    story: structuredClone(d.story),
+    inv: { ...d.inv },
+    tuto: d.tuto,
+    frigo: { ...d.frigo },
+    vest: d.vest,
   });
   // une position dans un mur (carte modifiée depuis) : on garde le point de départ donné par le serveur
   if (d.map === MAP_VERSION && Number.isFinite(d.x) && Number.isFinite(d.y) && !insideSolid(d.x, d.y)) {

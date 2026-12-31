@@ -2,11 +2,27 @@
 // Chaque joueur ne reçoit que ce qui l'entoure. L'apparence d'une voiture ou d'un passant n'est envoyée
 // qu'une fois, puis seulement ses changements : une voiture garée ne coûte rien tant qu'on ne la touche pas.
 import { MODELS } from '../entities/vehicles.js';
+import { ARMS } from '../systems/actorPeds.js';
+import { KINDS } from '../systems/actorProps.js';
 
 const SNAP_HZ = 15;
 const VIEW = 1400; // rayon envoyé autour du joueur (l'écran en montre ~950)
-const PED_TYPES = ['civ', 'manif', 'crs', 'cop', 'raid', 'mil'];
-const PED_STATES = ['walk', 'knock', 'dead', 'flee', 'return', 'march', 'hold', 'chase', 'cower', 'sit'];
+const PED_TYPES = ['civ', 'manif', 'crs', 'cop', 'raid', 'mil', 'actor'];
+const PED_STATES = [
+  'walk',
+  'knock',
+  'dead',
+  'flee',
+  'return',
+  'march',
+  'hold',
+  'chase',
+  'cower',
+  'sit',
+  'toast',
+  'queue',
+  'ride',
+];
 // état d'un passant : arme levée, sursaut d'un coup léger, en bas (quais bas, tranchée du périph)
 const AIMING = 1,
   FLINCHING = 2,
@@ -30,7 +46,13 @@ const PED_LOOK = [
   'bonneteur',
   'rod',
   'night', // gardien du Louvre pendant un casse : sa lampe se dessine au sol
+  'stand', // bénévole des Restos : sa table et son auvent se dessinent devant lui
+  'hatColor', // personnages de mission
+  'helmet',
 ];
+// sortes d'objets de mission, et armes de leurs personnages
+const PROP_KINDS = Object.keys(KINDS),
+  ARM_KINDS = Object.keys(ARMS);
 // drapeaux d'une voiture
 const SIREN = 1,
   WRECK = 2,
@@ -85,7 +107,7 @@ function carRow(c, me) {
   ];
 }
 function pedRow(p) {
-  return [
+  const row = [
     p.id,
     q(p.x),
     q(p.y),
@@ -97,7 +119,30 @@ function pedRow(p) {
       (p.flinch > 0 ? FLINCHING | ((p.hitDir || 0) << HIT_DIR) : 0) |
       (p.low ? BELOW : 0),
   ];
+  // personnage de mission : ses gestes, sa place en voiture, son champ de vision (portée, demi-angle en centièmes)
+  // et son arme, qu'un ordre peut changer en cours de route
+  if (p.type === 'actor')
+    row.push([
+      p.actN || 0,
+      p.seat || 0,
+      p.actor?.car?.id || 0,
+      Math.round(p.cone || 0),
+      Math.round((p.coneHalf || 0) * 100),
+      ARM_KINDS.indexOf(p.weapon),
+    ]);
+  return row;
 }
+/** Objet de mission : [id, x, y, cap, sorte, points de vie en centièmes, détruit, obstacle]. */
+const propRow = (o) => [
+  o.id,
+  q(o.x),
+  q(o.y),
+  qa(o.a),
+  PROP_KINDS.indexOf(o.kind),
+  Math.round((100 * Math.max(0, o.hp)) / o.maxHp),
+  o.broken ? 1 : 0,
+  o.solid ? 1 : 0,
+];
 function carLook(c) {
   return { id: c.id, model: c.model, color: c.color, rider: c.rider, tuned: !!c.tuned };
 }
@@ -110,7 +155,8 @@ function pedLook(p) {
 /**
  * Ce que le joueur placé en P doit recevoir de la ville S, depuis son dernier instantané.
  * t : heure du serveur (ms) ; nc, np : nouvelles voitures et nouveaux passants (apparence) ;
- * c, p : changements ; k : nouveaux objets à ramasser ; g : identifiants sortis de la vue ; b : bateaux.
+ * c, p : changements ; k : nouveaux objets à ramasser ; o : objets de mission changés ; g : identifiants sortis
+ * de la vue ; b : bateaux.
  * me : le joueur qui reçoit (ses voitures sont marquées).
  */
 function snapshotFor(view, P, S, boats, t, me = null) {
@@ -123,6 +169,7 @@ function snapshotFor(view, P, S, boats, t, me = null) {
     c: [],
     p: [],
     k: [],
+    o: [],
     g: [],
     b: boats.map((b) => q(b.x)),
   };
@@ -147,6 +194,15 @@ function snapshotFor(view, P, S, boats, t, me = null) {
   };
   for (const c of S.cars) if (near(c)) send(c, carRow(c, me), carLook, out.c, out.nc);
   for (const p of S.peds) if (near(p)) send(p, pedRow(p), pedLook, out.p, out.np);
+  for (const o of S.missionProps || []) {
+    if (!near(o)) continue;
+    const row = propRow(o),
+      key = row.join();
+    seen.add(o.id);
+    if (view.known.get(o.id) === key) continue;
+    view.known.set(o.id, key);
+    out.o.push(row);
+  }
   for (const k of S.pickups) {
     if (!near(k) || k.life <= 0) continue;
     seen.add(k.id);
@@ -210,6 +266,11 @@ function readRow(r, isCar) {
       hitDir: (g >> HIT_DIR) & 15,
       low: !!(g & BELOW),
     });
+    const x = r[8];
+    if (Array.isArray(x) && x.length === 6 && x.every(int)) {
+      Object.assign(o, { actN: x[0], seat: x[1], carId: x[2], cone: x[3], coneHalf: x[4] / 100 });
+      if (ARM_KINDS[x[5]]) o.weapon = ARM_KINDS[x[5]];
+    }
   }
   return o;
 }
@@ -242,6 +303,26 @@ function readPedLook(l) {
   return o;
 }
 
+/** Objet de mission reçu, ou null. */
+function readProp(r) {
+  if (!Array.isArray(r) || r.length !== 8 || !r.every(int) || !PROP_KINDS[r[4]]) return null;
+  const kind = PROP_KINDS[r[4]],
+    { r: radius, h } = KINDS[kind];
+  return {
+    id: r[0],
+    x: r[1] / 4,
+    y: r[2] / 4,
+    a: r[3] / 1000,
+    kind,
+    r: radius,
+    h,
+    solid: r[7] === 1,
+    hp: r[5],
+    maxHp: 100,
+    broken: r[6] === 1,
+  };
+}
+
 /** Objet à ramasser reçu, ou null. */
 function readPickup(r) {
   if (!Array.isArray(r) || !int(r[0]) || !int(r[1]) || !int(r[2]) || !PICKUPS[r[3]] || !int(r[4]))
@@ -249,4 +330,4 @@ function readPickup(r) {
   return { id: r[0], x: r[1] / 4, y: r[2] / 4, kind: PICKUPS[r[3]], v: r[4] };
 }
 
-export { SNAP_HZ, VIEW, makeView, readCarLook, readPedLook, readPickup, readRow, snapshotFor };
+export { SNAP_HZ, VIEW, makeView, readCarLook, readPedLook, readPickup, readProp, readRow, snapshotFor };

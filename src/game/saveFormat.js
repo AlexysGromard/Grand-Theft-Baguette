@@ -8,12 +8,63 @@ const num = (v, min, max, def) => (Number.isFinite(v) ? Math.min(max, Math.max(m
 const int = (v, min, max, def) => Math.round(num(v, min, max, def));
 const COOLDOWN_MAX = 60 * 60 * 10; // le plus long délai de jeu enregistré : 10 minutes, en images
 const AMMO_MAX = 9999; // munitions d'une arme : la boutique n'en vend pas au-delà, la sauvegarde non plus
+const CD_MAX = 60 * 60 * 30; // délai d'une mission : 30 minutes pour la finale, en images
+const ID = /^(?!__)[a-z0-9_]{1,24}$/; // identifiants d'objets et de choix (jamais __proto__)
+const KINDS_MAX = 8,
+  STACK_MAX = 99,
+  FLAGS_MAX = 32;
+
+const KEY = /^(?!__)[A-Za-z0-9_]{1,40}$/; // étapes et variables d'une mission
+const VARS_MAX = 24;
+const simple = (v, key) =>
+  typeof v === 'boolean' ||
+  (Number.isInteger(v) && Math.abs(v) <= 1e6) ||
+  (typeof v === 'string' && key.test(v));
+/** Table clé -> valeur simple (booléen, entier, identifiant), au plus `max` entrées. */
+function simpleTable(raw, key, max) {
+  const o = {};
+  if (isPlainObject(raw))
+    for (const [k, v] of Object.entries(raw).slice(0, max)) if (key.test(k) && simple(v, key)) o[k] = v;
+  return o;
+}
+/** Variables d'une mission gardées à un point de reprise : les valeurs simples seulement. */
+const plainVars = (raw) => simpleTable(raw, KEY, VARS_MAX);
+
+/**
+ * Progression de la campagne : seules les missions connues, des délais bornés, des choix simples et les points de
+ * reprise ({ step, vars }).
+ */
+function sanitizeStory(raw, missions) {
+  const r = isPlainObject(raw) ? raw : {},
+    story = { done: {}, cd: {}, flags: simpleTable(r.flags, ID, FLAGS_MAX), at: {} };
+  for (const id of missions) {
+    if (r.done?.[id] === true) story.done[id] = true;
+    const cd = int(r.cd?.[id], 0, CD_MAX, 0);
+    if (cd) story.cd[id] = cd;
+    const at = r.at?.[id];
+    if (isPlainObject(at) && typeof at.step === 'string' && KEY.test(at.step))
+      story.at[id] = { step: at.step, vars: plainVars(at.vars) };
+  }
+  return story;
+}
+
+/** Sac : { id: quantité }, au plus KINDS_MAX sortes. `foods` : ce qu'il peut contenir (id -> maximum). */
+function sanitizeInv(raw, foods = null) {
+  if (!isPlainObject(raw)) return {};
+  const max = (k) => (foods ? (Object.hasOwn(foods, k) ? foods[k] : 0) : STACK_MAX);
+  return Object.fromEntries(
+    Object.entries(raw)
+      .filter(([k, v]) => ID.test(k) && Number.isInteger(v) && v > 0 && max(k) > 0)
+      .slice(0, KINDS_MAX)
+      .map(([k, v]) => [k, Math.min(max(k), v)]),
+  );
+}
 
 /**
  * @param {unknown} raw  objet issu de JSON.parse
- * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[], homes: string[], looks: string[], companies: string[], places?: Object<string, number> }} known
- *   armes, armes à munitions, objectifs, véhicules achetables, biens immobiliers, tenues, entreprises cotées
- *   et places de parking de chaque bien habitable
+ * @param {{ weapons: string[], ammo: string[], cars: string[], homes: string[], looks: string[], companies: string[], missions?: string[], foods?: Object<string, number>, places?: Object<string, number> }} known
+ *   armes, armes à munitions, véhicules achetables, biens immobiliers, tenues, entreprises cotées,
+ *   missions de la campagne, aliments du sac (id -> maximum) et places de parking de chaque bien habitable
  * @returns {object|null} sauvegarde propre, ou null si elle est inutilisable
  */
 function sanitizeSave(raw, known) {
@@ -28,9 +79,6 @@ function sanitizeSave(raw, known) {
   const ammo = Object.fromEntries(known.ammo.map((w) => [w, int(rawAmmo[w], 0, AMMO_MAX, 0)]));
 
   const weapon = known.weapons.includes(raw.weapon) && owned[raw.weapon] ? raw.weapon : 'fists';
-  const objectives = Array.isArray(raw.objectives)
-    ? [...new Set(raw.objectives.filter((id) => typeof id === 'string' && known.objectives.includes(id)))]
-    : [];
 
   const cars = Array.isArray(raw.cars)
     ? [...new Set(raw.cars.filter((k) => typeof k === 'string' && known.cars.includes(k)))]
@@ -137,6 +185,7 @@ function sanitizeSave(raw, known) {
     y: Number.isFinite(raw.y) ? raw.y : null,
     hp: num(raw.hp, 1, 100, 100),
     armor: num(raw.armor, 0, 100, 0),
+    vest: raw.vest === true,
     money: num(raw.money, 0, 1e9, 0),
     weapon,
     owned,
@@ -149,7 +198,6 @@ function sanitizeSave(raw, known) {
     safe: Math.round(num(raw.safe, 0, 1e9, 0) * 100) / 100,
     patron: raw.patron === true,
     ammo,
-    permis: int(raw.permis, 0, 12, 12),
     bagDur: int(raw.bagDur, 0, 15, 0),
     bank: num(raw.bank, 0, 1e9, 0),
     livret: num(raw.livret, 0, 1e9, 0),
@@ -161,7 +209,6 @@ function sanitizeSave(raw, known) {
     cost,
     market,
     fisc,
-    objectives,
     jobs: int(raw.jobs, 0, 1e6, 0),
     // délais avant de pouvoir revoler la Joconde ou braquer un autre fourgon (images) : recharger la partie
     // ne doit pas les remettre à zéro
@@ -175,6 +222,15 @@ function sanitizeSave(raw, known) {
     rate: num(raw.rate, 0.005, 0.09, 0.035),
     day: int(raw.day, 0, 1e6, 2),
     clock: num(raw.clock, 0, 23.99, 9),
+    story: sanitizeStory(raw.story, known.missions || []),
+    inv: sanitizeInv(raw.inv, known.foods),
+    tuto: raw.tuto === true,
+    // temps avant que le frigo ait de nouveau chaque aliment (images)
+    frigo: Object.fromEntries(
+      ['yaourt', 'pizza', 'champagnefrigo']
+        .map((k) => [k, num(raw.frigo?.[k], 0, COOLDOWN_MAX, 0)])
+        .filter(([, v]) => v > 0),
+    ),
   };
 }
 
@@ -196,4 +252,4 @@ function sanitizeAccount(raw) {
   return name ? { key: raw.key, name } : null;
 }
 
-export { AMMO_MAX, sanitizeAccount, sanitizeName, sanitizeSave };
+export { AMMO_MAX, plainVars, sanitizeAccount, sanitizeInv, sanitizeName, sanitizeSave, sanitizeStory };

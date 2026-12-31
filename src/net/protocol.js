@@ -13,6 +13,7 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const MODEL_RE = /^[a-z0-9]{1,12}$/;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const WEAPON_RE = /^[a-z][a-z0-9]{0,11}$/; // frf2, aa52 : des chiffres aussi
+const ITEM_RE = /^[a-z]{1,16}$/;
 const MAX_SPEED = 20;
 const MAX_Z = 400; // hauteur des pieds : bien plus que le plus haut des sauts
 const MAX_UP = 1.55; // presque à la verticale
@@ -59,12 +60,16 @@ function sanitizeState(m) {
     weapon: typeof m.weapon === 'string' && WEAPON_RE.test(m.weapon) ? m.weapon : 'fists',
     moving: m.moving === true,
     fire: m.fire === true,
+    use: m.use === true, // E maintenue (action d'une étape de mission)
+    aimHeld: m.aimHeld === true, // arme braquée (clic droit ou LT)
     // distance du point visé, pour les armes de jet (0 : le joueur ne vise pas)
     aim: num(m.aim) ? Math.min(MAX_AIM, Math.max(0, m.aim)) : 0,
     // montée du tir, en radians (null : vue du dessus, on ne vise pas en hauteur)
     up: num(m.up) ? Math.min(MAX_UP, Math.max(-MAX_UP, m.up)) : null,
     dead: m.dead === true,
     low: m.low === true, // sur un quai bas
+    // aliment tenu en main (vérifié par le serveur contre le sac)
+    item: typeof m.item === 'string' && ITEM_RE.test(m.item) ? m.item : '',
     z: !car && num(m.z) ? Math.min(MAX_Z, Math.max(0, m.z)) : 0, // pieds au-dessus du sol (saut)
     door: Number.isInteger(m.door) ? m.door & 0xffff : 0, // compteur de portes ouvertes, pour le geste
     vx: speed(m.vx),

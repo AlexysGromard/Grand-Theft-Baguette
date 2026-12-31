@@ -21,6 +21,16 @@ const LOOKS = {
   survet: { l: "Survêt' en acétate", shirt: '#1d3f8f', stripes: false, hat: null, pants: '#1d3f8f', p: 60 },
   gilet: { l: 'Gilet jaune', shirt: '#f4d03f', stripes: false, hat: null, pants: '#3b4a6b', p: 40 },
   bleu: { l: 'Bleu de travail', shirt: '#2c4a8a', stripes: false, hat: 'beret', pants: '#2c4a8a', p: 50 },
+  // pas en vente : au bout du tuyau « secret défense » (systems/jobs.js)
+  treillis: {
+    l: 'Treillis « secret défense »',
+    shirt: '#4f5a33',
+    stripes: false,
+    hat: null,
+    pants: '#4a4f36',
+    p: 0,
+    secret: true,
+  },
 };
 
 /**

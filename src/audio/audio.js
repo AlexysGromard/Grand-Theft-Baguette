@@ -344,6 +344,34 @@ function sfxBell(n = 1) {
   }
 }
 
+// manger : des coups de mâchoire croustillants pendant `d` secondes
+function sfxEat(d = 1) {
+  const n = Math.max(2, Math.round(Math.min(d, 6) / 0.28));
+  for (let i = 0; i < n; i++)
+    setTimeout(() => {
+      sfxNoise(0.07, 0.2, 1500 + Math.random() * 900, 'bandpass');
+      sfxNoise(0.05, 0.1, 500);
+    }, i * 280);
+}
+// boire : des gorgées, puis un petit soupir
+function sfxDrink(d = 1.4) {
+  const n = Math.max(2, Math.round(Math.min(d, 4) / 0.34));
+  for (let i = 0; i < n; i++)
+    setTimeout(() => sfxBeep(170 + Math.random() * 40, 0.12, 'sine', 0.14, 420), i * 300);
+  setTimeout(() => sfxNoise(0.3, 0.05, 1200, 'bandpass'), n * 300);
+}
+
+// la java de Ginette : quelques mesures d'accordéon musette
+function sfxJava() {
+  [392, 523, 659, 523, 698, 659, 587, 523, 494, 587, 784, 659, 523].forEach((f, i) =>
+    setTimeout(() => {
+      sfxBeep(f, 0.32, 'sawtooth', 0.035);
+      sfxBeep(f * 1.006, 0.32, 'square', 0.02);
+      if (i % 3 === 0) sfxBeep(f / 4, 0.3, 'triangle', 0.08);
+    }, i * 370),
+  );
+}
+
 // sons demandés par la simulation (voir core/sfx.js)
 const SOUNDS = {
   alert: sfxAlert,
@@ -353,11 +381,14 @@ const SOUNDS = {
   clack: sfxClack,
   coin: sfxCoin,
   crash: sfxCrash,
+  drink: sfxDrink,
+  eat: sfxEat,
   firework: sfxFirework,
   flash: sfxFlash,
   gun: sfxGun,
   hit: sfxHit,
   honk: sfxHonk,
+  java: sfxJava,
   noise: sfxNoise,
   organ: sfxOrgan,
   scrape: sfxScrape,
@@ -490,6 +521,8 @@ export {
   sfxThump,
   updAudio,
   sfxClack,
+  sfxDrink,
+  sfxEat,
   sfxFirework,
   sfxThud,
   sfxWeapon,

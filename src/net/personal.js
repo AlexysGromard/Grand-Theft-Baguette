@@ -3,14 +3,18 @@
 import { noAmmo } from '../core/state.js';
 import { BOUL_LABEL, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
-import { OBJ, doneBy } from '../game/objectives.js';
 import { TAX_EVERY } from '../game/taxes.js';
+import { sanitizeInv, sanitizeStory } from '../game/saveFormat.js';
+import { CARRY } from '../missions/progress.js';
+import { ALL, missionIds } from '../missions/registry.js';
+import { BAG_MAX, BUFF_IDS, FRIDGE_IDS, isFood } from '../systems/inventory.js';
+import { isEmote } from '../systems/emotes.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { carsOut, ringsOf } from '../systems/homes.js';
 import { PLACES } from '../world/homes.js';
 
-const COUNTS = ['wanted', 'permis', 'bagDur', 'jobs'];
+const COUNTS = ['wanted', 'bagDur', 'jobs'];
 const CENTS = ['money', 'bank', 'livret', 'ldds', 'safe']; // au centime : les prix ont de la TVA
 const LEVELS = ['hp', 'armor', 'arrest', 'calm', 'crsAngry', 'heat', 'taxT', 'louvreT', 'hitDir', 'pickN'];
 // effets passagers : le navigateur garde le plus fort des deux (les siens viennent de ses propres chocs)
@@ -75,6 +79,30 @@ function assetsOf(pl) {
     av: coarse(coarse(pickNums(pl.av, AV), 'age', 0.1), 't', 0.1),
     shares: pl.shares,
     cost: pl.cost,
+    story: coarseStory(pl.story),
+    inv: pl.inv,
+    tuto: pl.tuto,
+    busy: pl.busy,
+    replay: pl.replay,
+  };
+}
+
+/** Les délais avancent à chaque image : arrondis à 10 s, les biens ne repartent pas sans cesse. */
+const coarseStory = (s) => ({
+  ...s,
+  cd: Object.fromEntries(Object.entries(s.cd).map(([k, v]) => [k, Math.ceil(v / 600) * 600])),
+});
+
+/** Mission en cours, répliques, choix et invitation : envoyés quand ils changent. */
+function liveOf(pl) {
+  const m = pl.mission,
+    c = pl.choice;
+  return {
+    mission: m && { ...m, time: Math.ceil(m.time / 60) * 60 },
+    talk: pl.talk,
+    choice: c && (c.time ? { ...c, time: Math.ceil(c.time / 60) * 60 } : c),
+    invite: pl.invite,
+    carry: pl.carry,
   };
 }
 
@@ -86,7 +114,17 @@ function personalOf(pl) {
   for (const k of LEVELS) me[k] = r1(pl[k] || 0);
   for (const k of FADES) me[k] = r1(pl[k]);
   me.search = !!pl.search;
+  me.vest = !!pl.vest;
   me.drunk = DRUNK.map((k) => r1(pl.drunk[k]));
+  // sac : geste en cours, effets, frigo et dernier aliment avalé
+  const e = pl.eating;
+  me.eat = e ? [e.id, r1(e.t), e.time] : null;
+  me.buffs = BUFF_IDS.map((k) => Math.ceil(pl.buffs?.[k] || 0));
+  me.frigo = FRIDGE_IDS.map((k) => Math.ceil(pl.frigo?.[k] || 0));
+  me.ate = [pl.ateId || '', pl.ateN || 0];
+  const g = pl.emote;
+  me.emote = g ? [g.kind, r1(g.t), g.time, r1(g.a0)] : null;
+  me.tutoStep = pl.tuto ? '' : pl.tutoStep || '';
   me.owned = WEAP.filter((w) => pl.owned[w]);
   me.ammo = AMMO.map((w) => pl.ammo[w]);
   me.over = pl.over ? [OVER.indexOf(pl.over.type), Math.round(pl.over.t)] : null;
@@ -105,7 +143,6 @@ function personalOf(pl) {
         j.kind || '',
       ]
     : null;
-  me.objs = [...doneBy(pl)];
   const h = pl.heist;
   me.heist = h
     ? [
@@ -119,6 +156,11 @@ function personalOf(pl) {
   if (assets !== pl.assetsSent) {
     pl.assetsSent = assets;
     me.assets = JSON.parse(assets);
+  }
+  const live = JSON.stringify(liveOf(pl));
+  if (live !== pl.liveSent) {
+    pl.liveSent = live;
+    me.live = JSON.parse(live);
   }
   me.rings = ringsOf(pl);
   me.toasts = [];
@@ -153,6 +195,87 @@ function perCompany(v) {
   return o;
 }
 
+const hex = (v) => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : '#fff');
+const list = (v, max) => (Array.isArray(v) ? v.filter(plain).slice(0, max) : []);
+const point = (p) => (plain(p) && num(p.x) && num(p.y) ? { x: p.x, y: p.y } : null);
+const MARKS = ['target', 'foe', 'ally', 'prop'];
+const TALK_KINDS = ['sms', 'call', 'news'];
+
+/** Mission affichée reçue, nettoyée, ou null. */
+function readMission(m) {
+  if (!plain(m) || !str(m.story, 24) || !str(m.id, 24) || !str(m.step, 40)) return null;
+  if (!int(m.n) || !int(m.total) || !int(m.seq) || !num(m.time)) return null;
+  const t = point(m.target),
+    g = m.gauge,
+    u = m.use;
+  return {
+    story: m.story,
+    id: m.id,
+    title: str(m.title, 80) ? m.title : '',
+    step: m.step,
+    n: m.n,
+    total: m.total,
+    text: str(m.text, 200) ? m.text : '',
+    hint: str(m.hint, 200) ? m.hint : '',
+    target: t && { ...t, label: str(m.target.label, 80) ? m.target.label : '' },
+    time: m.time,
+    markers: list(m.markers, 40)
+      .filter((k) => point(k) && MARKS.includes(k.kind))
+      .map((k) => ({ x: k.x, y: k.y, kind: k.kind, ...(num(k.hp) && { hp: k.hp }) })),
+    gauge: plain(g) && str(g.label, 40) && num(g.value) ? { label: g.label, value: g.value } : null,
+    use: plain(u) && str(u.hint, 120) && num(u.progress) ? { hint: u.hint, progress: u.progress } : null,
+    seq: m.seq,
+  };
+}
+
+/** Répliques, choix et invitation reçus, nettoyés. */
+function readLive(v) {
+  if (!plain(v)) return undefined;
+  const c = v.choice,
+    i = v.invite;
+  return {
+    mission: readMission(v.mission),
+    talk: list(v.talk, 10)
+      .filter((t) => int(t.n) && str(t.name, 40) && str(t.text, 240))
+      .map((t) => ({
+        n: t.n,
+        name: t.name,
+        emoji: str(t.emoji, 8) ? t.emoji : '',
+        color: hex(t.color),
+        text: t.text,
+        ...(TALK_KINDS.includes(t.kind) && { kind: t.kind }),
+      })),
+    choice:
+      plain(c) && int(c.n) && str(c.prompt, 200)
+        ? {
+            n: c.n,
+            prompt: c.prompt,
+            options: list(c.options, 3)
+              .filter((o) => str(o.id, 24) && str(o.label, 120))
+              .map((o) => ({ id: o.id, label: o.label })),
+            ...(str(c.wait, 40) && { wait: c.wait }),
+            ...(num(c.time) && c.time > 0 && { time: c.time }),
+          }
+        : null,
+    invite:
+      plain(i) && str(i.story, 24) && str(i.id, 24) && str(i.name, 40) && str(i.title, 80)
+        ? { story: i.story, id: i.id, name: i.name, title: i.title }
+        : null,
+    carry: CARRY.includes(v.carry) ? v.carry : null,
+  };
+}
+
+/** Histoires et lieux ('@lieu', voir mission.place) occupés par d'autres : clé connue -> pseudo. */
+function readBusy(v) {
+  const o = {};
+  if (!plain(v)) return o;
+  for (const s of ALL) {
+    if (str(v[s.id], 40)) o[s.id] = v[s.id];
+    for (const { place } of s.missions) if (place && str(v[`@${place}`], 40)) o[`@${place}`] = v[`@${place}`];
+  }
+  return o;
+}
+
 /** Comptes et biens reçus, nettoyés, ou null s'ils sont inutilisables. */
 function readAssets(a) {
   if (!plain(a) || !plain(a.fisc)) return null;
@@ -184,6 +307,11 @@ function readAssets(a) {
     av,
     shares: perCompany(a.shares),
     cost: perCompany(a.cost),
+    story: sanitizeStory(a.story, missionIds()),
+    inv: sanitizeInv(a.inv, BAG_MAX),
+    tuto: a.tuto === true,
+    busy: readBusy(a.busy),
+    replay: str(a.replay, 24) ? a.replay : null,
   };
 }
 
@@ -195,8 +323,26 @@ function readPersonal(m) {
   for (const k of [...CENTS, ...LEVELS, ...FADES]) if (!num(m[k])) return null;
   for (const k of [...COUNTS, ...CENTS, ...LEVELS, ...FADES]) o[k] = m[k];
   o.search = m.search === true;
+  o.vest = m.vest === true;
   if (!Array.isArray(m.drunk) || m.drunk.length !== DRUNK.length || !m.drunk.every(num)) return null;
   o.drunk = Object.fromEntries(DRUNK.map((k, i) => [k, m.drunk[i]]));
+  const timers = (v, ids) =>
+    Object.fromEntries(ids.map((k, i) => [k, Array.isArray(v) && num(v[i]) && v[i] > 0 ? v[i] : 0]));
+  const e = m.eat;
+  o.eating =
+    Array.isArray(e) && isFood(e[0]) && num(e[1]) && num(e[2]) && e[2] > 0
+      ? { id: e[0], t: e[1], time: e[2] }
+      : null;
+  o.buffs = timers(m.buffs, BUFF_IDS);
+  o.frigo = timers(m.frigo, FRIDGE_IDS);
+  o.ateId = isFood(m.ate?.[0]) ? m.ate[0] : '';
+  o.ateN = int(m.ate?.[1]) ? m.ate[1] : 0;
+  const g = m.emote;
+  o.emote =
+    Array.isArray(g) && isEmote(g[0]) && num(g[1]) && num(g[2]) && num(g[3])
+      ? { kind: g[0], t: g[1], time: g[2], a0: g[3] }
+      : null;
+  o.tutoStep = ['gps', 'talk', 'buy', 'eat'].includes(m.tutoStep) ? m.tutoStep : '';
   if (
     !Array.isArray(m.owned) ||
     !Array.isArray(m.ammo) ||
@@ -239,8 +385,8 @@ function readPersonal(m) {
           take: t[6],
         }
       : null;
-  o.objs = Array.isArray(m.objs) ? new Set(m.objs.filter((id) => OBJ.some((x) => x.id === id))) : new Set();
   o.assets = m.assets === undefined ? undefined : readAssets(m.assets);
+  o.live = m.live === undefined ? undefined : readLive(m.live);
   o.rings = Array.isArray(m.rings) ? m.rings.filter((s) => str(s, 40)).slice(0, 5) : [];
   o.toasts = Array.isArray(m.toasts) ? m.toasts.filter((s) => str(s, 200)).slice(0, 5) : [];
   const b = m.big;

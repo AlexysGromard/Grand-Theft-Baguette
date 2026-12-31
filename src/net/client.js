@@ -6,12 +6,16 @@ import { MODELS, makeCar } from '../entities/vehicles.js';
 import { ground } from '../entities/jump.js';
 import { WEAP, WLABEL } from '../entities/player.js';
 import { toast } from '../game/objectives.js';
+import { isFood } from '../systems/inventory.js';
+import { isEmote } from '../systems/emotes.js';
+import { LOOKS } from '../systems/poi.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
 import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
 import { CALL_OPS, readAnswer, readChat, readVoice } from './protocol.js';
 import { forgetAccount, savedAccount, storeAccount } from './account.js';
 import { sanitizeName } from '../game/saveFormat.js';
+import { CARRY } from '../missions/progress.js';
 
 // couleurs de maillot des autres joueurs (le joueur local garde sa marinière)
 const PALETTE = [
@@ -72,6 +76,11 @@ function snapshotOf(p) {
     car: p.car,
     color: p.color,
     weapon: p.weapon,
+    item: p.item,
+    eat: !!p.eat,
+    emote: p.emote,
+    vest: !!p.vest,
+    outfit: Object.hasOwn(LOOKS, p.outfit) ? p.outfit : '',
     moving: p.moving,
     dead: p.dead,
     low: p.low,
@@ -82,6 +91,7 @@ function snapshotOf(p) {
     door: count(p.door),
     pick: count(p.pick),
     art: !!p.art,
+    carry: CARRY.includes(p.carry) ? p.carry : '',
   };
 }
 
@@ -180,7 +190,14 @@ async function connect(token) {
   r.onMessage('shop', (m) => {
     if (!m || typeof m !== 'object') return;
     const text = (v) => (typeof v === 'string' && v.length <= 200 ? v : undefined);
-    emit('shopAnswer', { ok: m.ok === true, msg: text(m.msg), say: text(m.say), leave: m.leave === true });
+    emit('shopAnswer', {
+      ok: m.ok === true,
+      msg: text(m.msg),
+      leave: m.leave === true,
+      gesture: m.gesture === 'scratch' ? 'scratch' : undefined,
+      food: isFood(m.food) ? m.food : undefined,
+      now: m.now === true,
+    });
   });
   // réponse à une action (requestAction) : chaque écran vérifie ce qu'il en lit
   r.onMessage('ar', (m) => {
@@ -581,8 +598,8 @@ function sendVoice(frames) {
  * Achat de l'article `i` (avec son libellé `l`) de la boutique ouverte : le serveur vérifie qu'on est à sa
  * porte, que l'article est bien celui-là et qu'on peut payer.
  */
-function requestBuy(i, l) {
-  if (room?.connection.isOpen && Number.isInteger(i)) room.send('buy', { i, l });
+function requestBuy(i, l, now = false) {
+  if (room?.connection.isOpen && Number.isInteger(i)) room.send('buy', { i, l, n: now });
 }
 
 // actions en attente de la réponse du serveur, par numéro de demande
@@ -622,10 +639,13 @@ function sendState(now) {
     car: car ? car.model : '',
     color: car ? car.color : '',
     weapon: player.weapon,
+    item: player.held,
     moving: car ? Math.hypot(car.vx, car.vy) > 0.05 : player.moving,
     vx: car ? car.vx : 0,
     vy: car ? car.vy : 0,
     fire: firing && !S.over,
+    use: cmd.use && !S.over,
+    aimHeld: !car && !!cmd.aimHeld && !S.over,
     aim: !car && cmd.look ? Math.hypot(cmd.lookX - P.x, cmd.lookY - P.y) : 0,
     up: car ? null : cmd.up,
     dead: S.over?.type === 'dead',
@@ -648,6 +668,8 @@ function updRemotes(now, dt) {
     const s = r.track.sample(now, INTERP_DELAY);
     if (!s) continue;
     if (!WEAP.includes(s.weapon)) s.weapon = 'fists';
+    if (!isFood(s.item)) s.item = '';
+    if (!isEmote(s.emote)) s.emote = '';
     if (s.car) {
       // Object.hasOwn : un nom comme « constructor » viendrait sinon du prototype et ferait planter l'affichage
       const model = Object.hasOwn(MODELS, s.car) ? s.car : 'clio';

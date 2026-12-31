@@ -25,7 +25,7 @@ const kbd = (k) => `<kbd>${k}</kbd>`;
 const PAD_ROWS = [
   [
     'À pied',
-    '{stick G} bouger · {stick D} caméra · {a} maintenu courir · {x} sauter · {lt} viser · {rt} frapper / tirer · {rb} arme suivante · {left} {right} armes · {l3} mode de pétanque · {down} acheter une bière',
+    '{stick G} bouger · {stick D} caméra · {a} maintenu courir · {x} sauter · {lt} viser · {rt} frapper / tirer (objet en main : manger) · {lb} arme suivante · {left} {right} armes · {rb} arme ou objet (maintenu : sac) · {l3} mode de pétanque · {down} acheter une bière',
   ],
   [
     'Au volant',
@@ -55,7 +55,7 @@ function controlsHTML() {
   const rows = [
     [
       'À pied',
-      `${kbd(`${m.up} ${m.left} ${m.down} ${m.right}`)} bouger · ${kbd('Maj')} courir · ${kbd('Espace')} sauter (appui bref : petit saut) · souris caméra · clic droit viser · clic gauche frapper / tirer`,
+      `${kbd(`${m.up} ${m.left} ${m.down} ${m.right}`)} bouger · ${kbd('Maj')} courir · ${kbd('Espace')} sauter (appui bref : petit saut) · souris caméra · clic droit viser · clic gauche frapper / tirer (objet en main : manger ou boire) · ${kbd('R')} arme ou objet (maintenu : ton sac) · ${kbd('B')} acheter une bière`,
     ],
     [
       'Au volant',
@@ -101,8 +101,7 @@ function initTitle(save) {
   renderControls();
   if (save) {
     $('play').textContent = 'Continuer la partie ▶';
-    $('savetext').textContent =
-      `Partie en cours : ${fmt(save.money)} € · ${save.objectives}/${save.total} objectifs`;
+    $('savetext').textContent = `Partie en cours : ${fmt(save.money)} €`;
     $('saveinfo').classList.remove('hidden');
   }
   $('newgame').onclick = () => {
@@ -268,7 +267,7 @@ function startGame(welcome) {
     welcome ||
       ($('play').textContent.startsWith('Continuer')
         ? 'Bon retour à Paname !'
-        : 'Bienvenue à Paname ! Vole une caisse avec F.'),
+        : "Bienvenue à Paname ! Josiane, la boulangère, t'attend."),
   );
   S.zone = '';
 }
@@ -341,7 +340,7 @@ $('restart').onclick = () => {
   if (
     !sure(
       $('restart'),
-      'Recommencer depuis le début ? Ta progression (argent, armes, objectifs) sera effacée.',
+      'Recommencer depuis le début ? Ta progression (argent, armes, missions) sera effacée.',
     )
   )
     return;

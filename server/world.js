@@ -8,9 +8,11 @@ import { advance, callOffPursuit, respawn, respawnWorld } from '../src/game/upda
 import { collectFx, fxFor, soundFx } from '../src/net/fx.js';
 import { personalOf } from '../src/net/personal.js';
 import { makeView, snapshotFor } from '../src/net/snapshot.js';
-import { BOATS } from '../src/systems/boats.js';
+import { BOATS, boatUnder } from '../src/systems/boats.js';
 import { purchase } from '../src/systems/shops.js';
+import { hold } from '../src/systems/inventory.js';
 import { runAction } from '../src/game/actions.js';
+import { leaveMission } from '../src/systems/missions.js';
 import { addShared } from '../src/net/shared.js';
 import { RATE0 } from '../src/systems/finance.js';
 import { COMPANIES } from '../src/systems/market.js';
@@ -27,6 +29,7 @@ import { recordTrail, rewindOf } from '../src/systems/rewind.js';
 // messages ; la réserve absorbe la gigue du réseau (deux messages qui arrivent ensemble).
 // course, avec de la marge, plus le bateau le plus rapide (on peut courir sur un bateau-mouche qui avance)
 const FOOT_MAX = (3.3 + Math.max(...BOATS.map((b) => b.speed))) * 1.3;
+const RUN_PACE = 2.6; // entre la marche (2,1) et la course (3,3)
 const CAR_MARGIN = 1.6; // en voiture : vitesse max du modèle, plus un rebond ou une poussée (choc, fourgon)
 const RESERVE = 30; // images de crédit au plus : on ne « capitalise » pas en restant immobile
 const SLACK = 24; // arrondis, poussée d'une voiture, sortie de voiture
@@ -128,6 +131,7 @@ function leaving(pl) {
 }
 
 function removePlayer(pl) {
+  leaveMission(pl, true); // son équipe continue avec un nouveau meneur, ou la mission échoue
   const i = S.players.indexOf(pl);
   if (i >= 0) S.players.splice(i, 1);
   if (pl.car) {
@@ -192,6 +196,8 @@ function moveFromClient(pl, v) {
     c.vy = v.vy * k;
     c.fwd = c.vx * Math.cos(v.a) + c.vy * Math.sin(v.a);
     c.low = v.low;
+    pl.pace = 0;
+    pl.cmd.run = false;
     recordTrail(pl, S.time, v.x, v.y);
     return null;
   }
@@ -207,6 +213,7 @@ function moveFromClient(pl, v) {
     return { x, y, z, low: !!low };
   }
   pl.budget -= d;
+  judgePace(pl, v, frames);
   pl.x = v.x;
   pl.y = v.y;
   pl.a = v.a;
@@ -215,6 +222,19 @@ function moveFromClient(pl, v) {
   pl.z = v.z || 0;
   recordTrail(pl, S.time, v.x, v.y, feetOf(pl));
   return null;
+}
+
+/**
+ * Il court ou il marche : les gardes des missions s'en méfient. Jugé sur la vitesse des déplacements acceptés, pas
+ * sur ce qu'annonce le navigateur ; à bord, sans compter celle du bateau.
+ */
+function judgePace(pl, v, frames) {
+  if (frames <= 0) return;
+  const b = boatUnder(v.x, v.y),
+    dx = v.x - pl.x - (b ? b.dir * b.speed * frames : 0),
+    pace = Math.hypot(dx, v.y - pl.y) / frames;
+  pl.pace = (pl.pace || 0) + (Math.min(pace, 5) - (pl.pace || 0)) * Math.min(1, frames / 12);
+  pl.cmd.run = v.moving && pl.pace > RUN_PACE;
 }
 
 /** Temps écoulé depuis le message précédent du joueur, en images à 60 i/s (voir LEAD). */
@@ -280,18 +300,21 @@ function clearFx() {
 function commandFromClient(pl, v) {
   const cmd = pl.cmd;
   cmd.fire = v.fire;
+  cmd.use = v.use;
+  cmd.aimHeld = v.aimHeld;
   cmd.look = v.aim > 0;
   cmd.up = v.up;
   cmd.lookX = pl.x + Math.cos(pl.a) * v.aim;
   cmd.lookY = pl.y + Math.sin(pl.a) * v.aim;
   if (Object.hasOwn(pl.owned, v.weapon) && pl.owned[v.weapon]) pl.weapon = v.weapon;
+  hold(pl, v.item);
 }
 
 /** Achat dans la boutique devant laquelle le serveur voit le joueur (et non celle qu'il prétend). */
-function buy(pl, i, l) {
+function buy(pl, i, l, now = false) {
   const sh = pl.over ? null : nearDoor(pl);
   if (!sh) return { ok: false, msg: 'Approche-toi du comptoir.' };
-  return purchase(pl, sh, i, l);
+  return purchase(pl, sh, i, l, { now });
 }
 
 /** Action d'un joueur (touches, menus) : refusée s'il est mort ou arrêté. */
@@ -302,7 +325,7 @@ function action(pl, name, arg) {
 
 /** Joueur coupé du réseau : il ne garde pas le doigt sur la gâchette en attendant de revenir. */
 function idle(pl) {
-  pl.cmd.fire = false;
+  pl.cmd.fire = pl.cmd.use = pl.cmd.aimHeld = pl.cmd.run = false;
 }
 
 /**
@@ -316,6 +339,7 @@ function resetView(pl) {
   pl.view = makeView();
   pl.sharedSent = null;
   pl.assetsSent = null;
+  pl.liveSent = null;
 }
 
 /**
