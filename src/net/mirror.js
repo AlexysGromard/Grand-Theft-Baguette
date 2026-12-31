@@ -209,6 +209,8 @@ function applyPersonal(me) {
     if (!was) emit('playerDown', pl);
   } else if (was) {
     pl.over = null;
+    pl.boat = null;
+    pl.low = false;
     pl.x = me.x;
     pl.y = me.y;
     emit('respawn', pl);

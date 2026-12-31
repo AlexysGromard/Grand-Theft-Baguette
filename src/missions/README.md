@@ -27,7 +27,7 @@ export default {
   title: 'La fournée de 6 h',
   pitch: 'une phrase',
   reward: 900,
-  risk: 'faible', // 'faible' | 'moyen' | 'élevé'
+  risk: 'faible', // 'faible' | 'moyen' | 'élevé' ('maximal' : la finale)
   coop: true, // équipe jusqu'à 4
   total: 3, // nombre d'étapes affichées
   first: 'charger', // tant qu'on y est, on peut rejoindre l'équipe
@@ -72,6 +72,7 @@ export default {
   `m.money(n)` (paie ou retrait du meneur)
 - `m.lend(arme, munitions)` : arme prêtée à l'équipe (et à qui la rejoint), reprise à la fin quelle qu'en soit
   l'issue, jamais sauvegardée ; `m.give(arme, munitions)` : donnée pour de bon
+- `m.dress(tenue)` : tenue prêtée (clé de `LOOKS`), rendue et jamais sauvegardée, comme les armes prêtées
 - `m.carry('dossier' | 'toile' | 'mallette' | null)` : objet porté par le meneur, que tous les joueurs voient ; il
   passe au nouveau meneur
 - `m.stats` : `{ shots, kills, civHits, wantedMax, damageTaken, alarm }`, tenues par le moteur depuis le début de
@@ -111,7 +112,7 @@ Valeurs simples (identifiant en minuscules, entier, booléen), relues par la fin
 Une étape `checkpoint: true` enregistre, en y entrant, l'étape et les variables simples de `m.vars` (booléens,
 entiers, identifiants). Après un échec, le personnage relance la mission à cette étape : `m.resume` vaut sa clé,
 `m.vars` est rendu, et son `enter` doit recréer ses acteurs. Le délai d'échec tient toujours, la prime est la même ;
-la réussite efface le point de reprise.
+la réussite efface le point de reprise. Un équipier dont l'histoire n'est pas débloquée n'en garde pas.
 
 ## Acteurs
 
@@ -146,7 +147,7 @@ m.order('c5', { mode: 'flee' }); // aussi : route, speed, target, stop ; piéton
 - Délais : 3 min posées au lancement, 3 min après un échec, 10 min après une réussite (finale : 30). Une partie en
   cours est enregistrée comme un échec (rechargement, coupure, arrêt du serveur).
 - Paie : meneur 100 %, équipiers 50 % (s'ils n'étaient pas en délai). Pleine prime et progression seulement pour qui
-  c'est la prochaine mission d'une histoire débloquée ; sinon 40 % (finale : 15 000).
+  c'est la prochaine mission d'une histoire débloquée ; sinon 40 % (finale : 15 000, sans le bonus de `m.win`).
 - GPS et repère : `target` (via `pl.job`).
 
 ## Côté interface

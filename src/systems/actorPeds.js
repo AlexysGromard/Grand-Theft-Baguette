@@ -15,7 +15,7 @@ import { HALF_CONE, SIGHT, clearView, spots } from '../world/louvreHeist.js';
 import { navTarget } from '../world/navigation.js';
 import { aliveTarget, inTeam, isPlayer, leaderOf, living, spotOf, teamOf } from './actorCrew.js';
 import { propBlocks, pushOutOfProps } from './actorProps.js';
-import { MUZZLE, climb } from './ballistics.js';
+import { MUZZLE, climb, hitsWorld } from './ballistics.js';
 import { BOATS } from './boats.js';
 import { alarm, dangerNear } from './danger.js';
 import { FLASH_COL, lightFlash, popText, spawnBullet } from './effects.js';
@@ -61,10 +61,30 @@ const OUCH = ['AÏE !', 'OUILLE !', 'PAF !', 'MAMAN !'];
 
 /* ---------- vue et déplacements ---------- */
 
-/** Ligne de vue : la géométrie du Louvre dedans, celle de la ville dehors, plus les objets massifs. */
-function sight(x0, y0, x1, y1) {
-  const clear = inLouvre(x0, y0) ? clearView(x0, y0, x1, y1) : los(x0, y0, x1, y1);
-  return clear && !propBlocks(x0, y0, x1, y1);
+const EYES = 18; // hauteur du regard au-dessus des pieds
+/** Vue entre deux points d'altitudes différentes (quai bas, pont d'un bateau, tablier) : le trajet d'une balle. */
+function airClear(p, q) {
+  const z0 = feetOf(p) + EYES,
+    z1 = feetOf(q) + EYES,
+    n = Math.ceil(hyp(q.x - p.x, q.y - p.y) / 14);
+  for (let i = 1, was = z0; i < n; i++) {
+    const t = i / n,
+      z = z0 + (z1 - z0) * t;
+    if (hitsWorld(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, z, was)) return false;
+    was = z;
+  }
+  return true;
+}
+/** `p` voit-il `q` ? La géométrie du Louvre dedans, celle de la ville dehors, plus les objets massifs. */
+function sight(p, q) {
+  // au bord de l'eau, los() prendrait le vide des quais et la Seine pour des murs
+  const below = p.low || q.low || feetOf(p) < 0 || feetOf(q) < 0,
+    clear = inLouvre(p.x, p.y)
+      ? clearView(p.x, p.y, q.x, q.y)
+      : below
+        ? airClear(p, q)
+        : los(p.x, p.y, q.x, q.y);
+  return clear && !propBlocks(p.x, p.y, q.x, q.y);
 }
 /** Jusqu'où un gardien voit dans la direction a, pour dessiner son champ : on ne teste que chaque nouveau pas. */
 function sightReach(p, a, range) {
@@ -93,7 +113,8 @@ function walkTo(p, T, spd, dt, stop = 6) {
   }
   const A = p.actor;
   let { x: tx, y: ty } = T;
-  if (!offMap(p.x, p.y) && d > 200) {
+  // en bas, pas de rue à suivre : on longe le quai
+  if (!p.low && !offMap(p.x, p.y) && d > 200) {
     const nav = navTarget(p, T);
     if (nav && hyp(nav.x - p.x, nav.y - p.y) > 20) ({ x: tx, y: ty } = nav);
   }
@@ -109,7 +130,12 @@ function walkTo(p, T, spd, dt, stop = 6) {
   p.y += Math.sin(h) * st;
   collideCircle(p, 0, 0, 7);
   pushOutOfProps(p, 7);
-  A.stall = hyp(p.x - ox, p.y - oy) < st * 0.5 ? (A.stall || 0) + dt : Math.max(0, (A.stall || 0) - dt);
+  // coincé contre un mur pendant le pas, ou ramené en arrière depuis le pas d'avant par une voiture à l'arrêt
+  const held = A.fromX !== undefined && hyp(ox - A.fromX, oy - A.fromY) < st * 0.5;
+  A.fromX = ox;
+  A.fromY = oy;
+  A.stall =
+    held || hyp(p.x - ox, p.y - oy) < st * 0.5 ? (A.stall || 0) + dt : Math.max(0, (A.stall || 0) - dt);
   if (A.stall > 8) {
     A.stall = 0;
     if (++A.blocks > 3) {
@@ -315,7 +341,7 @@ function retarget(p) {
     if (d > (A.engaged ? 1400 : A.engageR)) continue;
     const s =
       d +
-      (sight(p.x, p.y, P.x, P.y) ? 0 : 500) -
+      (sight(p, P) ? 0 : 500) -
       (t === A.target ? 80 : 0) -
       (t === A.lastBy ? 160 : 0) +
       (isPlayer(t) ? 0 : 60);
@@ -328,12 +354,13 @@ function retarget(p) {
 }
 /** Un point proche d'où la cible P ne voit plus p, et qu'il rejoint tout droit. */
 function findCover(p, P) {
+  if (p.low || p.actor.boat !== undefined) return null; // rien où se cacher sur un quai ou un pont de bateau
   const a0 = rnd() * TAU;
   for (const r of [34, 70])
     for (let i = 0; i < 10; i++) {
       const a = a0 + (i * TAU) / 10,
         q = { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r };
-      if (!insideSolid(q.x, q.y) && los(p.x, p.y, q.x, q.y) && !sight(q.x, q.y, P.x, P.y)) return q;
+      if (!insideSolid(q.x, q.y) && los(p.x, p.y, q.x, q.y) && !sight(q, P)) return q;
     }
   return null;
 }
@@ -388,7 +415,7 @@ function fight(p, dt) {
     d = hyp(P.x - p.x, P.y - p.y);
   if ((A.look = (A.look || 0) - dt) <= 0 || A.sees === undefined) {
     A.look = 8;
-    A.sees = d < 60 || (d < 1000 && sight(p.x, p.y, P.x, P.y));
+    A.sees = d < 60 || (d < 1000 && sight(p, P));
   }
   if (A.sees) {
     A.lx = P.x;
@@ -487,7 +514,8 @@ function watch(p, dt) {
     who = null;
   for (const t of targetsOf(A.crew)) {
     if (!isPlayer(t)) continue;
-    const d = spots(p, posOf(t), G.range, G.half, sight);
+    const P = posOf(t),
+      d = spots(p, P, G.range, G.half, () => sight(p, P));
     if (d < seen) {
       seen = d;
       who = t;
@@ -544,7 +572,7 @@ function thinkFoe(p, dt) {
       retarget(p);
       if (!A.engaged && A.aggressive && A.target) {
         const P = spotOf(A.target);
-        if (hyp(P.x - p.x, P.y - p.y) < A.engageR && sight(p.x, p.y, P.x, P.y)) engage(p, A.target);
+        if (hyp(P.x - p.x, P.y - p.y) < A.engageR && sight(p, P)) engage(p, A.target);
       }
     }
   }
@@ -698,11 +726,11 @@ function follow(p, dt) {
     return;
   }
   let goal = P;
-  if (d > 350 || !sight(p.x, p.y, P.x, P.y)) {
+  if (d > 350 || !sight(p, P)) {
     // le point le plus récent du chemin du meneur encore en vue
     for (let i = crew.trail.length - 1; i >= 0; i--) {
       const q = crew.trail[i];
-      if (hyp(q.x - p.x, q.y - p.y) < 300 && sight(p.x, p.y, q.x, q.y)) {
+      if (hyp(q.x - p.x, q.y - p.y) < 300 && sight(p, q)) {
         goal = q;
         break;
       }
@@ -718,7 +746,7 @@ function threatTo(p, range) {
   for (const a of p.actor.crew.list.values()) {
     const e = a.e,
       d = hyp(e.x - p.x, e.y - p.y);
-    if (a.kind !== 'ped' || !living(a) || !e.actor.engaged || d >= bd || !sight(p.x, p.y, e.x, e.y)) continue;
+    if (a.kind !== 'ped' || !living(a) || !e.actor.engaged || d >= bd || !sight(p, e)) continue;
     bd = d;
     best = e;
   }
@@ -796,7 +824,8 @@ function moveAlly(p, dt) {
 function watchTail(p, dt) {
   const A = p.actor,
     G = A.guard,
-    seen = teamOf(A.crew).some((pl) => !pl.over && spots(p, posOf(pl), G.range, G.half, sight) < Infinity);
+    sees = (P) => spots(p, P, G.range, G.half, () => sight(p, P)) < Infinity,
+    seen = teamOf(A.crew).some((pl) => !pl.over && sees(posOf(pl)));
   A.sus = clamp((A.sus || 0) + (seen ? 0.01 : -0.0015) * dt, 0, 1);
 }
 

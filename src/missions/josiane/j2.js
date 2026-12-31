@@ -83,7 +83,9 @@ function chaseTruck(m, dt) {
     v.why = 'evac';
     return m.fail('Les palettes sont arrivées à Rungis. Plus de preuves.');
   }
-  v.jam = t.car && Math.abs(t.car.fwd) < 0.4 && nearestDist(m, t) < 160 ? v.jam + dt : 0;
+  // barré, il pousse au pas ou recule pour se dégager : ces à-coups ne remettent pas le blocage à zéro
+  const jammed = t.car && Math.abs(t.car.fwd) < 0.8 && nearestDist(m, t) < 160;
+  v.jam = Math.max(0, v.jam + (jammed ? dt : -dt / 3));
   if (t.alive && t.hp >= STOPPED_HP && t.car?.driver && v.jam < 3 * 60) return;
   v.stopped = true;
   m.order('evac', { mode: 'parked' });

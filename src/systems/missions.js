@@ -17,6 +17,7 @@ import {
   WIN_CD,
   armsToSave,
   lockReason,
+  lookToSave,
   nextOf,
   offered,
   placeReason,
@@ -35,6 +36,7 @@ const REACH = 30, // pour parler à un personnage
   JOIN_REACH = 40, // pour rejoindre le meneur
   LAG = 20, // marge du serveur : le navigateur a pu avancer depuis
   USE_REACH = 30,
+  BAG_DUR = 15, // coups que tient une baguette neuve
   TEAM = 4,
   GIVER_SEE = 1400, // les personnages apparaissent quand un joueur approche
   GIVER_BACK = 5 * 60; // bousculé, il revient à sa place après 5 s
@@ -136,6 +138,7 @@ function startMission(pl, id) {
     choice: null,
     heist: null,
     lends: [], // [arme, munitions] prêtées à l'équipe, rendues à la fin
+    dress: null, // tenue prêtée à l'équipe (m.dress), rendue à la fin
     carry: null,
     down: new Set(), // équipiers à terre (morts ou arrêtés), qui peuvent revenir
     stats: { shots: 0, kills: 0, civHits: 0, wantedMax: 0, damageTaken: 0, alarm: false },
@@ -170,6 +173,7 @@ function joinMission(pl, id) {
     pl.story.cd[id] = FAIL_CD;
   }
   for (const [weapon, ammo] of run.lends) lendTo(pl, weapon, ammo);
+  if (run.dress) dressUp(pl, run.dress);
   toast(`🤝 Tu rejoins ${run.leader.name || 'le meneur'} : ${run.mission.title}`, pl);
   toast(`🤝 ${pl.name || 'Un joueur'} rejoint ton équipe.`, run.leader);
   pl.invite = null;
@@ -218,10 +222,12 @@ function goto(run, key) {
   if (!def) throw new Error(`étape inconnue : ${run.mission.id}.${key}`);
   Object.assign(run, { step: key, def, time: def.time || 0, seq: ++stepSeq, choice: null });
   run.hold.clear();
-  // point de reprise : les variables d'avant l'étape, que son enter() retrouvera
+  // point de reprise : les variables d'avant l'étape, que son enter() retrouvera ; seulement pour qui a débloqué
+  // l'histoire (un équipier venu aider ne la reprendrait pas de là)
   if (def.checkpoint)
     for (const pl of run.team)
-      (pl.story.at ??= {})[run.mission.id] = { step: key, vars: plainVars(run.vars) };
+      if (run.story.unlock(pl.story.done))
+        (pl.story.at ??= {})[run.mission.id] = { step: key, vars: plainVars(run.vars) };
   def.enter?.(run.m);
 }
 
@@ -229,13 +235,25 @@ function goto(run, key) {
 function lendTo(pl, weapon, ammo) {
   pl.lent ??= {};
   pl.lent[weapon] ??= { owned: !!pl.owned[weapon], ammo: pl.ammo[weapon] || 0 };
+  // une baguette prêtée est neuve ; la sienne garde son usure
+  if (weapon === 'baguette' && !pl.owned.baguette) pl.bagDur = BAG_DUR;
   pl.owned[weapon] = true;
   if (ammo > 0 && Object.hasOwn(pl.ammo, weapon)) pl.ammo[weapon] += ammo;
 }
 function giveBack(pl) {
+  if (pl.lentLook) {
+    pl.look = lookToSave(pl);
+    pl.lentLook = null;
+  }
   if (!pl.lent) return;
   Object.assign(pl, armsToSave(pl));
   pl.lent = null;
+}
+/** Tenue prêtée à `pl` ; on garde la sienne, pour la lui rendre et ne jamais enregistrer celle du prêt. */
+function dressUp(pl, look) {
+  pl.lentLook ??= { look: pl.look, as: look };
+  pl.lentLook.as = look;
+  pl.look = look;
 }
 
 function release(pl) {
@@ -273,13 +291,16 @@ function winRun(run, { bonus = 0, note = '', flags = null } = {}) {
     marks = flags ? sanitizeStory({ flags }, []).flags : {};
   for (const pl of run.team) {
     // pleine prime et progression seulement pour qui c'est la prochaine mission d'une histoire débloquée,
-    // meneur promu compris
+    // meneur promu compris ; la finale rejouée paie 15 000 € tout rond, sans bonus (la vente du contrat ne paie
+    // qu'une fois)
     const fresh = story.unlock(pl.story.done) && nextOf(story, pl.story.done) === mission,
       full = fresh ? mission.reward : replayReward(story, mission),
       share = pl === run.leader ? 1 : 0.5,
-      n = run.eligible.has(pl) ? Math.round((full + bonus * (fresh ? 1 : REPLAY_RATE)) * share) : 0;
+      extra = bonus * (fresh ? 1 : story === FINALE ? 0 : REPLAY_RATE),
+      n = run.eligible.has(pl) ? Math.round((full + extra) * share) : 0;
     if (fresh) pl.story.done[mission.id] = true;
-    if (run.eligible.has(pl)) Object.assign(pl.story.flags, marks);
+    // un simple renfort, dont l'histoire n'en est pas là, n'a pas fait ce choix
+    if (run.eligible.has(pl) && pl.story.done[mission.id]) Object.assign(pl.story.flags, marks);
     if (pl.story.at) delete pl.story.at[mission.id];
     pl.story.cd[mission.id] = cd;
     pl.money += n;
@@ -379,6 +400,11 @@ function context(run) {
       if (!WEAP.includes(weapon)) throw new Error(`arme inconnue : ${weapon}`);
       run.lends.push([weapon, ammo]);
       for (const pl of run.team) lendTo(pl, weapon, ammo);
+    },
+    /** Tenue (clé de LOOKS) prêtée à l'équipe le temps de la mission, jamais enregistrée ni rangée. */
+    dress(look) {
+      run.dress = look;
+      for (const pl of run.team) dressUp(pl, look);
     },
     /** Arme donnée pour de bon à l'équipe (elle reste après la mission). */
     give(weapon, ammo = 0) {

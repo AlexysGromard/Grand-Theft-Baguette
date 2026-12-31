@@ -74,6 +74,9 @@ function armsToSave(pl) {
   return { weapon: owned[pl.weapon] ? pl.weapon : 'fists', owned, ammo };
 }
 
+/** Tenue à enregistrer : la sienne, pas celle qu'une mission lui prête (pl.lentLook, voir m.dress). */
+const lookToSave = (pl) => (pl.lentLook && pl.look === pl.lentLook.as ? pl.lentLook.look : pl.look);
+
 /** Les icônes des missions sur les cartes : au plus une par histoire, aucune pendant une partie. */
 function missionMarkers(pl) {
   if (pl.mission) return [];
@@ -137,6 +140,7 @@ export {
   WIN_CD,
   freshStory,
   lockReason,
+  lookToSave,
   missionList,
   missionMarkers,
   nextOf,

@@ -280,7 +280,7 @@ function cleanup() {
   S.cars = S.cars.filter((c) => {
     if (c.player || S.players.some((pl) => pl.job?.van === c || pl.job?.car === c)) return true;
     if (c.remove) return false;
-    if (c.mission) return true; // acteur d'une mission : systems/actors.js le retire
+    if (c.mission) return true; // véhicule de mission : retiré par sa partie
     const d = nearestDist(c.x, c.y);
     if (c.ai && (d > 1900 || (c.stuck > 200 && d > viewR() + 50))) return false;
     if ((c.wreck || abandoned(c)) && d > 1600) return false;
@@ -519,6 +519,9 @@ function busted(pl) {
 function respawn(pl) {
   const t = pl.over.type;
   pl.over = null;
+  // tombé sur un bateau ou un quai bas : l'hôpital et le commissariat sont en ville
+  pl.boat = null;
+  pl.low = false;
   if (t === 'dead') {
     const s = SHOPS.filter((s) => s.kind === 'hopital').reduce((a, b) =>
       hyp(a.dx - pl.x, a.dy - pl.y) < hyp(b.dx - pl.x, b.dy - pl.y) ? a : b,
