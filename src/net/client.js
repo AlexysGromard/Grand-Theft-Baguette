@@ -13,6 +13,7 @@ import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
 import { CALL_OPS, readAnswer, readChat, readVoice } from './protocol.js';
 import { forgetAccount, savedAccount, storeAccount } from './account.js';
 import { sanitizeName } from '../game/saveFormat.js';
+import { CARRY } from '../missions/progress.js';
 
 // couleurs de maillot des autres joueurs (le joueur local garde sa marinière)
 const PALETTE = [
@@ -85,6 +86,7 @@ function snapshotOf(p) {
     door: count(p.door),
     pick: count(p.pick),
     art: !!p.art,
+    carry: CARRY.includes(p.carry) ? p.carry : '',
   };
 }
 
@@ -638,6 +640,7 @@ function sendState(now) {
     vy: car ? car.vy : 0,
     fire: firing && !S.over,
     use: cmd.use && !S.over,
+    aimHeld: !car && !!cmd.aimHeld && !S.over,
     aim: !car && cmd.look ? Math.hypot(cmd.lookX - P.x, cmd.lookY - P.y) : 0,
     up: car ? null : cmd.up,
     dead: S.over?.type === 'dead',

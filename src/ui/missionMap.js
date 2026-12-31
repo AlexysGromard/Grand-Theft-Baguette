@@ -78,7 +78,7 @@ function drawMissionList(x, y) {
   });
 }
 
-const RISK = { faible: '#5ee08a', moyen: '#ffb84d', élevé: '#ff8a80' };
+const RISK = { faible: '#5ee08a', moyen: '#ffb84d', élevé: '#ff8a80', maximal: '#ff5252' };
 
 /** Fiche d'une mission (p : son lieu sur la carte) près de la souris. */
 function drawMissionCard(p) {
@@ -109,8 +109,7 @@ function drawMissionCard(p) {
   }
   cy += 4;
   ctx.font = 'bold 14px system-ui';
-  const reward = m.replay ? Math.round(m.reward * 0.4) : m.reward,
-    pay = `💶 ${fmt(reward)} €`;
+  const pay = `💶 ${fmt(m.reward)} €`; // déjà réduite par missionMarkers quand on rejoue
   ctx.fillStyle = '#5ee08a';
   ctx.fillText(pay, x + 14, cy);
   if (m.risk) {

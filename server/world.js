@@ -284,6 +284,7 @@ function commandFromClient(pl, v) {
   const cmd = pl.cmd;
   cmd.fire = v.fire;
   cmd.use = v.use;
+  cmd.aimHeld = v.aimHeld;
   cmd.look = v.aim > 0;
   cmd.up = v.up;
   cmd.lookX = pl.x + Math.cos(pl.a) * v.aim;
@@ -307,7 +308,7 @@ function action(pl, name, arg) {
 
 /** Joueur coupé du réseau : il ne garde pas le doigt sur la gâchette en attendant de revenir. */
 function idle(pl) {
-  pl.cmd.fire = pl.cmd.use = false;
+  pl.cmd.fire = pl.cmd.use = pl.cmd.aimHeld = false;
 }
 
 /**

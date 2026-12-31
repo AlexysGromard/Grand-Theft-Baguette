@@ -24,6 +24,17 @@ const bipod = (x, y) => [-1, 1].map((s) => ['box', STEEL, x, y - 2, s * 1.2, 0.4
  */
 const GUNS = {
   fists: { hold: 'fists', parts: [] },
+  // batte des gros bras des missions
+  bat: {
+    hold: 'club',
+    size: 0.56,
+    parts: [
+      tube('#b98850', 4, 0.4, 10, 0.7),
+      tube('#c89a63', 13, 0.4, 9, 1.15),
+      ['sphere', '#c89a63', 17.5, 0.4, 0, 1.15, 1.15, 1.15],
+      tube('#3a2a20', -0.5, 0.4, 3, 0.8),
+    ],
+  },
   baguette: {
     hold: 'club',
     size: 0.56,

@@ -1,6 +1,7 @@
 // La campagne vue par l'interface : répliques, bandeau d'étape, choix, personnages présents en ville et
 // actions envoyées (act, validées par le serveur en ligne). Le moteur des missions est dans systems/missions.js.
 import { sfxBeep } from '../audio/audio.js';
+import { emit } from '../core/events.js';
 import { S, player, pp } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 import { act } from '../game/act.js';
@@ -10,6 +11,7 @@ import { clockText } from '../systems/daynight.js';
 import { streetPos } from '../systems/homes.js';
 import { missionSpot } from '../systems/missions.js';
 import { offMap } from '../world/interiors.js';
+import { inCall } from './call.js';
 import { choicePad, makeStepWatch, makeTalk, makeToastGate } from './missionView.js';
 
 const talk = makeTalk(),
@@ -20,11 +22,13 @@ const view = { line: null, banner: null, toasts: [] };
 let lastTime = 0,
   chosen = null; // numéro du choix auquel on vient de répondre : il disparaît sans attendre le serveur
 
-/** Choix proposé au joueur, ou null. */
+/** Choix proposé au joueur, ou null. Celui d'un équipier (c.wait : qui choisit) se lit sans se répondre. */
 const choice = () => {
   const c = player.choice;
-  return c && c.n !== chosen ? c : null;
+  return c && !c.wait && c.n !== chosen ? c : null;
 };
+/** Question posée au meneur, que l'équipier voit en attendant, ou null. */
+const othersChoice = () => (player.choice?.wait ? player.choice : null);
 
 /** Destination de l'étape en cours, et la distance jusqu'à elle (null si elle n'est pas comparable). */
 function missionTarget() {
@@ -47,7 +51,11 @@ function updStory() {
   const time = S.time,
     dt = Math.min(3, Math.max(0, time - lastTime));
   lastTime = time;
+  const before = talk.log.at(-1);
   talk.feed(player.talk, clockText(S.clock));
+  // SMS et appels : le téléphone sonne (ui/phone.js)
+  for (let i = talk.log.length - 1; i >= 0 && talk.log[i] !== before; i--)
+    if (talk.log[i].kind === 'sms' || talk.log[i].kind === 'call') emit('talkPhone', talk.log[i]);
   view.line = talk.current(time);
   const m = player.mission;
   view.banner = watch(m, missionTarget()?.dist ?? null, time, !!S.big || !!S.over);
@@ -70,11 +78,14 @@ function choose(i) {
   return true;
 }
 
-/** Bouton de la croix (left, up, right) enfoncé pendant un choix : vrai s'il lui a servi. */
+/** Boutons de la manette qui répondent aux options, dans l'ordre. */
+const choiceButtons = (n) => choicePad(n, inCall());
+
+/** Bouton de la croix enfoncé pendant un choix : vrai s'il lui a servi. */
 function choosePad(button) {
   const c = choice();
   if (!c) return false;
-  const i = choicePad(c.options.length).indexOf(button);
+  const i = choiceButtons(c.options.length).indexOf(button);
   return i >= 0 && choose(i);
 }
 
@@ -103,10 +114,12 @@ export {
   abortMission,
   askReplay,
   choice,
+  choiceButtons,
   choose,
   choosePad,
   distFrom,
   missionTarget,
+  othersChoice,
   storyHint,
   storyOf,
   talk,

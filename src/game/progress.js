@@ -3,7 +3,7 @@
 // plus : se déconnecter ne doit pas suffire à semer la police. Le monde (Bourse, heure) n'en fait pas partie.
 import { AMMO, WEAP } from '../entities/player.js';
 import { missionIds } from '../missions/registry.js';
-import { storyToSave } from '../missions/progress.js';
+import { armsToSave, storyToSave } from '../missions/progress.js';
 import { MODELS } from '../entities/vehicles.js';
 import { venueExit } from '../systems/venues.js';
 import { freshDrunk } from '../systems/drunk.js';
@@ -53,8 +53,6 @@ function progressOf(pl) {
     armor: Math.round(pl.armor),
     // un voiturier encore en route : son pourboire n'est pas perdu si la partie s'arrête là
     money: pl.money + (pl.valet ? VALET_TIP : 0),
-    weapon: pl.weapon,
-    owned: pl.owned,
     cars: pl.cars,
     homes: pl.homes,
     look: pl.look,
@@ -63,7 +61,6 @@ function progressOf(pl) {
     carSt: pl.carSt,
     safe: pl.safe,
     patron: pl.patron,
-    ammo: pl.ammo,
     permis: pl.permis,
     bagDur: pl.bagDur,
     bank: pl.bank,
@@ -81,6 +78,7 @@ function progressOf(pl) {
     fenceT: Math.round(pl.fenceT || 0),
     wanted: Math.round(pl.wanted || 0),
     story: storyToSave(pl),
+    ...armsToSave(pl),
     inv: pl.inv,
     tuto: pl.tuto,
     frigo: pl.frigo,
