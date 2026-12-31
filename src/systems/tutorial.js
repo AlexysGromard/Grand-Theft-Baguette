@@ -7,7 +7,7 @@ import { addActions } from '../game/actions.js';
 import { bigMsg } from '../game/objectives.js';
 import josiane from '../missions/josiane/index.js';
 import { say } from '../missions/talk.js';
-import { countOf } from './inventory.js';
+import { countOf, nextHeld } from './inventory.js';
 
 const TUTO_REWARD = 100;
 const TALK_R = 40;
@@ -21,6 +21,12 @@ function tutoSpot(pl) {
 }
 /** Le repère (x, y) du GPS vise-t-il Josiane ? */
 const nearJosiane = (x, y) => hyp(x - josiane.at.x, y - josiane.at.y) < GPS_R;
+
+/** Dernière étape : le croissant est en main ('bite'), R le sort ('draw'), sinon c'est la roue ('wheel'). */
+const eatStep = (pl) => {
+  if (pl.held === 'croissant') return 'bite';
+  return !pl.held && nextHeld(pl) === 'croissant' ? 'draw' : 'wheel';
+};
 
 // la même numérotation que les missions : l'interface ne saute aucune réplique
 const josianeSays = (pl, text) => say(pl, josiane, text);
@@ -71,4 +77,4 @@ addActions({
   tutoTalk: { run: talk },
 });
 
-export { TUTO_REWARD, nearJosiane, tutoSpot, updTutorial };
+export { TUTO_REWARD, eatStep, nearJosiane, tutoSpot, updTutorial };

@@ -5,7 +5,7 @@ import { player, pp } from '../core/state.js';
 import { hyp } from '../core/utils.js';
 import josiane from '../missions/josiane/index.js';
 import { AF, otext, rrPath } from '../render/draw2d.js';
-import { TUTO_REWARD } from '../systems/tutorial.js';
+import { TUTO_REWARD, eatStep } from '../systems/tutorial.js';
 import { UNITS_PER_METER } from '../world/layout.js';
 
 const STEPS = {
@@ -29,7 +29,14 @@ const STEPS = {
   },
   eat: {
     text: 'Mange ton croissant',
-    hint: () => `${keyName('R', 'rb')} pour le sortir, puis ${pad.on ? keyName('', 'rt') : 'clic gauche'}`,
+    hint: () => {
+      const click = pad.on ? keyName('', 'rt') : 'clic gauche',
+        step = eatStep(player);
+      if (step === 'bite') return `${click[0].toUpperCase()}${click.slice(1)} pour le manger`;
+      return step === 'draw'
+        ? `${keyName('R', 'rb')} pour le sortir, puis ${click}`
+        : `${keyName('R', 'rb')} maintenu : choisis le croissant`;
+    },
   },
 };
 const ORDER = Object.keys(STEPS);

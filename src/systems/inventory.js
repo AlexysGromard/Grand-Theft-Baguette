@@ -154,6 +154,8 @@ const bag = (pl) => (pl.inv ||= {});
 const countOf = (pl, id) => (id === 'baguette' ? (pl.owned.baguette ? 1 : 0) : bag(pl)[id] || 0);
 /** Ce qu'on a, dans l'ordre du catalogue. */
 const carried = (pl) => FOOD_IDS.filter((id) => countOf(pl, id) > 0);
+/** L'aliment que R sortirait : le dernier tenu, sinon le premier du sac ('' si le sac est vide). */
+const nextHeld = (pl) => (countOf(pl, pl.lastHeld) > 0 ? pl.lastHeld : carried(pl)[0] || '');
 /** Pourquoi on ne peut pas en mettre un de plus dans le sac, ou ''. */
 function roomRefusal(pl, id) {
   const n = countOf(pl, id);
@@ -192,7 +194,7 @@ function hold(pl, id) {
 /** R, appui bref : de l'arme à l'objet et retour. */
 function toggleHeld(pl) {
   if (pl.held) return hold(pl, '');
-  const next = countOf(pl, pl.lastHeld) > 0 ? pl.lastHeld : carried(pl)[0];
+  const next = nextHeld(pl);
   if (next) hold(pl, next);
   else toast('🎒 Ton sac est vide. Une boulangerie, vite.', pl);
 }
@@ -369,6 +371,7 @@ export {
   gestureTime,
   hold,
   isFood,
+  nextHeld,
   onDown,
   roomRefusal,
   startEating,
