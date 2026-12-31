@@ -227,7 +227,10 @@ function roomRefusal(pl, id) {
   if (id === 'baguette' && n) return '';
   if (n >= FOOD[id].max)
     return n > 1 ? `T'en as déjà ${n} dans ton sac. Mange d'abord.` : "T'en as déjà dans ton sac.";
-  if (!n && carried(pl).length >= MAX_KINDS) return 'Ton sac est plein. Finis quelque chose avant.';
+  if (!n && carried(pl).length >= MAX_KINDS)
+    return id === 'baguette'
+      ? 'La baguette prend une place dans ton sac, et il est plein. Finis quelque chose avant.'
+      : 'Ton sac est plein. Finis quelque chose avant.';
   return '';
 }
 function addFood(pl, id) {
@@ -252,8 +255,10 @@ function removeFood(pl, id) {
 /* ---------- objet en main ---------- */
 /** Prend en main l'aliment `id` ('' : revient à l'arme). */
 function hold(pl, id) {
-  pl.held = isFood(id) && countOf(pl, id) > 0 ? id : '';
-  if (pl.held) pl.lastHeld = pl.held;
+  const next = isFood(id) && countOf(pl, id) > 0 ? id : '';
+  if (next !== pl.held) pl.warnT = 0;
+  pl.held = next;
+  if (next) pl.lastHeld = next;
 }
 /** R, appui bref : de l'arme à l'objet et retour. */
 function toggleHeld(pl) {
@@ -287,6 +292,12 @@ function startEating(pl) {
   if (why) {
     toast(why, pl);
     pl.eatCd = SEC; // le même message ne défile pas à chaque clic
+    return false;
+  }
+  // la baguette est aussi une arme : un premier clic prévient, le suivant croque
+  if (id === 'baguette' && !(pl.warnT > 0)) {
+    toast("🥖 La manger, c'est perdre ton arme. Encore un coup pour croquer.", pl);
+    pl.warnT = 4 * SEC;
     return false;
   }
   pl.eating = { id, t: 0, time: gestureTime(id), hit: pl.hitN || 0 };
@@ -353,6 +364,7 @@ function interrupted(pl, e) {
 /** À chaque pas : geste en cours, effets qui passent, voisins incommodés. */
 function updInventory(pl, dt) {
   if (pl.eatCd > 0) pl.eatCd -= dt;
+  if (pl.warnT > 0) pl.warnT -= dt;
   if (pl.held && !countOf(pl, pl.held)) pl.held = '';
   const e = pl.eating;
   if (e) {

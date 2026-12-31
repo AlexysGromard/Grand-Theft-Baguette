@@ -180,10 +180,12 @@ describe('sac', () => {
     expect([pl.money, countOf(pl, 'biere')]).toEqual([7, 1]);
   });
 
-  it('la baguette mangée est perdue comme arme', () => {
+  it('manger la baguette demande un second clic, puis elle est perdue comme arme', () => {
     const pl = Object.assign(player(), { hp: 30, weapon: 'baguette' });
     pl.owned.baguette = true;
-    take(pl, 'baguette');
+    expect(take(pl, 'baguette')).toBe(false);
+    expect(pl.toasts.at(-1).s).toContain('perdre ton arme');
+    expect(startEating(pl)).toBe(true);
     run(pl, 200);
     expect(pl.owned.baguette).toBe(false);
     expect(pl.weapon).toBe('fists');
