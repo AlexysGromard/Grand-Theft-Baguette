@@ -37,6 +37,7 @@ const S = {
   shop: null,
   dangers: [], // coups de feu, explosions entendus (systems/danger.js)
   thief: null, // joueur pour qui le Louvre est fermé la nuit (systems/heist.js)
+  restos: [], // stands ouverts après un don (systems/restos.js)
   runs: [], // parties de mission en cours (systems/missions.js)
   muted: false,
 };
@@ -147,7 +148,6 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     cars: [], // modèles achetés à la concession
     boulMode: 'pointer',
     ammo: noAmmo(),
-    permis: 12,
     look: 'mariniere', // tenue achetée à la friperie
     looks: ['mariniere'], // tenues dans l'armoire
     homes: [], // biens immobiliers (loyers)
@@ -164,6 +164,8 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     frigo: {}, // aliment du frigo -> images avant qu'il revienne
     ateId: '', // dernier aliment avalé, et un compteur, pour les interfaces
     ateN: 0,
+    emote: null, // geste en cours, visible de tous (systems/emotes.js)
+    vest: false, // gilet pare-balles porté (tant qu'il reste de l'armure)
     cd: 0,
     walk: 0,
     moving: false,

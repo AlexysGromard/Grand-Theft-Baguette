@@ -1,4 +1,4 @@
-// Sauvegarde de la progression dans le localStorage (argent, armes, sac, permis, position).
+// Sauvegarde de la progression dans le localStorage (argent, armes, sac, position).
 import { S, cam, player } from '../core/state.js';
 import { insideSolid } from '../world/city.js';
 import { venueExit } from '../systems/venues.js';
@@ -35,7 +35,6 @@ const FRESH = structuredClone({
   safe: player.safe,
   patron: player.patron,
   ammo: player.ammo,
-  permis: player.permis,
   bagDur: player.bagDur,
   bank: player.bank,
   livret: player.livret,
@@ -79,7 +78,6 @@ function snapshot() {
     carSt: player.carSt,
     safe: player.safe,
     patron: player.patron,
-    permis: player.permis,
     bagDur: player.bagDur,
     bank: player.bank,
     livret: player.livret,
@@ -104,6 +102,7 @@ function snapshot() {
     inv: player.inv,
     tuto: player.tuto,
     frigo: player.frigo,
+    vest: player.vest,
     ...patronSave(player),
   };
 }
@@ -145,7 +144,6 @@ function applyState(d) {
     patron: d.patron,
     drunk: freshDrunk(),
     ammo: structuredClone(d.ammo),
-    permis: d.permis,
     bagDur: d.bagDur,
     bank: d.bank,
     livret: d.livret,
@@ -168,9 +166,11 @@ function applyState(d) {
     lastHeld: '',
     eating: null,
     eatCd: 0,
+    emote: null,
     buffs: {},
     tutoStep: '',
     frigo: { ...d.frigo },
+    vest: !!d.vest,
   });
   // les cours repartent des derniers connus (le marché est recréé à la première cotation)
   S.market = null;

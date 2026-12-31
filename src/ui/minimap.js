@@ -261,7 +261,6 @@ const SHOP_LABEL = {
   cafe: 'Café',
   guinguette: 'Guinguette',
   pharmacie: 'Pharmacie',
-  autoecole: 'Auto-école',
   fripes: 'Fripes',
   immo: 'Immobilier',
   musee: 'Musée',

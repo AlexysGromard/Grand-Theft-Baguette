@@ -1,6 +1,5 @@
 // Boutiques : l'interface (le catalogue et les achats sont dans systems/shops.js).
-import { sfxBeep, sfxDrink, sfxEat } from '../audio/audio.js';
-import { JOKES, NEWS } from '../audio/radioScript.js';
+import { sfxBeep, sfxDrink, sfxEat, sfxScrape } from '../audio/audio.js';
 import { on } from '../core/events.js';
 import { padText } from '../core/pad.js';
 import { S, player, releaseInput } from '../core/state.js';
@@ -34,7 +33,6 @@ const SHOPDESC = {
   cafe: 'Le patron essuie un verre. Les habitués refont le monde au comptoir.',
   guinguette: "Nappes à carreaux, accordéon fatigué, vue sur Seine. On ne voit pas passer l'après-midi.",
   pharmacie: 'La croix verte clignote. La pharmacienne a vu pire que toi.',
-  autoecole: 'Affiche « 98 % de réussite ». Personne ne sait sur combien.',
   fripes: 'Ça sent la naphtaline. Lulu a un œil pour les tenues discrètes.',
   immo: "Vitrine pleine d'annonces. « Charmant 9 m² sous les toits, coup de cœur. »",
   interim: 'Des offres partout. « Chauffeur, discrétion exigée. » « Convoyeur, pas de questions. »',
@@ -49,7 +47,6 @@ const SHOPDESC = {
   offshore: () =>
     `Moquette épaisse, pas de plaque sur la porte. Ton compte aux Caïmans : ${fmt(player.fisc.offshore)} €. ${player.fisc.declared < 1 ? 'Déclaration « optimisée » en cours.' : ''}`,
   metro: 'Odeur de croissant tiède et de pneu chaud. Un accordéoniste attaque « Les Champs-Élysées ».',
-  musee: "Gardiens fatigués, alarmes approximatives. La Joconde, c'est tout droit, puis à gauche.",
   // chez soi (systems/homes.js)
   lit: 'Draps propres, oreiller moelleux. Le monde peut bien attendre.',
   frigo: 'La lumière du frigo éclaire trois trucs et un pot de moutarde.',
@@ -286,31 +283,40 @@ function fly(id) {
     easing: 'ease-in',
   }).onfinish = () => icon.remove();
 }
-/** Avalé au comptoir : une vignette qui s'envole, sans gêner l'achat suivant. */
-function bite(id) {
-  const v = el('div', 'sbite', FOOD[id].icon);
+/** Une vignette qui s'envole du comptoir, sans gêner l'achat suivant. */
+function vignette(icon) {
+  const v = el('div', 'sbite', icon);
   if (from) {
     v.style.left = `${from.left}px`;
     v.style.top = `${from.top}px`;
   }
   document.body.append(v);
   v.addEventListener('animationend', () => v.remove());
+}
+/** Avalé au comptoir. */
+function bite(id) {
+  vignette(FOOD[id].icon);
   if (FOOD[id].drink) sfxDrink(0.6);
   else sfxEat(0.5);
 }
-const SAY = { news: () => '« ' + pick(NEWS) + ' »', joke: () => pick(JOKES) };
+/** Le ticket qu'on gratte du bout d'une pièce. */
+function scratchTicket() {
+  vignette('🎟️');
+  for (let i = 0; i < 4; i++) setTimeout(() => sfxScrape(3), i * 120);
+}
 const THANKS = ['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !'];
 
 /** Réponse du vendeur à un achat (fait ici en solo, par le serveur en ligne). */
 function answer(r) {
   if (!S.shop) return;
-  const msg = r.msg || (r.say && SAY[r.say] ? SAY[r.say]() : r.ok ? pick(THANKS) : '');
+  const msg = r.msg || (r.ok ? pick(THANKS) : '');
   if (r.ok && r.leave) {
     closeShop();
     toast(msg);
     return;
   }
   if (r.ok) renderShop();
+  if (r.ok && r.gesture === 'scratch') scratchTicket();
   if (r.ok && r.food) {
     if (r.now) bite(r.food);
     else {
@@ -351,7 +357,6 @@ const shownState = () =>
     player.cars,
     player.homes,
     player.look,
-    player.permis,
     player.looks,
     player.safe,
     { ...player.fisc, t: 0 },

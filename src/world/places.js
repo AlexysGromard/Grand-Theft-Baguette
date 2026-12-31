@@ -52,14 +52,6 @@ const SHOPS = [
   { kind: 'bonneteau', name: 'Bonneteau de Pigalle', bx: RING + 4, by: RING, side: 'W', off: 0.4 },
   { kind: 'cafe', name: 'Café « Le Zinc »', bx: RING + 1, by: RING + 1, side: 'N', off: 0.5 },
   { kind: 'pharmacie', name: 'Pharmacie de la Gare', bx: RING + 2, by: RING + 3, side: 'W', off: 0.5 },
-  {
-    kind: 'autoecole',
-    name: 'Auto-école « Permis Express »',
-    bx: RING + 3,
-    by: RING + 0,
-    side: 'S',
-    off: 0.5,
-  },
   { kind: 'fripes', name: 'Fripes « Chez Lulu »', bx: RING + 6, by: RING + 4, side: 'W', off: 0.5 },
   { kind: 'immo', name: 'Agence « Century 22 »', bx: RING + 5, by: RING + 1, side: 'S', off: 0.5 },
   // la billetterie, dans la cour Napoléon ; la visite se fait par la pyramide (systems/museum.js)
@@ -163,7 +155,6 @@ const SHOPSTYLE = {
   bonneteau: { c: '#3b2a1a', c2: '#f2f2f2', t: 'BONNETEAU', ic: '🃏' },
   cafe: { c: '#7a1f2b', c2: '#f3e2c3', t: 'CAFÉ', ic: '☕' },
   pharmacie: { c: '#1e9e4a', c2: '#fff', t: 'PHARMACIE', ic: '💊' },
-  autoecole: { c: '#1d3f8f', c2: '#fff', t: 'AUTO-ÉCOLE', ic: '🚦' },
   fripes: { c: '#8e44ad', c2: '#f4d03f', t: 'FRIPES', ic: '👕' },
   immo: { c: '#1b1b1b', c2: '#c9a227', t: 'IMMOBILIER', ic: '🏠' },
   musee: { c: '#3b3b3b', c2: '#d4af37', t: 'MUSÉE', ic: '🖼️' },

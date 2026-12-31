@@ -38,7 +38,7 @@ function bar(x, y, w, h, v, c) {
 const BANK_LINE = 18; // hauteur de la ligne du compte courant, sous le liquide
 const PHONE_SPACE = 324; // téléphone sorti : sa largeur et sa marge à droite (.ph-frame, style.css)
 
-/** En ligne : les dernières éliminations, en haut à droite sous l'arme, le permis et les effets. */
+/** En ligne : les dernières éliminations, en haut à droite sous l'arme et les effets. */
 function drawKillFeed(pad, top) {
   const now = performance.now(),
     list = killFeed(now);
@@ -228,22 +228,13 @@ function drawHUD() {
         (player.weapon === 'petanque' ? padText(`  ·  ${BOUL_LABEL[player.boulMode]} (T)`) : '');
   ctx.textAlign = 'right';
   otext(wl, W - pad, top + 104, `600 15px system-ui`, '#fff', '#000', 4);
-  otext(
-    `🪪 Permis : ${player.permis} pts`,
-    W - pad,
-    top + 126,
-    '600 13px system-ui',
-    player.permis <= 4 ? '#ff8a80' : '#e6e6e6',
-    '#000',
-    3,
-  );
   const dk = player.drunk,
     dl = dk.hang > 0 ? '🤕 Gueule de bois' : STAGES[stageOf(dk.alc)][1];
   if (dl || dk.fast > 0)
     otext(
       dl + (dk.fast > 0 ? '  💊 Dégrisol' : ''),
       W - pad,
-      top + 146,
+      top + 126,
       '600 13px system-ui',
       dk.hang > 0 ? '#ff8a80' : '#e9d3a0',
       '#000',
@@ -254,7 +245,7 @@ function drawHUD() {
   ctx.font = '600 13px system-ui';
   const fxW = Math.max(0, ...fx.map((line) => ctx.measureText(line).width));
   fx.forEach((line, i) =>
-    otext(line, W - pad, top + 164 + i * 18, '600 13px system-ui', '#b8f5c0', '#000', 3),
+    otext(line, W - pad, top + 144 + i * 18, '600 13px system-ui', '#b8f5c0', '#000', 3),
   );
   drawEating();
   // pendant une mission, son panneau d'étape remplace celui du tutoriel
@@ -409,7 +400,9 @@ function drawHUD() {
             ? 'E - Jouer : '
             : d.kind === 'metro'
               ? 'E - Prendre le '
-              : 'E - Entrer : ') + d.name;
+              : d.kind === 'musee'
+                ? 'E - Accueil : '
+                : 'E - Entrer : ') + d.name;
     else if (spot) hint = spot.hint;
     else if (portal) hint = portal.hint;
     else if (home) hint = home;
@@ -440,7 +433,7 @@ function drawHUD() {
     ctx.textBaseline = 'bottom';
     otext("LES MAINS EN L'AIR ! (fuis !)", W / 2, H / 2 + 54, '18px ' + AF, '#fff', '#000', 4);
   }
-  drawKillFeed(pad, top + 172 + Math.max(0, fx.length - 1) * 18);
+  drawKillFeed(pad, top + 154 + Math.max(0, fx.length - 1) * 18);
   // toasts, retenus le temps d'une réplique
   ctx.textBaseline = 'top';
   storyView.toasts.forEach((t, i) => {

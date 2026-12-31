@@ -26,6 +26,7 @@ import { MODES } from '../systems/petanque.js';
 import { DISPATCH, HEAT_PER, HEAT_STARS, MAX_WANTED, starsOf } from '../systems/wanted.js';
 import { drunkLevel, wobble } from '../systems/drunk.js';
 import { damageCut, startEating } from '../systems/inventory.js';
+import { danceHeading } from '../systems/emotes.js';
 import { tutoSpot } from '../systems/tutorial.js';
 import { crewOf } from './police.js';
 import { lightsOn } from './vehicles.js';
@@ -122,6 +123,7 @@ function hurtPlayer(pl, d, quiet, by = null, x = by ? pl.x - by.x : 0, y = by ? 
   if (pl.armor > 0) {
     const a = Math.min(pl.armor, d * 0.7);
     pl.armor -= a;
+    if (pl.armor <= 0) pl.vest = false; // le gilet est fichu
     d -= a;
   }
   pl.hp -= d;
@@ -355,8 +357,10 @@ function walk(pl, dt, others = []) {
   const cars = others.length ? S.cars.concat(others) : S.cars,
     from = startStep(pl, dt);
   const cmd = pl.cmd,
-    { aiming } = cmd;
+    { aiming } = cmd,
+    dance = danceHeading(pl);
   let { mx, my } = cmd;
+  if (dance !== null) mx = my = 0; // on danse sur place
   const run = cmd.run && !aiming,
     sp =
       (run ? 3.3 * (pl.buffs?.sprint > 0 ? 1.1 : 1) : 2.1) * (aiming ? 0.65 : 1) * (pl.gasOn > 0 ? 0.7 : 1);
@@ -391,8 +395,9 @@ function walk(pl, dt, others = []) {
   collideCircle(pl, 0, 0, 8);
   pushOutOfProps(pl, 8);
   endStep(pl, dt, from, cars);
-  // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus)
-  if (cmd.look) pl.a = Math.atan2(cmd.lookY - pl.y, cmd.lookX - pl.x);
+  // le personnage regarde vers le point visé (viseur en 3e personne, souris en vue du dessus) ; en dansant, il tourne
+  if (dance !== null) pl.a = dance;
+  else if (cmd.look) pl.a = Math.atan2(cmd.lookY - pl.y, cmd.lookX - pl.x);
 }
 const LAW = new Set(['cop', 'raid', 'mil']);
 /** pl.remote : joueur en ligne, dont le navigateur calcule les déplacements (le serveur les vérifie). */

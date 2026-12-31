@@ -27,6 +27,7 @@ import {
 import { applyProgress, progressOf, readProgress } from '../src/game/progress.js';
 import { on } from '../src/core/events.js';
 import { leaveHomes } from '../src/systems/homes.js';
+import { LOOKS } from '../src/systems/poi.js';
 import { SNAP_HZ } from '../src/net/snapshot.js';
 import {
   action,
@@ -62,6 +63,9 @@ const Player = schema(
     weapon: t.string(),
     item: t.string(), // aliment tenu à la place de l'arme
     eat: t.boolean(), // en train de manger ou boire
+    emote: t.string(), // geste en cours (enveloppe, java...)
+    vest: t.boolean(), // gilet pare-balles sur le dos
+    outfit: t.string(), // tenue portée
     moving: t.boolean(),
     dead: t.boolean(),
     low: t.boolean(),
@@ -127,6 +131,9 @@ class ParisRoom extends Room {
         weapon: pl.weapon,
         item: pl.car ? '' : pl.held,
         eat: !!pl.eating,
+        emote: pl.emote?.kind || '',
+        vest: !!pl.vest && pl.armor > 0,
+        outfit: Object.hasOwn(LOOKS, pl.look) ? pl.look : '',
         moving: v.moving,
         dead: pl.over?.type === 'dead',
         low: v.low,
@@ -151,8 +158,8 @@ class ParisRoom extends Room {
         i = m?.i,
         l = m?.l;
       if (!pl || !Number.isInteger(i) || i < 0 || i > 200 || typeof l !== 'string' || l.length > 120) return;
-      const { ok, msg, say, leave, food, now } = buy(pl, i, l, m.n === true);
-      client.send('shop', { ok, msg, say, leave, food, now });
+      const { ok, msg, leave, gesture, food, now } = buy(pl, i, l, m.n === true);
+      client.send('shop', { ok, msg, leave, gesture, food, now });
     },
     // action du joueur (game/actions.js) : le nom et l'argument sont jugés par l'action elle-même
     a(client, m) {

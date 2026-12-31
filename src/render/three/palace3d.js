@@ -513,7 +513,7 @@ const signs = lit({
     }
     let w, h;
     [w, h] = cell('billets', '#23272b');
-    text(g, 'BILLETTERIE - TICKETS', w / 2, h / 2 + 3, '54px Anton, Impact, sans-serif', '#f3efe4', w - 40);
+    text(g, 'ACCUEIL - ENTRÉE LIBRE', w / 2, h / 2 + 3, '54px Anton, Impact, sans-serif', '#f3efe4', w - 40);
     [w, h] = cell('entree', '#23272b');
     text(
       g,

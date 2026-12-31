@@ -29,7 +29,8 @@ import { drawPassage, updPassages } from './boarding3d.js';
 import { drawCar } from './cars3d.js';
 import { drawHeist3d } from './heist3d.js';
 import { drawStory3d } from './mission3d.js';
-import { beginPeople, drawPed, endPeople, frameK, gunOf, plook } from './people3d.js';
+import { drawScenes } from './scenes3d.js';
+import { beginPeople, drawPed, endPeople, frameK, gunOf, plook, plookKey, remoteOutfit } from './people3d.js';
 import { drawParticles } from './particles3d.js';
 import { POOL, local } from './pools.js';
 import { Movers, hideKit } from './kit.js';
@@ -323,17 +324,48 @@ function drawBoats() {
 
 /** Aliment tenu en main, comme une arme (weapons.js), ou ''. */
 const inHand = (item) => (item && FOOD[item] ? 'food_' + FOOD[item].prop : '');
+/** Ce que la main tient pendant un geste (systems/emotes.js), ou ''. */
+const gestureProp = (kind) => (kind ? 'emote_' + kind : '');
+
+// la cavalière de la java : face au danseur, qu'elle fait tourner
+const GINETTE = {
+    type: 'civ',
+    skin: '#f1c9a5',
+    shirt: '#c2185b',
+    pants: '#c2185b',
+    hair: '#d9b25a',
+    hairStyle: 'long',
+    size: 0.96,
+  },
+  partners = new WeakMap();
+function drawGinette(dancer, key) {
+  let g = partners.get(key);
+  if (!g) partners.set(key, (g = { x: 0, y: 0, a: 0, z: 0, hold: {} }));
+  Object.assign(g, {
+    x: dancer.x + Math.cos(dancer.a) * 11,
+    y: dancer.y + Math.sin(dancer.a) * 11,
+    a: dancer.a + PI,
+    low: dancer.low,
+  });
+  drawPed(g, GINETTE, true, false, { hold: g.hold, gun: 'emote_dance' });
+}
 
 /** Autres joueurs en ligne : mêmes pièces que les voitures et les piétons, donc aucun appel de dessin en plus. */
 function drawRemotes(blink) {
   for (const r of remotes.values()) {
     const s = r.view;
     if (!s || Math.abs(s.x - camLook.x) >= 1400 || Math.abs(s.y - camLook.z) >= 1400) continue;
-    if (r.car) drawCar(r.car, blink);
+    const { look, key } = remoteOutfit(r, s);
+    if (r.car) {
+      r.car.driverLook = look; // au volant, dans les mêmes habits
+      drawCar(r.car, blink);
+    }
     if (drawPassage(r) || r.car) continue;
-    drawPed(s, r.look, s.moving, s.dead, {
+    const dancing = s.emote === 'dance';
+    drawPed(s, look, s.moving || dancing, s.dead, {
       hold: r,
-      gun: inHand(s.item) || s.weapon,
+      key,
+      gun: gestureProp(s.emote) || inHand(s.item) || s.weapon,
       eat: s.eat,
       n: s.act,
       up: s.up,
@@ -343,6 +375,7 @@ function drawRemotes(blink) {
       door: s.door,
       pick: s.pick,
     });
+    if (dancing) drawGinette(s, r);
   }
 }
 
@@ -358,10 +391,11 @@ function sync3D() {
     if (Math.abs(c.x - camLook.x) < 1400 && Math.abs(c.y - camLook.z) < 1400) drawCar(c, blink, night);
   // les joueurs d'abord : dans une foule trop dense, ce sont des passants qui manquent
   if (!drawPassage(player) && !player.car) {
-    const dead = S.over && S.over.type === 'dead';
-    drawPed(player, plook(), player.moving, dead, {
-      key: player.look,
-      gun: inHand(player.held) || player.weapon,
+    const dead = S.over && S.over.type === 'dead',
+      gesture = player.emote?.kind;
+    drawPed(player, plook(), player.moving || gesture === 'dance', dead, {
+      key: plookKey(),
+      gun: gestureProp(gesture) || inHand(player.held) || player.weapon,
       eat: !!player.eating,
       aim: player.cmd.aiming,
       n: player.actN,
@@ -372,10 +406,12 @@ function sync3D() {
       door: player.doorN,
       pick: player.pickN,
     });
+    if (gesture === 'dance') drawGinette(player, player);
   }
   drawRemotes(blink);
   drawHeist3d();
   drawStory3d();
+  drawScenes({ x: camLook.x, y: camLook.z });
   for (const p of S.peds) {
     if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
     if (p.state === 'ride') {
@@ -385,7 +421,7 @@ function sync3D() {
     if (drawPassage(p)) continue;
     const down = p.state === 'dead' || p.state === 'knock';
     drawPed(p, p, p.moving, down, {
-      gun: gunOf(p),
+      gun: p.state === 'toast' ? 'emote_toast' : gunOf(p),
       aim: p.aim,
       n: p.actN,
       flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
@@ -424,11 +460,18 @@ function sync3D() {
   sway(S.time);
   entranceHalos.near.begin();
   entranceHalos.far.begin();
-  for (const e of ENTRANCES)
+  // un geste au comptoir (java, enveloppe...) se verrait mal dans le halo de la porte : on l'éteint
+  const acting = [
+    player.emote && player,
+    ...[...remotes.values()].map((r) => r.view?.emote && r.view),
+  ].filter(Boolean);
+  for (const e of ENTRANCES) {
+    if (acting.some((p) => Math.abs(p.x - e.x) < 40 && Math.abs(p.y - e.y) < 40)) continue;
     (e.door === nd ? entranceHalos.near : entranceHalos.far).push(
       _ring.makeScale(pu, 1, pu).setPosition(e.x, (e.h || 0) + 0.8, e.y),
       WHITE,
     );
+  }
   // chez soi : meubles, porte palière, ascenseur ; au parking : ascenseur et porte piétonne
   const L = locate(player.x, player.y);
   if (L) {

@@ -8,12 +8,13 @@ import { sanitizeInv, sanitizeStory } from '../game/saveFormat.js';
 import { CARRY } from '../missions/progress.js';
 import { ALL, missionIds } from '../missions/registry.js';
 import { BAG_MAX, BUFF_IDS, FRIDGE_IDS, isFood } from '../systems/inventory.js';
+import { isEmote } from '../systems/emotes.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { carsOut, ringsOf } from '../systems/homes.js';
 import { PLACES } from '../world/homes.js';
 
-const COUNTS = ['wanted', 'permis', 'bagDur', 'jobs'];
+const COUNTS = ['wanted', 'bagDur', 'jobs'];
 const CENTS = ['money', 'bank', 'livret', 'ldds', 'safe']; // au centime : les prix ont de la TVA
 const LEVELS = ['hp', 'armor', 'arrest', 'calm', 'crsAngry', 'heat', 'taxT', 'louvreT', 'hitDir', 'pickN'];
 // effets passagers : le navigateur garde le plus fort des deux (les siens viennent de ses propres chocs)
@@ -113,6 +114,7 @@ function personalOf(pl) {
   for (const k of LEVELS) me[k] = r1(pl[k] || 0);
   for (const k of FADES) me[k] = r1(pl[k]);
   me.search = !!pl.search;
+  me.vest = !!pl.vest;
   me.drunk = DRUNK.map((k) => r1(pl.drunk[k]));
   // sac : geste en cours, effets, frigo et dernier aliment avalé
   const e = pl.eating;
@@ -120,6 +122,8 @@ function personalOf(pl) {
   me.buffs = BUFF_IDS.map((k) => Math.ceil(pl.buffs?.[k] || 0));
   me.frigo = FRIDGE_IDS.map((k) => Math.ceil(pl.frigo?.[k] || 0));
   me.ate = [pl.ateId || '', pl.ateN || 0];
+  const g = pl.emote;
+  me.emote = g ? [g.kind, r1(g.t), g.time, r1(g.a0)] : null;
   me.tutoStep = pl.tuto ? '' : pl.tutoStep || '';
   me.owned = WEAP.filter((w) => pl.owned[w]);
   me.ammo = AMMO.map((w) => pl.ammo[w]);
@@ -319,6 +323,7 @@ function readPersonal(m) {
   for (const k of [...CENTS, ...LEVELS, ...FADES]) if (!num(m[k])) return null;
   for (const k of [...COUNTS, ...CENTS, ...LEVELS, ...FADES]) o[k] = m[k];
   o.search = m.search === true;
+  o.vest = m.vest === true;
   if (!Array.isArray(m.drunk) || m.drunk.length !== DRUNK.length || !m.drunk.every(num)) return null;
   o.drunk = Object.fromEntries(DRUNK.map((k, i) => [k, m.drunk[i]]));
   const timers = (v, ids) =>
@@ -332,6 +337,11 @@ function readPersonal(m) {
   o.frigo = timers(m.frigo, FRIDGE_IDS);
   o.ateId = isFood(m.ate?.[0]) ? m.ate[0] : '';
   o.ateN = int(m.ate?.[1]) ? m.ate[1] : 0;
+  const g = m.emote;
+  o.emote =
+    Array.isArray(g) && isEmote(g[0]) && num(g[1]) && num(g[2]) && num(g[3])
+      ? { kind: g[0], t: g[1], time: g[2], a0: g[3] }
+      : null;
   o.tutoStep = ['gps', 'talk', 'buy', 'eat'].includes(m.tutoStep) ? m.tutoStep : '';
   if (
     !Array.isArray(m.owned) ||

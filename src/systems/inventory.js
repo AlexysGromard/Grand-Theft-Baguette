@@ -226,7 +226,7 @@ const nextHeld = (pl) => (countOf(pl, pl.lastHeld) > 0 ? pl.lastHeld : carried(p
 function roomRefusal(pl, id) {
   const n = countOf(pl, id);
   // racheter une baguette répare celle qu'on a
-  if (id === 'baguette' && n) return '';
+  if (id === 'baguette' && n) return pl.bagDur < 15 ? '' : "T'en as déjà une toute fraîche.";
   if (n >= FOOD[id].max)
     return n > 1 ? `T'en as déjà ${n} dans ton sac. Mange d'abord.` : "T'en as déjà dans ton sac.";
   if (!n && carried(pl).length >= MAX_KINDS)
@@ -273,17 +273,18 @@ function toggleHeld(pl) {
 }
 
 /* ---------- manger et boire ---------- */
-/** Un simple soin : rien d'autre à en tirer à vie pleine. */
-function plainHeal(pl, f, id) {
-  if (!f.heal || f.drinks || f.buff || f.armor || id === 'galette') return false;
+/** Rien à en tirer d'autre que de la vie ou de l'armure, et on en a déjà tout son plein. */
+function wasted(pl, f, id) {
+  if ((!f.heal && !f.armor) || f.drinks || f.buff || id === 'galette') return false;
   if (f.soak && pl.drunk.alc > 0) return false;
-  return !(f.unhang && pl.drunk.hang > 0);
+  if (f.unhang && pl.drunk.hang > 0) return false;
+  return (!f.heal || pl.hp >= 100) && (!f.armor || pl.armor >= 100);
 }
 /** Pourquoi on n'en veut pas maintenant, ou ''. */
 function useRefusal(pl, id) {
   // le tutoriel fait manger un croissant, même à vie pleine
   if (id === 'croissant' && (pl.tutoStep === 'buy' || pl.tutoStep === 'eat')) return '';
-  if (pl.hp >= 100 && plainHeal(pl, FOOD[id], id)) return 'En pleine forme : garde ça pour plus tard.';
+  if (wasted(pl, FOOD[id], id)) return 'En pleine forme : garde ça pour plus tard.';
   if (FOOD[id].sober && !pl.drunk.alc) return 'Tu es sobre comme un chameau.';
   return '';
 }

@@ -21,7 +21,7 @@ import { roadblock, spawnCopCar } from '../entities/police.js';
 import { MODELS, TRAFFIC, carPairs, carPeds, makeCar, spawnRingCar, updCar } from '../entities/vehicles.js';
 import { updBody } from '../entities/carPhysics.js';
 import { spawnTraffic } from '../entities/traffic.js';
-import { flashed, permisVoided, toast } from './objectives.js';
+import { flashed, toast } from './objectives.js';
 import {
   popText,
   throwNade,
@@ -38,6 +38,8 @@ import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
 import { FOOD, onDown, updInventory } from '../systems/inventory.js';
 import { updTutorial } from '../systems/tutorial.js';
+import { updEmote } from '../systems/emotes.js';
+import { updRestos } from '../systems/restos.js';
 import {
   ARMY_AFTER,
   DISPATCH,
@@ -546,6 +548,7 @@ function respawn(pl) {
   pl.call = null;
   pl.hp = 100;
   pl.armor = 0;
+  pl.vest = false;
   pl.arrest = 0;
   // l'hôpital ou la cellule de dégrisement : on ressort sobre (la gueule de bois, elle, reste)
   Object.assign(pl.drunk, { alc: 0, peak: 0, fast: 0, inv: 0 });
@@ -621,10 +624,10 @@ function update(dt) {
       updDrunk(pl, dt);
       updInventory(pl, dt);
       updTutorial(pl);
+      updEmote(pl, dt);
       updTaxes(pl, dt);
       updAccounts(pl, dt);
       updCliches(pl, dt);
-      permisVoided(pl, dt);
       if (pl.louvreT > 0) pl.louvreT -= dt;
       if (pl.fenceT > 0) pl.fenceT -= dt;
     }
@@ -634,6 +637,7 @@ function update(dt) {
   updHeist();
   updMuseum(dt);
   updHomes(dt);
+  updRestos(dt);
   if (S.running) updMissions(dt);
   bells();
   updRepair(dt);

@@ -187,8 +187,9 @@ function applyPersonal(me) {
   const pl = player;
   for (const k of [...COUNTS, ...CENTS, ...LEVELS]) pl[k] = me[k];
   pl.search = me.search;
+  pl.vest = me.vest;
   pl.drunk = me.drunk;
-  for (const k of ['eating', 'buffs', 'frigo', 'ateId', 'ateN', 'tutoStep']) pl[k] = me[k];
+  for (const k of ['eating', 'buffs', 'frigo', 'ateId', 'ateN', 'tutoStep', 'emote']) pl[k] = me[k];
   if (pl.over) pl.held = '';
   if (me.assets) {
     Object.assign(pl, me.assets);

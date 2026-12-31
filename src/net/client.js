@@ -7,6 +7,8 @@ import { ground } from '../entities/jump.js';
 import { WEAP, WLABEL } from '../entities/player.js';
 import { toast } from '../game/objectives.js';
 import { isFood } from '../systems/inventory.js';
+import { isEmote } from '../systems/emotes.js';
+import { LOOKS } from '../systems/poi.js';
 import { INTERP_DELAY, ROOM, SEND_HZ } from './protocol.js';
 import { Track } from './interp.js';
 import { applySnapshot, releaseCar, resetMirror, takeCar } from './mirror.js';
@@ -76,6 +78,9 @@ function snapshotOf(p) {
     weapon: p.weapon,
     item: p.item,
     eat: !!p.eat,
+    emote: p.emote,
+    vest: !!p.vest,
+    outfit: Object.hasOwn(LOOKS, p.outfit) ? p.outfit : '',
     moving: p.moving,
     dead: p.dead,
     low: p.low,
@@ -188,8 +193,8 @@ async function connect(token) {
     emit('shopAnswer', {
       ok: m.ok === true,
       msg: text(m.msg),
-      say: text(m.say),
       leave: m.leave === true,
+      gesture: m.gesture === 'scratch' ? 'scratch' : undefined,
       food: isFood(m.food) ? m.food : undefined,
       now: m.now === true,
     });
@@ -664,6 +669,7 @@ function updRemotes(now, dt) {
     if (!s) continue;
     if (!WEAP.includes(s.weapon)) s.weapon = 'fists';
     if (!isFood(s.item)) s.item = '';
+    if (!isEmote(s.emote)) s.emote = '';
     if (s.car) {
       // Object.hasOwn : un nom comme « constructor » viendrait sinon du prototype et ferait planter l'affichage
       const model = Object.hasOwn(MODELS, s.car) ? s.car : 'clio';

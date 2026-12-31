@@ -1,13 +1,15 @@
 // Boutiques : catalogue et achats (pur : partagé par le solo et le serveur). L'interface est dans ui/shop.js.
-import { sfxFor } from '../core/sfx.js';
+import { sfxFor, sfxNear } from '../core/sfx.js';
 import { S, posOf } from '../core/state.js';
-import { fmt, pick, ri, rnd, shade } from '../core/utils.js';
+import { fmt, hyp, pick, ri, rnd, shade } from '../core/utils.js';
 import { WDEF, exitCar, heal, nearDoor } from '../entities/player.js';
-import { copsNear } from '../entities/peds.js';
+import { copSees, copsNear, makePed, say } from '../entities/peds.js';
+import { collideCircle, nearestBlock } from '../world/city.js';
+import { emote } from './emotes.js';
+import { openStand } from './restos.js';
 import { MODELS, makeCar, tune } from '../entities/vehicles.js';
 import { addActions } from '../game/actions.js';
 import { AMMO_MAX } from '../game/saveFormat.js';
-import { passTime } from '../game/metro.js';
 import { SHOPS } from '../world/places.js';
 import { PLACES, locate } from '../world/homes.js';
 import { HOME_SITES } from '../world/homeSites.js';
@@ -59,12 +61,14 @@ function booze(pl, n, msg) {
   const s = stageOf(pl.drunk.alc);
   return s ? `${msg} ${DRUNK_SAY[s]}` : msg;
 }
-/** Change de tenue : sans flic en vue, la police perd ta trace (-2 étoiles). */
+/** Change de tenue. Une tenue neuve, sans flic en vue : la police perd ta trace (-2 étoiles). */
 function wear(pl, k) {
   if (pl.look === k) return '!Tu la portes déjà.';
+  // remettre une tenue de l'armoire ne fait rien perdre : sinon deux tenues effaçaient toutes les étoiles
+  const fresh = !pl.looks.includes(k);
   pl.look = k;
-  if (!pl.looks.includes(k)) pl.looks.push(k); // rangée dans l'armoire de l'appartement
-  if (pl.wanted > 0 && !copsNear(posOf(pl), 650)) {
+  if (fresh) pl.looks.push(k); // rangée dans l'armoire de l'appartement
+  if (fresh && pl.wanted > 0 && !copsNear(posOf(pl), 650)) {
     pl.wanted = Math.max(0, pl.wanted - 2);
     pl.calm = 0;
     return "Méconnaissable ! Les flics cherchent quelqu'un d'autre.";
@@ -72,14 +76,12 @@ function wear(pl, k) {
   return 'Ça te va très bien.';
 }
 function scratch(pl) {
+  emote(pl, 'scratch'); // en solo, la ville est en pause : le geste se joue en sortant
   const w = drawScratch(rnd());
   if (!w) return 'Perdu ! Retente ta chance... ou pas.';
   pl.money += w;
-  return w >= 500
-    ? `🎉 JACKPOT : ${fmt(w)} € !`
-    : w === SCRATCH_PRICE
-      ? 'Remboursé : 5 € !'
-      : `Gagné : ${w} € !`;
+  if (w >= 500) return `🎉 JACKPOT : ${fmt(w)} € !`;
+  return w === SCRATCH_PRICE ? `Gagné : ${w} €. Presque de quoi racheter un ticket.` : `Gagné : ${w} € !`;
 }
 /** Ajoute n munitions de l'arme w, sans dépasser ce que garde la sauvegarde ; renvoie un refus sinon. */
 function addAmmo(pl, w, n) {
@@ -163,6 +165,54 @@ function homeItem(k, h) {
     },
   };
 }
+const COP_SHRUG = [
+  'Quel dossier ?',
+  'Rien à voir, circulez.',
+  'Ah ? Fausse alerte.',
+  'On n’a rien vu, chef.',
+];
+const CHEERS = ['Santé !', 'Tchin !', 'À la tienne !', 'Au patron !'];
+/** Les policiers du coin lâchent l'affaire, et le disent. */
+function shrug(pl) {
+  const near = (e) => hyp(e.x - pl.x, e.y - pl.y) < 600;
+  for (const p of S.peds
+    .filter((p) => ['cop', 'crs', 'raid'].includes(p.type) && p.state !== 'dead' && near(p))
+    .slice(0, 4))
+    say(p, pick(COP_SHRUG));
+  for (const c of S.cars.filter((c) => c.cop && !c.wreck && near(c)).slice(0, 3)) {
+    c.say = pick(COP_SHRUG);
+    c.sayT = 110;
+  }
+}
+/** Les passants du coin, avec des habitués sortis du café s'il le faut, lèvent leur verre avec toi. */
+function cheers(pl, sh) {
+  const around = S.peds
+    .filter(
+      (p) =>
+        p.type === 'civ' &&
+        (p.state === 'walk' || p.state === 'return') &&
+        !p.folk &&
+        !p.night &&
+        !p.lv &&
+        hyp(p.x - pl.x, p.y - pl.y) < 170,
+    )
+    .slice(0, 6);
+  const along = sh.side === 'N' || sh.side === 'S';
+  for (const d of [-34, 30, 56]) {
+    if (around.length >= 3) break;
+    const p = makePed('civ', pl.x + (along ? d : 0), pl.y + (along ? 0 : d));
+    p.blk = nearestBlock(p.x, p.y);
+    collideCircle(p, 0, 0, 7);
+    S.peds.push(p);
+    around.push(p);
+  }
+  for (const p of around) {
+    p.state = 'toast';
+    p.timer = 3 * 60 + rnd() * 30;
+    p.a = Math.atan2(pl.y - p.y, pl.x - p.x);
+    say(p, pick(CHEERS));
+  }
+}
 const ITEMS = {
   cafe: [
     {
@@ -181,13 +231,16 @@ const ITEMS = {
     food('🥃 Pastis', 'pastis', 3, "Ça tape plus qu'on croit."),
     {
       l: '🍻 Tournée générale',
-      d: "-1 étoile : les habitués jurent qu'ils ne t'ont jamais vu.",
-      p: 300,
+      d: "-1 étoile : les habitués trinquent et jurent qu'ils ne t'ont jamais vu.",
+      p: 100,
+      leave: true,
       f: (pl, sh) => {
         if (!pl.wanted) return '!Personne ne te cherche. Garde tes sous.';
         if (copsNear(posOf(pl), 650)) return '!Pas devant les flics, voyons.';
         pl.wanted--;
         pl.calm = 0;
+        emote(pl, 'toast');
+        cheers(pl, sh);
         return booze(pl, 1, 'Santé ! Les habitués te couvrent.');
       },
     },
@@ -202,8 +255,11 @@ const ITEMS = {
       l: '🪗 Une java avec Ginette',
       d: '+10 PV. Elle mène. Elle a toujours mené.',
       p: 2,
+      leave: true,
       f: (pl) => {
         heal(pl, 10);
+        emote(pl, 'dance');
+        sfxNear(pl.x, pl.y, 500, 'java');
         return pick([
           "Ginette t'a marché sur les pieds. Deux fois.",
           '« Tu danses comme un pied, mais un pied qui a du cœur. »',
@@ -217,42 +273,22 @@ const ITEMS = {
     food('💊 Alka-Seltzer', 'alka', 6, "Soigne la gueule de bois, ou l'évite."),
     food('💊 Dégrisol', 'degrisol', 15, 'Trois fois plus vite.'),
   ],
-  autoecole: [
-    {
-      l: '🚦 Stage de récupération de points',
-      d: '+4 points. Deux jours à regarder des diapos sur les ronds-points.',
-      p: 250,
-      f: (pl, sh) => {
-        if (pl.permis >= 12) return '!Ton permis est déjà plein.';
-        pl.permis = Math.min(12, pl.permis + 4);
-        return `Permis : ${pl.permis} points.`;
-      },
-    },
-    {
-      l: '🪪 Permis tout neuf',
-      d: '12 points. Ne pose pas de questions sur le moniteur.',
-      p: 1200,
-      f: (pl, sh) => {
-        if (pl.permis >= 12) return '!Ton permis est déjà plein.';
-        pl.permis = 12;
-        return 'Permis : 12 points. Tout neuf, ou presque.';
-      },
-    },
-  ],
   // une tenue déjà achetée se remet gratuitement : sans appartement (et son armoire), on la paierait encore
   fripes: (pl) =>
-    Object.entries(LOOKS).map(([k, o]) => {
-      const mine = pl.looks.includes(k);
-      return {
-        l: '👕 ' + o.l,
-        d: mine
-          ? 'Déjà à toi : la vendeuse te la ressort. Sans flic en vue, changer de tenue fait perdre 2 étoiles.'
-          : 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
-        p: mine ? 0 : o.p,
-        look: k,
-        f: (pl) => wear(pl, k),
-      };
-    }),
+    Object.entries(LOOKS)
+      .filter(([k, o]) => !o.secret || pl.looks.includes(k))
+      .map(([k, o]) => {
+        const mine = pl.looks.includes(k);
+        return {
+          l: '👕 ' + o.l,
+          d: mine
+            ? 'Déjà à toi : la vendeuse te la ressort.'
+            : 'Nouvelle tenue. Sans flic en vue, ça fait perdre 2 étoiles.',
+          p: mine ? 0 : o.p,
+          look: k,
+          f: (pl) => wear(pl, k),
+        };
+      }),
   // habitables d'abord, puis les biens à louer, puis ce qu'on peut revendre
   immo: (pl) => [
     ...Object.entries(HOMES)
@@ -308,11 +344,13 @@ const ITEMS = {
       },
       {
         l: '🤝 Don aux Restos du Coeur',
-        d: "1 000 € donnés, 750 € de réduction sur l'impôt sur le revenu (amendement Coluche).",
+        d: "1 000 € donnés, 750 € de réduction sur l'impôt. Un stand ouvre à côté, la file se sert.",
         p: 1000,
+        leave: true,
         f: (pl, sh) => {
           f.credit = r2(f.credit + 750);
-          return 'Merci pour eux. Ça se retrouvera sur ton prochain avis.';
+          openStand(pl, sh);
+          return 'Merci pour eux : le stand ouvre à côté. Ça se retrouvera sur ton prochain avis.';
         },
       },
       ...(f.declared < 1
@@ -525,11 +563,14 @@ const ITEMS = {
       l: '✉️ Glisser une enveloppe',
       d: 'Ton dossier se perd « malencontreusement ». Plus aucune étoile.',
       p: 3000,
+      leave: true,
       f: (pl, sh) => {
         if (!pl.wanted) return '!Personne ne te cherche. Garde ton enveloppe.';
         pl.wanted = 0;
         pl.calm = 0;
         pl.crsAngry = 0;
+        emote(pl, 'envelope');
+        shrug(pl);
         return "Quel dossier ? Il n'y a jamais eu de dossier.";
       },
     },
@@ -543,7 +584,7 @@ const ITEMS = {
   velib: [
     {
       l: "🚲 Vélib' électrique",
-      d: 'Location 3 €. Silencieux, discret, parfait pour semer les flics dans les petites rues.',
+      d: 'Silencieux, discret, parfait pour semer les flics dans les petites rues.',
       p: 3,
       f: (pl, sh) => {
         if (S.cars.some((c) => c.rentedBy === pl && c.parked && !c.player && !c.remove))
@@ -557,28 +598,6 @@ const ITEMS = {
       },
     },
   ],
-  musee: [
-    {
-      l: '🔺 Entrée par la Pyramide',
-      d: 'La grande file devant la Pyramide. Une heure, au moins.',
-      p: 17,
-      f: (pl, sh) => {
-        passTime(1);
-        return "Une heure de queue... à la mauvaise entrée. Un gardien t'envoie au Carrousel, où il n'y avait personne.";
-      },
-    },
-    {
-      l: "🎫 Billet d'entrée",
-      d: 'Culture. Il y a un peu de monde devant la Joconde.',
-      p: 17,
-      f: (pl, sh) =>
-        pick([
-          'Tu as vu la Joconde de loin, derrière 300 téléphones.',
-          'La Victoire de Samothrace te regarde de haut.',
-          'Tu as surtout vu la boutique de souvenirs.',
-        ]),
-    },
-  ],
   boulangerie: [
     food('👑 Galette des rois', 'galette', 16, 'Frangipane, une chance sur six.'),
     food('🥖 Baguette tradition', 'baguette', 1.2, 'Arme de mêlée ; la manger, c’est la perdre.'),
@@ -590,9 +609,9 @@ const ITEMS = {
       l: '🎟️ Ticket à gratter',
       d: 'Tente ta chance. La Française des Jeux te remercie.',
       p: SCRATCH_PRICE,
+      gesture: 'scratch',
       f: scratch,
     },
-    { l: '📰 Le journal du jour', d: 'Les nouvelles de Paname.', p: 2.5, say: 'news', f: () => {} },
     food('🍬 Bonbon caramel', 'bonbon', 0.2, "Une blague nulle sur l'emballage."),
   ],
   armurerie: [
@@ -707,7 +726,7 @@ const ITEMS = {
     ),
     {
       l: '🕶️ Un tuyau « secret défense »',
-      d: "Le vendeur baisse la voix : une mallette, un fourgon de l'armée, un bouton rouge. Trois étapes, et après... la 6e étoile.",
+      d: "Le vendeur baisse la voix : une mallette, un fourgon de l'armée, un bouton rouge. Trois étapes, et après... la 6e étoile. Et un treillis.",
       p: 2000,
       job: 'quête',
       f: (pl, sh) => startJob(pl, 'nuke', sh),
@@ -717,17 +736,21 @@ const ITEMS = {
       d: 'Armure à 100.',
       p: 250,
       f: (pl, sh) => {
+        if (pl.armor >= 100) return "!T'es déjà blindé comme un fourgon.";
         pl.armor = 100;
+        pl.vest = true; // visible tant qu'il reste de l'armure
       },
     },
   ],
   garage: [
     {
       l: '🎨 Repeinture express',
-      d: 'Nouvelle couleur, nouvelle vie : efface tous tes gyrophares.',
+      d: 'Nouvelle couleur : efface jusqu’à 3 étoiles, si aucun flic ne te regarde.',
       p: 200,
       car: true,
       f: (pl, sh) => {
+        if (pl.wanted > 3) return '!« Avec un avis de recherche pareil ? Je ne touche à rien. »';
+        if (pl.wanted > 0 && copSees(posOf(pl))) return '!« Un flic te regarde ! Sème-le d’abord. »';
         const c = pl.car;
         let col;
         do {
@@ -780,8 +803,10 @@ const ITEMS = {
       p: 100,
       car: true,
       f: (pl, sh) => {
-        pl.car.hp = 100;
-        pl.car.burning = 0;
+        const c = pl.car;
+        if (c.hp >= 100 && !c.burning) return '!Elle est nickel. Garde tes sous.';
+        c.hp = 100;
+        c.burning = 0;
       },
     },
     {
@@ -834,7 +859,7 @@ const ITEMS = {
       .filter(([k]) => pl.looks.includes(k))
       .map(([k, o]) => ({
         l: '👕 ' + o.l,
-        d: 'Dans ton armoire. Sans flic en vue, changer de tenue fait perdre 2 étoiles.',
+        d: 'Dans ton armoire.',
         p: 0,
         look: k,
         f: (pl) => wear(pl, k),
@@ -855,6 +880,7 @@ const ITEMS = {
       d: 'Soins à 100 %. 25 € remboursés à 70 % par la Sécu.',
       p: 7.5,
       f: (pl, sh) => {
+        if (pl.hp >= 100) return '!Vous allez très bien. Revenez malade.';
         pl.hp = 100;
       },
     },
@@ -958,8 +984,10 @@ function costOf(it, kind, ev = S.event) {
   return priceTTC(r2(it.p * m), rate, it.ownCar ? malus(MODELS[it.ownCar]) : 0);
 }
 
-/** Pourquoi la boutique `kind` est fermée en ce moment (texte), ou '' si elle est ouverte. */
+/** Pourquoi la boutique `kind` ne vend rien en ce moment (texte), ou '' si elle est ouverte. */
 function closedWhy(kind, pl) {
+  if (kind === 'musee')
+    return '🔺 « Entrée libre, par la Pyramide. La Joconde, c’est tout droit, puis à gauche. »';
   // le tutoriel ne doit attendre ni mardi ni septembre
   const first = kind === 'boulangerie' && (pl?.tutoStep === 'buy' || pl?.tutoStep === 'eat');
   if (!first && S.event?.closed?.includes(kind))
@@ -971,8 +999,8 @@ function closedWhy(kind, pl) {
 
 /**
  * Achat de l'article `i` (place dans shopItems) de la boutique `sh` par le joueur `pl`. Renvoie
- * { ok, msg, say, leave, food, now } : msg est la réponse du vendeur (absente : formule de politesse), say un texte
- * de la radio à piocher par l'interface, leave : la boutique se ferme (le boulot attend dehors), food : l'aliment
+ * { ok, msg, leave, food, now } : msg est la réponse du vendeur (absente : formule de politesse), leave : la
+ * boutique se ferme (on voit l'effet dehors), food : l'aliment
  * acheté. `label`, s'il est donné, doit être celui de l'article : la liste a pu changer depuis l'affichage.
  * now : la nourriture est avalée au comptoir au lieu d'aller dans le sac.
  */
@@ -1032,7 +1060,14 @@ function purchase(pl, sh, i, label, { phone = false, now = false } = {}) {
         .filter(Boolean)
         .join(', ')})`;
   sfxFor(pl, 'coin');
-  return { ok: true, msg: typeof r === 'string' ? r : undefined, say: it.say, leave: !!it.leave, food, now };
+  return {
+    ok: true,
+    msg: typeof r === 'string' ? r : undefined,
+    leave: !!it.leave,
+    gesture: it.gesture,
+    food,
+    now,
+  };
 }
 
 // achat d'une voiture depuis l'appli du téléphone : seulement une voiture neuve, livrée devant la concession

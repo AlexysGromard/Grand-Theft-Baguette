@@ -63,7 +63,6 @@ function progressOf(pl) {
     carSt: pl.carSt,
     safe: pl.safe,
     patron: pl.patron,
-    permis: pl.permis,
     bagDur: pl.bagDur,
     bank: pl.bank,
     livret: pl.livret,
@@ -84,6 +83,7 @@ function progressOf(pl) {
     inv: pl.inv,
     tuto: pl.tuto,
     frigo: pl.frigo,
+    vest: pl.vest,
     ...patronSave(pl),
   };
 }
@@ -121,7 +121,6 @@ function applyProgress(pl, d) {
     patron: d.patron,
     drunk: freshDrunk(),
     ammo: structuredClone(d.ammo),
-    permis: d.permis,
     bagDur: d.bagDur,
     bank: d.bank,
     livret: d.livret,
@@ -140,6 +139,7 @@ function applyProgress(pl, d) {
     inv: { ...d.inv },
     tuto: d.tuto,
     frigo: { ...d.frigo },
+    vest: d.vest,
   });
   // une position dans un mur (carte modifiée depuis) : on garde le point de départ donné par le serveur
   if (d.map === MAP_VERSION && Number.isFinite(d.x) && Number.isFinite(d.y) && !insideSolid(d.x, d.y)) {

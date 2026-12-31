@@ -17,7 +17,6 @@ const BAREME = [
 const TVA = {
   boulangerie: 0.055,
   fromagerie: 0.055,
-  musee: 0.055,
   grec: 0.1,
   cafe: 0.1,
   guinguette: 0.1,

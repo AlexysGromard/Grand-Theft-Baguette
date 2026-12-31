@@ -145,7 +145,7 @@ Lignes : ${LINES.map((l) => `M${l.id} (${l.stops[0]} - ${l.stops.at(-1)})`).join
 <h3>Carte</h3>
 <p>${pad.on ? `${keyName('', 'select')} maintenu` : 'G'} ouvre le plan. ${pad.on ? keyName('', 'a') : 'Clic'} sur la légende : ne montrer que certains lieux (sur la minimap aussi, accrochés au bord pour indiquer la direction).</p>
 <h3>Radars</h3>
-<p>Amende de 135 € et 1 à 4 points selon l'excès, 1 500 € et 6 points au-delà de 50 km/h de trop. Le pic de pollution baisse toutes les limites de 20 km/h.</p>
+<p>Amende de 135 €, 1 500 € au-delà de 50 km/h de trop. Le pic de pollution baisse toutes les limites de 20 km/h.</p>
 <h3>Calendrier et coutumes</h3>
 <p>La partie commence un mercredi. Les boulangeries ferment le lundi ; le dimanche de 17 h à 21 h, tout le monde rentre de week-end et le périph bouchonne.
 Au café, rien sans « s'il vous plaît ». Derrière toi au feu, le Parisien klaxonne dans la demi-seconde. Sur les quais bas, un vendeur de bières passe de temps en temps (${keyName('B', 'down')} pour acheter).
