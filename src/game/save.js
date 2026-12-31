@@ -7,6 +7,7 @@ import { ORIGIN } from '../world/layout.js';
 import { OBJ } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 import { KNOWN, readWanted, restoreWanted } from './progress.js';
+import { storyToSave } from '../missions/progress.js';
 import { patronLoad, patronSave } from './casino.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { freshFisc } from '../systems/fisc.js';
@@ -46,6 +47,9 @@ const FRESH = structuredClone({
   loans: player.loans,
   bonds: player.bonds,
   av: player.av,
+  story: player.story,
+  inv: player.inv,
+  tuto: player.tuto,
 });
 
 let disabled = false;
@@ -100,6 +104,9 @@ function snapshot() {
     vanT: Math.round(player.vanT || 0),
     fenceT: Math.round(player.fenceT || 0),
     wanted: Math.round(player.wanted || 0),
+    story: storyToSave(player),
+    inv: player.inv,
+    tuto: player.tuto,
     ...patronSave(player),
   };
 }
@@ -155,6 +162,10 @@ function applyState(d) {
     louvreT: d.louvreT || 0,
     vanT: d.vanT || 0,
     fenceT: d.fenceT || 0,
+    story: structuredClone(d.story || { done: {}, cd: {}, flags: {} }),
+    inv: { ...d.inv },
+    tuto: !!d.tuto,
+    replay: null,
   });
   // les cours repartent des derniers connus (le marché est recréé à la première cotation)
   S.market = null;

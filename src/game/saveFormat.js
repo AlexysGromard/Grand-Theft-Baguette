@@ -8,12 +8,49 @@ const num = (v, min, max, def) => (Number.isFinite(v) ? Math.min(max, Math.max(m
 const int = (v, min, max, def) => Math.round(num(v, min, max, def));
 const COOLDOWN_MAX = 60 * 60 * 10; // le plus long délai de jeu enregistré : 10 minutes, en images
 const AMMO_MAX = 9999; // munitions d'une arme : la boutique n'en vend pas au-delà, la sauvegarde non plus
+const CD_MAX = 60 * 60 * 30; // délai d'une mission : 30 minutes pour la finale, en images
+const ID = /^(?!__)[a-z0-9_]{1,24}$/; // identifiants d'objets et de choix (jamais __proto__)
+const INV_MAX = 64,
+  STACK_MAX = 99,
+  FLAGS_MAX = 32;
+
+/** Progression de la campagne : seules les missions connues, des délais bornés et des choix simples. */
+function sanitizeStory(raw, missions) {
+  const r = isPlainObject(raw) ? raw : {},
+    story = { done: {}, cd: {}, flags: {} };
+  for (const id of missions) {
+    if (r.done?.[id] === true) story.done[id] = true;
+    const cd = int(r.cd?.[id], 0, CD_MAX, 0);
+    if (cd) story.cd[id] = cd;
+  }
+  const flags = isPlainObject(r.flags) ? Object.entries(r.flags) : [];
+  for (const [k, v] of flags.slice(0, FLAGS_MAX))
+    if (
+      ID.test(k) &&
+      (typeof v === 'boolean' ||
+        (Number.isInteger(v) && Math.abs(v) <= 1e6) ||
+        (typeof v === 'string' && ID.test(v)))
+    )
+      story.flags[k] = v;
+  return story;
+}
+
+/** Inventaire : { id: quantité de 1 à 99 }, au plus 64 sortes. */
+function sanitizeInv(raw) {
+  if (!isPlainObject(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw)
+      .filter(([k, v]) => ID.test(k) && Number.isInteger(v) && v > 0)
+      .slice(0, INV_MAX)
+      .map(([k, v]) => [k, Math.min(STACK_MAX, v)]),
+  );
+}
 
 /**
  * @param {unknown} raw  objet issu de JSON.parse
- * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[], homes: string[], looks: string[], companies: string[], places?: Object<string, number> }} known
- *   armes, armes à munitions, objectifs, véhicules achetables, biens immobiliers, tenues, entreprises cotées
- *   et places de parking de chaque bien habitable
+ * @param {{ weapons: string[], ammo: string[], objectives: string[], cars: string[], homes: string[], looks: string[], companies: string[], missions?: string[], places?: Object<string, number> }} known
+ *   armes, armes à munitions, objectifs, véhicules achetables, biens immobiliers, tenues, entreprises cotées,
+ *   missions de la campagne et places de parking de chaque bien habitable
  * @returns {object|null} sauvegarde propre, ou null si elle est inutilisable
  */
 function sanitizeSave(raw, known) {
@@ -175,6 +212,9 @@ function sanitizeSave(raw, known) {
     rate: num(raw.rate, 0.005, 0.09, 0.035),
     day: int(raw.day, 0, 1e6, 2),
     clock: num(raw.clock, 0, 23.99, 9),
+    story: sanitizeStory(raw.story, known.missions || []),
+    inv: sanitizeInv(raw.inv),
+    tuto: raw.tuto === true,
   };
 }
 
@@ -196,4 +236,4 @@ function sanitizeAccount(raw) {
   return name ? { key: raw.key, name } : null;
 }
 
-export { AMMO_MAX, sanitizeAccount, sanitizeName, sanitizeSave };
+export { AMMO_MAX, sanitizeAccount, sanitizeInv, sanitizeName, sanitizeSave, sanitizeStory };

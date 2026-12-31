@@ -33,7 +33,10 @@ import { openMap } from './bigmap.js';
 import { CALL, callKey, callPlayer, inCall, renderCall, updCall } from './call.js';
 import { ringTone } from '../net/voice.js';
 import { navMap } from './navmap.js';
-import { distText, gps, toggleFollow } from '../game/gps.js';
+import { distText, goToPlace, gps, toggleFollow } from '../game/gps.js';
+import { missionList } from '../missions/progress.js';
+import { light } from '../render/missionHud.js';
+import { abortMission, askReplay, storyOf, talk } from './story.js';
 
 const $ = (id) => document.getElementById(id);
 const root = $('phone'),
@@ -397,8 +400,19 @@ function renderMessages(box) {
       pick(box, row, { enter: () => openThread(n) });
     }
   }
+  if (talk.log.length) {
+    box.append(el('div', 'ph-sub', 'Répliques'));
+    for (const l of [...talk.log].reverse()) {
+      const b = el('div', 'ph-bubble ph-line'),
+        who = el('b', '', `${l.emoji} ${l.name}`);
+      who.style.color = light(l.color);
+      b.append(who, el('span', '', l.text), el('span', 'ph-time', l.at));
+      box.append(b);
+    }
+  }
   if (!inbox.length) {
-    if (!isOnline()) box.append(el('p', 'ph-fine', "Aucun message. Même ta mère ne t'écrit plus."));
+    if (!isOnline() && !talk.log.length)
+      box.append(el('p', 'ph-fine', "Aucun message. Même ta mère ne t'écrit plus."));
     return;
   }
   box.append(el('div', 'ph-sub', 'Notifications'));
@@ -778,9 +792,91 @@ function renderAccount(box) {
   note(box);
 }
 
+/* Missions : la mission en cours (GPS, abandon), puis la progression de chaque histoire et les missions à
+   rejouer. */
+function missionRow(box, name, detail, value, enter) {
+  const row = el('div', 'ph-car ph-mission' + (enter ? '' : ' off')),
+    head = el('div', 'ph-item-line');
+  head.append(el('span', 'ph-name', name), el('span', 'ph-val', value));
+  row.append(head, el('span', 'ph-fine', detail));
+  if (enter) pick(box, row, { enter });
+  else box.append(row);
+}
+const answer = (text) => {
+  P.msg = { text, kind: 'win' };
+  render();
+};
+function renderMissions(box) {
+  note(box);
+  const m = player.mission;
+  if (m) {
+    const s = storyOf(m.story);
+    box.append(el('div', 'ph-sub', 'En cours'));
+    const card = el('div', 'ph-car ph-mission');
+    card.append(
+      el('span', 'ph-name', `${s?.emoji ?? ''} ${m.title}`),
+      el('span', 'ph-fine', `Étape ${m.n}/${m.total} : ${m.text}`),
+    );
+    box.append(card);
+    if (m.target)
+      pick(box, el('div', 'ph-item ph-act', `📍 GPS : ${m.target.label || 'destination'}`), {
+        enter: () => {
+          goToPlace(m.target);
+          answer('GPS lancé.');
+        },
+      });
+    const i = P.rows.length;
+    pick(
+      box,
+      el(
+        'div',
+        'ph-item ph-act',
+        P.confirm === i ? `Abandonner ? ${keyName('Entrée', 'a')} pour confirmer` : '✖ Abandonner',
+      ),
+      {
+        enter: async () => {
+          if (P.confirm !== i) {
+            P.confirm = i;
+            return render();
+          }
+          P.confirm = -1;
+          const r = await abortMission();
+          P.row = 0;
+          answer(r?.msg || 'Mission abandonnée.');
+        },
+      },
+    );
+  }
+  const stories = missionList(player).filter((s) => s.missions.length);
+  if (!stories.length) {
+    box.append(el('p', 'ph-fine', "Personne n'a de mission pour toi pour l'instant."));
+    return;
+  }
+  const all = stories.flatMap((s) => s.missions),
+    done = all.filter((x) => x.state === 'done').length;
+  box.append(el('div', 'ph-sub', `Progression : ${done}/${all.length} missions`));
+  for (const s of stories) {
+    const n = s.missions.filter((x) => x.state === 'done').length;
+    box.append(el('div', 'ph-sub', `${s.emoji} ${s.name} · ${n}/${s.missions.length}`));
+    for (const x of s.missions) {
+      if (x.state === 'done')
+        missionRow(box, `✔ ${x.title}`, x.locked || `Rejouer : ${euros(x.reward)}`, 'Rejouer', async () =>
+          answer(await askReplay(x.id)),
+        );
+      else if (x.state === 'next')
+        missionRow(box, x.title, x.locked || `Disponible · ${euros(x.reward)}`, '📍', () => {
+          goToPlace({ x: s.x, y: s.y, label: s.name });
+          answer('GPS lancé.');
+        });
+      else missionRow(box, `🔒 ${x.title}`, x.locked || 'Plus tard', '', null);
+    }
+  }
+}
+
 const APPS = [
   { id: 'wazo', name: 'Wazo', icon: '🐦', bg: '#33ccff', render: renderWazo },
   { id: 'messages', name: 'Messages', icon: '💬', bg: '#2fb350', render: renderMessages, live: true },
+  { id: 'missions', name: 'Missions', icon: '🎯', bg: '#e8862b', render: renderMissions, live: true },
   { id: 'plans', name: 'Plans', icon: '🗺️', bg: '#e9e4d8', run: () => (closePhone(), openMap()) },
   { id: 'joueurs', name: 'Joueurs', icon: '👥', bg: '#5a55d6', render: renderPlayers, live: true },
   { id: 'banque', name: 'Banque', icon: '🏦', bg: '#000091', render: renderBank },

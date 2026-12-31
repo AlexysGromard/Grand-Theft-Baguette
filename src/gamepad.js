@@ -29,6 +29,7 @@ import { setPaused } from './ui/menu.js';
 import { menuPad, openMenu, resetFocus } from './ui/padMenu.js';
 import { closePhone, openPhone, phoneBack, phoneHandsFree, phoneKey, phoneOpen } from './ui/phone.js';
 import { closeWheel, openWheel, pointWheel, releaseWheel, wheelOpen } from './ui/wheel.js';
+import { choosePad } from './ui/story.js';
 
 const LONG_MS = 350; // appui long : Select ouvre la carte, croix bas allume les pleins phares
 const HANG_MS = 700; // croix du haut maintenue : raccrocher
@@ -239,6 +240,10 @@ function playPad(s, now, dt) {
     closePhone();
     return openMap();
   }
+  // choix d'un dialogue : la croix répond, avant les armes et l'ouverture du téléphone ; téléphone sorti, elle
+  // reste à lui. En appel, le haut n'est pas une réponse : il décroche et raccroche
+  if (!phoneOpen() || phoneHandsFree())
+    for (const b of ['left', 'up', 'down', 'right']) if (track.hit(b) && choosePad(b)) track.eat(b);
   phoneButton(now);
   const phone = phonePad(now, walking);
   wheelPad(s, car);
@@ -262,6 +267,7 @@ function playPad(s, now, dt) {
   if ((look.x || look.y) && isThirdPerson()) padLook(look.x, look.y, dt);
   hold(free && track.hold(car ? 'l3' : 'rt'), free && !car && track.hold('lt'), car && track.hold('r3'));
   pad.drive = {
+    use: !phone && track.hold('b'),
     x: s.left.x,
     y: s.left.y,
     gas: s.rt - s.lt,

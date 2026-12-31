@@ -2,6 +2,8 @@
 // Même format que la sauvegarde du solo, relu par la même validation (saveFormat.js), avec les étoiles en
 // plus : se déconnecter ne doit pas suffire à semer la police. Le monde (Bourse, heure) n'en fait pas partie.
 import { AMMO, WEAP } from '../entities/player.js';
+import { missionIds } from '../missions/registry.js';
+import { storyToSave } from '../missions/progress.js';
 import { MODELS } from '../entities/vehicles.js';
 import { venueExit } from '../systems/venues.js';
 import { freshDrunk } from '../systems/drunk.js';
@@ -29,6 +31,10 @@ const KNOWN = {
   looks: Object.keys(LOOKS),
   companies: COMPANIES.map((c) => c.id),
   places: PLACES,
+  // relu à chaque validation : les missions de test s'ajoutent après le chargement
+  get missions() {
+    return missionIds();
+  },
 };
 
 /** Progression de `pl`, prête à être enregistrée (JSON). */
@@ -77,6 +83,9 @@ function progressOf(pl) {
     vanT: Math.round(pl.vanT || 0),
     fenceT: Math.round(pl.fenceT || 0),
     wanted: Math.round(pl.wanted || 0),
+    story: storyToSave(pl),
+    inv: pl.inv,
+    tuto: pl.tuto,
     ...patronSave(pl),
   };
 }
@@ -129,6 +138,9 @@ function applyProgress(pl, d) {
     louvreT: d.louvreT || 0,
     vanT: d.vanT || 0,
     fenceT: d.fenceT || 0,
+    story: structuredClone(d.story),
+    inv: { ...d.inv },
+    tuto: d.tuto,
     objs: new Set(d.objectives),
   });
   // une position dans un mur (carte modifiée depuis) : on garde le point de départ donné par le serveur
