@@ -452,11 +452,17 @@ function sync3D() {
   sway(S.time);
   entranceHalos.near.begin();
   entranceHalos.far.begin();
-  for (const e of ENTRANCES)
+  // un geste au comptoir (java, enveloppe...) se verrait mal dans le halo de la porte : on l'éteint
+  const acting = [player.emote && player, ...[...remotes.values()].map((r) => r.view?.emote && r.view)].filter(
+    Boolean,
+  );
+  for (const e of ENTRANCES) {
+    if (acting.some((p) => Math.abs(p.x - e.x) < 40 && Math.abs(p.y - e.y) < 40)) continue;
     (e.door === nd ? entranceHalos.near : entranceHalos.far).push(
       _ring.makeScale(pu, 1, pu).setPosition(e.x, (e.h || 0) + 0.8, e.y),
       WHITE,
     );
+  }
   // chez soi : meubles, porte palière, ascenseur ; au parking : ascenseur et porte piétonne
   const L = locate(player.x, player.y);
   if (L) {
