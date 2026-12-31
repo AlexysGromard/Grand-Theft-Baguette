@@ -2,7 +2,7 @@
 // final, les échecs, la reprise par acte, le rejeu et l'équipe (server/world.js, sans navigateur).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-let world, S, update, runAction, BOATS, jumpBoat, PATH, fromWall, FINALE_AT, FINALE_CD, FAIL_CD;
+let world, S, update, runAction, progressOf, BOATS, jumpBoat, PATH, fromWall, FINALE_AT, FINALE_CD, FAIL_CD;
 beforeEach(async () => {
   vi.resetModules();
   calm = true;
@@ -10,6 +10,7 @@ beforeEach(async () => {
   ({ S } = await import('../src/core/state.js'));
   ({ update } = await import('../src/game/update.js'));
   ({ runAction } = await import('../src/game/actions.js'));
+  ({ progressOf } = await import('../src/game/progress.js'));
   ({ BOATS, jumpBoat } = await import('../src/systems/boats.js'));
   ({ PATH, fromWall } = await import('../src/world/quais.js'));
   ({ FINALE_AT } = await import('../src/missions/finale/spot.js'));
@@ -114,14 +115,18 @@ function rocco(pl) {
   hold(pl, 32);
   expect(pl.mission.step).toBe('vague');
 }
-/** Les fourgons arrivent sur l'équipe, leur équipage descend et tombe. */
-function repel(pl, prefix) {
+/** Les fourgons arrivent sur l'équipe et leur équipage descend. */
+function deploy(pl, prefix) {
   const vans = S.cars.filter((c) => c.actor?.key.startsWith(prefix));
   vans.forEach((c, i) => {
     Object.assign(c, { x: pl.x + 120, y: pl.y + (i ? 90 : -90), vx: 0, vy: 0, fwd: 0 });
     c.actor.mode = 'parked';
   });
   for (let i = 0; i < 200 && vans.some((c) => c.actor.troop); i++) run(1);
+}
+/** L'équipage descend et tombe. */
+function repel(pl, prefix) {
+  deploy(pl, prefix);
   hurt(pl, prefix);
   run(2);
 }
@@ -135,7 +140,7 @@ function wave(pl) {
 }
 /** Actes 5 : la berline arrêtée, le bateau-mouche nettoyé, la mallette prise. */
 function vasselin(pl) {
-  car('berline').hp = 60;
+  car('berline').hp = 30;
   run(1);
   expect(pl.mission.step).toBe('bateau');
   const b = boat();
@@ -166,6 +171,8 @@ describe('F, 14 Juillet', { timeout: 120_000 }, () => {
     plan(pl, 'jd', 'invite');
     expect(run0().vars).toMatchObject({ farine: true, flics: false, diversion: true, how: 'invite' });
     expect(pl.look).toBe('costard'); // prêté
+    // jamais enregistré : ni comme tenue portée, ni dans l'armoire
+    expect([progressOf(pl).look, pl.looks.includes('costard')]).toEqual(['mariniere', false]);
     // deux vigiles (un est parti voir la diversion de Dédé), et ils ne tirent pas sur des invités
     expect(S.peds.filter((p) => p.actor?.key.startsWith('garde'))).toHaveLength(2);
     expect(ped('garde0').actor.aggressive).toBe(false);
@@ -230,7 +237,7 @@ describe('F, 14 Juillet', { timeout: 120_000 }, () => {
     expect(paid(pl)).toBe(15000);
   });
 
-  it('autres méthodes : collé à Rocco, Vasselin rejoint son bateau, ses gardes abattus depuis la berge', () => {
+  it('autres méthodes : collé à Rocco, collé à la berline, ses gardes abattus depuis la berge', () => {
     const pl = player('Arsène');
     plan(pl, 'jp', 'invite');
     contract(pl);
@@ -246,12 +253,11 @@ describe('F, 14 Juillet', { timeout: 120_000 }, () => {
     go(pl, { x: r.x + 10, y: r.y });
     hold(pl, 32);
     wave(pl);
-    // la berline arrive à hauteur du bateau-mouche : tous ses gardes sont à bord
-    for (let i = 0; i < 40 * 60 && pl.mission.step === 'fuite'; i++) {
+    // collé à la berline sans la casser : le chauffeur prend peur, mais les gardes de Vasselin sont tous à bord
+    for (let i = 0; i < 15 * 60 && pl.mission.step === 'fuite'; i++) {
       const c = car('berline');
-      c.hp = c.maxHp; // ni la circulation ni les bornes ne l'arrêtent ici
-      Object.assign(pl, { x: c.x - 400, y: c.y }); // on le suit de loin
-      if (i > 35 * 60) Object.assign(c, c.actor.route[0]);
+      c.hp = c.maxHp;
+      Object.assign(pl, { x: c.x - 60, y: c.y });
       run(1);
     }
     expect(pl.mission.step).toBe('bateau');
@@ -266,6 +272,132 @@ describe('F, 14 Juillet', { timeout: 120_000 }, () => {
     go(pl, { ...t, low: true });
     hold(pl, 47);
     expect([pl.mission.step, pl.carry]).toEqual(['final', 'mallette']);
+  });
+
+  it('le costard prêté est rendu à l’équipier qui abandonne, ou que la partie perd', () => {
+    const a = player('Arsène'),
+      b = player('Lupin');
+    a.look = 'gilet';
+    b.look = 'survet';
+    go(b, { x: FINALE_AT.x + 20, y: FINALE_AT.y });
+    act(a, 'start', 'f');
+    run(1);
+    act(b, 'join', 'f');
+    hold(a, 32);
+    choose(a, 'jd');
+    run(1);
+    choose(a, 'invite');
+    run(1);
+    expect([a.look, b.look]).toEqual(['costard', 'costard']);
+    expect(progressOf(b).look).toBe('survet');
+    expect(act(b, 'abort')).toBe(true);
+    expect(b.look).toBe('survet');
+    // déconnexion du meneur seul : la partie est perdue, la tenue rendue
+    world.removePlayer(a);
+    run(2);
+    expect([S.runs.length, a.look, a.lentLook]).toEqual([0, 'gilet', null]);
+  });
+
+  it('les équipages des fourgons partent avec leur phase, et Rocco doit être protégé', () => {
+    const pl = player('Arsène');
+    plan(pl, 'jd', 'invite');
+    contract(pl);
+    rocco(pl);
+    expect(pl.owned.pistol).toBe(true); // prêté par Rocco
+    repel(pl, 'vig');
+    expect(pl.mission.text).toBe('Tiens bon : les CRS chargent');
+    expect(S.peds.some((p) => p.actor?.key.startsWith('vig'))).toBe(false);
+    expect(S.cars.some((c) => c.actor?.key.startsWith('vig'))).toBe(false);
+    // attendre ne suffit plus : tant qu'un CRS est debout, il faut protéger Rocco
+    const rocco1 = ped('rocco');
+    deploy(pl, 'crs');
+    hurt(pl, 'crs1');
+    for (let i = 0; i < 240 && pl.mission; i++) {
+      for (const p of S.peds) if (p.actor?.key.startsWith('crs0')) p.hp = 90;
+      rocco1.hp = 600;
+      run(60);
+    }
+    expect(pl.mission?.step).toBe('vague');
+    // Rocco tombe : c'est perdu, et tout le monde est retiré
+    const r = ped('rocco');
+    r.hp = 0;
+    r.state = 'dead';
+    run(2);
+    expect(pl.mission).toBe(null);
+    expect(pl.toasts.some((o) => o.s.includes('Rocco est à terre'))).toBe(true);
+    expect(S.peds.some((p) => p.type === 'actor')).toBe(false);
+  });
+
+  it('laisser Rocco seul pendant la vague, c’est perdu', () => {
+    const pl = player('Arsène');
+    plan(pl, 'pd', 'invite');
+    contract(pl);
+    rocco(pl);
+    go(pl, { x: pl.x + 3000, y: pl.y });
+    run(21 * 60);
+    expect(pl.mission).toBe(null);
+  });
+
+  it('dans fuite, plus aucun vigile ni CRS ; la berline qui rejoint son bateau, c’est perdu', () => {
+    const pl = player('Arsène');
+    plan(pl, 'pd', 'invite');
+    contract(pl);
+    rocco(pl);
+    wave(pl);
+    expect(S.peds.some((p) => /^(vig|crs)/.test(p.actor?.key || ''))).toBe(false);
+    for (let i = 0; i < 70 * 60 && pl.mission; i++) {
+      const c = car('berline');
+      c.hp = c.maxHp;
+      Object.assign(c, c.actor.route[0]);
+      Object.assign(pl, { x: c.x - 600, y: c.y });
+      run(1);
+    }
+    expect(pl.mission).toBe(null);
+    expect(pl.toasts.some((t) => t.s.includes('bateau privé'))).toBe(true);
+    expect(pl.story.at.f.step).toBe('fuite');
+  });
+
+  it('au gala, la péniche qui quitte Paris sans qu’on ait le contrat, c’est perdu', () => {
+    const pl = player('Arsène');
+    plan(pl, 'jd', 'invite');
+    const b = boat();
+    board(pl, b);
+    expect(pl.mission.step).toBe('gala');
+    run0().vars.s.track.left = 300;
+    b.x = b.dir > 0 ? 7840 + 5 : 1536 - 5;
+    run(2);
+    expect(pl.mission).toBe(null);
+  });
+
+  it('le contrat en main, un échec reprend à la berline, pas au Trocadéro ; pas de reprise pour un simple renfort', () => {
+    const a = player('Arsène'),
+      b = world.addPlayer('Renfort'); // n'a pas fini les quatre histoires
+    go(b, { x: FINALE_AT.x + 20, y: FINALE_AT.y });
+    act(a, 'start', 'f');
+    run(1);
+    expect(act(b, 'join', 'f')).toBe(true);
+    hold(a, 32);
+    choose(a, 'pd');
+    run(1);
+    expect(a.story.at.f.step).toBe('entree');
+    expect(b.story.at?.f).toBeUndefined();
+    choose(a, 'invite');
+    run(1);
+    contract(a);
+    rocco(a);
+    go(b, a);
+    wave(a);
+    vasselin(a);
+    run0().time = 2;
+    run(3);
+    expect(a.mission).toBe(null);
+    expect(a.story.at.f.step).toBe('fuite');
+    delete a.story.cd.f;
+    go(a, FINALE_AT);
+    act(a, 'start', 'f');
+    run(1);
+    expect(a.mission.step).toBe('fuite');
+    expect(car('berline')).toBeTruthy();
   });
 
   it('Rocco semé : échec, puis reprise à la poursuite (point de reprise)', () => {

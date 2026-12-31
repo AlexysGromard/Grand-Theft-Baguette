@@ -80,4 +80,12 @@ function incoming(m, vans, P, min, max) {
   return null;
 }
 
-export { crewKeys, incoming, sendVans, tickVans, vansLeft };
+/** Retire les fourgons `keys` et tout leur équipage, debout ou à terre (crew : 6 au plus). */
+function clearVans(m, keys) {
+  for (const key of keys) {
+    m.remove(key);
+    for (let i = 0; i < 6; i++) m.remove(`${key}.${i}`);
+  }
+}
+
+export { clearVans, crewKeys, incoming, sendVans, tickVans, vansLeft };
