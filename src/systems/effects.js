@@ -8,7 +8,8 @@ import { addWanted, hurtPlayer } from '../entities/player.js';
 import { blast, carDamage, wake } from '../entities/vehicles.js';
 import { collideCircle, insideSolid } from '../world/city.js';
 import { UNITS_PER_METER } from '../world/layout.js';
-import { floorUnder, hitsBody, hitsCar, hitsWorld, stepNade, velocity } from './ballistics.js';
+import { isFoeTarget } from './actorCrew.js';
+import { floorUnder, hitsBody, hitsCar, hitsProp, hitsWorld, stepNade, velocity } from './ballistics.js';
 import { FIREWORKS, groundBurst, updFireworks } from './fireworks.js';
 import { THROW, landBoule, pickBoules, stepBoules } from './petanque.js';
 import { posAt } from './rewind.js';
@@ -51,11 +52,21 @@ function updBullets(dt) {
   for (const b of S.bullets) {
     for (let st = 0; st < 2 && b.life > 0; st++) {
       if (flyShot(b, dt / 2)) break;
+      const prop = S.missionProps.find((o) => !o.broken && hitsProp(o, b.x, b.y, b.z));
+      if (prop) {
+        if (b.owner === 'player' || b.owner === 'foe') prop.hit(b.dmg, b.by);
+        sparks(b.x, b.y, 1, b.z);
+        b.life = 0;
+        break;
+      }
       for (const p of S.peds) {
         if (p.state === 'dead') continue;
         if (b.owner === 'cop' && isLaw(p)) continue;
+        // les truands visent l'équipe et ses protégés, jamais les passants ; les protégés ne visent que les truands
+        if (b.owner === 'foe' && p.actor?.role !== 'ally') continue;
+        if (b.owner === 'ally' && (p.actor?.role !== 'foe' || p.actor.crew !== b.crew)) continue;
         if (hitsBody(p, feetOf(p), b.x, b.y, b.z)) {
-          hitPed(p, b.dmg, b.vx * 0.25, b.vy * 0.25, b.owner === 'player' ? 'player' : 'cop', 14, b.by);
+          hitPed(p, b.dmg, b.vx * 0.25, b.vy * 0.25, b.owner, 14, b.by);
           b.life = 0;
           break;
         }
@@ -75,9 +86,13 @@ function updBullets(dt) {
         }
       if (b.life <= 0) break;
       for (const c of S.cars) {
-        if (c.wreck) continue;
+        if (c.wreck || b.owner === 'ally') continue;
         if (b.by && c === b.by.car) continue;
         if (b.owner === 'cop' && c.cop) continue;
+        if (b.owner === 'foe' && !c.player && c.actor?.crew === b.crew) continue;
+        // une balle de truand traverse la voiture d'un joueur qui n'a rien à voir avec la mission
+        const bystander = c.player || c.owner;
+        if (b.owner === 'foe' && bystander && !isFoeTarget(b.crew, bystander)) continue;
         if (hitsCar(c, b.x, b.y, b.z)) {
           if (c.ai) wake(c);
           if (b.by) {
@@ -96,9 +111,14 @@ function updBullets(dt) {
         }
       }
       if (b.life <= 0) break;
-      if (b.owner === 'cop')
+      if (b.owner === 'cop' || b.owner === 'foe')
         for (const pl of S.players)
-          if (!pl.car && !pl.over && hitsBody(pl, feetOf(pl), b.x, b.y, b.z)) {
+          if (
+            !pl.car &&
+            !pl.over &&
+            (b.owner === 'cop' || isFoeTarget(b.crew, pl)) &&
+            hitsBody(pl, feetOf(pl), b.x, b.y, b.z)
+          ) {
             hurtPlayer(pl, b.dmg, false, null, b.vx, b.vy);
             b.life = 0;
             pl.hurtT = 15;

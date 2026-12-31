@@ -22,6 +22,8 @@ import { RADIUS } from '../../systems/petanque.js';
 import { PROPS } from '../../world/props.js';
 import { daylight } from '../../systems/daynight.js';
 import { remotes } from '../../net/client.js';
+import { drawMissionProps, drawPassenger } from './actors3d.js';
+import { drawCarried } from './carried3d.js';
 import { drawPassage, updPassages } from './boarding3d.js';
 import { drawCar } from './cars3d.js';
 import { drawHeist3d } from './heist3d.js';
@@ -370,11 +372,16 @@ function sync3D() {
   drawStory3d();
   for (const p of S.peds) {
     if (Math.abs(p.x - camLook.x) >= 1100 || Math.abs(p.y - camLook.z) >= 1100) continue;
+    if (p.state === 'ride') {
+      drawPassenger(p); // assis dans une voiture de mission
+      continue;
+    }
     if (drawPassage(p)) continue;
     const down = p.state === 'dead' || p.state === 'knock';
     drawPed(p, p, p.moving, down, {
       gun: gunOf(p),
       aim: p.aim,
+      n: p.actN,
       flinch: p.flinch > 0 ? Math.min(1, p.flinch / 14) : 0,
       push: fromOctant(p.hitDir),
       crouch: p.state === 'cower',
@@ -388,6 +395,8 @@ function sync3D() {
   drawBullets();
   drawNades();
   drawDebris();
+  drawMissionProps(camLook);
+  drawCarried();
   syncProps();
   for (const pool of Object.values(POOL)) pool.end();
   movers.end();

@@ -136,10 +136,12 @@ describe('campagne : moteur', { timeout: 60_000 }, () => {
     expect(act(c, 'join', 'test')).toBe(false); // trop tard
     expect(b.mission.step).toBe('b');
     run(1);
-    expect(b.choice).toBe(null); // seul le meneur choisit
+    expect(b.choice).toMatchObject({ prompt: 'Alors ?', wait: 'Karim' }); // seul le meneur choisit
+    expect(act(b, 'choose', 'oui', b.choice.n)).toBe(false);
     world.removePlayer(a);
     run(1);
     expect(b.choice).toMatchObject({ prompt: 'Alors ?' });
+    expect(b.choice.wait).toBeUndefined();
     const money = b.money;
     answer(b);
     expect(b.money).toBe(money + 1100);
@@ -217,5 +219,326 @@ describe('campagne : moteur', { timeout: 60_000 }, () => {
     expect(personal.personalOf(pl).live).toBeUndefined(); // rien n'a changé
     const { progressOf, readProgress } = await import('../src/game/progress.js');
     expect(readProgress(progressOf(pl)).story.cd.test).toBeGreaterThan(0);
+  });
+});
+
+// mission d'essai réglable : a (E maintenue) -> b (point de reprise) -> c (question), `hooks` remplace ce qu'il faut
+const custom = (hooks = {}, log = []) => ({
+  ...mock(),
+  id: 'test',
+  total: 3,
+  cleanup: (m, issue, reason) => log.push([issue, reason]),
+  ...hooks,
+  steps: {
+    a: { ...mock().steps.a, use: { at: () => spot, hold: 60, do: (m) => m.next('b') } },
+    b: { n: 2, text: 'Reprise', checkpoint: true, enter: (m) => (m.vars.passe = (m.vars.passe || 0) + 1) },
+    c: { n: 3, text: 'Fin' },
+    ...hooks.steps,
+  },
+});
+const runOf = (pl) => S.runs.find((r) => r.team.includes(pl));
+
+describe('campagne : socle des histoires', { timeout: 60_000 }, () => {
+  it('numérote les répliques par joueur, du tutoriel à la mission, sans en perdre', async () => {
+    const { say } = await import('../src/missions/talk.js'),
+      { makeTalk } = await import('../src/ui/missionView.js');
+    const pl = join('A'),
+      ui = makeTalk();
+    for (const t of ['un', 'deux', 'trois', 'quatre', 'cinq', 'six'])
+      say(pl, { name: 'Tuto', emoji: '👋', color: '#fff' }, t);
+    ui.feed(pl.talk);
+    josiane.missions = [
+      custom({
+        setup: (m) => {
+          m.say('josiane', 'Salut toi');
+          m.sms('josiane', 'Ramène du beurre');
+        },
+      }),
+    ];
+    act(pl, 'start', 'test');
+    ui.feed(pl.talk);
+    expect(ui.log.slice(-3).map((l) => [l.text, l.kind])).toEqual([
+      ['six', undefined],
+      ['Salut toi', undefined],
+      ['Ramène du beurre', 'sms'],
+    ]);
+  });
+
+  it('prête une arme le temps de la mission, sans jamais la sauvegarder', async () => {
+    const { on } = await import('../src/core/events.js'),
+      { progressOf } = await import('../src/game/progress.js');
+    josiane.missions = [custom({ setup: (m) => m.lend('frf2', 30) })];
+    const a = join('A'),
+      b = join('B');
+    a.ammo.frf2 = 4;
+    act(a, 'start', 'test');
+    act(b, 'join', 'test');
+    expect([a.owned.frf2, a.ammo.frf2, b.owned.frf2, b.ammo.frf2]).toEqual([true, 34, true, 30]);
+    a.weapon = 'frf2';
+    a.ammo.frf2 = 20; // il a tiré
+    expect(progressOf(a)).toMatchObject({ weapon: 'fists', owned: { frf2: false }, ammo: { frf2: 4 } });
+    runOf(a).m.give('pistol', 12);
+    const saved = [];
+    on('progress', (pl) => saved.push([pl.name, pl.owned.frf2, pl.ammo.frf2]));
+    act(a, 'abort');
+    expect(saved).toContainEqual(['A', false, 4]);
+    expect([a.owned.frf2, a.weapon, a.ammo.frf2, b.owned.frf2, b.lent]).toEqual([
+      false,
+      'fists',
+      4,
+      false,
+      null,
+    ]);
+    expect([a.owned.pistol, b.owned.pistol, b.ammo.pistol]).toEqual([true, true, 12]);
+  });
+
+  it("dit à cleanup l'issue de la partie", () => {
+    const log = [];
+    josiane.missions = [custom({}, log)];
+    const pl = join('A');
+    const go = () => {
+      pl.story.cd = {};
+      pl.story.done = {};
+      pl.over = null;
+      expect(act(pl, 'start', 'test')).toBe(true);
+      return runOf(pl).m;
+    };
+    go().fail('Josiane est vexée.');
+    go().win();
+    go();
+    act(pl, 'abort');
+    const m = go();
+    m.next('c');
+    runOf(pl).time = 1;
+    run(1);
+    go();
+    pl.over = { type: 'busted', t: 220 };
+    run(1);
+    go();
+    pl.over = { type: 'dead', t: 220 };
+    run(1);
+    pl.over = null;
+    go();
+    world.removePlayer(pl);
+    run(1);
+    expect(log.map(([issue]) => issue)).toEqual([
+      'fail',
+      'win',
+      'abort',
+      'timeout',
+      'arrest',
+      'death',
+      'disconnect',
+    ]);
+    expect(log[0]).toEqual(['fail', 'Josiane est vexée.']);
+  });
+
+  it('tient les statistiques de la méthode', async () => {
+    const { hitPed, makePed } = await import('../src/entities/peds.js');
+    josiane.missions = [
+      custom({
+        setup: (m) => {
+          m.foe('brute', { at: { x: spot.x + 200, y: spot.y }, weapon: 'fists', aggressive: false });
+          const far = { x: spot.x, y: spot.y + 1500 }; // loin de la bagarre, il ne l'entend pas
+          m.foe('vigile', { at: far, guard: { path: [far], range: 50, fov: 30 } });
+        },
+      }),
+    ];
+    const pl = join('A');
+    act(pl, 'start', 'test');
+    run(1);
+    const { m } = runOf(pl),
+      brute = S.peds.find((p) => p.mission === m && p.actor?.role === 'foe' && !p.actor.guard);
+    Object.assign(pl, { weapon: 'pistol', actN: (pl.actN || 0) + 3, hp: pl.hp - 20, wanted: 2 });
+    brute.actor.hit(brute, 999, 0, 0, 'player', 0, pl);
+    const civ = makePed('civ', spot.x, spot.y + 300);
+    S.peds.push(civ);
+    hitPed(civ, 5, 0, 0, 'player', 0, pl);
+    run(1);
+    expect(m.stats).toEqual({ shots: 3, kills: 1, civHits: 1, wantedMax: 2, damageTaken: 20, alarm: false });
+    const { engage } = await import('../src/systems/actorPeds.js');
+    engage(
+      S.peds.find((p) => p.actor?.guard),
+      pl,
+    );
+    run(1);
+    expect(m.stats.alarm).toBe(true);
+  });
+
+  it("pose les drapeaux de la réussite à toute l'équipe éligible", () => {
+    josiane.missions = [custom()];
+    const a = join('A'),
+      b = join('B'),
+      c = join('C');
+    c.story.cd.test = 1000;
+    act(a, 'start', 'test');
+    act(b, 'join', 'test');
+    act(c, 'join', 'test');
+    runOf(a).m.win({ flags: { gege: 'sauve', mauvais: '<b>' } });
+    expect([a.story.flags, b.story.flags, c.story.flags]).toEqual([{ gege: 'sauve' }, { gege: 'sauve' }, {}]);
+  });
+
+  it('appels, SMS et flash radio : à l équipe, et le flash en simple message aux joueurs libres', () => {
+    josiane.missions = [custom()];
+    const a = join('A'),
+      libre = join('Libre');
+    act(a, 'start', 'test');
+    const { m } = runOf(a);
+    m.call('josiane', ['Allô ?', 'Tu fais quoi ?']);
+    m.news('Panique au fournil.');
+    expect(a.talk.slice(-3).map((l) => [l.kind, l.name, l.text])).toEqual([
+      ['call', 'Josiane', 'Allô ?'],
+      ['call', 'Josiane', 'Tu fais quoi ?'],
+      ['news', 'Flash info', 'Panique au fournil.'],
+    ]);
+    expect(libre.talk).toEqual([]);
+    expect(libre.toasts.at(-1).s).toBe('📻 Panique au fournil.');
+    const me = personal.readPersonal(JSON.parse(JSON.stringify(personal.personalOf(a))));
+    expect(me.live.talk.at(-1).kind).toBe('news');
+  });
+
+  it('montre l objet porté sur le meneur, et le passe au suivant', () => {
+    josiane.missions = [custom()];
+    const a = join('A'),
+      b = join('B');
+    act(a, 'start', 'test');
+    act(b, 'join', 'test');
+    const { m } = runOf(a);
+    expect(() => m.carry('piano')).toThrow();
+    m.carry('dossier');
+    expect([a.carry, b.carry]).toEqual(['dossier', null]);
+    expect(personal.readPersonal(personal.personalOf(a)).live.carry).toBe('dossier');
+    world.removePlayer(a);
+    run(1);
+    expect(b.carry).toBe('dossier');
+    m.win();
+    expect(b.carry).toBe(null);
+  });
+
+  it('efface les étoiles de toute l équipe', () => {
+    josiane.missions = [custom()];
+    const a = join('A');
+    act(a, 'start', 'test');
+    a.wanted = 3;
+    runOf(a).m.clearWanted();
+    run(1);
+    expect(a.wanted).toBe(0);
+  });
+
+  it('reprend au dernier point de reprise après un échec, sans changer prime ni délais', async () => {
+    const { progressOf, readProgress } = await import('../src/game/progress.js');
+    const resumed = [];
+    josiane.missions = [custom({ setup: (m) => resumed.push(m.resume) })];
+    const pl = join('A');
+    act(pl, 'start', 'test');
+    hold(pl);
+    expect(pl.mission.step).toBe('b');
+    runOf(pl).m.fail('Raté.');
+    expect(readProgress(progressOf(pl)).story.at.test).toEqual({ step: 'b', vars: {} });
+    expect(act(pl, 'start', 'test')).toBe(false); // le délai d'échec tient toujours
+    pl.story.cd = {};
+    expect(act(pl, 'start', 'test')).toBe(true);
+    expect([pl.mission.step, runOf(pl).vars.passe, resumed]).toEqual(['b', 1, [null, 'b']]);
+    const money = pl.money;
+    runOf(pl).m.win();
+    expect(pl.money - money).toBe(1000);
+    expect(pl.story.at.test).toBeUndefined();
+    expect(pl.story.cd.test).toBeCloseTo(progress.WIN_CD);
+  });
+
+  it('en équipe : un équipier debout prend la tête, le mort revient, échec si tous sont à terre', () => {
+    const log = [];
+    josiane.missions = [custom({}, log)];
+    const a = join('A'),
+      b = join('B');
+    act(a, 'start', 'test');
+    act(b, 'join', 'test');
+    a.over = { type: 'dead', t: 30 };
+    run(1);
+    expect(runOf(b)?.leader).toBe(b);
+    expect(runOf(a)).toBe(runOf(b));
+    run(60); // a réapparaît
+    expect(a.over).toBe(null);
+    expect(a.mission?.id).toBe('test');
+    a.over = { type: 'dead', t: 220 };
+    b.over = { type: 'busted', t: 220 };
+    run(1);
+    expect(S.runs).toEqual([]);
+    expect(log).toEqual([['arrest', "Toute l'équipe est à terre."]]);
+  });
+
+  it('montre la question aux équipiers et prend l option par défaut après le délai', () => {
+    const got = [];
+    josiane.missions = [
+      custom({
+        steps: {
+          b: {
+            n: 2,
+            text: 'Choisis',
+            enter: (m) =>
+              m.choice(
+                'Qui ?',
+                [
+                  { id: 'oui', label: 'Oui' },
+                  { id: 'non', label: 'Non' },
+                ],
+                (m, id) => got.push(id),
+                {
+                  default: 'non',
+                  time: 120,
+                },
+              ),
+          },
+        },
+      }),
+    ];
+    const a = join('Karim'),
+      b = join('Léa');
+    act(a, 'start', 'test');
+    act(b, 'join', 'test');
+    hold(a);
+    expect(b.choice).toMatchObject({ prompt: 'Qui ?', wait: 'Karim' });
+    expect(a.choice.time).toBeGreaterThan(0);
+    run(130);
+    expect([got, a.choice, b.choice]).toEqual([['non'], null, null]);
+  });
+
+  it('refuse deux histoires au même lieu en même temps, avec la raison', async () => {
+    const { STORIES } = await import('../src/missions/registry.js'),
+      pastis = STORIES[1];
+    josiane.missions = [custom({ place: 'docks' })];
+    pastis.missions = [{ ...custom({ place: 'docks' }), id: 'docks2' }];
+    const a = join('Karim'),
+      b = world.addPlayer('Léa');
+    Object.assign(b, { x: pastis.at.x + 10, y: pastis.at.y });
+    act(a, 'start', 'test');
+    run(1);
+    expect(progress.missionMarkers(b).find((k) => k.id === 'docks2').locked).toMatch(/^Lieu occupé : Karim/);
+    expect(act(b, 'start', 'docks2')).toBe(false);
+    act(a, 'abort');
+    run(1);
+    expect(act(b, 'start', 'docks2')).toBe(true);
+  });
+});
+
+describe('campagne : personnage joué par la mission', { timeout: 60_000 }, () => {
+  it("retire le personnage de la rue tant qu'un acteur à son nom joue, et le remet à la fin", () => {
+    josiane.missions = [
+      {
+        ...mock(),
+        setup: (m) => m.ally('josiane', { at: { x: spot.x, y: spot.y + 20 }, look: josiane.look }),
+      },
+    ];
+    const pl = join('A'),
+      street = () => S.peds.filter((p) => p.giver === 'josiane' && !p.remove);
+    run(2);
+    expect(street()).toHaveLength(1);
+    act(pl, 'start', 'test');
+    run(2);
+    expect(street()).toHaveLength(0);
+    expect(S.peds.filter((p) => p.mission && p.actor && !p.remove)).toHaveLength(1);
+    act(pl, 'abort');
+    run(2);
+    expect(street()).toHaveLength(1);
   });
 });

@@ -7,7 +7,7 @@ import { TAU, clamp, hyp } from '../core/utils.js';
 import { distText } from '../game/gps.js';
 import { missionMarkers } from '../missions/progress.js';
 import { dialogueBottom, edgePoint, keyParts, timeText } from '../ui/missionView.js';
-import { choice, choiceButtons, missionTarget, storyOf, storyView } from '../ui/story.js';
+import { choice, choiceButtons, missionTarget, othersChoice, storyOf, storyView } from '../ui/story.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
 
@@ -351,7 +351,7 @@ function bottomBox(right) {
 
 /** Réplique en cours, en bas. Renvoie le haut de sa boîte. */
 function drawLine(line, { x, w }, bottom) {
-  const said = /^[«"]/.test(line.text) ? line.text : `« ${line.text} »`;
+  const said = line.kind === 'news' || /^[«"]/.test(line.text) ? line.text : `« ${line.text} »`;
   ctx.font = '500 18px system-ui';
   const lines = wrap(said, w - 118, 4),
     h = Math.max(94, 46 + lines.length * 26),
@@ -375,17 +375,25 @@ function drawLine(line, { x, w }, bottom) {
   ctx.textAlign = 'left';
   ctx.fillStyle = light(color);
   ctx.font = 'bold 16px system-ui';
-  ctx.fillText(line.name ?? '', x + 98, y + 24);
+  ctx.fillText(`${line.name ?? ''}${{ sms: ' 💬 SMS', call: ' 📞 Appel' }[line.kind] || ''}`, x + 98, y + 24);
   ctx.fillStyle = '#fff';
   ctx.font = '500 18px system-ui';
   lines.forEach((l, i) => ctx.fillText(l, x + 98, y + 50 + i * 26));
   return y;
 }
 
-/** Choix d'un dialogue : touches 1, 2, 3, souris ou croix de la manette. Renvoie le haut de sa boîte. */
+/**
+ * Choix d'un dialogue : touches 1, 2, 3, souris ou croix de la manette. Celui du meneur (c.wait) se lit sans
+ * touches chez ses équipiers. Renvoie le haut de sa boîte.
+ */
 function drawChoice(c, { x, w }, bottom) {
+  const left = c.time > 0 ? ` (${Math.ceil(c.time / 60)} s)` : '';
   ctx.font = 'bold 17px system-ui';
-  const prompt = wrap(c.prompt ?? '', w - 36, 3),
+  const prompt = wrap(
+      c.wait ? `${c.wait} choisit${left} : ${c.prompt ?? ''}` : `${c.prompt ?? ''}${left}`,
+      w - 36,
+      3,
+    ),
     h = 24 + prompt.length * 24 + c.options.length * 44 + 4,
     y = bottom - h;
   ctx.fillStyle = 'rgba(16,17,24,.94)';
@@ -398,12 +406,12 @@ function drawChoice(c, { x, w }, bottom) {
   c.options.forEach((o, i) => {
     const r = { x: x + 12, y: y + 20 + prompt.length * 24 + i * 44, w: w - 24, h: 38, i },
       hot = mouse.x >= r.x && mouse.x < r.x + r.w && mouse.y >= r.y && mouse.y < r.y + r.h;
-    choiceRects.push(r);
-    ctx.fillStyle = hot ? 'rgba(255,210,63,.28)' : 'rgba(255,255,255,.08)';
+    if (!c.wait) choiceRects.push(r);
+    ctx.fillStyle = hot && !c.wait ? 'rgba(255,210,63,.28)' : 'rgba(255,255,255,.08)';
     rrPath(r.x, r.y, r.w, r.h, 9);
     ctx.fill();
     const key = gamepad.on ? padLabel(keys[i]) : String(i + 1);
-    const kw = keycap(r.x + 8, r.y + r.h / 2, key, 16);
+    const kw = c.wait ? 0 : keycap(r.x + 8, r.y + r.h / 2, key, 16);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff';
     ctx.font = '600 16px system-ui';
@@ -427,7 +435,7 @@ function drawDialogue(map, dial, right) {
   choiceRects = [];
   if (S.over) return H;
   const box = bottomBox(right),
-    c = choice(),
+    c = choice() || othersChoice(),
     line = storyView.line;
   let top = dialogueBottom(W, H, box.x, box.w, map, dial);
   if (line) top = drawLine(line, box, top) - 10;

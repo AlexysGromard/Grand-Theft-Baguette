@@ -6,6 +6,7 @@ import { MODELS } from '../entities/vehicles.js';
 import { OBJ, doneBy } from '../game/objectives.js';
 import { TAX_EVERY } from '../game/taxes.js';
 import { sanitizeInv, sanitizeStory } from '../game/saveFormat.js';
+import { CARRY } from '../missions/progress.js';
 import { ALL, missionIds } from '../missions/registry.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
@@ -93,12 +94,14 @@ const coarseStory = (s) => ({
 
 /** Mission en cours, répliques, choix et invitation : envoyés quand ils changent. */
 function liveOf(pl) {
-  const m = pl.mission;
+  const m = pl.mission,
+    c = pl.choice;
   return {
     mission: m && { ...m, time: Math.ceil(m.time / 60) * 60 },
     talk: pl.talk,
-    choice: pl.choice,
+    choice: c && (c.time ? { ...c, time: Math.ceil(c.time / 60) * 60 } : c),
     invite: pl.invite,
+    carry: pl.carry,
   };
 }
 
@@ -186,6 +189,7 @@ const hex = (v) => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : '
 const list = (v, max) => (Array.isArray(v) ? v.filter(plain).slice(0, max) : []);
 const point = (p) => (plain(p) && num(p.x) && num(p.y) ? { x: p.x, y: p.y } : null);
 const MARKS = ['target', 'foe', 'ally', 'prop'];
+const TALK_KINDS = ['sms', 'call', 'news'];
 
 /** Mission affichée reçue, nettoyée, ou null. */
 function readMission(m) {
@@ -229,6 +233,7 @@ function readLive(v) {
         emoji: str(t.emoji, 8) ? t.emoji : '',
         color: hex(t.color),
         text: t.text,
+        ...(TALK_KINDS.includes(t.kind) && { kind: t.kind }),
       })),
     choice:
       plain(c) && int(c.n) && str(c.prompt, 200)
@@ -238,19 +243,26 @@ function readLive(v) {
             options: list(c.options, 3)
               .filter((o) => str(o.id, 24) && str(o.label, 120))
               .map((o) => ({ id: o.id, label: o.label })),
+            ...(str(c.wait, 40) && { wait: c.wait }),
+            ...(num(c.time) && c.time > 0 && { time: c.time }),
           }
         : null,
     invite:
       plain(i) && str(i.story, 24) && str(i.id, 24) && str(i.name, 40) && str(i.title, 80)
         ? { story: i.story, id: i.id, name: i.name, title: i.title }
         : null,
+    carry: CARRY.includes(v.carry) ? v.carry : null,
   };
 }
 
-/** Histoires occupées par d'autres : histoire connue -> pseudo. */
+/** Histoires et lieux ('@lieu', voir mission.place) occupés par d'autres : clé connue -> pseudo. */
 function readBusy(v) {
   const o = {};
-  if (plain(v)) for (const s of ALL) if (str(v[s.id], 40)) o[s.id] = v[s.id];
+  if (!plain(v)) return o;
+  for (const s of ALL) {
+    if (str(v[s.id], 40)) o[s.id] = v[s.id];
+    for (const { place } of s.missions) if (place && str(v[`@${place}`], 40)) o[`@${place}`] = v[`@${place}`];
+  }
   return o;
 }
 
