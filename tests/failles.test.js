@@ -224,10 +224,12 @@ describe("failles d'argent", { timeout: 30_000 }, () => {
     const { HEAT_STARS } = await import('../src/systems/wanted.js');
     const { NIGHT } = await import('../src/world/louvreHeist.js');
     const { updJob } = await import('../src/systems/jobs.js');
-    const pl = world.addPlayer(),
-      sh = at(pl, 'musee');
+    const { ROCCO } = await import('../src/missions/rocco/spot.js');
+    const pl = world.addPlayer();
     S.running = true;
-    expect(shops.purchase(pl, sh, item(pl, 'musee', 'imper')).ok).toBe(true);
+    Object.assign(pl, ROCCO);
+    world.action(pl, 'mission', { k: 'start', id: 'r1' });
+    expect(pl.heist).toBeTruthy();
     // il sort du musée avec le tableau, alarme donnée
     Object.assign(pl.heist, { step: NIGHT, art: true, alarm: true });
     S.thief = pl;

@@ -5,10 +5,13 @@ import { ORIGIN } from './layout.js';
 import { CIMAISE, PASSAGES, PILLARS, ROPE, STAIR, STATUES, STORAGE, WALLS, wx, wy } from './louvre.js';
 import { RIVER } from './seine.js';
 
-/** Étapes de la mission : se cacher dans la réserve, le casse musée fermé, porter le tableau au receleur. */
+/** Étapes du casse : se cacher dans la réserve, le casse musée fermé, porter le tableau au receleur. */
 const HIDE = 0,
   NIGHT = 1,
   RUN = 2;
+/** Ce que rapporte la toile, et la prime quand personne n'a donné l'alarme (euros). */
+const PAY = 25000,
+  QUIET_BONUS = 5000;
 
 const at = (u, v) => ({ x: wx(u), y: wy(v) });
 const HIDEOUT = at(1352, -281), // derrière les caisses de la réserve
@@ -108,6 +111,8 @@ export {
   NIGHT,
   OFF,
   PERIOD,
+  QUIET_BONUS,
+  PAY,
   RUN,
   SIGHT,
   clearView,

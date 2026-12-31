@@ -24,7 +24,7 @@ import { HALF_ROAD, KMH, NB, RC, RING, SEG } from '../world/layout.js';
 import { curbSpot } from '../world/places.js';
 import { pedestrianAt } from '../world/roads.js';
 import { freeCurb } from './curb.js';
-import { startHeist, stepHeist } from './heist.js';
+import { stepHeist } from './heist.js';
 import { forgetCar, takeOut } from './homes.js';
 import { obj, toast } from '../game/objectives.js';
 import { salary } from '../game/taxes.js';
@@ -142,7 +142,6 @@ const nameOf = (k) => MODELS[k]?.name || k;
 function startJob(pl, kind, sh = null) {
   if (pl.job) return "!T'as déjà un boulot en cours.";
   if (runOf(pl)) return "!Finis d'abord ta mission.";
-  if (kind === 'joconde') return startHeist(pl);
   const P = posOf(pl);
   if (kind === 'nuke') {
     const q = spot(P, 1200, 2600);

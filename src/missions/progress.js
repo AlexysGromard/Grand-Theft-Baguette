@@ -33,6 +33,8 @@ function lockReason(pl, story, mission) {
   if (!story.unlock(done)) return story.lockedText;
   const next = nextOf(story, done);
   if (!done[mission.id] && mission !== next) return `Finis d'abord « ${next.title} »`;
+  const own = mission.locked?.(pl);
+  if (own) return own;
   if (cd[mission.id] > 0) return `Reviens dans ${Math.ceil(cd[mission.id] / MIN)} min`;
   if (pl.busy?.[story.id]) return `${pl.busy[story.id]} est dessus`;
   if (mission.place && pl.busy?.[`@${mission.place}`]) return placeReason(pl.busy[`@${mission.place}`]);
