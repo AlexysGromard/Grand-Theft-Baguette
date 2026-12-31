@@ -117,14 +117,17 @@ async function j2(g, shot) {
     const p = (k) => S.missionProps.find((o) => o.actor?.key === k);
     return { gate: { x: p('porte2').x + 28, y: p('porte2').y }, pal: p('palette1'), cold: p('froid') };
   });
+  await g.sim(({ S }) => S.players.forEach((q) => (q.look = 'bleu'))); // le bleu de la friperie : la méthode douce
   await use(g, at.gate, 3600);
   await shot('portail');
+  await g.sim(calm);
   await near(g, 0, { x: at.pal.x + 27, y: at.pal.y + 28 });
   await waitStep(g, 'photo');
   await g.look(0, at.pal.x, at.pal.y);
   await shot('palettes');
   await g.press(0, 'e', 3000);
   await waitStep(g, 'froid');
+  await g.sim(calm);
   await use(g, { x: at.cold.x, y: at.cold.y - 26 }, 3600);
   await waitStep(g, 'sortir');
   await shot('sortie', 600);

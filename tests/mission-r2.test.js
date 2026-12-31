@@ -227,6 +227,38 @@ describe('R2, Copie conforme', { timeout: 60_000 }, () => {
     expect(pl.talk.at(-1).text).toContain('Rouen');
   });
 
+  it('sur le quai bas, les gros bras voient et blessent un joueur immobile', () => {
+    const pl = world.addPlayer();
+    start(pl);
+    run(1);
+    go(pl, { x: FENCE.x + 200, y: fromWall('S', PATH.mid), low: true });
+    run(1);
+    // ils surgissent de l'autre côté de la péniche, pas dans son dos
+    for (const p of S.peds.filter((q) => q.actor?.key.startsWith('quai'))) expect(p.x).toBeLessThan(FENCE.x);
+    run(5 * 60);
+    expect(pl.hp).toBeLessThan(100);
+  });
+
+  it('l’équipage à terre, l’écran parle des renforts ; la toile ne se prend pas depuis la rue', () => {
+    const pl = world.addPlayer();
+    start(pl);
+    run(1);
+    ambush(pl);
+    const b = boat();
+    go(pl, { x: b.x, y: fromWall(b.dir > 0 ? 'S' : 'N', PATH.mid), low: true });
+    hurtFoes(pl, 'gars');
+    runSafe(pl, 2);
+    expect(pl.mission.text).toContain('renforts');
+    hurtFoes(pl, 'renfort');
+    runSafe(pl, 2);
+    expect(pl.mission.step).toBe('toile');
+    go(pl, { ...pl.mission.target, y: pl.mission.target.y + 80, low: false });
+    pl.cmd.use = true;
+    runSafe(pl, 60);
+    pl.cmd.use = false;
+    expect(pl.mission.step).toBe('toile');
+  });
+
   it('échoue au temps écoulé avant même d’arriver au quai', () => {
     const pl = world.addPlayer();
     start(pl);

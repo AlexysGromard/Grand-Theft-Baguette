@@ -37,6 +37,7 @@ describe('J1, la fournée de 6 h', { timeout: 60_000 }, () => {
     const { w, pl } = await started();
     load(w, pl);
     expect(pl.owned.baguette).toBe(true); // prêtée le temps de la mission
+    expect(pl.bagDur).toBe(15); // et neuve : à zéro, elle cassait au premier coup
     deliver(w, pl, 'pichon');
     expect(pl.mission.step).toBe('bertrand');
     expect(w.actor('scoot1')).toBeTruthy();

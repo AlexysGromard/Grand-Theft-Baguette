@@ -97,14 +97,18 @@ const FAILED = {
 };
 
 function quayGoons(m) {
-  const y = quayY(1),
+  // de l'autre côté de la péniche : personne ne surgit dans le dos de celui qui arrive
+  const near = m.team.filter((pl) => pl.low && !pl.over).map((pl) => pl.x - FENCE.x),
+    side = Math.max(...near, 0) > -Math.min(...near, 0) ? -1 : 1,
+    y = quayY(1),
     crew = [
-      [-130, 'bat', GOON2],
+      [50, 'bat', GOON2],
       [150, 'pistol', GOON],
-      [270, 'pistol', GOON],
+      [220, 'pistol', GOON],
     ];
   crew.slice(0, 1 + Math.min(2, m.team.length)).forEach(([dx, weapon, look], k) => {
-    foe(m, `quai${k}`, { at: { x: FENCE.x + dx, y, low: true }, weapon, look, range: 420 });
+    const x = Math.max(ORIGIN + 20, FENCE.x + side * dx);
+    foe(m, `quai${k}`, { at: { x, y, low: true }, weapon, look, range: 420 });
   });
 }
 /** Les acteurs ne posent pas `low` pour un ennemi placé sur le quai bas. */
@@ -163,6 +167,7 @@ function reinforce(m) {
   m.vars.wave = { t: 0, x: br ? br.x : abreast(b, 420).x, bridge: br?.name || null };
   const x = br ? br.x - b.dir * (br.half - 16) : m.vars.wave.x,
     y = br ? b.y : quayY(b.dir);
+  m.vars.wave.y = y;
   [-18, 22].forEach((dy, k) => {
     const shotgun = k && m.team.length > 1;
     foe(m, `renfort${k}`, {
@@ -212,6 +217,14 @@ function dropStragglers(m) {
   }
 }
 
+/** L'équipage abattu, il ne reste que les renforts : d'où ils tirent, sinon null. */
+const relief = (m) =>
+  m.vars.wave && !m.alive('gars') && m.alive('renfort')
+    ? m.vars.wave.bridge
+      ? `du ${m.vars.wave.bridge}`
+      : 'du quai'
+    : null;
+
 /** L'équipage est à terre, et la deuxième vague avec (ou semée). */
 function crewDown(m) {
   if (m.alive('gars')) return false;
@@ -220,8 +233,10 @@ function crewDown(m) {
     return false;
   }
   const b = BOATS[m.vars.boat];
+  const w = m.vars.wave,
+    met = ['renfort0', 'renfort1', 'renfort2'].some((k) => m.get(k)?.alive && m.near(m.get(k), 500));
   // des renforts hors d'atteinte ne bloquent pas : la péniche les laisse derrière, ou le temps passe
-  return !m.alive('renfort') || m.vars.wave.t > 40 * SEC || (b.x - m.vars.wave.x) * b.dir > 320;
+  return !m.alive('renfort') || w.t > (met ? 40 : 12) * SEC || (b.x - w.x) * b.dir > 320;
 }
 
 export default {
@@ -279,8 +294,15 @@ export default {
     },
     poursuite: {
       n: 3,
-      text: (m) => (crewAboard(m) ? 'Nettoie le pont de la péniche' : 'Monte à bord ou abats l’équipage'),
+      text: (m) =>
+        relief(m)
+          ? 'Tiens bon : des renforts arrivent'
+          : crewAboard(m)
+            ? 'Nettoie le pont de la péniche'
+            : 'Monte à bord ou abats l’équipage',
       hint: (m) => {
+        if (relief(m))
+          return `L’équipage est à terre. Les copains tirent ${relief(m)} : abats-les ou reste à l’abri.`;
         const b = BOATS[m.vars.boat],
           how = 'Saute à bord depuis un pont ou un quai bas (Espace), ou tire des berges (FR-F2)';
         return inParis(b.x)
@@ -288,9 +310,11 @@ export default {
           : `La péniche arrive par ${b.dir > 0 ? 'l’ouest' : 'l’est'}. ${how}`;
       },
       target: (m) =>
-        crewAboard(m)
-          ? { x: BOATS[m.vars.boat].x, y: BOATS[m.vars.boat].y, label: 'La péniche' }
-          : intercept(m),
+        relief(m)
+          ? { x: m.vars.wave.x, y: m.vars.wave.y, label: 'Les renforts' }
+          : crewAboard(m)
+            ? { x: BOATS[m.vars.boat].x, y: BOATS[m.vars.boat].y, label: 'La péniche' }
+            : intercept(m),
       gauge: (m) => ({ label: 'La péniche file', value: 1 - remaining(BOATS[m.vars.boat]) / m.vars.left0 }),
       enter(m) {
         boatCrew(m);
@@ -338,7 +362,9 @@ export default {
         m.vars.quay = abreast(b, 90);
         const p = m.prop('toile', { at: { ...m.vars.quay, low: true }, kind: 'briefcase', hp: 1e6 });
         if (p) p.low = true;
-        m.say(BOSS, 'J’me rends ! La voilà, sur le quai ! Dites à Rocco que je démissionne !');
+        if (m.get('receleur')?.alive)
+          m.say(BOSS, 'J’me rends ! La voilà, sur le quai ! Dites à Rocco que je démissionne !');
+        else m.say(HEAVY, 'Le patron est mort ! Gardez votre croûte, je la jette sur le quai !');
       },
       update(m) {
         carryFallen(m);
@@ -350,7 +376,14 @@ export default {
         hint: 'E - Reprendre la toile',
         hold: 45,
         r: 200, // tout le pont, retard du bateau compris
-        do(m) {
+        do(m, who) {
+          const q = m.vars.quay,
+            there = q ? who.low && hyp(who.x - q.x, who.y - q.y) < 70 : onBoard(m, who);
+          if (!there)
+            return m.say(
+              'rocco',
+              q ? 'Descendez la prendre. Elle ne mord pas.' : 'À bord, mon ami. Pas depuis la berge.',
+            );
           m.remove('toile');
           m.carry('toile');
           m.next('rocco');
