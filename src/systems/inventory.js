@@ -328,13 +328,18 @@ function repel(pl, dt) {
   }
 }
 
-/** Mort ou arrestation : le geste et les effets s'arrêtent ; la police garde l'alcool et la trousse. */
+/**
+ * Mort ou arrestation : le geste et les effets s'arrêtent ; la police garde l'alcool et la trousse. Renvoie ce
+ * qu'elle a pris, pour l'annoncer.
+ */
 function onDown(pl, arrested) {
   pl.eating = null;
   pl.buffs = {};
   pl.held = '';
-  if (!arrested) return;
-  for (const id of Object.keys(bag(pl))) if (FOOD[id]?.drinks || id === 'trousse') delete pl.inv[id];
+  if (!arrested) return [];
+  const taken = Object.keys(bag(pl)).filter((id) => FOOD[id]?.drinks || id === 'trousse');
+  for (const id of taken) delete pl.inv[id];
+  return taken;
 }
 
 /** Durée restante avant que le frigo ait de nouveau `id` (images). */

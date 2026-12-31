@@ -36,7 +36,7 @@ import { spawnPickup, spawnWorldCash, updPickups } from '../systems/pickups.js';
 import { updJob } from '../systems/jobs.js';
 import { RENT_EVERY, rentOf } from '../systems/poi.js';
 import { STAGES, stageOf, stepDrunk } from '../systems/drunk.js';
-import { onDown, updInventory } from '../systems/inventory.js';
+import { FOOD, onDown, updInventory } from '../systems/inventory.js';
 import { updTutorial } from '../systems/tutorial.js';
 import {
   ARMY_AFTER,
@@ -515,6 +515,13 @@ function busted(pl) {
 function respawn(pl) {
   const t = pl.over.type;
   pl.over = null;
+  // le sac reste ; la police, elle, garde l'alcool et la trousse, et le dit
+  const taken = onDown(pl, t !== 'dead'),
+    seized = [
+      'munitions',
+      taken.some((id) => FOOD[id].drinks) && 'alcool',
+      taken.includes('trousse') && 'trousse',
+    ].filter(Boolean);
   if (t === 'dead') {
     const s = SHOPS.filter((s) => s.kind === 'hopital').reduce((a, b) =>
       hyp(a.dx - pl.x, a.dy - pl.y) < hyp(b.dx - pl.x, b.dy - pl.y) ? a : b,
@@ -529,11 +536,10 @@ function respawn(pl) {
     const fine = Math.min(100, Math.max(0, pl.money));
     pl.money -= fine;
     if (fine > 0) pl.fine = fine;
-    toast('🚔 Sorti de garde à vue. Munitions confisquées, amende : 100 €.', pl);
+    toast(`🚔 Sorti de garde à vue. Confisqué : ${seized.join(', ')}. Amende : 100 €.`, pl);
   }
   // on garde ses armes et, à l'hôpital, ses munitions ; la police, elle, les confisque
   if (t !== 'dead') for (const w in pl.ammo) pl.ammo[w] = 0;
-  onDown(pl, t !== 'dead'); // le sac reste ; la police garde l'alcool et la trousse
   pl.call = null;
   pl.hp = 100;
   pl.armor = 0;
