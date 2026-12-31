@@ -283,8 +283,8 @@ async function p3(g, shot) {
       },
       { label: 'Clio aux trousses', timeout: 40_000, every: 300 },
     );
-    const q = await g.serverState(0);
-    await near(g, 0, { x: q.x - 1800, y: q.y });
+    const q = await g.serverState(0); // toute l'équipe doit les avoir semés
+    await Promise.all([0, 1].map((i) => near(g, i, { x: q.x - 1800, y: q.y + i * 40 })));
   }
   await g.until(
     async () => {
