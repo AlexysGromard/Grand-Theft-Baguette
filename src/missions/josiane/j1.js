@@ -9,18 +9,21 @@ import {
   grumble,
   holdWhileOnFoot,
   nearestDist,
+  pincers,
   placeOf,
-  streetSpots,
+  shaken,
 } from './common.js';
 
 const BREAD = 6,
   MIN_BREAD = 2,
-  STEP_TIME = 150 * 60, // le pain refroidit : 2 min 30 par client
+  STEP_TIME = 90 * 60, // le pain refroidit : 1 min 30 par client
   PARKED = 220, // la mobylette doit être près de la porte
   MOBY_HP = 300, // légère, la mobylette exploserait au premier bus
   CHASER_FAR = 800, // au-delà, les scooters sont semés au bout de 4 s
   // la mobylette plafonne à 50 : ils la rattrapent dès qu'elle freine, mais la perdent en ligne droite
   CHASER_KMH = 47,
+  CHARGE_KMH = 62, // jusqu'au premier contact : sinon, partis de l'arrêt, ils ne le rattrapent jamais
+  CONTACT = 170,
   SHOCK_CD = 4 * 60, // une baguette au plus toutes les 4 s
   GOON_BLOCK = 90;
 
@@ -93,13 +96,13 @@ function cargo(m, dt) {
 
 function sendChasers(m) {
   const P = placeOf(m.pl);
-  streetSpots(P, CLIENTS.bertrand, 2).forEach((at, i) =>
+  pincers(P, CLIENTS.bertrand).forEach((at, i) =>
     m.car(`scoot${i + 1}`, {
       model: 'scooter',
       at,
       angle: at.a,
       mode: 'chase',
-      speed: CHASER_KMH,
+      speed: CHARGE_KMH,
       hp: 60,
       color: '#7fc7e0',
       rider: PAINPAIN,
@@ -123,13 +126,13 @@ function chasers(m, dt) {
     return;
   }
   holdWhileOnFoot(m, ['scoot1', 'scoot2']);
-  const P = placeOf(m.pl),
-    close = ['scoot1', 'scoot2'].some((k) => {
-      const s = m.get(k);
-      return s?.alive && hyp(s.x - P.x, s.y - P.y) < CHASER_FAR;
-    });
-  v.away = close ? 0 : v.away + dt;
-  if (v.away < 240) return;
+  for (const k of ['scoot1', 'scoot2']) {
+    const s = m.get(k);
+    if (!s || v.met.includes(k) || nearestDist(m, s) > CONTACT) continue;
+    v.met.push(k);
+    m.order(k, { speed: CHASER_KMH });
+  }
+  if (!shaken(m, ['scoot1', 'scoot2'], CHASER_FAR, dt)) return;
   v.chase = 'semes';
   m.remove('scoot1');
   m.remove('scoot2');
@@ -152,7 +155,11 @@ function delivery(n, key, done, extra = {}) {
       key === 'roger' && blocked(m)
         ? 'Les gros bras bloquent la porte : cogne-les, ou attire-les plus loin.'
         : 'Gare la mobylette près de la porte, descends, puis E à la porte.',
-    target: () => ({ x: c.x, y: c.y, label: c.label }),
+    // à pied, loin de la mobylette : c'est elle qu'on cherche
+    target: (m) =>
+      m.pl.car || bikeNear(m, c) || !moby(m)
+        ? { x: c.x, y: c.y, label: c.label }
+        : { x: moby(m).x, y: moby(m).y, label: 'Mobylette' },
     gauge: (m) => ({ label: `Baguettes intactes : ${m.vars.bread}/${BREAD}`, value: m.vars.bread / BREAD }),
     update: deliveryUpdate,
     use: {
@@ -198,7 +205,7 @@ export default {
   total: 4,
   first: 'charger',
   setup(m) {
-    Object.assign(m.vars, { bread: BREAD, shock: 0, rams: 0, chase: null, away: 0, goons: null });
+    Object.assign(m.vars, { bread: BREAD, shock: 0, rams: 0, chase: null, away: 0, met: [], goons: null });
     const b = m.car('moby', {
       model: 'mobylette',
       at: CURB,
@@ -300,7 +307,8 @@ export default {
           'Deux gros bras PainPain gardent la porte de Roger.',
           options,
           (m, id) => {
-            if (id === 'offrir') {
+            // une baguette a pu casser pendant qu'on hésitait : offrir ne doit pas faire perdre
+            if (id === 'offrir' && m.vars.bread >= MIN_BREAD + 2) {
               m.vars.goons = 'offert';
               m.vars.bread -= 2;
               m.say(

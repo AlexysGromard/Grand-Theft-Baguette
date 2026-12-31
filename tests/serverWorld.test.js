@@ -133,6 +133,25 @@ describe('serveur : déplacements envoyés par les navigateurs', { timeout: 30_0
     }
   });
 
+  it('juge lui-même si le joueur court, sans se fier à ce qu il annonce', () => {
+    const { pl } = besideParkedCar(66);
+    let t = 1000;
+    const go = (speed) => {
+      for (let i = 0; i < 12; i++) {
+        t += 66.7;
+        pl.budget = 100;
+        world.moveFromClient(pl, state({ t, x: pl.x, y: pl.y + (i % 2 ? 4 : -4) * speed, moving: true }));
+        pl.movedAt = performance.now() - 66.7;
+      }
+    };
+    go(2.1);
+    expect(pl.cmd.run).toBe(false);
+    go(3.3);
+    expect(pl.cmd.run).toBe(true);
+    go(2.1);
+    expect(pl.cmd.run).toBe(false);
+  });
+
   it('un tricheur qui met du temps de côté ne peut pas le dépenser d un coup pour sauter loin', async () => {
     const { RIVER } = await import('../src/world/seine.js');
     // au milieu de la Seine (permise à pied, à cause des bateaux) : rien ne barre la route sur des milliers d'unités

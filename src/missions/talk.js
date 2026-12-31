@@ -2,7 +2,7 @@
 // SMS, appels et flashs : l'interface ne montre que les numéros plus grands que le dernier vu, une autre
 // numérotation lui ferait sauter des répliques.
 
-const TALK_KEPT = 5;
+const TALK_KEPT = 10; // la fin d'une mission en aligne jusqu'à sept
 
 /**
  * Ajoute à `pl.talk` une réplique de `who` ({ name, emoji, color }) et la renvoie. `kind` : facultatif, 'sms',

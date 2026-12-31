@@ -11,18 +11,21 @@ import {
   grumble,
   holdWhileOnFoot,
   nearestDist,
+  pincers,
   placeOf,
-  streetSpots,
+  shaken,
 } from './common.js';
 import { HALF_ROAD, LANE } from '../../world/layout.js';
 
 const OPERA = frontOf('Opéra', 'S'); // le jury siège sur son trottoir sud
 const JURY = { x: OPERA.x, y: OPERA.y };
 const ARRIVE = 210;
-const VAN_FAR = 900,
+const VAN_FAR = 750,
   SHOCK = 5; // PV que Josiane perd à chaque choc sur la route
 const SPOT = 230, // plus près, Théo finit par remarquer qu'on le suit
-  LOST = 1800;
+  TAIL = 750, // plus loin, on ne le suit plus vraiment
+  TAIL_T = 12 * 60,
+  LOST = 1300;
 
 const THEO = { name: 'Théo', emoji: '🧑‍🍳', color: '#d8c65a' };
 const THEO_LOOK = { shirt: '#d8c65a', pants: '#f2f2f2', helmet: '#d8c65a' };
@@ -85,14 +88,17 @@ function backseat(m, dt, rough = false) {
   m.say('josiane', line);
 }
 
-/** La baguette reprise s'abîme avec les chocs : voiture cabossée ou coups reçus. */
+/** Celui qui a ramassé le sac ; s'il a quitté la partie, le meneur en hérite. */
+const carrier = (m) => (m.team.includes(m.vars.carrier) ? m.vars.carrier : m.pl);
+
+/** La baguette reprise s'abîme avec les chocs de celui qui la porte : voiture cabossée ou coups reçus. */
 function crust(m) {
   const v = m.vars,
-    pl = m.pl,
-    car = pl.car,
-    hit =
-      (car && v.holder === car ? Math.max(0, v.carHp2 - car.hp) * 0.8 : 0) +
-      Math.max(0, v.plHp - pl.hp) * 0.5;
+    pl = carrier(m),
+    car = pl.car;
+  if (pl !== v.carrier) Object.assign(v, { carrier: pl, holder: null, plHp: pl.hp });
+  const hit =
+    (car && v.holder === car ? Math.max(0, v.carHp2 - car.hp) * 0.8 : 0) + Math.max(0, v.plHp - pl.hp) * 0.5;
   v.holder = car;
   v.carHp2 = car ? car.hp : 0;
   v.plHp = pl.hp;
@@ -106,9 +112,8 @@ function crust(m) {
 
 const breadGauge = (m) => ({ label: 'Baguette', value: Math.max(0, m.vars.bread) });
 
-function gotBread(m, value) {
-  const v = m.vars;
-  Object.assign(v, { bread: value, holder: m.pl.car, carHp2: m.pl.car?.hp || 0, plHp: m.pl.hp });
+function gotBread(m, value, pl) {
+  Object.assign(m.vars, { bread: value, carrier: pl, holder: null, carHp2: 0, plHp: pl.hp });
   m.remove('sac');
   m.say('josiane', 'Ma baguette ! La vraie ! Au jury, et pas un pli sur la croûte.');
   m.next('jury');
@@ -123,13 +128,7 @@ function vans(m, dt) {
     m.say('josiane', 'Deux fourgons à la casse ! Leur surgelé va décongeler sur le trottoir.');
     return;
   }
-  const P = placeOf(m.pl),
-    close = ['fourgon1', 'fourgon2'].some((k) => {
-      const c = m.get(k);
-      return c?.alive && hyp(c.x - P.x, c.y - P.y) < VAN_FAR;
-    });
-  v.away = close ? 0 : v.away + dt;
-  if (v.away < 240) return;
+  if (!shaken(m, ['fourgon1', 'fourgon2'], VAN_FAR, dt)) return;
   v.vans = 'semes';
   m.remove('fourgon1');
   m.remove('fourgon2');
@@ -164,7 +163,12 @@ function present(m) {
     m.say('josiane', 'Les passants que tu as renversés ne voteront pas pour nous la prochaine fois.');
   m.news('Concours de la baguette : Josiane sacrée à l’Opéra. Le maire Vasselin réfléchit à sa carrière.');
   m.win({
-    note: v.method === 'suivi' ? 'Théo n’a rien vu venir' : 'Théo est encore dans les vapes',
+    note:
+      v.method === 'percute'
+        ? 'Théo est encore dans les vapes'
+        : v.spooked
+          ? 'Théo t’a vu venir, pas le jury'
+          : 'Théo n’a rien vu venir',
     flags: { josiane: end },
   });
 }
@@ -192,6 +196,7 @@ export default {
       nag: 0,
       susp: 0,
       lost: 0,
+      tailed: 0,
       bread: 1,
       method: null,
     });
@@ -237,7 +242,7 @@ export default {
         vans(m, dt);
         if (!v.vans && m.pl.car && (v.t += dt) > 2 * 60) {
           v.vans = 'on';
-          streetSpots(placeOf(m.pl), JURY, 2, 600).forEach((at, i) =>
+          pincers(placeOf(m.pl), JURY).forEach((at, i) =>
             m.car(`fourgon${i + 1}`, {
               model: 'trafic',
               at,
@@ -264,7 +269,7 @@ export default {
       time: 150 * 60,
       text: (m) =>
         m.vars.susp > 0.99 ? 'Percute Théo avant qu’il s’échappe' : 'Suis Théo ou fais-le tomber',
-      hint: 'De loin, il te mène à sa planque. De près, percute-le, tire ou cogne.',
+      hint: 'De loin, sans le lâcher, il te mène à sa planque. De près, percute-le, tire ou cogne.',
       target: (m) => ({ ...(m.get('theo') || DEN.park), label: 'Théo' }),
       gauge: (m) => ({ label: 'Méfiance de Théo', value: Math.min(1, m.vars.susp) }),
       enter(m) {
@@ -298,7 +303,12 @@ export default {
           return;
         }
         if (t.arrived) {
-          v.method = 'suivi';
+          v.method = v.tailed >= TAIL_T ? 'suivi' : 'perdu';
+          if (v.method === 'perdu')
+            m.say(
+              'josiane',
+              'Personne au train ? Il a eu le temps de s’asseoir dessus ! Ramasse ce qu’il en reste.',
+            );
           m.remove('theo');
           m.walker('theo_pied', { at: DEN.park, path: [DEN.sack, DEN.away], speed: 0.9, look: WALK_LOOK });
           m.prop('sac', { at: DEN.sack, kind: 'briefcase', hp: 1e6 });
@@ -313,6 +323,7 @@ export default {
           return;
         }
         const d = nearestDist(m, t);
+        if (d < TAIL) v.tailed += dt;
         v.susp = v.susp >= 1 ? 1 : Math.max(0, v.susp + (d < SPOT ? dt / 200 : -dt / 400));
         if (v.susp >= 1 && !v.spooked) {
           v.spooked = true;
@@ -331,9 +342,7 @@ export default {
       time: 120 * 60,
       text: 'Reprends la baguette',
       hint: (m) =>
-        m.vars.method === 'suivi' && m.get('theo_pied')
-          ? 'Attends qu’il s’éloigne, puis ramasse-la.'
-          : 'À pied, maintiens E sur le sac.',
+        m.get('theo_pied') ? 'Attends qu’il s’éloigne, puis ramasse-la.' : 'À pied, maintiens E sur le sac.',
       target: (m) => ({ ...(m.get('sac') || DEN.sack), label: 'La baguette' }),
       update(m) {
         if (hurt(m)) return;
@@ -349,8 +358,8 @@ export default {
         r: 40,
         hold: 60,
         hint: 'E - Récupérer la baguette',
-        do(m) {
-          gotBread(m, m.vars.method === 'suivi' ? 1 : 0.7);
+        do(m, who) {
+          gotBread(m, m.vars.method === 'suivi' ? 1 : 0.7, who);
         },
       },
     },
@@ -378,8 +387,10 @@ export default {
         r: 45,
         hold: 60,
         hint: 'E - Présenter la baguette',
-        do(m) {
+        do(m, who) {
           const j = josiane(m);
+          if (who !== carrier(m))
+            return m.say('josiane', `Et la baguette ? C’est ${carrier(m).name} qui l’a !`);
           if (!j || hyp(j.x - JURY.x, j.y - JURY.y) > 260)
             return m.say('josiane', 'Et la boulangère, on la laisse dans la voiture ? Attends-moi !');
           present(m);
