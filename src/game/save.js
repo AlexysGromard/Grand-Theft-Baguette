@@ -6,7 +6,7 @@ import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { ORIGIN } from '../world/layout.js';
 import { sanitizeSave } from './saveFormat.js';
 import { KNOWN, readWanted, restoreWanted } from './progress.js';
-import { armsToSave, freshStory, storyToSave } from '../missions/progress.js';
+import { armsToSave, freshStory, lookToSave, storyToSave } from '../missions/progress.js';
 import { patronLoad, patronSave } from './casino.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { freshFisc } from '../systems/fisc.js';
@@ -72,7 +72,7 @@ function snapshot() {
     money: player.money + (player.valet ? VALET_TIP : 0),
     cars: player.cars,
     homes: player.homes,
-    look: player.look,
+    look: lookToSave(player),
     looks: player.looks,
     garage: player.garage,
     carSt: player.carSt,
