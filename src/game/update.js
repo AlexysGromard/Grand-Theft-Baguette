@@ -519,6 +519,9 @@ function busted(pl) {
 function respawn(pl) {
   const t = pl.over.type;
   pl.over = null;
+  // tombé sur un bateau ou un quai bas : l'hôpital et le commissariat sont en ville
+  pl.boat = null;
+  pl.low = false;
   if (t === 'dead') {
     const s = SHOPS.filter((s) => s.kind === 'hopital').reduce((a, b) =>
       hyp(a.dx - pl.x, a.dy - pl.y) < hyp(b.dx - pl.x, b.dy - pl.y) ? a : b,

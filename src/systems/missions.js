@@ -299,7 +299,8 @@ function winRun(run, { bonus = 0, note = '', flags = null } = {}) {
       extra = bonus * (fresh ? 1 : story === FINALE ? 0 : REPLAY_RATE),
       n = run.eligible.has(pl) ? Math.round((full + extra) * share) : 0;
     if (fresh) pl.story.done[mission.id] = true;
-    if (run.eligible.has(pl)) Object.assign(pl.story.flags, marks);
+    // un simple renfort, dont l'histoire n'en est pas là, n'a pas fait ce choix
+    if (run.eligible.has(pl) && pl.story.done[mission.id]) Object.assign(pl.story.flags, marks);
     if (pl.story.at) delete pl.story.at[mission.id];
     pl.story.cd[mission.id] = cd;
     pl.money += n;

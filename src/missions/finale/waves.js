@@ -1,13 +1,28 @@
 // Deuxième vague de la finale : les vigiles de Vasselin en fourgons, puis les CRS. Les fourgons roulent jusqu'à
 // l'équipe ; leur équipage descend quand ils s'arrêtent près d'elle (systems/actorCars.js, option crew).
 import { hyp } from '../../core/utils.js';
+import { findRoute } from '../../world/gps.js';
 import { crossings } from './stage.js';
 
-const SEC = 60;
+const SEC = 60,
+  SHORT = 120; // les fourgons s'arrêtent avant `at`, où attend Rocco
+
+/** Le point de la route de `q` à `at` situé à SHORT de l'arrivée. */
+function stopBefore(at, q) {
+  const road = findRoute(at.x, at.y, q.x, q.y).road;
+  let left = SHORT;
+  for (let i = 1; i < road.length; i++) {
+    const [a, b] = [road[i - 1], road[i]],
+      d = hyp(b.x - a.x, b.y - a.y);
+    if (d >= left) return { x: a.x + ((b.x - a.x) * left) / d, y: a.y + ((b.y - a.y) * left) / d };
+    left -= d;
+  }
+  return { x: q.x, y: q.y };
+}
 
 /**
  * Les fourgons `list` ([{ key, model, color, crew }]) partent de deux carrefours à ~1,4 km de `at`, de deux côtés
- * différents, et foncent jusqu'à `at`.
+ * différents, et foncent jusqu'à côté de `at`.
  */
 function sendVans(m, at, list) {
   const from = crossings(at, 1000, 1900, 1400),
@@ -26,7 +41,7 @@ function sendVans(m, at, list) {
       color,
       at: { x: q.x, y: q.y },
       angle: Math.atan2(at.y - q.y, at.x - q.x),
-      route: [{ x: at.x, y: at.y }],
+      route: [stopBefore(at, q)],
       speed: 65,
       hp: 180,
       crew,
