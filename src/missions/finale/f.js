@@ -905,7 +905,7 @@ export default {
       n: 8,
       text: 'Admire le bouquet',
       hint: 'Le contrat brûle, Paris regarde.',
-      target: () => ({ ...FINALE_AT, label: 'Le Trocadéro' }),
+      target: () => null, // son halo, où l'on se tient, noyait le ciel dans le jaune
       enter(m) {
         fresh(m, { t: 0, next: 0 });
         m.carry(null);
