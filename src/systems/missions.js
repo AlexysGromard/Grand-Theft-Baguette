@@ -273,11 +273,13 @@ function winRun(run, { bonus = 0, note = '', flags = null } = {}) {
     marks = flags ? sanitizeStory({ flags }, []).flags : {};
   for (const pl of run.team) {
     // pleine prime et progression seulement pour qui c'est la prochaine mission d'une histoire débloquée,
-    // meneur promu compris
+    // meneur promu compris ; la finale rejouée paie 15 000 € tout rond, sans bonus (la vente du contrat ne paie
+    // qu'une fois)
     const fresh = story.unlock(pl.story.done) && nextOf(story, pl.story.done) === mission,
       full = fresh ? mission.reward : replayReward(story, mission),
       share = pl === run.leader ? 1 : 0.5,
-      n = run.eligible.has(pl) ? Math.round((full + bonus * (fresh ? 1 : REPLAY_RATE)) * share) : 0;
+      extra = bonus * (fresh ? 1 : story === FINALE ? 0 : REPLAY_RATE),
+      n = run.eligible.has(pl) ? Math.round((full + extra) * share) : 0;
     if (fresh) pl.story.done[mission.id] = true;
     if (run.eligible.has(pl)) Object.assign(pl.story.flags, marks);
     if (pl.story.at) delete pl.story.at[mission.id];

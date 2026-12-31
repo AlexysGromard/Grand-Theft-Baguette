@@ -144,7 +144,7 @@ m.order('c5', { mode: 'flee' }); // aussi : route, speed, target, stop ; piéton
 - Délais : 3 min posées au lancement, 3 min après un échec, 10 min après une réussite (finale : 30). Une partie en
   cours est enregistrée comme un échec (rechargement, coupure, arrêt du serveur).
 - Paie : meneur 100 %, équipiers 50 % (s'ils n'étaient pas en délai). Pleine prime et progression seulement pour qui
-  c'est la prochaine mission d'une histoire débloquée ; sinon 40 % (finale : 15 000).
+  c'est la prochaine mission d'une histoire débloquée ; sinon 40 % (finale : 15 000, sans le bonus de `m.win`).
 - GPS et repère : `target` (via `pl.job`).
 
 ## Côté interface
