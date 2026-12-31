@@ -96,7 +96,7 @@ describe('J2, décongélation', { timeout: 60_000 }, () => {
     expect(pl.mission.gauge.label).toBe('Chargement');
     w.run(21 * 60);
     expect(w.actor('palette1')).toBe(null);
-    expect(pl.mission).toMatchObject({ step: 'photo', target: { label: 'Camion PainPain' } });
+    expect(pl.mission).toMatchObject({ step: 'poursuite', target: { label: 'Camion PainPain' } });
     // on ne le poursuit pas : au bout de sa route (testée à part), les preuves sont perdues
     const truck = w.actor('evac').car,
       end = truck.actor.path.at(-1);
@@ -106,6 +106,18 @@ describe('J2, décongélation', { timeout: 60_000 }, () => {
     expect(w.S.runs).toEqual([]);
     expect(w.said(pl, 'À Rungis')).toBe(true);
     expect(pl.story.done.j2).toBeUndefined();
+  });
+
+  it('repéré tard à l’étape photo, la poursuite repart avec son propre temps', async () => {
+    const { w, pl, m } = await started();
+    w.at(pl, { x: 2700, y: 460 });
+    w.run(2);
+    expect(pl.mission.step).toBe('photo');
+    w.S.runs[0].time = 30 * 60; // il ne reste que 30 s pour la photo
+    getSeen(w, pl, m);
+    w.run(21 * 60);
+    expect(pl.mission.step).toBe('poursuite');
+    expect(pl.mission.time).toBeGreaterThan(2 * 60 * 60);
   });
 
   it('le camion rattrapé et cabossé cale : la photo à l’arrière suffit', async () => {

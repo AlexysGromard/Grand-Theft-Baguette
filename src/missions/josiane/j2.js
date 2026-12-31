@@ -71,7 +71,7 @@ function leave(m) {
     'Ils se tirent avec les palettes ! Rattrape ce camion : cogne-le, tire, ou barre-lui la route !',
   );
   m.news('Un camion de surgelés quitte les Docks de Saint-Ouen à toute allure. Les palettes s’agitent.');
-  if (m.step === 'entrer') m.next('photo');
+  m.next('poursuite');
 }
 
 /** La fuite du camion : il abandonne s'il est trop abîmé ou bloqué, et Rungis met fin à la mission. */
@@ -248,26 +248,35 @@ export default {
     photo: {
       n: 2,
       time: 3 * 60 * 60,
-      text: (m) => {
-        const v = m.vars;
-        if (v.gone)
-          return v.stopped ? 'Photographie le chargement du camion' : 'Rattrape le camion de palettes';
-        return v.alarm ? 'Photographie les palettes avant leur départ !' : 'Photographie les palettes';
-      },
-      hint: (m) =>
-        !m.vars.gone
-          ? 'Au pied des palettes, maintiens E.'
-          : m.vars.stopped
-            ? 'À l’arrière du camion, à pied, maintiens E.'
-            : 'Cogne-le, tire dessus ou barre-lui la route : il finira par caler.',
-      target: (m) =>
-        m.vars.gone
-          ? { ...(tail(m) || LOADING), label: 'Camion PainPain' }
-          : { x: PALETTES.x, y: PALETTES.y, label: 'Palettes 2019' },
+      text: (m) =>
+        m.vars.alarm ? 'Photographie les palettes avant leur départ !' : 'Photographie les palettes',
+      hint: 'Au pied des palettes, maintiens E.',
+      target: () => ({ x: PALETTES.x, y: PALETTES.y, label: 'Palettes 2019' }),
       gauge,
       update: watch,
       use: {
-        at: (m) => (!m.vars.gone ? PALETTES : m.vars.stopped ? tail(m) : null),
+        at: () => PALETTES,
+        r: 42,
+        hold: 150,
+        hint: 'E - Photographier les palettes',
+        do: photo,
+      },
+    },
+    // les palettes sont parties : la poursuite a son propre temps, même si l'alerte est venue tard
+    poursuite: {
+      n: 2,
+      time: 3 * 60 * 60,
+      text: (m) =>
+        m.vars.stopped ? 'Photographie le chargement du camion' : 'Rattrape le camion de palettes',
+      hint: (m) =>
+        m.vars.stopped
+          ? 'À l’arrière du camion, à pied, maintiens E.'
+          : 'Cogne-le, tire dessus ou barre-lui la route : il finira par caler.',
+      target: (m) => ({ ...(tail(m) || LOADING), label: 'Camion PainPain' }),
+      gauge,
+      update: watch,
+      use: {
+        at: (m) => (m.vars.stopped ? tail(m) : null),
         r: 42,
         hold: 150,
         hint: 'E - Photographier les palettes',
