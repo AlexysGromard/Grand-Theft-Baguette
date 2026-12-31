@@ -22,6 +22,12 @@ function tailOnFoot(pl) {
   expect(pl.mission?.step).toBe('rouler');
 }
 const vars = () => g.S.runs[0].m.vars;
+/** Attend qu'elle démarre, puis lui rentre dedans : garée, sa C5 encaisse et part en trombe. */
+function ram(pl) {
+  shadow(pl, 'c5', 0, 300, () => vars().going, 30 * 60);
+  Object.assign(g.actor('c5'), { hp: 50, lastHitBy: pl });
+  g.run(2);
+}
 /** Suit la C5 de loin ; quand elle fait le tour du pâté de maisons, on l'attend au coin. */
 function driveAfter(pl, wait = true) {
   for (let t = 0; t < 120 * 60 && pl.mission?.step === 'rouler'; t++)
@@ -118,8 +124,7 @@ describe('mission p2 : le dossier Lorgnon', { timeout: 200_000 }, () => {
     expect(pl.mission).toBeNull();
     g.restart(pl, 'p2');
     expect(pl.mission.step).toBe('rouler');
-    Object.assign(g.actor('c5'), { hp: 50, lastHitBy: pl });
-    g.run(2);
+    ram(pl);
     expect(pl.mission.step).toBe('ramasser');
     expect(pl.wanted).toBe(2);
     g.goto(pl, g.actor('dossier'));
@@ -131,6 +136,49 @@ describe('mission p2 : le dossier Lorgnon', { timeout: 200_000 }, () => {
     pl.wanted = pl.heat = 0;
     g.run(2);
     expect(pl.story.done.p2).toBe(true);
+  });
+
+  it('garée, elle démarre en trombe si on lui tire dessus, au lieu de céder la mallette', () => {
+    const pl = g.start('p2');
+    tailOnFoot(pl);
+    const c = g.actor('c5');
+    expect(c.locked).toBe(true);
+    Object.assign(c, { hp: 40, lastHitBy: pl });
+    g.run(2);
+    expect(pl.mission.step).toBe('rouler');
+    expect(vars()).toMatchObject({ going: true, force: true, hurry: true });
+    expect(pl.mission.gauge.label).toBe('C5 de Lorgnon');
+    // la protection ne dure que six secondes
+    g.run(7 * 60, () => g.goto(pl, { x: c.x, y: c.y + 300 }));
+    Object.assign(c, { hp: 50, lastHitBy: pl });
+    g.run(2);
+    expect(pl.mission.step).toBe('ramasser');
+  });
+
+  it('à la terrasse, elle se souvient de qui elle a vu', () => {
+    const pl = g.start('p2');
+    tailOnFoot(pl);
+    driveAfter(pl);
+    expect(pl.mission.step).toBe('cafe');
+    // planté devant elle, sans bouger : c'est perdu en quelques regards
+    const w = g.actor('lorgnon');
+    for (let t = 0; t < 60 * 60 && pl.mission; t++) g.run(1, () => g.goto(pl, { x: w.x - 130, y: w.y }));
+    expect(pl.mission).toBeNull();
+  });
+
+  it('à deux, seul celui qui porte le dossier doit disparaître', () => {
+    const lead = g.start('p2');
+    const mate = g.join('p2', lead);
+    tailOnFoot(lead);
+    ram(lead);
+    g.goto(mate, g.actor('dossier'));
+    g.goto(lead, g.actor('dossier'));
+    g.hold(lead, 50);
+    expect(lead.mission.step).toBe('semer');
+    lead.wanted = lead.heat = 0;
+    g.goto(lead, { x: lead.x + 1800, y: lead.y });
+    g.run(2);
+    expect(lead.story.done.p2).toBe(true);
   });
 
   it('rate si on la colle ou si on la perd', () => {
@@ -151,8 +199,7 @@ describe('mission p2 : le dossier Lorgnon', { timeout: 200_000 }, () => {
     const mate = g.join('p2', lead);
     const money = mate.money;
     tailOnFoot(lead);
-    Object.assign(g.actor('c5'), { hp: 50, lastHitBy: mate });
-    g.run(2);
+    ram(mate);
     g.goto(mate, g.actor('dossier'));
     g.hold(mate, 50);
     expect(lead.mission.step).toBe('semer');
