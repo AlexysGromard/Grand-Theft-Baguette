@@ -13,24 +13,24 @@ import { HOMES, LOOKS } from '../systems/poi.js';
 import { insideSolid } from '../world/city.js';
 import { PLACES } from '../world/homes.js';
 import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
+import { BAG_MAX } from '../systems/inventory.js';
 import { HEAT_STARS } from '../systems/wanted.js';
 import { patronLoad, patronSave } from './casino.js';
-import { OBJ, doneBy } from './objectives.js';
 import { sanitizeSave } from './saveFormat.js';
 
 const MAP_VERSION = 2;
 const MAX_WANTED = 5;
 
-/** Ce que la validation accepte : armes, objectifs, véhicules, biens, tenues et entreprises qui existent. */
+/** Ce que la validation accepte : armes, véhicules, biens, tenues et entreprises qui existent. */
 const KNOWN = {
   weapons: WEAP,
   ammo: AMMO,
-  objectives: OBJ.map((o) => o.id),
   cars: Object.keys(MODELS).filter((k) => MODELS[k].tier || MODELS[k].cat),
   homes: Object.keys(HOMES),
   looks: Object.keys(LOOKS),
   companies: COMPANIES.map((c) => c.id),
   places: PLACES,
+  foods: BAG_MAX,
   // relu à chaque validation : les missions de test s'ajoutent après le chargement
   get missions() {
     return missionIds();
@@ -74,7 +74,6 @@ function progressOf(pl) {
     loans: pl.loans,
     bonds: pl.bonds,
     av: pl.av,
-    objectives: [...doneBy(pl)],
     jobs: pl.jobs || 0,
     louvreT: Math.round(pl.louvreT || 0),
     vanT: Math.round(pl.vanT || 0),
@@ -84,6 +83,7 @@ function progressOf(pl) {
     ...armsToSave(pl),
     inv: pl.inv,
     tuto: pl.tuto,
+    frigo: pl.frigo,
     ...patronSave(pl),
   };
 }
@@ -139,7 +139,7 @@ function applyProgress(pl, d) {
     story: structuredClone(d.story),
     inv: { ...d.inv },
     tuto: d.tuto,
-    objs: new Set(d.objectives),
+    frigo: { ...d.frigo },
   });
   // une position dans un mur (carte modifiée depuis) : on garde le point de départ donné par le serveur
   if (d.map === MAP_VERSION && Number.isFinite(d.x) && Number.isFinite(d.y) && !insideSolid(d.x, d.y)) {

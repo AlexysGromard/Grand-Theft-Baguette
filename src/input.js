@@ -72,7 +72,8 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (S.shop) {
-    if (/^Digit[1-9]$/.test(e.code)) buy(+e.code.slice(5) - 1);
+    // Maj + chiffre : acheter et consommer tout de suite
+    if (/^Digit[1-9]$/.test(e.code)) buy(+e.code.slice(5) - 1, e.shiftKey);
     if (e.code === 'ArrowRight' || (e.code === 'Tab' && !e.shiftKey)) shopTab(1);
     if (e.code === 'ArrowLeft' || (e.code === 'Tab' && e.shiftKey)) shopTab(-1);
     if (e.code === 'Escape' || e.code === 'KeyE') {
@@ -152,7 +153,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyX') act('lights');
     if (e.code === 'KeyZ') act('beam');
   }
-  if (e.code === 'KeyR' && player.car && S.running && !S.over) openWheel('radio');
+  if (e.code === 'KeyR' && S.running && !S.over) openWheel(player.car ? 'radio' : 'bag');
   if ((e.code === 'KeyP' || e.code === 'Escape') && S.running && !S.over) setPaused(true);
   if (k === 'm' && S.running) {
     S.muted = !S.muted;
@@ -163,7 +164,10 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => {
   K[e.code] = false;
   if (e.code === 'Tab') releaseWheel('weapon');
-  if (e.code === 'KeyR') releaseWheel('radio');
+  if (e.code === 'KeyR') {
+    releaseWheel('radio');
+    releaseWheel('bag');
+  }
   if (e.code === 'KeyC') view.lookBack = false;
 });
 addEventListener('blur', () => {

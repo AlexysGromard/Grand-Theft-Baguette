@@ -2,7 +2,7 @@
 import { sfxFor } from '../core/sfx.js';
 import { S, posOf } from '../core/state.js';
 import { hyp, pick, rnd } from '../core/utils.js';
-import { drink } from '../systems/drunk.js';
+import { addFood, roomRefusal } from '../systems/inventory.js';
 import { ETOILE_C, RO } from '../world/etoile.js';
 import { QUAY_WALKS } from '../world/quais.js';
 import { addActions } from './actions.js';
@@ -68,17 +68,19 @@ function updCliches(pl, dt) {
   }
 }
 
-/** Touche B : la canette du vendeur à la sauvette, s'il est encore là. */
+/** Touche B : la canette du vendeur à la sauvette, s'il est encore là. Elle va dans le sac. */
 function buyBeer(pl) {
   const k = scene(pl);
   if (k.offer <= 0 || !onQuay(pl, posOf(pl))) return;
+  const full = roomRefusal(pl, 'biere');
+  if (full) return void toast(`🍺 ${full}`, pl);
   k.offer = 0;
   if (pl.money < 3) toast("🍺 « T'as même pas 3 balles ? » Le vendeur repart, vexé.", pl);
   else {
     pl.money -= 3;
-    drink(pl.drunk, 1);
+    addFood(pl, 'biere');
     sfxFor(pl, 'coin');
-    toast('🍺 Canette tiède à 3 €, en liquide, sans ticket. Pique-nique sur les quais réussi.', pl);
+    toast('🍺 Canette tiède à 3 €, en liquide, sans ticket. Elle est dans ton sac.', pl);
   }
 }
 

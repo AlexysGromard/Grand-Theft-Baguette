@@ -18,7 +18,7 @@ const GUNS = ['pistol', 'shotgun', 'frf2', 'famas', 'aa52', 'lrac'];
  * de `range`) ? Regarder vers lui ne suffit pas : en vue du dessus, le personnage suit la souris en permanence.
  */
 function aimsAt(pl, t, range = 220) {
-  const braced = pl.cmd.aimHeld && pl.cmd.look;
+  const braced = pl.cmd.aimHeld && pl.cmd.look && !pl.held; // un croissant ne menace personne
   if (pl.car || pl.over || !braced || !GUNS.includes(pl.weapon) || dist(pl, t) > range) return false;
   const look = { x: pl.cmd.lookX, y: pl.cmd.lookY },
     to = Math.atan2(t.y - pl.y, t.x - pl.x),

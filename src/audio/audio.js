@@ -344,6 +344,23 @@ function sfxBell(n = 1) {
   }
 }
 
+// manger : des coups de mâchoire croustillants pendant `d` secondes
+function sfxEat(d = 1) {
+  const n = Math.max(2, Math.round(Math.min(d, 6) / 0.28));
+  for (let i = 0; i < n; i++)
+    setTimeout(() => {
+      sfxNoise(0.07, 0.2, 1500 + Math.random() * 900, 'bandpass');
+      sfxNoise(0.05, 0.1, 500);
+    }, i * 280);
+}
+// boire : des gorgées, puis un petit soupir
+function sfxDrink(d = 1.4) {
+  const n = Math.max(2, Math.round(Math.min(d, 4) / 0.34));
+  for (let i = 0; i < n; i++)
+    setTimeout(() => sfxBeep(170 + Math.random() * 40, 0.12, 'sine', 0.14, 420), i * 300);
+  setTimeout(() => sfxNoise(0.3, 0.05, 1200, 'bandpass'), n * 300);
+}
+
 // sons demandés par la simulation (voir core/sfx.js)
 const SOUNDS = {
   alert: sfxAlert,
@@ -353,6 +370,8 @@ const SOUNDS = {
   clack: sfxClack,
   coin: sfxCoin,
   crash: sfxCrash,
+  drink: sfxDrink,
+  eat: sfxEat,
   firework: sfxFirework,
   flash: sfxFlash,
   gun: sfxGun,
@@ -490,6 +509,8 @@ export {
   sfxThump,
   updAudio,
   sfxClack,
+  sfxDrink,
+  sfxEat,
   sfxFirework,
   sfxThud,
   sfxWeapon,

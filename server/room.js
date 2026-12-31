@@ -60,6 +60,8 @@ const Player = schema(
     car: t.string(),
     color: t.string(),
     weapon: t.string(),
+    item: t.string(), // aliment tenu à la place de l'arme
+    eat: t.boolean(), // en train de manger ou boire
     moving: t.boolean(),
     dead: t.boolean(),
     low: t.boolean(),
@@ -123,6 +125,8 @@ class ParisRoom extends Room {
         car: pl.car?.model || '',
         color: pl.car?.color || '',
         weapon: pl.weapon,
+        item: pl.car ? '' : pl.held,
+        eat: !!pl.eating,
         moving: v.moving,
         dead: pl.over?.type === 'dead',
         low: v.low,
@@ -147,8 +151,8 @@ class ParisRoom extends Room {
         i = m?.i,
         l = m?.l;
       if (!pl || !Number.isInteger(i) || i < 0 || i > 200 || typeof l !== 'string' || l.length > 120) return;
-      const { ok, msg, say, leave } = buy(pl, i, l);
-      client.send('shop', { ok, msg, say, leave });
+      const { ok, msg, say, leave, food, now } = buy(pl, i, l, m.n === true);
+      client.send('shop', { ok, msg, say, leave, food, now });
     },
     // action du joueur (game/actions.js) : le nom et l'argument sont jugés par l'action elle-même
     a(client, m) {

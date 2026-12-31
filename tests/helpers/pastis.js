@@ -8,7 +8,6 @@ export async function setup() {
     { S } = await import('../../src/core/state.js'),
     sim = await import('../../src/game/update.js'),
     { SHOPS } = await import('../../src/world/places.js'),
-    { OBJ } = await import('../../src/game/objectives.js'),
     { STORIES } = await import('../../src/missions/registry.js');
   const pastis = STORIES.find((s) => s.id === 'pastis');
 
@@ -26,8 +25,6 @@ export async function setup() {
   };
   const player = (name, at) => {
     const pl = world.addPlayer(name);
-    // les objectifs paient aussi : déjà faits, seule la prime de la mission bouge le porte-monnaie
-    pl.objs = new Set(OBJ.map((o) => o.id));
     goto(pl, at);
     return pl;
   };

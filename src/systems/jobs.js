@@ -26,7 +26,7 @@ import { pedestrianAt } from '../world/roads.js';
 import { freeCurb } from './curb.js';
 import { stepHeist } from './heist.js';
 import { forgetCar, takeOut } from './homes.js';
-import { obj, toast } from '../game/objectives.js';
+import { toast } from '../game/objectives.js';
 import { salary } from '../game/taxes.js';
 import { runOf } from './missions.js';
 
@@ -436,7 +436,6 @@ const STEP = {
     if (near) {
       const bonus = Math.round(j.t / 60) * 2;
       pay(pl, j.reward + bonus, j.x, j.y, `🛵 Livré à ${j.name} ! ${j.reward} € + ${bonus} € de pourboire`);
-      obj('livraison', pl);
     } else if (j.t <= 0) fail(pl, '🥶 Trop tard, le grec est froid. Client furieux, pas de paie.');
   },
   vtc(pl, j, P, near) {
@@ -469,7 +468,6 @@ const STEP = {
           : ''),
       cash,
     );
-    obj('vtc', pl);
   },
   convoi(pl, j, P, near) {
     const c = pl.car;
@@ -484,7 +482,6 @@ const STEP = {
       c.remove = true;
       if (c.owner === pl) forgetCar(pl, c.model);
       pay(pl, n, j.x, j.y, `🏎️ Livrée ! Le receleur paie ${fmt(n)} € (selon l'état).`);
-      obj('convoi', pl);
     } else if (!near) j.warned = false;
     if (pl.job === j && j.t <= 0) fail(pl, '🏎️ Le client a trouvé ailleurs. Commande annulée.');
   },
@@ -525,7 +522,6 @@ const STEP = {
         `🏁 Arrivée en ${mmss(el)} (réf. ${mmss(j.par)}) : ${n >= RACE_WIN ? 'bonus' : 'malus'}, tu empoches ${fmt(n)} € en liquide.`,
         true,
       );
-      obj('course', pl);
       return;
     }
     Object.assign(j, j.cps[j.k]);
@@ -551,7 +547,6 @@ const STEP = {
       pl.vanT = VAN_COOLDOWN;
       pl.jobs++;
       pl.job = null;
-      obj('fourgon', pl);
     } else if (j.t <= 0) fail(pl, '💰 Le fourgon est arrivé à la banque. Raté.');
   },
 };

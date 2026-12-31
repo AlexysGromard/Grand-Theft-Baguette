@@ -23,6 +23,12 @@ function stageOf(alc) {
   for (let i = 1; i < STAGES.length; i++) if (alc >= STAGES[i][0]) s = i;
   return s;
 }
+const DRUNK_SAY = [
+  '',
+  'Tu te sens pompette.',
+  'La tête tourne... tu es bourré.',
+  'Tu vois double. Ivre mort.',
+];
 
 function drink(d, n) {
   d.alc = Math.min(MAX_ALC, d.alc + n);
@@ -52,4 +58,16 @@ function cure(d) {
 /** Dérive lente et irrégulière (démarche, volant, caméra), proportionnelle à l'intensité. */
 const wobble = (lvl, t) => lvl * (0.6 * Math.sin(t * 0.9) + 0.4 * Math.sin(t * 2.3 + 1));
 
-export { FAST, HANGOVER_HP, STAGES, cure, drink, drunkLevel, freshDrunk, stageOf, stepDrunk, wobble };
+export {
+  DRUNK_SAY,
+  FAST,
+  HANGOVER_HP,
+  STAGES,
+  cure,
+  drink,
+  drunkLevel,
+  freshDrunk,
+  stageOf,
+  stepDrunk,
+  wobble,
+};

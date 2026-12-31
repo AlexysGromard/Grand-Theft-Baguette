@@ -217,8 +217,9 @@ describe('guinguettes et habitués', () => {
     const i = shopItems(pl, 'guinguette').findIndex((it) => it.l.includes('Friture'));
     const r = purchase(pl, g, i);
     expect(r.ok).toBe(true);
-    expect(pl.hp).toBe(75);
+    expect(pl.inv).toEqual({ friture: 1 }); // elle va dans le sac
     expect(pl.money).toBeCloseTo(200 - 9.9, 2); // TVA à 10 %
+    pl.inv = {};
   });
 
   it('les habitués reprennent leur place, et la quittent quand ça tire', () => {

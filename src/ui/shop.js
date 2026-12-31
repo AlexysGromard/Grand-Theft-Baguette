@@ -1,5 +1,5 @@
 // Boutiques : l'interface (le catalogue et les achats sont dans systems/shops.js).
-import { sfxBeep } from '../audio/audio.js';
+import { sfxBeep, sfxDrink, sfxEat } from '../audio/audio.js';
 import { JOKES, NEWS } from '../audio/radioScript.js';
 import { on } from '../core/events.js';
 import { padText } from '../core/pad.js';
@@ -14,6 +14,7 @@ import { nextLevy } from '../game/taxes.js';
 import { isOnline, requestBuy } from '../net/client.js';
 import { tvaRate } from '../systems/fisc.js';
 import { cashOnly, spendable } from '../systems/payment.js';
+import { FOOD, FRIDGE_IDS, carried, countOf, fridgeWait } from '../systems/inventory.js';
 import { closedWhy, costOf, isOwned, purchase, resale, shopItems } from '../systems/shops.js';
 import { KMH } from '../world/layout.js';
 import { openBank } from './bank.js';
@@ -60,9 +61,15 @@ const SHOPDESC = {
 const shopEl = document.getElementById('shop'),
   stabs = document.getElementById('stabs'),
   slist = document.getElementById('slist'),
-  smsg = document.getElementById('smsg');
+  smsg = document.getElementById('smsg'),
+  sbag = document.getElementById('sbag'),
+  sitems = document.getElementById('sitems');
+// dernier achat mis dans le sac : on sort de la boutique avec en main
+let bought = '',
+  armed = '', // arme à l'entrée : une arme achetée range l'objet qu'on tenait
+  from = null; // d'où part l'icône qui file dans le sac
 function openShop(sh) {
-  const closed = closedWhy(sh.kind);
+  const closed = closedWhy(sh.kind, player);
   if (closed) return toast(closed);
   if (sh.kind === 'fripes' && S.event?.id === 'soldes' && !S.event.queued) {
     S.event.queued = true;
@@ -74,6 +81,8 @@ function openShop(sh) {
   if (sh.kind === 'services') return openGuide(sh);
   S.shop = sh;
   S.shopTab = null;
+  bought = '';
+  armed = player.weapon;
   releaseInput();
   renderShop();
   shopEl.classList.remove('hidden');
@@ -180,6 +189,9 @@ function showMoney() {
     ),
   );
 }
+/** Minutes avant que le frigo ait de nouveau cet article (0 : il y est). */
+const emptyFor = (it) =>
+  S.shop.kind === 'frigo' && it.food ? Math.ceil(fridgeWait(player, it.food) / 3600) : 0;
 function renderShop() {
   shown = shownState();
   const sh = S.shop,
@@ -204,8 +216,9 @@ function renderShop() {
     ...list.map(({ it }, i) => {
       const owned = isOwned(it, player),
         poor = !owned && spendable(player, sh.kind) < costOf(it, sh.kind).ttc,
-        b = el('button', 'item' + (owned ? ' owned' : '') + (poor ? ' poor' : ''));
-      b.disabled = owned || poor || (it.car && !player.car);
+        wait = emptyFor(it),
+        b = el('button', 'item' + (owned ? ' owned' : '') + (poor ? ' poor' : '') + (wait ? ' empty' : ''));
+      b.disabled = owned || poor || !!wait || (it.car && !player.car);
       const m = it.ownCar && MODELS[it.ownCar];
       // icône : modèle de voiture, ou premier mot du libellé quand c'est un emoji
       const [first, ...rest] = it.l.split(' '),
@@ -232,11 +245,58 @@ function renderShop() {
         }
         b.append(st);
       }
-      b.append(el('span', 'p', priceText(it, owned)));
-      b.onclick = () => buy(i);
+      b.append(el('span', 'p', wait ? `Vide : ${wait} min` : priceText(it, owned)));
+      b.onclick = (e) => buy(i, e.shiftKey);
       return b;
     }),
   );
+  renderBag(list.some(({ it }) => it.food));
+}
+/** Bande « Ton sac » : visible là où l'on vend à manger. */
+function renderBag(sells) {
+  const ids = carried(player);
+  sbag.classList.toggle('hidden', !sells);
+  sitems.replaceChildren(
+    ...ids.map((id) => {
+      const chip = el('span', 'sfood', FOOD[id].icon);
+      chip.dataset.food = id;
+      chip.title = FOOD[id].name;
+      const n = countOf(player, id);
+      if (n > 1) chip.append(el('sup', null, 'x' + n));
+      // même dessin pour plusieurs aliments : un mot les distingue
+      if (FOOD[id].tag) chip.append(el('em', null, FOOD[id].tag));
+      return chip;
+    }),
+  );
+  if (!ids.length) sitems.append(el('small', null, 'vide'));
+}
+/** L'icône achetée file du comptoir jusqu'à sa place dans le sac. */
+function fly(id) {
+  const to = sitems.querySelector(`[data-food="${id}"]`);
+  if (!from || !to) return;
+  const a = from,
+    z = to.getBoundingClientRect(),
+    icon = el('div', 'sfly', FOOD[id].icon);
+  icon.style.left = `${a.left}px`;
+  icon.style.top = `${a.top}px`;
+  document.body.append(icon);
+  const move = `translate(${z.left - a.left}px, ${z.top - a.top}px) scale(0.6)`;
+  icon.animate([{ transform: 'none' }, { transform: move, opacity: 0.7 }], {
+    duration: 420,
+    easing: 'ease-in',
+  }).onfinish = () => icon.remove();
+}
+/** Avalé au comptoir : une vignette qui s'envole, sans gêner l'achat suivant. */
+function bite(id) {
+  const v = el('div', 'sbite', FOOD[id].icon);
+  if (from) {
+    v.style.left = `${from.left}px`;
+    v.style.top = `${from.top}px`;
+  }
+  document.body.append(v);
+  v.addEventListener('animationend', () => v.remove());
+  if (FOOD[id].drink) sfxDrink(0.6);
+  else sfxEat(0.5);
 }
 const SAY = { news: () => '« ' + pick(NEWS) + ' »', joke: () => pick(JOKES) };
 const THANKS = ['Merci, bonne journée !', 'Et avec ceci ?', 'À la prochaine !'];
@@ -251,10 +311,17 @@ function answer(r) {
     return;
   }
   if (r.ok) renderShop();
+  if (r.ok && r.food) {
+    if (r.now) bite(r.food);
+    else {
+      bought = r.food;
+      fly(r.food);
+    }
+  }
   smsg.textContent = padText(msg);
 }
-/** Achat de l'article `i` du rayon affiché. */
-function buy(i) {
+/** Achat de l'article `i` du rayon affiché ; now : consommé tout de suite au lieu d'aller dans le sac. */
+function buy(i, now = false) {
   const e = S.shop && shelf().list[i];
   if (!e) return;
   if (e.it.guide) {
@@ -263,10 +330,11 @@ function buy(i) {
     openGuide(sh, e.it.guide);
     return;
   }
+  from = slist.children[i]?.querySelector('.ic')?.getBoundingClientRect() ?? null;
   // en ligne, l'argent est tenu par le serveur : il fait l'achat et répond (voir net/client.js)
-  if (isOnline()) requestBuy(e.at, e.it.l);
+  if (isOnline()) requestBuy(e.at, e.it.l, now);
   else {
-    answer(purchase(player, S.shop, e.at, e.it.l));
+    answer(purchase(player, S.shop, e.at, e.it.l, { now }));
     saveGame(); // voir game/act.js : un ticket à gratter perdant ne se rejoue pas
   }
 }
@@ -288,6 +356,9 @@ const shownState = () =>
     player.safe,
     { ...player.fisc, t: 0 },
     player.drunk.alc > 0,
+    player.inv,
+    // en minutes : le compte à rebours, image par image, recréerait les boutons sans arrêt en ligne
+    FRIDGE_IDS.map((id) => Math.ceil(fridgeWait(player, id) / 3600)),
   ]);
 let shown = '';
 // argent, voiture ou livraison changés par le serveur (à chaque instantané) : la boutique ouverte suit
@@ -298,6 +369,10 @@ function closeShop() {
   S.shop = null;
   shopEl.classList.add('hidden');
   smsg.textContent = '';
+  // en ligne, le serveur vérifie que l'objet est bien dans le sac
+  if (bought && bought !== 'baguette') player.held = player.lastHeld = bought;
+  else if (bought || player.weapon !== armed) player.held = '';
+  bought = '';
 }
 document.getElementById('sclose').onclick = closeShop;
 // secret du tabac : voir l'action « tip » dans systems/shops.js

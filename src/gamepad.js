@@ -205,13 +205,16 @@ function phonePad(now, walking) {
 }
 
 function wheelPad(s, car) {
-  if (track.hit('lb') && !wheelOpen()) {
-    wheelKind = car ? 'radio' : 'weapon';
-    openWheel(wheelKind);
+  // à pied, RB maintenu ouvre le sac (appui bref : arme <-> objet) ; LB la roue des armes ou de la radio
+  if (!wheelOpen()) {
+    if (track.hit('lb')) wheelKind = car ? 'radio' : 'weapon';
+    else if (!car && track.hit('rb')) wheelKind = 'bag';
+    else wheelKind = null;
+    if (wheelKind) openWheel(wheelKind);
   }
   if (!wheelKind) return;
   if (hyp(s.right.x, s.right.y) > 0.5) pointWheel(s.right.x, s.right.y);
-  if (track.hold('lb')) return;
+  if (track.hold(wheelKind === 'bag' ? 'rb' : 'lb')) return;
   releaseWheel(wheelKind);
   wheelKind = null;
 }
@@ -257,7 +260,6 @@ function playPad(s, now, dt) {
     if (track.hit('x')) act('signal', 2);
   } else {
     if (track.hit('x') && boardBoat()) track.eat('x');
-    if (track.hit('rb')) cycleWeapon(player, 1);
     if (track.hit('l3') && player.weapon === 'petanque') act('boulMode');
   }
 

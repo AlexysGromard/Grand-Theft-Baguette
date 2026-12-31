@@ -10,6 +10,7 @@ import { personalOf } from '../src/net/personal.js';
 import { makeView, snapshotFor } from '../src/net/snapshot.js';
 import { BOATS, boatUnder } from '../src/systems/boats.js';
 import { purchase } from '../src/systems/shops.js';
+import { hold } from '../src/systems/inventory.js';
 import { runAction } from '../src/game/actions.js';
 import { leaveMission } from '../src/systems/missions.js';
 import { addShared } from '../src/net/shared.js';
@@ -306,13 +307,14 @@ function commandFromClient(pl, v) {
   cmd.lookX = pl.x + Math.cos(pl.a) * v.aim;
   cmd.lookY = pl.y + Math.sin(pl.a) * v.aim;
   if (Object.hasOwn(pl.owned, v.weapon) && pl.owned[v.weapon]) pl.weapon = v.weapon;
+  hold(pl, v.item);
 }
 
 /** Achat dans la boutique devant laquelle le serveur voit le joueur (et non celle qu'il prétend). */
-function buy(pl, i, l) {
+function buy(pl, i, l, now = false) {
   const sh = pl.over ? null : nearDoor(pl);
   if (!sh) return { ok: false, msg: 'Approche-toi du comptoir.' };
-  return purchase(pl, sh, i, l);
+  return purchase(pl, sh, i, l, { now });
 }
 
 /** Action d'un joueur (touches, menus) : refusée s'il est mort ou arrêté. */

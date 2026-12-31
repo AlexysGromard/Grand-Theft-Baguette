@@ -243,6 +243,185 @@ const GUNS = {
   },
 };
 
+// Nourriture et boissons du sac, tenues en main et portées à la bouche (systems/inventory.js, FOOD.prop).
+// Cylindres droits : [couleur, x, y, z, rayon, hauteur] ; boules : rayon par axe.
+const cyl = (col, x, y, r, h, z = 0) => ['cyl', col, x, y, z, r, h, r, 0, 0];
+const ball = (col, x, y, z, rx, ry = rx, rz = rx) => ['sphere', col, x, y, z, rx, ry, rz];
+const slab = (col, x, y, sx, sy, sz, z = 0, tilt = 0) => box(col, x, y, sx, sy, sz, tilt, z);
+const PAPER = '#c9b18a',
+  GOLD = '#d8953f',
+  GLASS = '#cfe4ea',
+  CHEESE = '#f2d15b';
+/** Verre à pied : socle, tige et calice plein de `col`. */
+const stemmed = (col) => [
+  cyl(GLASS, 0.9, -0.9, 0.7, 0.12),
+  cyl(GLASS, 0.9, -0.2, 0.14, 1.4),
+  cyl(col, 0.9, 1.1, 0.75, 1.1),
+  cyl(GLASS, 0.9, 1.75, 0.78, 0.25),
+];
+const bottle = (col, label) => [
+  cyl(col, 0.9, 0.8, 1, 3.4),
+  cyl(label, 0.9, 0.7, 1.05, 1.3),
+  cyl(col, 0.9, 3.1, 0.42, 1.4),
+  cyl('#d9b23a', 0.9, 3.7, 0.48, 0.7),
+];
+const SNACKS = {
+  // croissant : des boules qui s'amincissent, les pointes ramenées vers soi
+  croissant: [
+    ball(GOLD, 1.6, 0.4, 0, 0.85, 0.75, 0.9),
+    ball('#c57b2b', 1.3, 0.4, 0.85, 0.65, 0.62, 0.6),
+    ball('#c57b2b', 1.3, 0.4, -0.85, 0.65, 0.62, 0.6),
+    ball('#e6ad55', 0.75, 0.35, 1.45, 0.48, 0.45, 0.45),
+    ball('#e6ad55', 0.75, 0.35, -1.45, 0.48, 0.45, 0.45),
+    ball('#c57b2b', 0.1, 0.3, 1.7, 0.3, 0.28, 0.3),
+    ball('#c57b2b', 0.1, 0.3, -1.7, 0.3, 0.28, 0.3),
+  ],
+  chocolatine: [
+    slab(GOLD, 1.1, 0.4, 1.7, 1, 2.6),
+    slab('#f0c277', 1.1, 0.95, 1.2, 0.2, 2.3),
+    slab('#3a2112', 1.1, 0.45, 0.5, 0.35, 2.7),
+  ],
+  baguette: [
+    tube(CRUST, 4, 0.4, 9, 0.75),
+    ball(CRUST, 8.5, 0.4, 0, 1.2, 0.75, 0.75),
+    ball(CRUST, -0.5, 0.4, 0, 1.2, 0.75, 0.75),
+    ...[1.5, 3.7, 5.9].map((x) => slab(SCORE, x, 1.1, 1.6, 0.25, 0.5)),
+  ],
+  galette: [
+    cyl('#c9812f', 1.6, 0.3, 2.4, 0.8),
+    cyl('#e3a94f', 1.6, 0.75, 1.9, 0.2),
+    cyl('#f2cc3a', 1.6, 1.2, 0.9, 0.5),
+    ...[-0.8, 0, 0.8].map((z) => slab('#f2cc3a', 1.6, 1.6, 0.3, 0.6, 0.3, z)),
+  ],
+  cup: [
+    cyl('#f4f1ea', 0.9, -0.35, 1.3, 0.2),
+    cyl('#f4f1ea', 0.9, 0.35, 0.8, 1.2),
+    cyl('#3a2012', 0.9, 0.98, 0.65, 0.1),
+    slab('#f4f1ea', 1.85, 0.35, 0.3, 0.6, 0.25),
+  ],
+  wine: stemmed('#f09a8a'),
+  rose: stemmed('#f4a6a0'),
+  rouge: stemmed('#6e1420'),
+  beer: [
+    cyl('#e3a321', 0.9, 0.6, 1, 2.4),
+    cyl('#fbf6e8', 0.9, 2.05, 1.05, 0.55),
+    slab(GLASS, 2.1, 0.7, 0.3, 1.4, 0.35),
+  ],
+  pastis: [cyl('#e9dc8c', 0.9, 0.5, 0.8, 1.9), cyl(GLASS, 0.9, 1.75, 0.82, 0.6)],
+  calva: [cyl('#c27b22', 0.9, 0.3, 0.75, 0.9), cyl(GLASS, 0.9, 1, 0.78, 0.55)],
+  sandwich: [
+    slab('#d29a52', 1.2, 0, 2.2, 0.55, 2.4),
+    slab(CHEESE, 1.2, 0.45, 2.35, 0.35, 2.55),
+    slab('#c46a4a', 1.2, 0.75, 2.3, 0.25, 2.45),
+    slab('#e0ac62', 1.2, 1.15, 2.2, 0.55, 2.4),
+  ],
+  cornet: [
+    cyl(PAPER, 1, 0.2, 0.9, 2.4),
+    cyl('#efe6d0', 1, 1.3, 1.1, 0.4),
+    ...[
+      [-0.4, 0.3],
+      [0.3, -0.4],
+      [0.4, 0.45],
+      [-0.2, -0.2],
+    ].map(([x, z]) => slab('#d8a23f', 1 + x, 2.1, 0.35, 1.5, 0.35, z)),
+  ],
+  pot: [
+    cyl('#22242a', 1.2, 0.2, 1.8, 1.5),
+    ...[
+      [-0.7, 0.4],
+      [0.5, -0.6],
+      [0.7, 0.7],
+      [-0.3, -0.7],
+      [0.1, 0.1],
+    ].map(([x, z]) => ball('#161a26', 1.2 + x, 1.15, z, 0.55, 0.3, 0.35)),
+    slab('#e9bd45', 2.2, 1.5, 0.3, 1.4, 0.3, 0.3, -0.3),
+    slab('#e9bd45', 0.4, 1.5, 0.3, 1.4, 0.3, -0.5, 0.3),
+  ],
+  icecream: [
+    cyl('#c98a3e', 0.9, -0.4, 0.45, 1.4),
+    cyl('#d8a052', 0.9, 0.8, 0.75, 1),
+    ball('#f08fb0', 0.9, 1.8, 0, 1),
+    ball('#f7e7b8', 0.9, 3, 0, 0.85),
+  ],
+  pitcher: [
+    cyl('#a51e35', 0.9, 0.8, 1.4, 2.8),
+    cyl(GLASS, 0.9, 2.5, 1.45, 0.6),
+    slab(GLASS, 2.55, 1.1, 0.35, 2, 0.4),
+    ball('#f08a1f', 0.6, 2.85, 0.4, 0.6, 0.15, 0.6),
+  ],
+  kebab: [
+    cyl('#efe9dc', 1, -0.1, 0.95, 2.2),
+    ball('#d9a35a', 1, 1.4, 0, 1.2, 0.8, 1.2),
+    ball('#6b3a1f', 1.2, 2, 0.3, 0.6, 0.45, 0.6),
+    ball('#4f9a3c', 0.5, 1.95, -0.3, 0.5, 0.35, 0.5),
+    ball('#d13a2a', 1.3, 2, -0.5, 0.35),
+  ],
+  sauce: [
+    cyl('#f2f2f2', 0.9, 0.2, 0.75, 0.9),
+    cyl('#e2561b', 0.9, 0.72, 0.62, 0.16),
+    cyl('#d32214', 0.9, 0.85, 0.2, 0.2),
+  ],
+  can: [
+    cyl('#c8202c', 0.9, 0.5, 0.8, 2.4),
+    cyl('#f2f2f2', 0.9, 0.55, 0.82, 0.5),
+    cyl(GREY, 0.9, 1.78, 0.65, 0.18),
+  ],
+  camembert: [cyl('#c99a5b', 1.3, 0, 1.75, 0.7), cyl('#f4ead0', 1.3, 0.5, 1.55, 0.45)],
+  maroilles: [slab('#d8722a', 1.2, 0.4, 2.3, 1, 2.3), slab('#e8913a', 1.2, 0.98, 1.9, 0.2, 1.9)],
+  plateau: [
+    slab('#8a5a32', 2.2, -0.2, 4.6, 0.35, 5.4),
+    ...[
+      [CHEESE, 1, -1.6, 1.3, 1],
+      ['#f4ead0', 2.9, -1.2, 1.1, 0.6],
+      ['#d8722a', 1.2, 0.4, 1.2, 0.8],
+      ['#e9e2c8', 3, 0.7, 0.9, 1.2],
+      ['#8fa08a', 2, 1.9, 1.1, 0.7],
+      ['#e6b83f', 3.4, 2, 0.8, 0.6],
+    ].map(([c, x, z, s, h]) => slab(c, x, h / 2, s, h, s, z)),
+  ],
+  saucisson: [
+    tube('#7a2a1e', 2.2, 0.5, 4.4, 0.65),
+    ball('#c95c52', 4.4, 0.5, 0, 0.3, 0.6, 0.6),
+    ball(PAPER, 0, 0.5, 0, 0.4, 0.45, 0.45),
+  ],
+  champagne: bottle('#1f3b25', '#efe3b8'),
+  candy: [
+    ball('#c7822e', 0.9, 0.5, 0, 0.75, 0.55, 0.6),
+    ball('#f2d77a', 1.8, 0.5, 0, 0.4, 0.35, 0.45),
+    ball('#f2d77a', 0, 0.5, 0, 0.4, 0.35, 0.45),
+  ],
+  pills: [slab('#f4f4f2', 1, 0.5, 2, 1.2, 1), slab('#2f7fd1', 1, 0.5, 2.05, 0.35, 1.05)],
+  fizz: [cyl(GLASS, 0.9, 0.5, 0.85, 1.9), cyl('#f4f4f2', 0.9, 1.6, 0.55, 0.25)],
+  kit: [
+    slab('#c8202c', 1.4, 0.4, 3, 2.2, 1.4),
+    slab('#f4f4f2', 1.4, 0.4, 1.5, 0.45, 1.5),
+    slab('#f4f4f2', 1.4, 0.4, 0.45, 1.5, 1.5),
+    slab(BLACK, 1.4, 1.75, 1.2, 0.3, 0.3),
+  ],
+  yogurt: [cyl('#f6f3ee', 0.9, 0.2, 0.85, 1.5), cyl('#5a9bd5', 0.9, 1, 0.92, 0.14)],
+  pizza: [
+    slab(CHEESE, 1.4, 0.2, 2.4, 0.3, 2.2),
+    slab('#b9772f', 2.7, 0.35, 0.6, 0.55, 2.6),
+    ball('#b52a1c', 1.1, 0.4, 0.4, 0.4, 0.15, 0.4),
+    ball('#b52a1c', 1.8, 0.4, -0.5, 0.4, 0.15, 0.4),
+  ],
+};
+const DRINKS = new Set([
+  'cup',
+  'wine',
+  'rose',
+  'rouge',
+  'beer',
+  'pastis',
+  'calva',
+  'pitcher',
+  'can',
+  'champagne',
+  'fizz',
+]);
+for (const [id, parts] of Object.entries(SNACKS))
+  GUNS['food_' + id] = { hold: 'food', size: 0.9, drink: DRINKS.has(id), parts };
+
 const SHOULDER_Y = 16.5,
   SHOULDER_Z = 6.3;
 const MAX_ARM = 11; // portée d'un bras

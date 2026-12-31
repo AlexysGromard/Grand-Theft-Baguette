@@ -6,7 +6,7 @@ import { hyp, shade } from '../core/utils.js';
 import { makePed } from '../entities/peds.js';
 import { feetOf } from '../entities/jump.js';
 import { carFx, makeCar } from '../entities/vehicles.js';
-import { OBJ, toast } from '../game/objectives.js';
+import { toast } from '../game/objectives.js';
 import { hitsBody, hitsCar, hitsProp, stepNade } from '../systems/ballistics.js';
 import { FLASH_COL, backblast, debris, fireball, flyShot, lightFlash, popText } from '../systems/effects.js';
 import { addRocket, groundBurst } from '../systems/fireworks.js';
@@ -15,6 +15,7 @@ import { PROPS, breakProp, repairProp } from '../world/props.js';
 import { readShared } from './shared.js';
 import { tune } from '../entities/vehicles.js';
 import { readFx } from './fx.js';
+import { countOf } from '../systems/inventory.js';
 import { CENTS, COUNTS, FADES, LEVELS, readPersonal } from './personal.js';
 import { BOATS } from '../systems/boats.js';
 import { clockOffset, lerpAngle } from './interp.js';
@@ -187,20 +188,24 @@ function applyPersonal(me) {
   for (const k of [...COUNTS, ...CENTS, ...LEVELS]) pl[k] = me[k];
   pl.search = me.search;
   pl.drunk = me.drunk;
-  if (me.assets) Object.assign(pl, me.assets);
+  for (const k of ['eating', 'buffs', 'frigo', 'ateId', 'ateN', 'tutoStep']) pl[k] = me[k];
+  if (pl.over) pl.held = '';
+  if (me.assets) {
+    Object.assign(pl, me.assets);
+    if (pl.held && !countOf(pl, pl.held)) pl.held = ''; // mangé ou confisqué
+  }
   if (me.live) Object.assign(pl, me.live);
   pl.ringNames = me.rings; // visiteurs à l'interphone (le serveur garde les sonneries)
   for (const k of FADES) pl[k] = Math.max(pl[k], me[k]);
   // arme achetée à l'instant : on la prend en main, comme en solo
   const bought = Object.keys(me.owned).find((w) => !pl.owned[w]);
   pl.owned = me.owned;
+  if (pl.held === 'baguette' && !pl.owned.baguette) pl.held = ''; // cassée ou croquée
   pl.ammo = me.ammo;
   if (bought) pl.weapon = bought;
   if (!pl.owned[pl.weapon]) pl.weapon = 'fists';
   pl.job = me.job;
   pl.heist = me.heist;
-  for (const o of OBJ) o.done = me.objs.has(o.id);
-  S.allDone = OBJ.every((o) => o.done);
   for (const s of me.toasts) toast(s);
   if (me.big) pl.big = me.big;
   const was = pl.over;

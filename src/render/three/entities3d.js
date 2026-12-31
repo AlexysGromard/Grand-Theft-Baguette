@@ -13,6 +13,7 @@ import { homeDoorOf } from '../../systems/homes.js';
 import { PLANS, locate, spotsOf } from '../../world/homes.js';
 import { nadeAt } from '../../systems/ballistics.js';
 import { BOATS } from '../../systems/boats.js';
+import { FOOD } from '../../systems/inventory.js';
 import { WATER_Y } from '../../world/quais.js';
 import { camLook, ctex, scene } from './engine.js';
 import { lit } from './materials.js';
@@ -320,6 +321,9 @@ function drawBoats() {
   }
 }
 
+/** Aliment tenu en main, comme une arme (weapons.js), ou ''. */
+const inHand = (item) => (item && FOOD[item] ? 'food_' + FOOD[item].prop : '');
+
 /** Autres joueurs en ligne : mêmes pièces que les voitures et les piétons, donc aucun appel de dessin en plus. */
 function drawRemotes(blink) {
   for (const r of remotes.values()) {
@@ -329,7 +333,8 @@ function drawRemotes(blink) {
     if (drawPassage(r) || r.car) continue;
     drawPed(s, r.look, s.moving, s.dead, {
       hold: r,
-      gun: s.weapon,
+      gun: inHand(s.item) || s.weapon,
+      eat: s.eat,
       n: s.act,
       up: s.up,
       flinch: (r.hitT || 0) / 14,
@@ -356,7 +361,8 @@ function sync3D() {
     const dead = S.over && S.over.type === 'dead';
     drawPed(player, plook(), player.moving, dead, {
       key: player.look,
-      gun: player.weapon,
+      gun: inHand(player.held) || player.weapon,
+      eat: !!player.eating,
       aim: player.cmd.aiming,
       n: player.actN,
       up: player.cmd.up,

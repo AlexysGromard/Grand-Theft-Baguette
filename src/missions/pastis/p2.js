@@ -188,7 +188,9 @@ function face(m, a, state, time) {
 const noisy = (pl) => {
   if (pl.over || dist(posOf(pl), SEAT) > 230) return false;
   if (pl.car) return Math.abs(pl.car.fwd) > 0.5;
-  return (pl.moving && !!pl.cmd.run) || !!pl.cmd.fire || (!!pl.cmd.aimHeld && pl.weapon !== 'fists');
+  if (pl.moving && pl.cmd.run) return true;
+  // un aliment en main : le clic mange, sans un bruit
+  return !pl.held && (!!pl.cmd.fire || (!!pl.cmd.aimHeld && pl.weapon !== 'fists'));
 };
 
 /** Elle lit, jette un oeil derrière elle, et se retourne au moindre bruit. */

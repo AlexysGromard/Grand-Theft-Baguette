@@ -3,11 +3,11 @@
 import { noAmmo } from '../core/state.js';
 import { BOUL_LABEL, WEAP } from '../entities/player.js';
 import { MODELS } from '../entities/vehicles.js';
-import { OBJ, doneBy } from '../game/objectives.js';
 import { TAX_EVERY } from '../game/taxes.js';
 import { sanitizeInv, sanitizeStory } from '../game/saveFormat.js';
 import { CARRY } from '../missions/progress.js';
 import { ALL, missionIds } from '../missions/registry.js';
+import { BAG_MAX, BUFF_IDS, FRIDGE_IDS, isFood } from '../systems/inventory.js';
 import { COMPANIES } from '../systems/market.js';
 import { HOMES, LOOKS } from '../systems/poi.js';
 import { carsOut, ringsOf } from '../systems/homes.js';
@@ -114,6 +114,13 @@ function personalOf(pl) {
   for (const k of FADES) me[k] = r1(pl[k]);
   me.search = !!pl.search;
   me.drunk = DRUNK.map((k) => r1(pl.drunk[k]));
+  // sac : geste en cours, effets, frigo et dernier aliment avalé
+  const e = pl.eating;
+  me.eat = e ? [e.id, r1(e.t), e.time] : null;
+  me.buffs = BUFF_IDS.map((k) => Math.ceil(pl.buffs?.[k] || 0));
+  me.frigo = FRIDGE_IDS.map((k) => Math.ceil(pl.frigo?.[k] || 0));
+  me.ate = [pl.ateId || '', pl.ateN || 0];
+  me.tutoStep = pl.tuto ? '' : pl.tutoStep || '';
   me.owned = WEAP.filter((w) => pl.owned[w]);
   me.ammo = AMMO.map((w) => pl.ammo[w]);
   me.over = pl.over ? [OVER.indexOf(pl.over.type), Math.round(pl.over.t)] : null;
@@ -132,7 +139,6 @@ function personalOf(pl) {
         j.kind || '',
       ]
     : null;
-  me.objs = [...doneBy(pl)];
   const h = pl.heist;
   me.heist = h
     ? [
@@ -298,7 +304,7 @@ function readAssets(a) {
     shares: perCompany(a.shares),
     cost: perCompany(a.cost),
     story: sanitizeStory(a.story, missionIds()),
-    inv: sanitizeInv(a.inv),
+    inv: sanitizeInv(a.inv, BAG_MAX),
     tuto: a.tuto === true,
     busy: readBusy(a.busy),
     replay: str(a.replay, 24) ? a.replay : null,
@@ -315,6 +321,18 @@ function readPersonal(m) {
   o.search = m.search === true;
   if (!Array.isArray(m.drunk) || m.drunk.length !== DRUNK.length || !m.drunk.every(num)) return null;
   o.drunk = Object.fromEntries(DRUNK.map((k, i) => [k, m.drunk[i]]));
+  const timers = (v, ids) =>
+    Object.fromEntries(ids.map((k, i) => [k, Array.isArray(v) && num(v[i]) && v[i] > 0 ? v[i] : 0]));
+  const e = m.eat;
+  o.eating =
+    Array.isArray(e) && isFood(e[0]) && num(e[1]) && num(e[2]) && e[2] > 0
+      ? { id: e[0], t: e[1], time: e[2] }
+      : null;
+  o.buffs = timers(m.buffs, BUFF_IDS);
+  o.frigo = timers(m.frigo, FRIDGE_IDS);
+  o.ateId = isFood(m.ate?.[0]) ? m.ate[0] : '';
+  o.ateN = int(m.ate?.[1]) ? m.ate[1] : 0;
+  o.tutoStep = ['gps', 'talk', 'buy', 'eat'].includes(m.tutoStep) ? m.tutoStep : '';
   if (
     !Array.isArray(m.owned) ||
     !Array.isArray(m.ammo) ||
@@ -357,7 +375,6 @@ function readPersonal(m) {
           take: t[6],
         }
       : null;
-  o.objs = Array.isArray(m.objs) ? new Set(m.objs.filter((id) => OBJ.some((x) => x.id === id))) : new Set();
   o.assets = m.assets === undefined ? undefined : readAssets(m.assets);
   o.live = m.live === undefined ? undefined : readLive(m.live);
   o.rings = Array.isArray(m.rings) ? m.rings.filter((s) => str(s, 40)).slice(0, 5) : [];

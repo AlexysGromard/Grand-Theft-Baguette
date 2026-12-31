@@ -39,7 +39,6 @@ const S = {
   thief: null, // joueur pour qui le Louvre est fermé la nuit (systems/heist.js)
   runs: [], // parties de mission en cours (systems/missions.js)
   muted: false,
-  allDone: false,
 };
 /**
  * Commandes d'un joueur pour la prochaine étape de simulation, remplies par le navigateur (game/local.js)
@@ -157,6 +156,14 @@ function makePlayer(x = 1526 + ORIGIN, y = 1526 + ORIGIN) {
     safe: 0, // argent dans le coffre-fort de l'appartement : on ne le perd pas en mourant
     drunk: { alc: 0, peak: 0, hang: 0, fast: 0, inv: 0 }, // alcool (systems/drunk.js)
     patron: false, // table secrète du casino débloquée
+    held: '', // aliment du sac tenu à la place de l'arme (systems/inventory.js)
+    lastHeld: '',
+    eating: null, // geste en cours { id, t, time, hit }
+    eatCd: 0,
+    buffs: {}, // effets en cours : nom -> images restantes
+    frigo: {}, // aliment du frigo -> images avant qu'il revienne
+    ateId: '', // dernier aliment avalé, et un compteur, pour les interfaces
+    ateN: 0,
     cd: 0,
     walk: 0,
     moving: false,

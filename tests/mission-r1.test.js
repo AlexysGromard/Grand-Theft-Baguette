@@ -83,7 +83,6 @@ describe('R1, Le Sourire', { timeout: 60_000 }, () => {
     const pl = world.addPlayer();
     pl.story.done.r1 = true;
     pl.replay = 'r1';
-    pl.objs = new Set(['w3']); // l'objectif des 3 étoiles paierait 150 € de plus
     start(pl);
     const money = pl.money;
     heist(pl, { force: true });
