@@ -2,6 +2,7 @@
 // trois, l'entrée en costard ou à l'abordage, Rocco qui coupe la lumière et file avec le contrat, la deuxième vague,
 // Vasselin en berline puis en bateau-mouche, et le choix final : brûler le contrat ou le vendre.
 // Un point de reprise par acte (checkpoint). Les bateaux sont ceux de la Seine (missions/seine.js, comme R2).
+import { S } from '../../core/state.js';
 import { hyp, pick } from '../../core/utils.js';
 import { ACCESSES } from '../../world/quais.js';
 import { BRIDGES, SEINE_ROW } from '../../world/seine.js';
@@ -908,6 +909,8 @@ export default {
       enter(m) {
         fresh(m, { t: 0, next: 0 });
         m.carry(null);
+        // un bouquet se tire de nuit ; en ligne, l'heure est à tout le monde, on n'y touche pas
+        if (S.players.length === 1 && S.clock >= 6 && S.clock < 21) S.clock = 22;
         m.clearWanted(); // tout Paris regarde en l'air, la police aussi
         for (const [who, text] of cheers(m)) m.say(who, text);
         m.news(

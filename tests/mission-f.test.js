@@ -187,6 +187,7 @@ describe('F, 14 Juillet', { timeout: 120_000 }, () => {
     vasselin(pl);
     decide(pl, 'bruler');
     expect(pl.mission.step).toBe('feu');
+    expect(S.clock).toBeGreaterThan(21); // seul, le bouquet se tire de nuit
     run(5 * 60);
     expect(S.fw.filter((f) => f.fuse !== undefined).length).toBeGreaterThan(0); // fusées en l'air
     run(9 * 60 + 2);
