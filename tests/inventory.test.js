@@ -5,6 +5,7 @@ import {
   FOOD,
   MAX_KINDS,
   addFood,
+  buffLines,
   carried,
   countOf,
   hold,
@@ -107,6 +108,12 @@ describe('sac', () => {
     play(pl, true);
     play(pl, false, 179);
     expect([pl.hp, countOf(pl, 'trousse')]).toEqual([100, 0]);
+  });
+
+  it('le calvados couvre le pastis, et les longs effets se comptent en minutes', () => {
+    const pl = player();
+    pl.buffs = { resist: 600, tough: 600, protect: 171 * 60 };
+    expect(buffLines(pl)).toEqual(['🛡️ Dégâts -25 % · 10 s', "💊 À l'abri de la gueule de bois · 2 min 51"]);
   });
 
   it('la canette fait courir 10 % plus vite, la sauce samouraï cogner 50 % plus fort', () => {

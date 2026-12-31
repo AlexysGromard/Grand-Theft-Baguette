@@ -348,11 +348,13 @@ function emptyFridge(pl, id) {
   (pl.frigo ||= {})[id] = FRIDGE_REFILL;
 }
 
-/** Effets en cours et secondes restantes, pour le HUD. */
-const buffText = (pl) =>
-  BUFF_IDS.filter((k) => pl.buffs?.[k] > 0 && k !== 'regen')
-    .map((k) => `${BUFFS[k].label} ${Math.ceil(pl.buffs[k] / SEC)} s`)
-    .join('  ');
+const timeLeft = (s) => (s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}` : `${s} s`);
+/** Effets en cours et temps restant, une ligne chacun, pour le HUD. */
+const buffLines = (pl) =>
+  // le calvados couvre le pastis : seule la plus forte réduction compte
+  BUFF_IDS.filter((k) => pl.buffs?.[k] > 0 && k !== 'regen' && !(k === 'resist' && pl.buffs.tough > 0)).map(
+    (k) => `${BUFFS[k].label} · ${timeLeft(Math.ceil(pl.buffs[k] / SEC))}`,
+  );
 /** Part des dégâts encaissée en moins (la plus forte des deux boissons). */
 const damageCut = (pl) => (pl.buffs?.tough > 0 ? 0.25 : pl.buffs?.resist > 0 ? 0.15 : 0);
 
@@ -365,7 +367,7 @@ export {
   TAKE_CD,
   addFood,
   applyFood,
-  buffText,
+  buffLines,
   carried,
   countOf,
   damageCut,

@@ -14,7 +14,7 @@ import { drawMinimap } from '../ui/minimap.js';
 import { KMH, UNITS_PER_METER } from '../world/layout.js';
 import { lightsOn, signalLit } from '../entities/vehicles.js';
 import { STAGES, stageOf } from '../systems/drunk.js';
-import { FOOD, buffText, countOf } from '../systems/inventory.js';
+import { FOOD, buffLines, countOf } from '../systems/inventory.js';
 import { tutoSpot } from '../systems/tutorial.js';
 import { drawTuto } from '../ui/tuto.js';
 import { radarAhead } from '../world/places.js';
@@ -36,8 +36,8 @@ function bar(x, y, w, h, v, c) {
 }
 const BANK_LINE = 18; // hauteur de la ligne du compte courant, sous le liquide
 
-/** En ligne : les dernières éliminations, en haut à droite sous l'arme et le permis. */
-function drawKillFeed(pad) {
+/** En ligne : les dernières éliminations, en haut à droite sous l'arme, le permis et les effets. */
+function drawKillFeed(pad, top) {
   const now = performance.now(),
     list = killFeed(now);
   if (!list.length) return;
@@ -47,7 +47,7 @@ function drawKillFeed(pad) {
   list.forEach((k, i) => {
     const age = now - k.t,
       w = ctx.measureText(k.s).width + 20,
-      y = pad + BANK_LINE + 172 + i * 26;
+      y = top + i * 26;
     ctx.globalAlpha = Math.min(1, (FEED_MS - age) / 600);
     ctx.fillStyle = 'rgba(60,10,10,.72)';
     rrPath(W - pad - w, y, w, 22, 6);
@@ -246,8 +246,11 @@ function drawHUD() {
       '#000',
       3,
     );
-  const fx = buffText(player);
-  if (fx) otext(fx, W - pad, top + 164, '600 13px system-ui', '#b8f5c0', '#000', 3);
+  // un effet par ligne : sur une seule, ils débordaient de l'écran
+  const fx = buffLines(player);
+  fx.forEach((line, i) =>
+    otext(line, W - pad, top + 164 + i * 18, '600 13px system-ui', '#b8f5c0', '#000', 3),
+  );
   drawEating();
   // pendant une mission, son panneau d'étape remplace celui du tutoriel
   if (player.mission) drawStoryPanel(pad, pad);
@@ -424,7 +427,7 @@ function drawHUD() {
     ctx.textBaseline = 'bottom';
     otext("LES MAINS EN L'AIR ! (fuis !)", W / 2, H / 2 + 54, '18px ' + AF, '#fff', '#000', 4);
   }
-  drawKillFeed(pad);
+  drawKillFeed(pad, top + 172 + Math.max(0, fx.length - 1) * 18);
   // toasts, retenus le temps d'une réplique
   ctx.textBaseline = 'top';
   storyView.toasts.forEach((t, i) => {
