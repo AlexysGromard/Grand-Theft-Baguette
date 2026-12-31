@@ -177,8 +177,9 @@ function dress(p, parts) {
         topMark === TOP.suit
           ? dyed(pick(TIES, 9))
           : dyed(pick(['#d8d4c8', '#2a2c31', '#8b3a34', '#5b6b7a'], 9));
-      // une veste rouge vif ou verte ne court pas les rues : la couleur passe au pull, dessous
-      if (roll(10) < 0.7) {
+      // une veste rouge vif ou verte ne court pas les rues : la couleur passe au pull, dessous (sauf pour un
+      // personnage de mission, qu'on doit reconnaître)
+      if (p.type !== 'actor' && roll(10) < 0.7) {
         o.accent = o.top;
         o.top = dyed(pick(['#23252b', '#3b3f46', '#4b3d30', '#2b3447', '#6b6257', '#1f2a24'], 11));
         topMark = TOP.worker;
@@ -212,6 +213,8 @@ function dress(p, parts) {
 
   if (!crew) {
     if (p.hat === 'beret') on.add('beret');
+    else if (p.hat === 'cap')
+      on.add('cap'); // vigiles des missions
     else if (!me && roll(20) < 0.09) {
       on.add('cap');
       o.hat = dyed(pick(['#23252b', '#7d1f2b', '#2b3a5a', '#cfcabd'], 21));

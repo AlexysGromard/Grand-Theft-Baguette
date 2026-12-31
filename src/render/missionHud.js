@@ -6,8 +6,8 @@ import { S, mouse, player, pp } from '../core/state.js';
 import { TAU, clamp, hyp } from '../core/utils.js';
 import { distText } from '../game/gps.js';
 import { missionMarkers } from '../missions/progress.js';
-import { choicePad, edgePoint, keyParts, timeText, words } from '../ui/missionView.js';
-import { choice, missionTarget, storyOf, storyView } from '../ui/story.js';
+import { dialogueBottom, edgePoint, keyParts, timeText, words } from '../ui/missionView.js';
+import { choice, choiceButtons, missionTarget, othersChoice, storyOf, storyView } from '../ui/story.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
 
@@ -100,11 +100,11 @@ function gauge(x, y, w, v, color) {
   ctx.fill();
 }
 
-/** Panneau d'étape, en haut à gauche, à la place de celui du tutoriel. */
-function drawStoryPanel(x, y) {
+/** Panneau d'étape, en haut à gauche à la place de celui du tutoriel, large d'au plus `maxW`. */
+function drawStoryPanel(x, y, maxW) {
   const m = player.mission,
     s = storyOf(m.story),
-    w = Math.min(PANEL_W, W - 2 * x),
+    w = Math.min(PANEL_W, maxW),
     inner = w - 36,
     tx = x + 18,
     target = missionTarget(),
@@ -113,7 +113,9 @@ function drawStoryPanel(x, y) {
     step = m.total ? ` · ÉTAPE ${m.n}/${m.total}` : '';
   let hs = 17;
   ctx.font = `${hs}px ${AF}`;
-  hs = Math.max(12, Math.min(hs, Math.floor((hs * inner) / ctx.measureText(head + step).width)));
+  hs = Math.max(13, Math.min(hs, Math.floor((hs * inner) / ctx.measureText(head + step).width)));
+  ctx.font = `${hs}px ${AF}`;
+  const heads = wrap(head + step, inner, 3); // fenêtre étroite : l'en-tête passe à la ligne
   ctx.font = 'bold 22px system-ui';
   const title = wrap(typeof m.text === 'string' ? m.text : '', inner, 3),
     parts = m.hint ? keyParts(m.hint) : [],
@@ -122,7 +124,8 @@ function drawStoryPanel(x, y) {
     meta = (target && target.dist != null) || time > 0;
   const h =
     14 +
-    24 +
+    heads.length * 22 +
+    2 +
     title.length * 27 +
     (hintH ? hintH + 4 : 0) +
     (m.gauge ? 34 : 0) +
@@ -137,7 +140,8 @@ function drawStoryPanel(x, y) {
   let cy = y + 14;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  otext(head + step, tx, cy + 10, `${hs}px ${AF}`, YELLOW);
+  otext(heads[0], tx, cy + 10, `${hs}px ${AF}`, YELLOW);
+  for (const line of heads.slice(1)) otext(line, tx, (cy += 22) + 10, `${hs}px ${AF}`, YELLOW);
   cy += 26;
   for (const line of title) {
     otext(line, tx, cy + 13, 'bold 22px system-ui', '#fff');
@@ -163,15 +167,15 @@ function drawStoryPanel(x, y) {
   if (meta) {
     cy += 18;
     let mx = tx;
+    const big = `bold ${inner < 220 ? 17 : 22}px system-ui`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     if (target && target.dist != null) {
       const d = `📍 ${distText(target.dist)}`;
-      otext(d, mx, cy, 'bold 22px system-ui', YELLOW);
+      otext(d, mx, cy, big, YELLOW);
       mx += ctx.measureText(d).width + 20;
     }
-    if (time > 0)
-      otext(`⏱ ${timeText(time)}`, mx, cy, 'bold 22px system-ui', time < 30 * 60 ? '#ff8a80' : '#fff');
+    if (time > 0) otext(`⏱ ${timeText(time)}`, mx, cy, big, time < 30 * 60 ? '#ff8a80' : '#fff');
   }
 }
 
@@ -339,13 +343,15 @@ function drawBanner() {
 
 /* ---------- répliques et choix ---------- */
 
-const bottomWidth = () => Math.min(640, W - 40, W > 900 ? W - 480 : Infinity);
+/** Place de la boîte : centrée, ou poussée à gauche de `right` (bord du téléphone sorti). */
+function bottomBox(right) {
+  const w = Math.min(640, right - 40, W > 900 ? W - 480 : Infinity);
+  return { w, x: Math.min((W - w) / 2, right - w - 12) };
+}
 
 /** Réplique en cours, en bas. Renvoie le haut de sa boîte. */
-function drawLine(line, bottom) {
-  const w = bottomWidth(),
-    x = (W - w) / 2,
-    said = /^[«"]/.test(line.text) ? line.text : `« ${line.text} »`;
+function drawLine(line, { x, w }, bottom) {
+  const said = line.kind === 'news' || /^[«"]/.test(line.text) ? line.text : `« ${line.text} »`;
   ctx.font = '500 18px system-ui';
   const lines = wrap(said, w - 118, 4),
     h = Math.max(94, 46 + lines.length * 26),
@@ -369,19 +375,25 @@ function drawLine(line, bottom) {
   ctx.textAlign = 'left';
   ctx.fillStyle = light(color);
   ctx.font = 'bold 16px system-ui';
-  ctx.fillText(line.name ?? '', x + 98, y + 24);
+  ctx.fillText(`${line.name ?? ''}${{ sms: ' 💬 SMS', call: ' 📞 Appel' }[line.kind] || ''}`, x + 98, y + 24);
   ctx.fillStyle = '#fff';
   ctx.font = '500 18px system-ui';
   lines.forEach((l, i) => ctx.fillText(l, x + 98, y + 50 + i * 26));
   return y;
 }
 
-/** Choix d'un dialogue : touches 1, 2, 3, souris ou croix de la manette. Renvoie le haut de sa boîte. */
-function drawChoice(c, bottom) {
-  const w = bottomWidth(),
-    x = (W - w) / 2;
+/**
+ * Choix d'un dialogue : touches 1, 2, 3, souris ou croix de la manette. Celui du meneur (c.wait) se lit sans
+ * touches chez ses équipiers. Renvoie le haut de sa boîte.
+ */
+function drawChoice(c, { x, w }, bottom) {
+  const left = c.time > 0 ? ` (${Math.ceil(c.time / 60)} s)` : '';
   ctx.font = 'bold 17px system-ui';
-  const prompt = wrap(c.prompt ?? '', w - 36, 3),
+  const prompt = wrap(
+      c.wait ? `${c.wait} choisit${left} : ${c.prompt ?? ''}` : `${c.prompt ?? ''}${left}`,
+      w - 36,
+      3,
+    ),
     h = 24 + prompt.length * 24 + c.options.length * 44 + 4,
     y = bottom - h;
   ctx.fillStyle = 'rgba(16,17,24,.94)';
@@ -390,16 +402,16 @@ function drawChoice(c, bottom) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   prompt.forEach((l, i) => otext(l, x + 18, y + 24 + i * 24, 'bold 17px system-ui', YELLOW));
-  const keys = choicePad(c.options.length);
+  const keys = choiceButtons(c.options.length);
   c.options.forEach((o, i) => {
     const r = { x: x + 12, y: y + 20 + prompt.length * 24 + i * 44, w: w - 24, h: 38, i },
       hot = mouse.x >= r.x && mouse.x < r.x + r.w && mouse.y >= r.y && mouse.y < r.y + r.h;
-    choiceRects.push(r);
-    ctx.fillStyle = hot ? 'rgba(255,210,63,.28)' : 'rgba(255,255,255,.08)';
+    if (!c.wait) choiceRects.push(r);
+    ctx.fillStyle = hot && !c.wait ? 'rgba(255,210,63,.28)' : 'rgba(255,255,255,.08)';
     rrPath(r.x, r.y, r.w, r.h, 9);
     ctx.fill();
     const key = gamepad.on ? padLabel(keys[i]) : String(i + 1);
-    const kw = keycap(r.x + 8, r.y + r.h / 2, key, 16);
+    const kw = c.wait ? 0 : keycap(r.x + 8, r.y + r.h / 2, key, 16);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff';
     ctx.font = '600 16px system-ui';
@@ -415,17 +427,19 @@ function choiceAt(x, y) {
 }
 
 /**
- * Répliques et choix, empilés en bas. Renvoie le haut de la pile (H s'il n'y a rien), pour que les indices
- * du HUD passent au-dessus.
+ * Répliques et choix, empilés en bas, au-dessus de la minimap (`map`) et du compte-tours (`dial`, en voiture)
+ * quand la fenêtre est trop étroite pour les mettre entre les deux, et à gauche de `right`. Renvoie le haut de
+ * la pile (H s'il n'y a rien), pour que les indices du HUD passent au-dessus.
  */
-function drawDialogue() {
+function drawDialogue(map, dial, right) {
   choiceRects = [];
   if (S.over) return H;
-  let top = H - 26;
-  const c = choice(),
+  const box = bottomBox(right),
+    c = choice() || othersChoice(),
     line = storyView.line;
-  if (line) top = drawLine(line, top) - 10;
-  if (c) top = drawChoice(c, top) - 10;
+  let top = dialogueBottom(W, H, box.x, box.w, map, dial);
+  if (line) top = drawLine(line, box, top) - 10;
+  if (c) top = drawChoice(c, box, top) - 10;
   return line || c ? top : H;
 }
 

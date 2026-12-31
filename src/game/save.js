@@ -6,7 +6,7 @@ import { VALET_TIP, homeExit, rememberCars } from '../systems/homes.js';
 import { ORIGIN } from '../world/layout.js';
 import { sanitizeSave } from './saveFormat.js';
 import { KNOWN, readWanted, restoreWanted } from './progress.js';
-import { storyToSave } from '../missions/progress.js';
+import { armsToSave, freshStory, storyToSave } from '../missions/progress.js';
 import { patronLoad, patronSave } from './casino.js';
 import { freshDrunk } from '../systems/drunk.js';
 import { freshFisc } from '../systems/fisc.js';
@@ -70,8 +70,6 @@ function snapshot() {
     armor: Math.round(player.armor),
     // un voiturier encore en route : son pourboire n'est pas perdu si la partie s'arrête là
     money: player.money + (player.valet ? VALET_TIP : 0),
-    weapon: player.weapon,
-    owned: player.owned,
     cars: player.cars,
     homes: player.homes,
     look: player.look,
@@ -80,7 +78,6 @@ function snapshot() {
     carSt: player.carSt,
     safe: player.safe,
     patron: player.patron,
-    ammo: player.ammo,
     bagDur: player.bagDur,
     bank: player.bank,
     livret: player.livret,
@@ -101,6 +98,7 @@ function snapshot() {
     fenceT: Math.round(player.fenceT || 0),
     wanted: Math.round(player.wanted || 0),
     story: storyToSave(player),
+    ...armsToSave(player),
     inv: player.inv,
     tuto: player.tuto,
     frigo: player.frigo,
@@ -159,7 +157,7 @@ function applyState(d) {
     louvreT: d.louvreT || 0,
     vanT: d.vanT || 0,
     fenceT: d.fenceT || 0,
-    story: structuredClone(d.story || { done: {}, cd: {}, flags: {} }),
+    story: structuredClone(d.story || freshStory()),
     inv: { ...d.inv },
     tuto: !!d.tuto,
     replay: null,

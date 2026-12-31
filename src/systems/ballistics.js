@@ -40,9 +40,17 @@ function hitsWorld(x, y, z, z0 = z) {
 
 /** Le personnage `o`, les pieds à l'altitude `feet`, est-il sur la trajectoire au point (x, y, z) ? */
 function hitsBody(o, feet, x, y, z) {
-  if (Math.abs(o.x - x) >= BODY_R || Math.abs(o.y - y) >= BODY_R) return false;
+  // un passager est protégé par la voiture
+  if (o.state === 'ride' || Math.abs(o.x - x) >= BODY_R || Math.abs(o.y - y) >= BODY_R) return false;
   const tall = (o.state === 'cower' || o.state === 'sit' ? CROUCHED : TALL) * (o.size || 1);
   return z > feet - 1 && z < feet + tall && hyp(o.x - x, o.y - y) < BODY_R;
+}
+
+/** Et pour un objet de mission (systems/actorProps.js), de rayon r et de hauteur h. */
+function hitsProp(o, x, y, z) {
+  if (Math.abs(o.x - x) >= o.r || Math.abs(o.y - y) >= o.r) return false;
+  const g = floorUnder(o.x, o.y, 0);
+  return z > g - 1 && z < g + o.h;
 }
 
 /** Même question pour la voiture `c`, selon la hauteur de sa carrosserie à cet endroit. */
@@ -127,6 +135,7 @@ export {
   floorUnder,
   hitsBody,
   hitsCar,
+  hitsProp,
   hitsWorld,
   livePeds,
   nadeAt,

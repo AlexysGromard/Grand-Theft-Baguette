@@ -20,6 +20,7 @@ const player = (over = {}) => ({
 describe('campagne : progression', () => {
   const saved = ALL.map((s) => s.missions);
   const fill = () => {
+    ALL.forEach((s) => (s.missions = [])); // les vraies missions des histoires ne comptent pas ici
     STORIES[0].missions = [mission('j1'), mission('j2')];
     STORIES[3].missions = [mission('d1')];
   };
@@ -63,10 +64,19 @@ describe('campagne : progression', () => {
         done: { j1: true, triche: true },
         cd: { j1: 1e12, j2: -5 },
         flags: { gege: 'sauve', x: '<b>', n: 2.5 },
+        at: {
+          j1: { step: 'acte2', vars: { renforts: 'farine', n: 2, o: {}, s: '<i>' } },
+          j2: { step: '<b>' },
+        },
       },
       ['j1', 'j2'],
     );
-    expect(story).toEqual({ done: { j1: true }, cd: { j1: 108000 }, flags: { gege: 'sauve' } });
+    expect(story).toEqual({
+      done: { j1: true },
+      cd: { j1: 108000 },
+      flags: { gege: 'sauve' },
+      at: { j1: { step: 'acte2', vars: { renforts: 'farine', n: 2 } } },
+    });
     const inv = sanitizeInv(JSON.parse('{"croissant": 250, "demi": 1.5, "__proto__": 3, "A": 1}'));
     expect(inv).toEqual({ croissant: 99 });
   });

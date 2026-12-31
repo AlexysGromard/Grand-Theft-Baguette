@@ -24,6 +24,7 @@ import { isLocked, lockUnavailable } from '../ui/pointer.js';
 import { boatHint } from '../systems/boats.js';
 import { FEED_MS, killFeed, nearRemoteDriver } from '../net/client.js';
 import { choice, storyHint, storyView, updStory } from '../ui/story.js';
+import { phoneOpen } from '../ui/phone.js';
 import { drawBanner, drawDialogue, drawStoryMarks, drawStoryPanel, drawUseBar } from './missionHud.js';
 
 function bar(x, y, w, h, v, c) {
@@ -35,6 +36,7 @@ function bar(x, y, w, h, v, c) {
   ctx.fill();
 }
 const BANK_LINE = 18; // hauteur de la ligne du compte courant, sous le liquide
+const PHONE_SPACE = 324; // téléphone sorti : sa largeur et sa marge à droite (.ph-frame, style.css)
 
 /** En ligne : les dernières éliminations, en haut à droite sous l'arme et les effets. */
 function drawKillFeed(pad, top) {
@@ -240,13 +242,19 @@ function drawHUD() {
     );
   // un effet par ligne : sur une seule, ils débordaient de l'écran
   const fx = buffLines(player);
+  ctx.font = '600 13px system-ui';
+  const fxW = Math.max(0, ...fx.map((line) => ctx.measureText(line).width));
   fx.forEach((line, i) =>
     otext(line, W - pad, top + 144 + i * 18, '600 13px system-ui', '#b8f5c0', '#000', 3),
   );
   drawEating();
   // pendant une mission, son panneau d'étape remplace celui du tutoriel
-  if (player.mission) drawStoryPanel(pad, pad);
-  else if (!sm) drawTuto(pad);
+  if (player.mission) {
+    // le panneau s'arrête avant la colonne de droite (vie, étoiles, arme, effets)
+    ctx.font = '600 15px system-ui';
+    const column = Math.max(bw, S.wanted > 5 ? 175 : 0, ctx.measureText(wl).width, fxW);
+    drawStoryPanel(pad, pad, W - column - 3 * pad);
+  } else if (!sm) drawTuto(pad);
   // minimap
   const ms = sm ? 150 : 200,
     mx = pad,
@@ -307,7 +315,12 @@ function drawHUD() {
     ctx.globalAlpha = 1;
   }
   // compteur
-  const dialogueTop = drawDialogue();
+  const R = tachoR(),
+    dialogueTop = drawDialogue(
+      { w: mx + ms + 8, h: pad + ms + 12 },
+      player.car && !S.over ? { w: pad + 2 * R + 16, h: pad + 2 * R + 60 } : null,
+      phoneOpen() ? W - PHONE_SPACE : W,
+    );
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   let hint = '';
@@ -319,8 +332,7 @@ function drawHUD() {
       lim = ahead && ahead.r.lim + (S.event?.radar || 0),
       dr = ahead?.d;
     // compte-tours en bas à droite, nom du véhicule et radio dessous
-    const R = tachoR(),
-      tx = W - pad - R - 6;
+    const tx = W - pad - R - 6;
     drawTacho(c, tx, H - pad - R - 24, R, kmh, lim && kmh > lim);
     // témoins au-dessus du compteur : clignotants, warnings, pleins phares
     const wy = H - pad - 2 * R - 34;
@@ -388,7 +400,9 @@ function drawHUD() {
             ? 'E - Jouer : '
             : d.kind === 'metro'
               ? 'E - Prendre le '
-              : 'E - Entrer : ') + d.name;
+              : d.kind === 'musee'
+                ? 'E - Accueil : '
+                : 'E - Entrer : ') + d.name;
     else if (spot) hint = spot.hint;
     else if (portal) hint = portal.hint;
     else if (home) hint = home;

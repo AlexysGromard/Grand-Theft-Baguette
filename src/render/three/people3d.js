@@ -212,8 +212,12 @@ function drawGun(w, h) {
 function gunOf(p) {
   if (p.type === 'mil') return p.rocket ? 'lrac' : 'famas';
   if (p.type === 'raid') return 'hk416';
+  // truands des missions : armes longues et battes toujours en main, pistolet sorti pour viser
+  if (p.type === 'actor')
+    return p.weapon === 'pistol' ? (p.aim ? 'pistol' : undefined) : ACTOR_GUNS[p.weapon];
   return p.type === 'cop' && p.aim ? 'pistol' : undefined;
 }
+const ACTOR_GUNS = { fists: 'fists', bat: 'bat', shotgun: 'shotgun', rifle: 'famas' };
 
 /* ----- objets des passants */
 
