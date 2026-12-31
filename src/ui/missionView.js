@@ -161,6 +161,13 @@ function edgePoint({ x, y, behind }, W, H, { l, r, t, b }) {
   return { x: cx + dx * k, y: cy + dy * k, off: true, angle: Math.atan2(dy, dx) };
 }
 
+/** Les mots d'un texte à couper en lignes : la ponctuation française reste collée à son mot. */
+const words = (text) =>
+  String(text)
+    .replace(/« /g, '«\u00a0')
+    .replace(/ (?=[»?!:;])/g, '\u00a0')
+    .split(/[^\S\u00a0\u202f]+/);
+
 /** 14:59 (temps restant en images). */
 function timeText(frames) {
   const s = Math.max(0, Math.ceil(frames / 60));
@@ -178,4 +185,5 @@ export {
   makeTalk,
   makeToastGate,
   timeText,
+  words,
 };

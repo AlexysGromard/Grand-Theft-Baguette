@@ -10,9 +10,14 @@ import {
   makeStepWatch,
   makeTalk,
   makeToastGate,
+  words,
 } from '../src/ui/missionView.js';
 
 const line = (n, text = 'Salut') => ({ n, name: 'Rocco', emoji: '🧥', color: '#8a7560', text });
+
+it('ne laisse pas un guillemet ni un point d’interrogation seul à la ligne', () => {
+  expect(words('« Tu viens ? » dit-il')).toEqual(['«\u00a0Tu', 'viens\u00a0?\u00a0»', 'dit-il']);
+});
 
 describe('répliques', () => {
   it('passe les répliques une à une, assez longtemps pour les lire', () => {
