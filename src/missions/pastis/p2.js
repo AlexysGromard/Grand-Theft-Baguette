@@ -1,6 +1,7 @@
 // P2. Le dossier Lorgnon : filer l'inspectrice de la police des polices, à pied puis en voiture, et lui prendre son
 // dossier, en douce à la terrasse du café ou en emboutissant sa C5. Le dossier dit que Pastis travaille pour les
 // truands.
+import { RC } from '../../world/layout.js';
 import { SHOPS, curbSpot } from '../../world/places.js';
 import { dist, posOf, teamDist } from './common.js';
 
@@ -10,8 +11,9 @@ const { x0, y1 } = PREF.b;
 const EXIT = { x: PREF.dx - 10, y: PREF.dy + 4 };
 /** Son trajet à pied : des haltes, des demi-tours et une traversée, avant de rejoindre sa C5 au sud. */
 const LEGS = [
-  { path: [{ x: x0 + 20, y: y1 - 140 }], wait: 3 * 60, say: 'Mince, mon parapluie !' },
-  { path: [{ x: x0 + 20, y: y1 - 240 }], wait: 2 * 60, say: 'Ah non, il fait beau.', speed: 0.9 },
+  { path: [{ x: x0 + 20, y: y1 - 140 }], wait: 3 * 60, say: 'Mince, mon parapluie ! J’y retourne.' },
+  // demi-tours courts : à bonne distance, on a le temps de la voir venir
+  { path: [{ x: x0 + 20, y: y1 - 200 }], wait: 60, say: 'Ah non, il fait beau.', speed: 0.9, back: true },
   {
     path: [
       { x: x0 + 20, y: y1 - 20 },
@@ -26,9 +28,9 @@ const LEGS = [
       { x: x0 + 432, y: y1 + 180 },
     ],
     wait: 4 * 60,
-    say: 'Allô maman ? Non, je travaille.',
+    say: 'Allô maman ? Ton pain ? Bon, j’y retourne.',
   },
-  { path: [{ x: x0 + 312, y: y1 + 180 }], wait: 90, say: 'J’ai oublié quoi, déjà ?', speed: 0.9 },
+  { path: [{ x: x0 + 372, y: y1 + 180 }], wait: 60, say: 'Et puis non.', speed: 0.9, back: true },
   { path: [{ x: x0 + 332, y: y1 + 48 }], wait: 0 }, // à sa portière
 ];
 const C5 = { x: x0 + 332, y: y1 + 18, a: Math.PI };
@@ -36,11 +38,25 @@ const SCOOTER = { x: C5.x + 170, y: C5.y, a: Math.PI };
 const PARK_AT = curbSpot(ZINC);
 // en voiture : un détour par la boulangerie, puis demi-tour vers l'Opéra
 const DRIVES = [
-  { to: { x: PREF.b.x1 + 300, y: y1 + 80 }, wait: 6 * 60, say: 'Une tradition bien cuite, vite !' },
-  { to: PARK_AT },
+  { to: [{ x: PREF.b.x1 + 300, y: y1 + 80 }], wait: 6 * 60, say: 'Une tradition bien cuite, vite !' },
+  { to: [{ x: RC(6), y: RC(5) }, { x: RC(6), y: RC(4) }, PARK_AT] },
 ];
-const TABLE = { x: ZINC.dx + 56, y: ZINC.dy - 6 };
-const SEAT = { x: TABLE.x + 18, y: TABLE.y };
+// suivie, elle fait le tour d'un pâté de maisons : qui le fait aussi se trahit
+const LOOP = [
+  { x: RC(6), y: RC(4) },
+  { x: RC(7), y: RC(4) },
+  { x: RC(7), y: RC(3) },
+  { x: RC(6), y: RC(3) },
+];
+const LOOP_FAR = { x: RC(7), y: (RC(3) + RC(4)) / 2 };
+const LOOP_END = LOOP.at(-1);
+// elle lit face à l'ouest ; son dossier est posé derrière elle
+const SEAT = { x: ZINC.dx + 74, y: ZINC.dy - 6 };
+const FILE_AT = { x: SEAT.x + 36, y: SEAT.y };
+const WEST = Math.PI;
+const SEE = 170; // ~12 m : à 200, une filature tranquille passe inaperçue
+const READ = 170,
+  GLANCE = 70;
 
 const LORGNON = { name: 'Inspectrice Lorgnon', emoji: '🕵️', color: '#6b4c9a' };
 const FOLDER = { name: 'Dossier Lorgnon', emoji: '📁', color: '#8a6d3b' };
@@ -52,13 +68,14 @@ const LOOKBACK = [
 ];
 const WALK = 0.7; // unités par image
 const DRIVE = 38; // km/h : une conductrice qui respecte la limite, ça se suit
+const HURRY = 62; // ... sauf quand elle se croit suivie
 
 /** Jauge de méfiance : ce qu'elle voit (ses coups d'oeil en arrière) et le fait de la coller. */
 const gauge = (m) => ({ label: 'Méfiance', value: Math.max(m.vars.sus, m.spotted('lorgnon')) });
 
-/** La méfiance monte quand on colle ; pleine (ou vu trop longtemps), c'est perdu. */
-function suspect(m, dt, gain) {
-  m.vars.sus = Math.max(0, Math.min(1, m.vars.sus + (gain ? gain * dt : -dt / (6 * 60))));
+/** La méfiance monte quand on colle ; pleine (ou vu trop longtemps), c'est perdu. `calm` : images pour l'oublier. */
+function suspect(m, dt, gain, calm = 6 * 60) {
+  m.vars.sus = Math.max(0, Math.min(1, m.vars.sus + (gain ? gain * dt : -dt / calm)));
   if (gauge(m).value < 1) return false;
   m.say(LORGNON, 'Vous ! Arrêtez de me suivre, je suis de la police des polices !');
   m.fail('Repéré : l’inspectrice a mis son dossier au coffre.');
@@ -100,11 +117,12 @@ function walkOn(m, w, dt) {
   const next = LEGS[++m.vars.leg];
   if (!next) return false;
   m.vars.waiting = null;
+  m.vars.back = !!next.back;
   m.order('lorgnon', { path: next.path, speed: next.speed || WALK });
   return true;
 }
 
-const folderAt = (m) => m.get('dossier') || TABLE;
+const folderAt = (m) => m.get('dossier') || FILE_AT;
 
 /** La C5 cède (chocs ou vol) : la mallette tombe sur la chaussée et la police s'en mêle. */
 function drop(m, c, stolen) {
@@ -119,6 +137,67 @@ function drop(m, c, stolen) {
   );
   m.say('pastis', 'La mallette est par terre ! Ramasse-la et file !');
   m.next('ramasser');
+}
+
+/** En voiture, elle réagit à qui la suit : elle presse, et vérifie en faisant le tour d'un pâté de maisons. */
+function mirror(m, c, d, dt) {
+  const v = m.vars;
+  if (!v.hurry && v.sus > 0.45) {
+    v.hurry = true;
+    m.order('c5', { speed: HURRY, say: 'Il me colle, celui-là !' });
+  } else if (v.hurry && v.sus < 0.15) {
+    v.hurry = false;
+    m.order('c5', { speed: DRIVE });
+  }
+  // une fois, en remontant vers l'Opéra, si quelqu'un est dans son rétroviseur
+  if (!v.loop && v.drive === 1 && c.x < RC(6) + 80 && c.y < 3700 && c.y > RC(4) + 250 && d < 500) {
+    v.loop = 'on';
+    m.order('c5', { route: [...LOOP, PARK_AT], mode: 'route', say: 'Voyons s’il me suit...' });
+  }
+  if (v.loop !== 'on') return;
+  if (!v.caught && m.team.some((pl) => dist(posOf(pl), LOOP_FAR) < 260)) {
+    v.caught = true;
+    v.sus = Math.min(0.99, v.sus + 0.55);
+    m.order('c5', { say: 'Il fait le tour avec moi ?!' });
+    m.say(LORGNON, 'Un tour complet, et toujours derrière. Toi, je t’ai à l’oeil.');
+  }
+  if (dist(c, LOOP_END) < 150) {
+    v.loop = 'done';
+    if (v.caught) return;
+    v.sus = Math.max(0, v.sus - 0.3);
+    m.order('c5', { say: 'Personne. Je deviens parano.' });
+  }
+}
+
+/** La terrasse : elle se tourne vers `a` (on la repose : l'acteur n'a pas d'ordre pour regarder ailleurs). */
+function face(m, a, state, time) {
+  m.vars.sus = Math.max(m.vars.sus, m.spotted('lorgnon'));
+  Object.assign(m.vars, { state, t: time });
+  m.walker('lorgnon', { at: { ...SEAT, a }, path: [SEAT], look: LOOK, guard: { range: SEE } });
+}
+
+/** Un moteur, des pas de course, un coup de feu ou une arme braquée tout près. */
+const noisy = (pl) => {
+  if (pl.over || dist(posOf(pl), SEAT) > 230) return false;
+  if (pl.car) return Math.abs(pl.car.fwd) > 0.5;
+  return (pl.moving && !!pl.cmd.run) || !!pl.cmd.fire || (!!pl.cmd.aimHeld && pl.weapon !== 'fists');
+};
+
+/** Elle lit, jette un oeil derrière elle, et se retourne au moindre bruit. */
+function terrace(m, dt) {
+  const loud = m.team.find(noisy);
+  if (loud && m.vars.state !== 'noise') {
+    const P = posOf(loud);
+    face(m, Math.atan2(P.y - SEAT.y, P.x - SEAT.x), 'noise', 2 * 60);
+    m.order('lorgnon', { say: 'C’est quoi ce raffut ?' });
+    return;
+  }
+  if ((m.vars.t -= dt) > 0) return;
+  if (m.vars.state !== 'read') face(m, WEST, 'read', READ);
+  else {
+    face(m, 0, 'glance', GLANCE);
+    m.order('lorgnon', { say: '👀' });
+  }
 }
 
 function takeFolder(m, rammed) {
@@ -175,7 +254,7 @@ export default {
         m.vars.wait += dt;
         if (teamDist(m, w) < 400 || m.vars.wait > 90 * 60) {
           // elle raccroche et se met en route, sur ses gardes
-          m.walker('lorgnon', { at: w, path: LEGS[0].path, speed: WALK, look: LOOK, wary: true });
+          m.walker('lorgnon', { at: w, path: LEGS[0].path, speed: WALK, look: LOOK, guard: { range: SEE } });
           m.say(LORGNON, 'Oui, le dossier Pastis. Je passe au Zinc le relire avec un café.');
           m.next('filer');
         }
@@ -190,8 +269,10 @@ export default {
             ? 'Rapproche-toi, tu vas la perdre'
             : m.vars.waiting > 0
               ? 'Elle s’arrête : garde tes distances'
-              : 'File l’inspectrice à pied',
-      hint: 'Reste derrière : elle flâne, revient sur ses pas, se retourne. Un scooter attend près de sa C5.',
+              : m.vars.back
+                ? 'Demi-tour : laisse-lui de la place'
+                : 'File l’inspectrice à pied',
+      hint: 'Reste à une quinzaine de mètres, hors de son champ de vision. Un scooter attend près de sa C5.',
       target: (m) => {
         const w = m.get('lorgnon');
         return w && { x: w.x, y: w.y, label: 'Inspectrice Lorgnon' };
@@ -199,7 +280,7 @@ export default {
       gauge,
       time: 5 * 60 * 60,
       enter(m) {
-        Object.assign(m.vars, { lost: 0, still: 0, prev: null, leg: 0, waiting: null });
+        Object.assign(m.vars, { lost: 0, still: 0, prev: null, leg: 0, waiting: null, back: false });
       },
       update(m, dt) {
         const w = m.get('lorgnon');
@@ -221,8 +302,17 @@ export default {
     rouler: {
       n: 2,
       checkpoint: true,
-      text: (m) => (m.vars.far ? 'Ne perds pas la C5 !' : 'Suis sa C5 sans la coller'),
-      hint: 'En douce : reste à distance. En force : emboutis la C5 jusqu’à ce que la mallette tombe.',
+      text: (m) =>
+        m.vars.loop === 'on'
+          ? 'Elle fait un tour pour te tester : attends-la'
+          : m.vars.stop !== null
+            ? 'Elle s’arrête : ne te gare pas derrière elle'
+            : m.vars.far
+              ? 'Ne perds pas la C5 !'
+              : m.vars.hurry
+                ? 'Elle presse : laisse-lui de l’air'
+                : 'Suis sa C5 sans la coller',
+      hint: 'En douce : reste à distance et ne fais pas tout ce qu’elle fait. En force : emboutis-la.',
       target: (m) => {
         const c = m.get('c5');
         return c && { x: c.x, y: c.y, label: 'C5 de Lorgnon' };
@@ -231,6 +321,7 @@ export default {
       time: 5 * 60 * 60,
       enter(m) {
         Object.assign(m.vars, { lost: 0, wait: 0, going: false, far: false, drive: 0, stop: null, sus: 0 });
+        Object.assign(m.vars, { hurry: false, loop: null, caught: false });
         // au point de reprise, elle est déjà au volant
         if (!m.get('c5')) m.car('c5', { model: 'c5', at: C5, angle: C5.a, driver: true });
       },
@@ -242,19 +333,28 @@ export default {
           m.vars.wait += dt;
           if (m.vars.wait > 25 * 60 || (m.vars.wait > 4 * 60 && m.team.some((pl) => pl.car))) {
             m.vars.going = true;
-            m.order('c5', { route: [DRIVES[0].to], mode: 'route', speed: DRIVE });
+            m.order('c5', { route: DRIVES[0].to, mode: 'route', speed: DRIVE });
           }
         }
         if (!c.alive) return drop(m, c, !c.car.wreck);
         if (c.hp < 65 && m.team.includes(c.car.lastHitBy)) return drop(m, c, false);
         const d = teamDist(m, c);
-        if (suspect(m, dt, m.vars.going && d < 120 ? 1 / 180 : 0)) return;
-        if (!m.vars.going || lost(m, dt, d, 1100)) return;
+        // arrêtée, elle regarde dans son rétroviseur ; en route, c'est coller qui l'inquiète
+        const parked = m.vars.stop !== null && d < 230,
+          close = m.vars.going && d < 120;
+        // au volant, elle oublie moins vite
+        if (suspect(m, dt, parked ? 1 / 360 : close ? 1 / 180 : 0, 20 * 60)) return;
+        if (!m.vars.going || lost(m, dt, d, m.vars.loop === 'on' ? 1700 : 1100)) return;
+        mirror(m, c, d, dt);
         const leg = DRIVES[m.vars.drive];
         if (m.vars.stop !== null) {
+          if (parked && !m.vars.noticed) {
+            m.vars.noticed = true;
+            m.order('c5', { say: 'Vous, avec le moteur qui tourne...' });
+          }
           if ((m.vars.stop -= dt) > 0) return;
           m.vars.stop = null;
-          m.order('c5', { route: [DRIVES[++m.vars.drive].to], mode: 'route' });
+          m.order('c5', { route: DRIVES[++m.vars.drive].to, mode: 'route' });
         } else if (c.arrived && leg.wait) {
           m.vars.stop = leg.wait;
           m.order('c5', { stop: true, say: leg.say });
@@ -269,29 +369,24 @@ export default {
       n: 3,
       checkpoint: true,
       text: (m) =>
-        m.vars.looking ? 'Elle lève le nez : ne t’approche pas !' : 'Échange le dossier pendant qu’elle lit',
-      hint: 'À pied, maintiens E à sa table quand elle a le nez dans son café.',
-      target: () => ({ x: TABLE.x, y: TABLE.y, label: 'Terrasse du Zinc' }),
+        m.vars.state === 'read' ? 'Prends le dossier dans son dos' : 'Elle se retourne : sors de sa vue !',
+      hint: 'Approche par derrière, sans courir : moteur et arme la font se retourner. Maintiens E.',
+      target: () => ({ ...FILE_AT, label: 'Terrasse du Zinc' }),
       gauge,
       time: 3 * 60 * 60,
       enter(m) {
-        Object.assign(m.vars, { lookT: 0, looking: false, far: false, sus: 0 });
-        m.walker('lorgnon', { at: SEAT, path: [SEAT], look: LOOK });
-        m.prop('dossier', { at: TABLE, kind: 'briefcase' });
+        Object.assign(m.vars, { far: false, sus: 0 });
+        face(m, WEST, 'read', READ);
+        m.prop('dossier', { at: FILE_AT, kind: 'briefcase' });
       },
       update(m, dt) {
         const w = m.get('lorgnon');
         if (w && !intact(m, w)) return;
-        // toutes les 6 s, elle lève les yeux pendant 2 s
-        m.vars.lookT += dt;
-        const looking = m.vars.lookT % (6 * 60) > 4 * 60;
-        const close = m.team.some((pl) => dist(posOf(pl), TABLE) < 100);
-        if (looking && !m.vars.looking) m.order('lorgnon', { say: close ? 'C’est pour l’addition ?' : '👀' });
-        m.vars.looking = looking;
-        suspect(m, dt, looking && close ? 1 / 60 : 0);
+        terrace(m, dt);
+        suspect(m, dt, 0);
       },
       use: {
-        at: () => TABLE,
+        at: () => FILE_AT,
         hint: 'E - Échanger le dossier',
         hold: 100,
         do(m) {
