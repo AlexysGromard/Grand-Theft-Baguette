@@ -215,7 +215,9 @@ function crsVans(m) {
       ...(extra ? [{ weapon: 'pistol', look: CRS_LOOK, hp: 90 }] : []),
     ];
   const list = [{ key: 'crs0', model: 'master', color: '#1b2a4a', crew: crew() }];
-  if (!m.vars.flics) list.push({ key: 'crs1', model: 'master', color: '#1b2a4a', crew: crew() });
+  // Pastis en renvoie la moitié ; avec Dédé en plus, qui en détruit un, il en resterait zéro à combattre
+  if (!m.vars.flics || m.vars.diversion)
+    list.push({ key: 'crs1', model: 'master', color: '#1b2a4a', crew: crew() });
   return list;
 }
 /** Ceux qui reviennent selon tes choix passés : Gégé et Kevin, de ton côté ou de l'autre. */
@@ -305,12 +307,13 @@ function toBoat(m, how) {
 function shipCrew(m) {
   const b = boatOf(m),
     s = fresh(m, { track: { left: remaining(b) } }),
-    n = (m.vars.stopped ? 1 : 2) + Math.min(2, m.team.length - 1),
+    n = (m.vars.stopped ? 2 : 3) + Math.min(2, m.team.length - 1),
     posts = [
       ['garde0', 60, -12, 'pistol'],
       ['garde1', -30, 12, 'shotgun'],
       ['garde2', 95, 8, 'pistol'],
       ['garde3', 20, -16, 'pistol'],
+      ['garde4', -55, -12, 'pistol'],
     ].slice(0, n);
   s.left0 = s.track.left;
   const add = (key, u, v, opts) => {
@@ -370,6 +373,7 @@ export default {
   steps: {
     bande: {
       n: 1,
+      time: 5 * MIN,
       text: 'Retrouve la bande au Trocadéro',
       hint: 'Approche-toi des quatre et maintiens E',
       target: () => ({ ...FINALE_AT, label: 'La bande' }),
@@ -399,6 +403,7 @@ export default {
     },
     entree: {
       n: 2,
+      time: 5 * MIN,
       checkpoint: true,
       text: 'Choisis comment monter à bord',
       hint: 'Réponds à l’écran.',
@@ -451,7 +456,7 @@ export default {
           b = boatOf(m);
         carryFallen(b, s.riders, s.track);
         calmGala(m);
-        tickDaze(m, dt);
+        tickDaze(m, dt, m.vars.how === 'abordage');
         if (countAboard(b, m.team, s.aboard)) return m.next('gala');
         // une péniche qui va quitter Paris laisserait trop peu de temps à bord : le gala repasse avec la suivante
         if (leftParis(b, s.track) || (inParis(b.x) && remaining(b) / b.speed < GALA_T)) {
@@ -459,10 +464,10 @@ export default {
           return boardGala(m);
         }
         // la diversion de Dédé, quand la péniche approche de l'équipe
-        if (m.vars.diversion && !s.boom && inParis(b.x) && teamDist(m, b) < 700) {
+        if (m.vars.diversion && !s.boom && inParis(b.x) && teamDist(m, b) < 300) {
           s.boom = true;
           rockets(abreast(b, 0), 6, { spread: 60 });
-          daze(m, s.guards, LOOK_UP, 8 * SEC);
+          daze(m, s.guards, LOOK_UP, 12 * SEC);
           m.say('dede', 'REGARDEZ EN L’AIR, BANDE DE NAZES ! ... Pas vous. Vous, vous sautez.');
         }
       },
@@ -502,7 +507,7 @@ export default {
           b = boatOf(m);
         carryFallen(b, s.riders, s.track);
         calmGala(m);
-        tickDaze(m, dt);
+        tickDaze(m, dt, !!s.alarm);
         countAboard(b, m.team, s.aboard);
         if (leftParis(b, s.track)) return m.fail('La péniche a quitté Paris : Vasselin a signé au large.');
         if (s.alarm) return;
@@ -616,7 +621,11 @@ export default {
       n: 5,
       checkpoint: true,
       text: (m) =>
-        m.vars.s.phase === 'crs' ? 'Tiens bon : les CRS chargent' : 'Repousse les vigiles de Vasselin',
+        m.vars.s.phase === 'crs'
+          ? 'Tiens bon : les CRS chargent'
+          : m.vars.s.coming
+            ? 'Rejoins Rocco, les vigiles arrivent'
+            : 'Repousse les vigiles de Vasselin',
       hint: (m) =>
         m.vars.s.phase === 'crs'
           ? 'Abats-les tous. Ne laisse pas Rocco seul : il sait où file Vasselin.'
@@ -645,8 +654,8 @@ export default {
           'J’ai deux pistolets dans l’imper. Prenez celui-ci, il est vrai. Et couvrez-moi : je sais où file Vasselin.',
         );
         returning(m, at);
-        s.vans = sendVans(m, at, vigiles(m));
-        m.say(VIGILE, 'Le patron veut sa copie, et vos têtes. Dans cet ordre.');
+        s.vans = [];
+        s.coming = true;
         m.news('Les vigiles de Paris Village déployés en ville. Le maire parle de « nettoyage festif ».');
       },
       update(m, dt) {
@@ -655,6 +664,16 @@ export default {
         s.t += dt;
         tickDaze(m, dt);
         if (!r?.alive) return m.fail('Rocco est à terre. Plus personne ne sait où file Vasselin.');
+        // à la reprise, l'équipe part du Trocadéro : la vague attend qu'elle soit là
+        if (s.coming) {
+          if (teamDist(m, s.at) > 500) {
+            if (s.t > 5 * MIN) m.fail('Rocco en a eu assez de t’attendre.');
+            return;
+          }
+          s.coming = false;
+          s.vans = sendVans(m, s.at, vigiles(m));
+          m.say(VIGILE, 'Le patron veut sa copie, et vos têtes. Dans cet ordre.');
+        }
         s.away = teamDist(m, s.at) > AWAY ? (s.away || 0) + dt : 0;
         if (s.away > AWAY_T) return m.fail('Tu as laissé Rocco seul face aux vigiles.');
         // un fourgon coincé quelque part, qui n'a jamais lâché son équipage, ne compte plus
@@ -726,6 +745,7 @@ export default {
         fresh(m, { t: 0 });
         clearVans(m, VANS);
         for (const key of ['gege', 'kevin']) m.remove(key);
+        if (m.resume === 'fuite') m.lend('pistol', 64);
         m.ally('rocco', {
           at: { x: m.vars.vx, y: m.vars.vy },
           look: GANG.rocco.look,

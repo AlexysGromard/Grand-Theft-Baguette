@@ -64,7 +64,14 @@ describe('mission p3 : témoin à décharge', { timeout: 200_000 }, () => {
     expect(pl.mission.step).toBe('vengeance');
     expect(pl.wanted).toBe(0);
     expect(gege()).toBeUndefined();
+    // ils partent de loin : filer avant de les avoir vus ne suffit pas
     g.run(3 * 60);
+    g.goto(pl, { x: pl.x - 1800, y: pl.y });
+    g.run(5);
+    expect(pl.mission.step).toBe('vengeance');
+    // rattrapé, puis semé
+    g.goto(pl, { x: g.actor('vcar0').x + 300, y: g.actor('vcar0').y });
+    g.run(2);
     g.goto(pl, { x: pl.x - 1800, y: pl.y });
     g.run(5);
     expect(pl.story.done.p3).toBe(true);
@@ -72,6 +79,37 @@ describe('mission p3 : témoin à décharge', { timeout: 200_000 }, () => {
     expect(pl.money - money).toBeGreaterThanOrEqual(6000);
     expect(pl.money - money).toBeLessThan(6200);
     expect(g.actors()).toEqual([]);
+  });
+
+  it('seul, une Clio ; à deux, une chacun ; à la reprise, une 2CV attend tout près', () => {
+    const clios = () => g.actors().filter((e) => e.actor.key.startsWith('vcar')).length;
+    const pl = g.start('p3');
+    toCall(pl);
+    handOver(pl, places().pref);
+    expect(clios()).toBe(1);
+    g.expire();
+    expect(pl.mission).toBeNull();
+    g.restart(pl, 'p3');
+    expect(pl.mission.step).toBe('vengeance');
+    expect(Math.hypot(g.actor('deuche').x - pl.x, g.actor('deuche').y - pl.y)).toBeLessThan(400);
+    g.expire();
+    const lead = g.start('p3');
+    g.join('p3', lead);
+    toCall(lead);
+    handOver(lead, places().pref);
+    expect(clios()).toBe(2);
+  });
+
+  it('l embuscade ne se passe pas en repartant en sens inverse', () => {
+    const pl = g.start('p3');
+    g.goto(pl, gege());
+    g.run(3);
+    board(pl);
+    drive(pl, { x: pl.x - 1200, y: pl.y });
+    expect(pl.mission.step).toBe('embuscade');
+    drive(pl, { x: pl.x + 1500, y: pl.y });
+    g.run(5 * 60);
+    expect(pl.mission?.step).toBe('embuscade');
   });
 
   it('conduit aux docks : la prime pleine et la police', () => {

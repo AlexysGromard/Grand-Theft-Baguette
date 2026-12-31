@@ -36,6 +36,7 @@ const REACH = 30, // pour parler à un personnage
   JOIN_REACH = 40, // pour rejoindre le meneur
   LAG = 20, // marge du serveur : le navigateur a pu avancer depuis
   USE_REACH = 30,
+  BAG_DUR = 15, // coups que tient une baguette neuve
   TEAM = 4,
   GIVER_SEE = 1400, // les personnages apparaissent quand un joueur approche
   GIVER_BACK = 5 * 60; // bousculé, il revient à sa place après 5 s
@@ -234,6 +235,8 @@ function goto(run, key) {
 function lendTo(pl, weapon, ammo) {
   pl.lent ??= {};
   pl.lent[weapon] ??= { owned: !!pl.owned[weapon], ammo: pl.ammo[weapon] || 0 };
+  // une baguette prêtée est neuve ; la sienne garde son usure
+  if (weapon === 'baguette' && !pl.owned.baguette) pl.bagDur = BAG_DUR;
   pl.owned[weapon] = true;
   if (ammo > 0 && Object.hasOwn(pl.ammo, weapon)) pl.ammo[weapon] += ammo;
 }
@@ -296,7 +299,8 @@ function winRun(run, { bonus = 0, note = '', flags = null } = {}) {
       extra = bonus * (fresh ? 1 : story === FINALE ? 0 : REPLAY_RATE),
       n = run.eligible.has(pl) ? Math.round((full + extra) * share) : 0;
     if (fresh) pl.story.done[mission.id] = true;
-    if (run.eligible.has(pl)) Object.assign(pl.story.flags, marks);
+    // un simple renfort, dont l'histoire n'en est pas là, n'a pas fait ce choix
+    if (run.eligible.has(pl) && pl.story.done[mission.id]) Object.assign(pl.story.flags, marks);
     if (pl.story.at) delete pl.story.at[mission.id];
     pl.story.cd[mission.id] = cd;
     pl.money += n;

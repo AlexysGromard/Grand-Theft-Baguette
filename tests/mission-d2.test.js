@@ -258,7 +258,7 @@ describe('D2 Le Siège du pont d Iéna', { timeout: 240_000 }, () => {
     expect(pl.mission).toBe(null);
   });
 
-  it('à deux : un gorille de plus par vague, les deux sont payés et gardent le choix', () => {
+  it('à deux : deux gorilles de plus par vague, les deux sont payés et gardent le choix', () => {
     const a = join('A'),
       b = join('B', 20);
     run(2);
@@ -268,7 +268,7 @@ describe('D2 Le Siège du pont d Iéna', { timeout: 240_000 }, () => {
     for (const at of d2.MORTARS) hold(b, at, 90);
     hold(b, d2.DEDE, 70);
     arrive(a);
-    expect(foes()).toHaveLength(5);
+    expect(foes()).toHaveLength(6);
     const step = (next) => {
       b.hp = 100;
       clearWave(a, next);

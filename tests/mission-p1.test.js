@@ -121,6 +121,23 @@ describe('mission p1 : la tournée des étrennes', { timeout: 120_000 }, () => {
     expect(g.actor('moretti0')).toBeDefined();
   });
 
+  it('un coup presse le commerçant sans remplacer le braquage', () => {
+    const pl = g.start('p1');
+    arrive(pl, 'grec');
+    g.goto(pl, { x: keeper().x - 200, y: keeper().y });
+    keeper().hp -= 5;
+    g.run(2);
+    expect(pl.mission.step).toBe('accueil1');
+    expect(g.S.runs[0].m.vars.aim).toBeCloseTo(0.3, 1);
+  });
+
+  it('au tabac, elle ne reste pas en double une fois le voleur lancé', () => {
+    const pl = g.start('p1');
+    talk(pl, 'tabac');
+    expect(g.actor('voleur')).toBeDefined();
+    expect(keeper()).toBeUndefined();
+  });
+
   it('en ligne, le serveur ne braque que si le navigateur tient la visée', () => {
     const pl = g.start('p1');
     arrive(pl, 'caviste');

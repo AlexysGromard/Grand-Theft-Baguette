@@ -4,6 +4,7 @@
 import { blocks } from '../../world/city.js';
 import { findRoute } from '../../world/gps.js';
 import { SHOPS } from '../../world/places.js';
+import { PARK } from '../../world/layout.js';
 import { chatter, dist, posOf, teamDist } from './common.js';
 
 const block = (name) => blocks.flat().find((b) => b.name === name);
@@ -16,6 +17,7 @@ const GEGE_AT = { x: OBERKAMPF.x0 + 300, y: OBERKAMPF.y1 - 20 };
 const DEUCHE = { x: GEGE_AT.x + 80, y: OBERKAMPF.y1 + 18, a: Math.PI };
 const PLANQUE = { x: LATIN.x0 + 300, y: LATIN.y0 + 20 };
 const PLANQUE_DEUCHE = { x: PLANQUE.x + 80, y: LATIN.y0 - 18, a: 0 };
+const DEUCHE_HP = 180; // increvable, comme son propriétaire
 const DOCKS = { x: DOCKS_B.x1 - 130, y: DOCKS_B.y1 - 180 };
 const PREF_DOOR = { x: PREF.dx, y: PREF.dy };
 
@@ -82,7 +84,7 @@ function spawnGege(m, at = GEGE_AT, park = DEUCHE) {
     hp: 160,
     look: { shirt: '#4a7c59', pants: '#5a4632', hair: '#7a5c3a', size: 1.02 },
   });
-  m.car('deuche', { model: 'deuxcv', at: park, angle: park.a, driver: false });
+  m.car('deuche', { model: 'deuxcv', at: park, angle: park.a, driver: false, hp: DEUCHE_HP });
 }
 
 /** Gégé monte la garde sur son trottoir tant qu'on ne l'a pas rejoint ; vrai quand il se met à suivre. */
@@ -121,17 +123,33 @@ function ambush(m) {
     });
 }
 
-/** La deuxième vague, après la préfecture : deux Clio aux trousses et des gros bras à pied. */
+/**
+ * La deuxième vague, après la préfecture : des gros bras à pied, puis une Clio par joueur (deux au plus). Assez loin pour
+ * laisser le temps de remonter en voiture ou de se mettre à couvert.
+ */
 function revenge(m) {
   const me = posOf(m.pl);
   const road = findRoute(me.x, me.y, DOCKS.x, DOCKS.y).road;
-  for (const [i, d] of [650, 850].entries()) {
+  // à la reprise, la 2CV est restée à la planque : une autre attend le long du trottoir, tournée du bon côté
+  if (!m.get('deuche')) {
+    const at = along(road, 60),
+      k = (me.y - at.y) * Math.cos(at.a) - (me.x - at.x) * Math.sin(at.a) > 0 ? 1 : -1;
+    m.car('deuche', {
+      model: 'deuxcv',
+      at: { x: at.x - Math.sin(at.a) * k * PARK, y: at.y + Math.cos(at.a) * k * PARK },
+      angle: at.a + Math.PI,
+      driver: false,
+      hp: DEUCHE_HP,
+    });
+  }
+  // seul, une seule Clio : à deux, elles coincent la voiture entre leurs pare-chocs
+  for (const [i, d] of [1300, 1550].slice(0, m.team.length > 1 ? 2 : 1).entries()) {
     const at = along(road, d);
     // moins vite qu'une 2CV à fond : on peut les semer avec la voiture de Gégé
-    m.car(`vcar${i}`, { model: 'clio', at, angle: at.a + Math.PI, mode: 'chase', hp: 90, speed: 58 });
+    m.car(`vcar${i}`, { model: 'clio', at, angle: at.a + Math.PI, mode: 'chase', hp: 90, speed: 54 });
   }
   for (const i of [0, 1])
-    m.foe(`veng${i}`, { at: along(road, 320 + i * 60), weapon: i ? 'pistol' : 'bat', hp: 52, look: THUG });
+    m.foe(`veng${i}`, { at: along(road, 540 + i * 60), weapon: i ? 'pistol' : 'bat', hp: 52, look: THUG });
 }
 
 /** Gégé aux mains des Moretti : la prime pleine, et toute la police aux trousses. */
@@ -236,7 +254,13 @@ export default {
         if (!gegeSafe(m)) return;
         m.vars.wait += dt;
         const g = m.get('gege');
-        if (!m.alive('truand') || (m.vars.wait > 3 * 60 && g && dist(g, m.vars.ambush) > 900)) m.next('abri');
+        if (g && g.hp < g.maxHp && !m.vars.ouch) {
+          m.vars.ouch = true;
+          m.say(GEGE, 'Ils ont troué ma glacière ! Y avait le pâté de ma mère dedans !');
+        }
+        // passé, et pas seulement reparti en sens inverse
+        const past = g && dist(g, PLANQUE) < dist(m.vars.ambush, PLANQUE) && dist(g, m.vars.ambush) > 700;
+        if (!m.alive('truand') || past) m.next('abri');
       },
     },
     abri: {
@@ -270,6 +294,7 @@ export default {
           : { x: PLANQUE.x, y: PLANQUE.y, label: 'Gégé' },
       time: 7 * 60 * 60,
       enter(m) {
+        for (const k of ['truand0', 'truand1', 'truand2', 'barrage']) m.remove(k);
         // au point de reprise, Gégé attend devant la planque : on repasse le prendre
         if (!m.get('gege')) {
           m.vars.following = false;
@@ -335,17 +360,19 @@ export default {
       n: 4,
       checkpoint: true,
       text: 'Échappe aux hommes de main',
-      hint: 'Remonte en voiture et sème les Clio, ou corrige les Moretti. La police te laisse tranquille.',
+      hint: 'Remonte vite dans la 2CV et sème-les, ou corrige les Moretti à couvert. La police laisse faire.',
       target: () => null,
       time: 5 * 60 * 60,
       enter(m) {
-        m.vars.wait = 0;
+        Object.assign(m.vars, { wait: 0, met: false });
         revenge(m);
         m.news('Règlement de comptes en Clio devant la préfecture. Un commandant « très occupé ».');
       },
       update(m, dt) {
         m.vars.wait += dt;
-        if (m.vars.wait < 3 * 60 || !shaken(m, SECOND_WAVE, 1100)) return;
+        // ils partent de loin : on ne les a semés qu'une fois rattrapé, ou s'ils n'y arrivent pas
+        m.vars.met ||= ['vcar0', 'vcar1'].some((k) => m.get(k) && teamDist(m, m.get(k)) < 450);
+        if (!shaken(m, SECOND_WAVE, 900) || (m.vars.wait < 25 * 60 && !m.vars.met && m.alive('vcar'))) return;
         m.clearWanted();
         m.say(GEGE, 'Au fait, merci ! Je leur raconte tout. Même le coup du pigeon.');
         m.sms('pastis', 'Une arrestation est prévue chez moi demain. Je ne te salue pas.');

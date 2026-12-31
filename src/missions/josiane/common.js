@@ -1,6 +1,7 @@
 // Les personnages de la guerre de la baguette et ce que partagent les missions de Josiane (pur).
 import { hyp } from '../../core/utils.js';
 import { blocks } from '../../world/city.js';
+import { findRoute, snapToRoad } from '../../world/gps.js';
 import { SHOPS, curbSpot } from '../../world/places.js';
 import { RC, RING, SIDEWALK } from '../../world/layout.js';
 
@@ -53,20 +54,52 @@ const nearestDist = (m, p) =>
     Infinity,
   );
 
-/** `n` carrefours à bonne distance de `p`, du côté opposé à `goal` : les poursuivants surgissent derrière. */
-function streetSpots(p, goal, n, min = 520) {
-  const out = [],
-    gx = goal.x - p.x,
-    gy = goal.y - p.y;
-  for (let i = 2; i <= 10; i++)
-    for (let j = 2; j <= 10; j++) {
-      const x = RC(i),
-        y = RC(j),
-        d = hyp(x - p.x, y - p.y);
-      if (d >= min && (x - p.x) * gx + (y - p.y) * gy < 0)
-        out.push({ x, y, d, a: Math.atan2(p.y - y, p.x - x) });
+const NEAR = 420, // assez près pour rattraper, trop loin pour surgir sous le nez
+  AHEAD = 900,
+  SHAKEN_T = 240;
+/** Un point de chaussée à ~`NEAR` de `p`, du côté opposé à `goal`. */
+function behind(p, goal) {
+  const back = Math.atan2(p.y - goal.y, p.x - goal.x);
+  // droit derrière d'abord, puis de plus en plus sur les côtés, et plus loin si la rue s'y prête mal
+  for (const r of [NEAR, NEAR * 1.4])
+    for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]) {
+      const q = snapToRoad(p.x + Math.cos(back + turn) * r, p.y + Math.sin(back + turn) * r, false),
+        d = hyp(q.x - p.x, q.y - p.y);
+      if (d > NEAR * 0.75 && d < NEAR * 1.6) return { x: q.x, y: q.y };
     }
-  return out.sort((a, b) => a.d - b.d).slice(0, n);
+  return snapToRoad(p.x, p.y, false);
+}
+/** Un point de la route de `p` à `goal`, à `AHEAD` d'ici : au-delà du premier carrefour, donc rarement en vue. */
+function onRoute(p, goal) {
+  const { road } = findRoute(p.x, p.y, goal.x, goal.y);
+  let left = AHEAD;
+  for (let i = 1; i < road.length; i++) {
+    const a = road[i - 1],
+      b = road[i],
+      d = hyp(b.x - a.x, b.y - a.y);
+    if (d >= left) return { x: a.x + ((b.x - a.x) * left) / d, y: a.y + ((b.y - a.y) * left) / d };
+    left -= d;
+  }
+  return null;
+}
+/** Les deux poursuivants prennent `p` en tenaille sur la route de `goal` : un derrière, un en face. */
+const pincers = (p, goal) =>
+  [behind(p, goal), onRoute(p, goal) || behind(p, { x: 2 * p.x - goal.x, y: 2 * p.y - goal.y })].map((q) => ({
+    x: q.x,
+    y: q.y,
+    a: Math.atan2(p.y - q.y, p.x - q.x),
+  }));
+
+/** Vrai quand tous les poursuivants `keys` sont restés 4 s à plus de `far` du meneur. À pied, on ne sème personne. */
+function shaken(m, keys, far, dt) {
+  if (!m.pl.car) return false;
+  const P = m.pl.car,
+    close = keys.some((k) => {
+      const c = m.get(k);
+      return c?.alive && hyp(c.x - P.x, c.y - P.y) < far;
+    });
+  m.vars.away = close ? 0 : m.vars.away + dt;
+  return m.vars.away >= SHAKEN_T;
 }
 
 /** Les poursuivants calent quand le meneur est à pied : sinon ils poussent son véhicule garé. */
@@ -103,6 +136,7 @@ export {
   grumble,
   holdWhileOnFoot,
   nearestDist,
+  pincers,
   placeOf,
-  streetSpots,
+  shaken,
 };

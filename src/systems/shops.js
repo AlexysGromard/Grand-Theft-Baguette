@@ -87,6 +87,8 @@ function scratch(pl) {
 function addAmmo(pl, w, n) {
   if (pl.ammo[w] + n > AMMO_MAX) return '!Ton sac est plein. Tire un peu avant de racheter.';
   pl.ammo[w] += n;
+  // arme prêtée par une mission : ce qu'on achète pendant le prêt reste à soi (voir armsToSave)
+  if (pl.lent?.[w]) pl.lent[w].ammo += n;
 }
 /** Une arme et, si elle tire, sa recharge. */
 function gun(w, l, d, p, n, ammoL, ammoP) {

@@ -66,12 +66,17 @@ const LOOKBACK = [
   'Je vérifie mes arrières.',
   'Tiens, encore le même type ?',
 ];
+const HUNCH = [
+  'Vous attendez une table, monsieur ?',
+  'Je vous ai déjà vu, vous. Ne me dites rien.',
+  'Encore vous ? Cette fois, je note.',
+];
 const WALK = 0.7; // unités par image
 const DRIVE = 38; // km/h : une conductrice qui respecte la limite, ça se suit
 const HURRY = 62; // ... sauf quand elle se croit suivie
 
 /** Jauge de méfiance : ce qu'elle voit (ses coups d'oeil en arrière) et le fait de la coller. */
-const gauge = (m) => ({ label: 'Méfiance', value: Math.max(m.vars.sus, m.spotted('lorgnon')) });
+const gauge = (m) => ({ label: 'Méfiance', value: Math.min(1, m.vars.sus + m.spotted('lorgnon')) });
 
 /** La méfiance monte quand on colle ; pleine (ou vu trop longtemps), c'est perdu. `calm` : images pour l'oublier. */
 function suspect(m, dt, gain, calm = 6 * 60) {
@@ -171,7 +176,10 @@ function mirror(m, c, d, dt) {
 
 /** La terrasse : elle se tourne vers `a` (on la repose : l'acteur n'a pas d'ordre pour regarder ailleurs). */
 function face(m, a, state, time) {
-  m.vars.sus = Math.max(m.vars.sus, m.spotted('lorgnon'));
+  // l'actrice repart de zéro : ce qu'elle a vu reste en mémoire, deux ou trois coups d'oeil suffisent
+  const seen = m.spotted('lorgnon');
+  m.vars.sus = Math.min(0.99, m.vars.sus + seen * 0.7);
+  if (seen > 0.35) m.say(LORGNON, HUNCH[m.vars.hunch++ % HUNCH.length]);
   Object.assign(m.vars, { state, t: time });
   m.walker('lorgnon', { at: { ...SEAT, a }, path: [SEAT], look: LOOK, guard: { range: SEE } });
 }
@@ -296,7 +304,7 @@ export default {
         if (suspect(m, dt, d < 70 ? 1 / 120 : 0) || lost(m, dt, d, 650)) return;
         if (!walkOn(m, w, dt)) {
           m.remove('lorgnon');
-          m.car('c5', { model: 'c5', at: C5, angle: C5.a, driver: true });
+          m.car('c5', { model: 'c5', at: C5, angle: C5.a, driver: true, locked: true });
           m.next('rouler');
         }
       },
@@ -305,27 +313,32 @@ export default {
       n: 2,
       checkpoint: true,
       text: (m) =>
-        m.vars.loop === 'on'
-          ? 'Elle fait un tour pour te tester : attends-la'
-          : m.vars.stop !== null
-            ? 'Elle s’arrête : ne te gare pas derrière elle'
-            : m.vars.far
-              ? 'Ne perds pas la C5 !'
-              : m.vars.hurry
-                ? 'Elle presse : laisse-lui de l’air'
-                : 'Suis sa C5 sans la coller',
+        m.vars.force
+          ? 'Arrête la C5 : emboutis-la encore'
+          : m.vars.loop === 'on'
+            ? 'Elle fait un tour pour te tester : attends-la'
+            : m.vars.stop !== null
+              ? 'Elle s’arrête : ne te gare pas derrière elle'
+              : m.vars.far
+                ? 'Ne perds pas la C5 !'
+                : m.vars.hurry
+                  ? 'Elle presse : laisse-lui de l’air'
+                  : 'Suis sa C5 sans la coller',
       hint: 'En douce : reste à distance et ne fais pas tout ce qu’elle fait. En force : emboutis-la.',
       target: (m) => {
         const c = m.get('c5');
         return c && { x: c.x, y: c.y, label: 'C5 de Lorgnon' };
       },
-      gauge,
+      gauge: (m) => {
+        const c = m.get('c5');
+        return m.vars.force && c ? { label: 'C5 de Lorgnon', value: c.hp / c.maxHp } : gauge(m);
+      },
       time: 5 * 60 * 60,
       enter(m) {
         Object.assign(m.vars, { lost: 0, wait: 0, going: false, far: false, drive: 0, stop: null, sus: 0 });
-        Object.assign(m.vars, { hurry: false, loop: null, caught: false });
+        Object.assign(m.vars, { hurry: false, loop: null, caught: false, force: false, armor: 0 });
         // au point de reprise, elle est déjà au volant
-        if (!m.get('c5')) m.car('c5', { model: 'c5', at: C5, angle: C5.a, driver: true });
+        if (!m.get('c5')) m.car('c5', { model: 'c5', at: C5, angle: C5.a, driver: true, locked: true });
       },
       update(m, dt) {
         const c = m.get('c5');
@@ -333,19 +346,32 @@ export default {
         // elle démarre quand on a un véhicule, ou après avoir fini son coup de fil
         if (!m.vars.going) {
           m.vars.wait += dt;
-          if (m.vars.wait > 25 * 60 || (m.vars.wait > 4 * 60 && m.team.some((pl) => pl.car))) {
+          const hit = c.hp < c.maxHp;
+          if (hit || m.vars.wait > 25 * 60 || (m.vars.wait > 4 * 60 && m.team.some((pl) => pl.car))) {
             m.vars.going = true;
-            m.order('c5', { route: DRIVES[0].to, mode: 'route', speed: DRIVE });
+            c.car.locked = false; // elle a verrouillé pour téléphoner ; en route, on peut l'en sortir
+            m.order('c5', { route: DRIVES[0].to, mode: 'route', speed: hit ? HURRY : DRIVE });
+            // attaquée à l'arrêt, elle démarre en trombe : la mallette se gagne en la poursuivant
+            if (hit) {
+              Object.assign(m.vars, { hurry: true, sus: 0.6, force: true, armor: 6 * 60 });
+              m.say(LORGNON, 'On me tire dessus ? Vitres blindées, mon garçon. Et j’ai le permis, moi !');
+            }
           }
         }
+        if (m.vars.armor > 0) {
+          m.vars.armor -= dt;
+          m.order('c5', { hp: c.maxHp });
+        }
         if (!c.alive) return drop(m, c, !c.car.wreck);
-        if (c.hp < 65 && m.team.includes(c.car.lastHitBy)) return drop(m, c, false);
+        if (!(m.vars.armor > 0) && c.hp < 65 && m.team.includes(c.car.lastHitBy)) return drop(m, c, false);
+        // attaquée, plus question de discrétion : elle file, et on la rattrape ou on la perd
+        if (c.hp < c.maxHp && m.team.includes(c.car.lastHitBy)) m.vars.force = true;
         const d = teamDist(m, c);
         // arrêtée, elle regarde dans son rétroviseur ; en route, c'est coller qui l'inquiète
         const parked = m.vars.stop !== null && d < 230,
           close = m.vars.going && d < 120;
         // au volant, elle oublie moins vite
-        if (suspect(m, dt, parked ? 1 / 360 : close ? 1 / 180 : 0, 20 * 60)) return;
+        if (!m.vars.force && suspect(m, dt, parked ? 1 / 360 : close ? 1 / 180 : 0, 20 * 60)) return;
         if (!m.vars.going || lost(m, dt, d, m.vars.loop === 'on' ? 1700 : 1100)) return;
         mirror(m, c, d, dt);
         const leg = DRIVES[m.vars.drive];
@@ -377,7 +403,7 @@ export default {
       gauge,
       time: 3 * 60 * 60,
       enter(m) {
-        Object.assign(m.vars, { far: false, sus: 0 });
+        Object.assign(m.vars, { far: false, sus: 0, hunch: 0 });
         face(m, WEST, 'read', READ);
         m.prop('dossier', { at: FILE_AT, kind: 'briefcase' });
       },
@@ -385,7 +411,7 @@ export default {
         const w = m.get('lorgnon');
         if (w && !intact(m, w)) return;
         terrace(m, dt);
-        suspect(m, dt, 0);
+        suspect(m, dt, 0, 20 * 60);
       },
       use: {
         at: () => FILE_AT,
@@ -423,7 +449,7 @@ export default {
         m.call('pastis', ['Tu ne l’as pas lu, hein ?', 'Dis-moi que tu ne l’as pas lu.']);
       },
       update(m) {
-        if (teamDist(m, { x: m.vars.fromX, y: m.vars.fromY }) < 1300 || m.pl.wanted > 0) return;
+        if (dist(posOf(m.pl), { x: m.vars.fromX, y: m.vars.fromY }) < 1300 || m.pl.wanted > 0) return;
         const { rammed } = m.vars;
         m.news(
           rammed
