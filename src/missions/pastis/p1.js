@@ -166,7 +166,7 @@ const TABAC = {
 
 const CAVISTE = {
   id: 'caviste',
-  name: 'M. Bertrand',
+  name: 'M. Fernand',
   emoji: '🍷',
   color: '#6b1d2a',
   label: 'Le Caviste',
