@@ -18,7 +18,10 @@ const BREAD = 6,
   STEP_TIME = 150 * 60, // le pain refroidit : 2 min 30 par client
   PARKED = 220, // la mobylette doit être près de la porte
   MOBY_HP = 300, // légère, la mobylette exploserait au premier bus
-  CHASER_FAR = 1000, // au-delà, les scooters sont semés au bout de 4 s
+  CHASER_FAR = 800, // au-delà, les scooters sont semés au bout de 4 s
+  // la mobylette plafonne à 50 : ils la rattrapent dès qu'elle freine, mais la perdent en ligne droite
+  CHASER_KMH = 47,
+  SHOCK_CD = 4 * 60, // une baguette au plus toutes les 4 s
   GOON_BLOCK = 90;
 
 // portes sur le trottoir, à quelques pâtés de la boulangerie (curb : où s'arrêter en face)
@@ -65,11 +68,15 @@ function cargo(m, dt) {
     v.why = 'mobylette';
     return m.fail('La mobylette est en miettes, et le pain avec.');
   }
-  const drop = v.hp - b.hp;
+  const drop = v.hp - b.hp,
+    rams = ['scoot1', 'scoot2'].reduce((n, k) => n + (m.get(k)?.car.actor?.rams || 0), 0),
+    // un coup de scooter ne fait que 2 PV : on le compte à part des gros chocs
+    hit = drop >= 3 || rams > v.rams;
   v.hp = b.hp;
+  v.rams = rams;
   if (v.shock > 0) v.shock -= dt;
-  else if (drop >= 3) {
-    v.shock = 300;
+  else if (hit) {
+    v.shock = SHOCK_CD;
     v.bread--;
     m.say(
       'josiane',
@@ -92,7 +99,7 @@ function sendChasers(m) {
       at,
       angle: at.a,
       mode: 'chase',
-      speed: 36, // bien moins vite que la mobylette : on peut les semer
+      speed: CHASER_KMH,
       hp: 60,
       color: '#7fc7e0',
       rider: PAINPAIN,
@@ -191,7 +198,7 @@ export default {
   total: 4,
   first: 'charger',
   setup(m) {
-    Object.assign(m.vars, { bread: BREAD, shock: 0, chase: null, away: 0, goons: null });
+    Object.assign(m.vars, { bread: BREAD, shock: 0, rams: 0, chase: null, away: 0, goons: null });
     const b = m.car('moby', {
       model: 'mobylette',
       at: CURB,

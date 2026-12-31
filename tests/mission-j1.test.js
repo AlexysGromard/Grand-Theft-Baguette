@@ -87,6 +87,15 @@ describe('J1, la fournée de 6 h', { timeout: 60_000 }, () => {
     expect(w.said(pl, 'pas rattrapé')).toBe(true);
   });
 
+  it('les coups de scooter cassent des baguettes, même sans gros choc', async () => {
+    const { w, pl } = await started();
+    load(w, pl);
+    deliver(w, pl, 'pichon');
+    // arrêté sur la mobylette : les scooters viennent lui donner des coups de 2 PV
+    for (let i = 0; i < 40 && w.S.runs[0]?.vars.bread === 6; i++) w.run(60);
+    expect(w.S.runs[0].vars.bread).toBeLessThan(6);
+  });
+
   it('la caisse secouée finit en miettes, et la mission échoue sans rien bloquer', async () => {
     const { w, pl } = await started();
     load(w, pl);
