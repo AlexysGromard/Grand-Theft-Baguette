@@ -3,7 +3,7 @@
 // plus : se déconnecter ne doit pas suffire à semer la police. Le monde (Bourse, heure) n'en fait pas partie.
 import { AMMO, WEAP } from '../entities/player.js';
 import { missionIds } from '../missions/registry.js';
-import { armsToSave, storyToSave } from '../missions/progress.js';
+import { armsToSave, lookToSave, storyToSave } from '../missions/progress.js';
 import { MODELS } from '../entities/vehicles.js';
 import { venueExit } from '../systems/venues.js';
 import { freshDrunk } from '../systems/drunk.js';
@@ -55,7 +55,7 @@ function progressOf(pl) {
     money: pl.money + (pl.valet ? VALET_TIP : 0),
     cars: pl.cars,
     homes: pl.homes,
-    look: pl.look,
+    look: lookToSave(pl),
     looks: pl.looks,
     garage: pl.garage,
     carSt: pl.carSt,

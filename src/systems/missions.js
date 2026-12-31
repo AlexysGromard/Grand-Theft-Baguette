@@ -17,6 +17,7 @@ import {
   WIN_CD,
   armsToSave,
   lockReason,
+  lookToSave,
   nextOf,
   offered,
   placeReason,
@@ -136,6 +137,7 @@ function startMission(pl, id) {
     choice: null,
     heist: null,
     lends: [], // [arme, munitions] prêtées à l'équipe, rendues à la fin
+    dress: null, // tenue prêtée à l'équipe (m.dress), rendue à la fin
     carry: null,
     down: new Set(), // équipiers à terre (morts ou arrêtés), qui peuvent revenir
     stats: { shots: 0, kills: 0, civHits: 0, wantedMax: 0, damageTaken: 0, alarm: false },
@@ -170,6 +172,7 @@ function joinMission(pl, id) {
     pl.story.cd[id] = FAIL_CD;
   }
   for (const [weapon, ammo] of run.lends) lendTo(pl, weapon, ammo);
+  if (run.dress) dressUp(pl, run.dress);
   toast(`🤝 Tu rejoins ${run.leader.name || 'le meneur'} : ${run.mission.title}`, pl);
   toast(`🤝 ${pl.name || 'Un joueur'} rejoint ton équipe.`, run.leader);
   pl.invite = null;
@@ -218,10 +221,12 @@ function goto(run, key) {
   if (!def) throw new Error(`étape inconnue : ${run.mission.id}.${key}`);
   Object.assign(run, { step: key, def, time: def.time || 0, seq: ++stepSeq, choice: null });
   run.hold.clear();
-  // point de reprise : les variables d'avant l'étape, que son enter() retrouvera
+  // point de reprise : les variables d'avant l'étape, que son enter() retrouvera ; seulement pour qui a débloqué
+  // l'histoire (un équipier venu aider ne la reprendrait pas de là)
   if (def.checkpoint)
     for (const pl of run.team)
-      (pl.story.at ??= {})[run.mission.id] = { step: key, vars: plainVars(run.vars) };
+      if (run.story.unlock(pl.story.done))
+        (pl.story.at ??= {})[run.mission.id] = { step: key, vars: plainVars(run.vars) };
   def.enter?.(run.m);
 }
 
@@ -233,9 +238,19 @@ function lendTo(pl, weapon, ammo) {
   if (ammo > 0 && Object.hasOwn(pl.ammo, weapon)) pl.ammo[weapon] += ammo;
 }
 function giveBack(pl) {
+  if (pl.lentLook) {
+    pl.look = lookToSave(pl);
+    pl.lentLook = null;
+  }
   if (!pl.lent) return;
   Object.assign(pl, armsToSave(pl));
   pl.lent = null;
+}
+/** Tenue prêtée à `pl` ; on garde la sienne, pour la lui rendre et ne jamais enregistrer celle du prêt. */
+function dressUp(pl, look) {
+  pl.lentLook ??= { look: pl.look, as: look };
+  pl.lentLook.as = look;
+  pl.look = look;
 }
 
 function release(pl) {
@@ -381,6 +396,11 @@ function context(run) {
       if (!WEAP.includes(weapon)) throw new Error(`arme inconnue : ${weapon}`);
       run.lends.push([weapon, ammo]);
       for (const pl of run.team) lendTo(pl, weapon, ammo);
+    },
+    /** Tenue (clé de LOOKS) prêtée à l'équipe le temps de la mission, jamais enregistrée ni rangée. */
+    dress(look) {
+      run.dress = look;
+      for (const pl of run.team) dressUp(pl, look);
     },
     /** Arme donnée pour de bon à l'équipe (elle reste après la mission). */
     give(weapon, ammo = 0) {

@@ -72,6 +72,7 @@ export default {
   `m.money(n)` (paie ou retrait du meneur)
 - `m.lend(arme, munitions)` : arme prêtée à l'équipe (et à qui la rejoint), reprise à la fin quelle qu'en soit
   l'issue, jamais sauvegardée ; `m.give(arme, munitions)` : donnée pour de bon
+- `m.dress(tenue)` : tenue prêtée (clé de `LOOKS`), rendue et jamais sauvegardée, comme les armes prêtées
 - `m.carry('dossier' | 'toile' | 'mallette' | null)` : objet porté par le meneur, que tous les joueurs voient ; il
   passe au nouveau meneur
 - `m.stats` : `{ shots, kills, civHits, wantedMax, damageTaken, alarm }`, tenues par le moteur depuis le début de
@@ -111,7 +112,7 @@ Valeurs simples (identifiant en minuscules, entier, booléen), relues par la fin
 Une étape `checkpoint: true` enregistre, en y entrant, l'étape et les variables simples de `m.vars` (booléens,
 entiers, identifiants). Après un échec, le personnage relance la mission à cette étape : `m.resume` vaut sa clé,
 `m.vars` est rendu, et son `enter` doit recréer ses acteurs. Le délai d'échec tient toujours, la prime est la même ;
-la réussite efface le point de reprise.
+la réussite efface le point de reprise. Un équipier dont l'histoire n'est pas débloquée n'en garde pas.
 
 ## Acteurs
 
