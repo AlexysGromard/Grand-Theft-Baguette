@@ -29,7 +29,16 @@ const FOOD = {
   noir: { icon: '☕', name: 'Petit noir', max: 3, drink: true, buff: ['precision', 45], prop: 'cup' },
   apero: { icon: '🫒', name: 'Apéro', max: 1, heal: 30, drinks: 2, drink: true, time: 3, prop: 'wine' },
   croque: { icon: '🥪', name: 'Croque-monsieur', max: 2, heal: 40, prop: 'sandwich' },
-  demi: { icon: '🍺', name: 'Demi pression', max: 3, heal: 10, drinks: 1, drink: true, prop: 'beer' },
+  demi: {
+    icon: '🍺',
+    tag: 'Demi',
+    name: 'Demi pression',
+    max: 3,
+    heal: 10,
+    drinks: 1,
+    drink: true,
+    prop: 'beer',
+  },
   pastis: {
     icon: '🥃',
     name: 'Pastis',
@@ -42,7 +51,16 @@ const FOOD = {
   friture: { icon: '🐟', name: 'Friture de la Seine', max: 2, heal: 35, soak: 1, time: 2.5, prop: 'cornet' },
   moules: { icon: '🦪', name: 'Moules-frites', max: 1, heal: 60, time: 6, prop: 'pot' },
   glace: { icon: '🍦', name: 'Glace deux boules', max: 1, heal: 15, buff: ['sprint', 30], prop: 'icecream' },
-  rose: { icon: '🍷', name: 'Ballon de rosé', max: 2, heal: 10, drinks: 1, drink: true, prop: 'rose' },
+  rose: {
+    icon: '🍷',
+    tag: 'Rosé',
+    name: 'Ballon de rosé',
+    max: 2,
+    heal: 10,
+    drinks: 1,
+    drink: true,
+    prop: 'rose',
+  },
   sangria: {
     icon: '🍹',
     name: 'Sangria',
@@ -56,8 +74,24 @@ const FOOD = {
   grec: { icon: '🥙', name: 'Grec-frites', max: 2, heal: 45, regen: true, time: 2.5, prop: 'kebab' },
   samourai: { icon: '🌶️', name: 'Sauce samouraï', max: 3, buff: ['punch', 20], prop: 'sauce' },
   canette: { icon: '🥤', name: 'Canette', max: 4, heal: 5, drink: true, buff: ['sprint', 45], prop: 'can' },
-  camembert: { icon: '🧀', name: 'Camembert', max: 2, heal: 30, time: 2, prop: 'camembert' },
-  maroilles: { icon: '🧀', name: 'Maroilles', max: 1, heal: 40, buff: ['repel', 20], prop: 'maroilles' },
+  camembert: {
+    icon: '🧀',
+    tag: 'Camembert',
+    name: 'Camembert',
+    max: 2,
+    heal: 30,
+    time: 2,
+    prop: 'camembert',
+  },
+  maroilles: {
+    icon: '🧀',
+    tag: 'Maroilles',
+    name: 'Maroilles',
+    max: 1,
+    heal: 40,
+    buff: ['repel', 20],
+    prop: 'maroilles',
+  },
   plateau: {
     icon: '🍽️',
     name: 'Plateau de 12 fromages',
@@ -67,7 +101,16 @@ const FOOD = {
     time: 4,
     prop: 'plateau',
   },
-  rouge: { icon: '🍷', name: 'Petit rouge', max: 2, heal: 10, drinks: 1, drink: true, prop: 'rouge' },
+  rouge: {
+    icon: '🍷',
+    tag: 'Rouge',
+    name: 'Petit rouge',
+    max: 2,
+    heal: 10,
+    drinks: 1,
+    drink: true,
+    prop: 'rouge',
+  },
   calva: {
     icon: '🥃',
     name: 'Calvados',
@@ -80,6 +123,7 @@ const FOOD = {
   saucisson: { icon: '🥓', name: 'Saucisson sec', max: 3, heal: 25, prop: 'saucisson' },
   champagne: {
     icon: '🍾',
+    tag: 'Millésime',
     name: 'Champagne millésimé',
     max: 1,
     armor: 50,
@@ -89,11 +133,30 @@ const FOOD = {
     prop: 'champagne',
   },
   bonbon: { icon: '🍬', name: 'Bonbon caramel', max: 10, heal: 5, time: 0.8, prop: 'candy' },
-  biere: { icon: '🍺', name: 'Bière à la sauvette', max: 4, heal: 5, drinks: 1, drink: true, prop: 'can' },
-  doliprane: { icon: '💊', name: 'Doliprane', max: 3, heal: 20, unhang: true, time: 1, prop: 'pills' },
+  biere: {
+    icon: '🍺',
+    tag: 'Sauvette',
+    name: 'Bière à la sauvette',
+    max: 4,
+    heal: 5,
+    drinks: 1,
+    drink: true,
+    prop: 'can',
+  },
+  doliprane: {
+    icon: '💊',
+    tag: 'Doliprane',
+    name: 'Doliprane',
+    max: 3,
+    heal: 20,
+    unhang: true,
+    time: 1,
+    prop: 'pills',
+  },
   trousse: { icon: '🩹', name: 'Trousse de secours', max: 1, heal: 100, time: 3, still: true, prop: 'kit' },
   alka: {
     icon: '💊',
+    tag: 'Alka',
     name: 'Alka-Seltzer',
     max: 3,
     unhang: true,
@@ -101,11 +164,12 @@ const FOOD = {
     drink: true,
     prop: 'fizz',
   },
-  degrisol: { icon: '💊', name: 'Dégrisol', max: 2, sober: 90, time: 1, prop: 'pills' },
+  degrisol: { icon: '💊', tag: 'Dégrisol', name: 'Dégrisol', max: 2, sober: 90, time: 1, prop: 'pills' },
   yaourt: { icon: '🥛', name: 'Yaourt', max: 1, heal: 15, prop: 'yogurt' },
   pizza: { icon: '🍕', name: 'Pizza froide', max: 1, heal: 40, time: 2, prop: 'pizza' },
   champagnefrigo: {
     icon: '🍾',
+    tag: 'Frigo',
     name: 'Champagne du frigo',
     max: 1,
     drinks: 2,
@@ -154,6 +218,8 @@ const bag = (pl) => (pl.inv ||= {});
 const countOf = (pl, id) => (id === 'baguette' ? (pl.owned.baguette ? 1 : 0) : bag(pl)[id] || 0);
 /** Ce qu'on a, dans l'ordre du catalogue. */
 const carried = (pl) => FOOD_IDS.filter((id) => countOf(pl, id) > 0);
+/** L'aliment que R sortirait : le dernier tenu, sinon le premier du sac ('' si le sac est vide). */
+const nextHeld = (pl) => (countOf(pl, pl.lastHeld) > 0 ? pl.lastHeld : carried(pl)[0] || '');
 /** Pourquoi on ne peut pas en mettre un de plus dans le sac, ou ''. */
 function roomRefusal(pl, id) {
   const n = countOf(pl, id);
@@ -161,7 +227,10 @@ function roomRefusal(pl, id) {
   if (id === 'baguette' && n) return pl.bagDur < 15 ? '' : "T'en as déjà une toute fraîche.";
   if (n >= FOOD[id].max)
     return n > 1 ? `T'en as déjà ${n} dans ton sac. Mange d'abord.` : "T'en as déjà dans ton sac.";
-  if (!n && carried(pl).length >= MAX_KINDS) return 'Ton sac est plein. Finis quelque chose avant.';
+  if (!n && carried(pl).length >= MAX_KINDS)
+    return id === 'baguette'
+      ? 'La baguette prend une place dans ton sac, et il est plein. Finis quelque chose avant.'
+      : 'Ton sac est plein. Finis quelque chose avant.';
   return '';
 }
 function addFood(pl, id) {
@@ -186,13 +255,15 @@ function removeFood(pl, id) {
 /* ---------- objet en main ---------- */
 /** Prend en main l'aliment `id` ('' : revient à l'arme). */
 function hold(pl, id) {
-  pl.held = isFood(id) && countOf(pl, id) > 0 ? id : '';
-  if (pl.held) pl.lastHeld = pl.held;
+  const next = isFood(id) && countOf(pl, id) > 0 ? id : '';
+  if (next !== pl.held) pl.warnT = 0;
+  pl.held = next;
+  if (next) pl.lastHeld = next;
 }
 /** R, appui bref : de l'arme à l'objet et retour. */
 function toggleHeld(pl) {
   if (pl.held) return hold(pl, '');
-  const next = countOf(pl, pl.lastHeld) > 0 ? pl.lastHeld : carried(pl)[0];
+  const next = nextHeld(pl);
   if (next) hold(pl, next);
   else toast('🎒 Ton sac est vide. Une boulangerie, vite.', pl);
 }
@@ -222,6 +293,12 @@ function startEating(pl) {
   if (why) {
     toast(why, pl);
     pl.eatCd = SEC; // le même message ne défile pas à chaque clic
+    return false;
+  }
+  // la baguette est aussi une arme : un premier clic prévient, le suivant croque
+  if (id === 'baguette' && !(pl.warnT > 0)) {
+    toast("🥖 La manger, c'est perdre ton arme. Encore un coup pour croquer.", pl);
+    pl.warnT = 4 * SEC;
     return false;
   }
   pl.eating = { id, t: 0, time: gestureTime(id), hit: pl.hitN || 0 };
@@ -288,6 +365,7 @@ function interrupted(pl, e) {
 /** À chaque pas : geste en cours, effets qui passent, voisins incommodés. */
 function updInventory(pl, dt) {
   if (pl.eatCd > 0) pl.eatCd -= dt;
+  if (pl.warnT > 0) pl.warnT -= dt;
   if (pl.held && !countOf(pl, pl.held)) pl.held = '';
   const e = pl.eating;
   if (e) {
@@ -327,13 +405,18 @@ function repel(pl, dt) {
   }
 }
 
-/** Mort ou arrestation : le geste et les effets s'arrêtent ; la police garde l'alcool et la trousse. */
+/**
+ * Mort ou arrestation : le geste et les effets s'arrêtent ; la police garde l'alcool et la trousse. Renvoie ce
+ * qu'elle a pris, pour l'annoncer.
+ */
 function onDown(pl, arrested) {
   pl.eating = null;
   pl.buffs = {};
   pl.held = '';
-  if (!arrested) return;
-  for (const id of Object.keys(bag(pl))) if (FOOD[id]?.drinks || id === 'trousse') delete pl.inv[id];
+  if (!arrested) return [];
+  const taken = Object.keys(bag(pl)).filter((id) => FOOD[id]?.drinks || id === 'trousse');
+  for (const id of taken) delete pl.inv[id];
+  return taken;
 }
 
 /** Durée restante avant que le frigo ait de nouveau `id` (images). */
@@ -342,11 +425,13 @@ function emptyFridge(pl, id) {
   (pl.frigo ||= {})[id] = FRIDGE_REFILL;
 }
 
-/** Effets en cours et secondes restantes, pour le HUD. */
-const buffText = (pl) =>
-  BUFF_IDS.filter((k) => pl.buffs?.[k] > 0 && k !== 'regen')
-    .map((k) => `${BUFFS[k].label} ${Math.ceil(pl.buffs[k] / SEC)} s`)
-    .join('  ');
+const timeLeft = (s) => (s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}` : `${s} s`);
+/** Effets en cours et temps restant, une ligne chacun, pour le HUD. */
+const buffLines = (pl) =>
+  // le calvados couvre le pastis : seule la plus forte réduction compte
+  BUFF_IDS.filter((k) => pl.buffs?.[k] > 0 && k !== 'regen' && !(k === 'resist' && pl.buffs.tough > 0)).map(
+    (k) => `${BUFFS[k].label} · ${timeLeft(Math.ceil(pl.buffs[k] / SEC))}`,
+  );
 /** Part des dégâts encaissée en moins (la plus forte des deux boissons). */
 const damageCut = (pl) => (pl.buffs?.tough > 0 ? 0.25 : pl.buffs?.resist > 0 ? 0.15 : 0);
 
@@ -359,7 +444,7 @@ export {
   TAKE_CD,
   addFood,
   applyFood,
-  buffText,
+  buffLines,
   carried,
   countOf,
   damageCut,
@@ -370,6 +455,7 @@ export {
   gestureTime,
   hold,
   isFood,
+  nextHeld,
   onDown,
   roomRefusal,
   startEating,

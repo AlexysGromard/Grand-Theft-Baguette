@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { S, makePlayer } from '../src/core/state.js';
 import { runAction } from '../src/game/actions.js';
 import josiane from '../src/missions/josiane/index.js';
-import { startEating, updInventory } from '../src/systems/inventory.js';
+import { startEating, toggleHeld, updInventory } from '../src/systems/inventory.js';
 import { purchase, shopItems } from '../src/systems/shops.js';
-import { TUTO_REWARD, updTutorial } from '../src/systems/tutorial.js';
+import { TUTO_REWARD, eatStep, updTutorial } from '../src/systems/tutorial.js';
 import { SHOPS } from '../src/world/places.js';
 
 S.running = true;
@@ -31,8 +31,11 @@ describe('tutoriel « Premier jour à Paname »', () => {
     expect(purchase(pl, bakery, croissant(pl)).ok).toBe(true);
     tick(pl);
     expect(pl.tutoStep).toBe('eat');
+    // le croissant n'est pas en main : R le sort ; une fois en main, un clic suffit
+    expect(eatStep(pl)).toBe('draw');
     const money = pl.money;
-    pl.held = 'croissant';
+    toggleHeld(pl);
+    expect(eatStep(pl)).toBe('bite');
     expect(startEating(pl)).toBe(true); // même à vie pleine
     tick(pl, 100);
     expect(pl.tuto).toBe(true);

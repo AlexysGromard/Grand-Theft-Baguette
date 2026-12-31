@@ -5,10 +5,10 @@ import {
   FOOD,
   MAX_KINDS,
   addFood,
+  buffLines,
   carried,
   countOf,
   hold,
-  onDown,
   roomRefusal,
   startEating,
   toggleHeld,
@@ -16,6 +16,7 @@ import {
 } from '../src/systems/inventory.js';
 import { purchase, shopItems } from '../src/systems/shops.js';
 import { buyBeer } from '../src/game/cliches.js';
+import { updPersonal } from '../src/game/update.js';
 import { SHOPS } from '../src/world/places.js';
 import { QUAY_WALKS } from '../src/world/quais.js';
 
@@ -109,6 +110,12 @@ describe('sac', () => {
     expect([pl.hp, countOf(pl, 'trousse')]).toEqual([100, 0]);
   });
 
+  it('le calvados couvre le pastis, et les longs effets se comptent en minutes', () => {
+    const pl = player();
+    pl.buffs = { resist: 600, tough: 600, protect: 171 * 60 };
+    expect(buffLines(pl)).toEqual(['🛡️ Dégâts -25 % · 10 s', "💊 À l'abri de la gueule de bois · 2 min 51"]);
+  });
+
   it('la canette fait courir 10 % plus vite, la sauce samouraï cogner 50 % plus fort', () => {
     const run = (boost) => {
       const pl = player();
@@ -173,10 +180,12 @@ describe('sac', () => {
     expect([pl.money, countOf(pl, 'biere')]).toEqual([7, 1]);
   });
 
-  it('la baguette mangée est perdue comme arme', () => {
+  it('manger la baguette demande un second clic, puis elle est perdue comme arme', () => {
     const pl = Object.assign(player(), { hp: 30, weapon: 'baguette' });
     pl.owned.baguette = true;
-    take(pl, 'baguette');
+    expect(take(pl, 'baguette')).toBe(false);
+    expect(pl.toasts.at(-1).s).toContain('perdre ton arme');
+    expect(startEating(pl)).toBe(true);
     run(pl, 200);
     expect(pl.owned.baguette).toBe(false);
     expect(pl.weapon).toBe('fists');
@@ -241,12 +250,15 @@ describe('sac', () => {
     expect(pl.held).toBe('');
   });
 
-  it('l’arrestation confisque alcool et trousse, la mort laisse le sac', () => {
+  it('l’arrestation confisque alcool et trousse et le dit ; la mort laisse le sac', () => {
     const pl = player();
     for (const id of ['croissant', 'demi', 'trousse']) addFood(pl, id);
-    onDown(pl, false);
+    pl.over = { type: 'dead', t: 1 };
+    updPersonal(pl, 2);
     expect(carried(pl)).toEqual(['croissant', 'demi', 'trousse']);
-    onDown(pl, true);
+    pl.over = { type: 'busted', t: 1 };
+    updPersonal(pl, 2);
     expect(carried(pl)).toEqual(['croissant']);
+    expect(pl.toasts.at(-1).s).toContain('Confisqué : munitions, alcool, trousse.');
   });
 });

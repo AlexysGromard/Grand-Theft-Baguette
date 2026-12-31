@@ -6,7 +6,7 @@ import { S, mouse, player, pp } from '../core/state.js';
 import { TAU, clamp, hyp } from '../core/utils.js';
 import { distText } from '../game/gps.js';
 import { missionMarkers } from '../missions/progress.js';
-import { choicePad, edgePoint, keyParts, timeText } from '../ui/missionView.js';
+import { choicePad, edgePoint, keyParts, timeText, words } from '../ui/missionView.js';
 import { choice, missionTarget, storyOf, storyView } from '../ui/story.js';
 import { AF, circ, otext, rrPath } from './draw2d.js';
 import { project } from './three/camera.js';
@@ -20,7 +20,7 @@ let panelBottom = 0, // bas du panneau d'étape : les repères ne passent pas de
 /** Lignes de `text` qui tiennent dans `maxW` avec la police courante, au plus `max` (la dernière abrégée). */
 function wrap(text, maxW, max = 4) {
   const lines = [''];
-  for (const word of String(text).split(/\s+/)) {
+  for (const word of words(text)) {
     const cur = lines.at(-1),
       next = cur ? `${cur} ${word}` : word;
     if (cur && ctx.measureText(next).width > maxW) lines.push(word);
