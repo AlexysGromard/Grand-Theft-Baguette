@@ -230,6 +230,8 @@ async function p2(g, shot) {
     });
     await g.press(0, 'e', 2000);
   } else {
+    // garée, elle encaisse et part en trombe : on attend qu'elle roule
+    await g.until(() => g.sim(({ S }) => S.runs[0].vars.going), { label: 'C5 partie', timeout: 30_000 });
     await g.sim(({ S, pl }) => {
       const c = S.cars.find((q) => q.actor?.key === 'c5');
       Object.assign(c, { hp: 50, lastHitBy: pl });
@@ -273,7 +275,14 @@ async function p3(g, shot) {
   await waitStep(g, solo ? 'fuite' : 'vengeance');
   await shot('suite', 1500);
   if (!solo) {
-    await g.wait(3000);
+    // une Clio chacun : on se laisse rattraper, puis on les sème
+    await g.until(
+      async () => {
+        await g.sim(calm);
+        return g.sim(({ S }) => S.runs[0]?.vars.met);
+      },
+      { label: 'Clio aux trousses', timeout: 40_000, every: 300 },
+    );
     const q = await g.serverState(0);
     await near(g, 0, { x: q.x - 1800, y: q.y });
   }
@@ -356,7 +365,7 @@ async function d2(g, shot) {
     const { DEDE, MORTARS, ZONE } = await load('src/missions/dede/d2.js');
     return { DEDE, MORTARS, ZONE };
   });
-  for (const m of at.MORTARS) await use(g, { x: m.x, y: m.y + 14 }, 1900);
+  for (const m of at.MORTARS) await use(g, { x: m.x, y: m.y + 14 }, g.count < 2 ? 1900 : 3200);
   await waitStep(g, 'preparer');
   const barred = g.count < 2; // seul : pont barré ; à deux : de face
   const bar = ({ S }, z) => {
