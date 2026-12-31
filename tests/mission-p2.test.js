@@ -7,8 +7,9 @@ beforeEach(async () => {
   g = await setup();
 });
 
+const STEP_LIMIT = 290 * 60; // un bus en travers peut coûter 40 s : on laisse le temps qu'accorde la mission
 /** Avance en gardant le joueur à (dx, dy) de l'acteur `key`, jusqu'à ce que `done` soit vrai. */
-function shadow(pl, key, dx, dy, done, limit = 120 * 60) {
+function shadow(pl, key, dx, dy, done, limit = STEP_LIMIT) {
   for (let t = 0; t < limit && !done(); t++)
     g.run(1, () => {
       const a = g.actor(key);
@@ -30,7 +31,7 @@ function ram(pl) {
 }
 /** Suit la C5 de loin ; quand elle fait le tour du pâté de maisons, on l'attend au coin. */
 function driveAfter(pl, wait = true) {
-  for (let t = 0; t < 120 * 60 && pl.mission?.step === 'rouler'; t++)
+  for (let t = 0; t < STEP_LIMIT && pl.mission?.step === 'rouler'; t++)
     g.run(1, () => {
       const c = g.actor('c5');
       if (wait && vars().loop === 'on')
@@ -95,7 +96,7 @@ describe('mission p2 : le dossier Lorgnon', { timeout: 200_000 }, () => {
   it('au volant, faire tout son tour de pâté de maisons la rend méfiante', () => {
     const pl = g.start('p2');
     tailOnFoot(pl);
-    for (let t = 0; t < 120 * 60 && !vars().caught && pl.mission; t++)
+    for (let t = 0; t < STEP_LIMIT && !vars().caught && pl.mission; t++)
       g.run(1, () => {
         const c = g.actor('c5');
         g.goto(pl, { x: c.x - Math.cos(c.a) * 280, y: c.y - Math.sin(c.a) * 280 });
