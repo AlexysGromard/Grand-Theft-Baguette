@@ -75,12 +75,15 @@ function clearView(x0, y0, x1, y1) {
 const SIGHT = 170, // ~12 m, la portée de sa lampe
   HALF_CONE = (35 * Math.PI) / 180,
   FEEL = 24; // tout contre lui, il le sent même dans son dos
-/** Distance à laquelle le gardien g ({ x, y, a }) voit le point P, ou Infinity. */
-function spots(g, P) {
+/**
+ * Distance à laquelle le gardien g ({ x, y, a }) voit le point P, ou Infinity.
+ * Portée, demi-angle et vue sont à préciser hors du Louvre.
+ */
+function spots(g, P, range = SIGHT, half = HALF_CONE, view = clearView) {
   const d = hyp(P.x - g.x, P.y - g.y);
-  if (d > SIGHT) return Infinity;
-  if (d > FEEL && Math.abs(angDiff(g.a, Math.atan2(P.y - g.y, P.x - g.x))) > HALF_CONE) return Infinity;
-  return clearView(g.x, g.y, P.x, P.y) ? d : Infinity;
+  if (d > range) return Infinity;
+  if (d > FEEL && Math.abs(angDiff(g.a, Math.atan2(P.y - g.y, P.x - g.x))) > half) return Infinity;
+  return view(g.x, g.y, P.x, P.y) ? d : Infinity;
 }
 /** Jusqu'où porte son regard dans la direction `a` : pour dessiner le faisceau de sa lampe. */
 function sightAlong(g, a) {
