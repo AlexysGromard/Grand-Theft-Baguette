@@ -2,7 +2,7 @@
 // (poudre) baisse avec chaque dégât du camion ; à zéro, c'est le bouquet final. Deux méthodes : en douce (la nuit,
 // les vigiles voient mal, et on s'arrête au contrôle) ou en force ; les bretelles du périph l'évitent.
 import { S } from '../../core/state.js';
-import { hyp, pick } from '../../core/utils.js';
+import { PI, angDiff, hyp, pick } from '../../core/utils.js';
 import { blocks } from '../../world/city.js';
 import { snapToRoad } from '../../world/gps.js';
 import { HALF_ROAD, LANE, RC, RING, SIDEWALK } from '../../world/layout.js';
@@ -28,6 +28,7 @@ const NIGHT_RANGE = 130,
 
 const VIGILE = { shirt: '#22305c', pants: '#1a1a1a', stripes: false, hairStyle: 'court' };
 const CRS = { shirt: '#18213d', pants: '#10151f', helmet: '#10151f', stripes: false };
+const SILENT = ['fists', 'baguette', 'opinel']; // de quoi assommer sans bruit
 const CHEF = { name: 'Brigadier Moreau', emoji: '👮', color: '#4a6fd0' };
 const GARDE = { name: 'Vigile de la mairie', emoji: '🔦', color: '#8a8f9a' };
 
@@ -53,37 +54,66 @@ const spawnTruck = (m) =>
   });
 
 /* ---------- Vitry ---------- */
+/**
+ * Un coup dans le dos d'un vigile qui ne se méfie pas l'assomme : il tombe sans donner l'alerte. Le moteur
+ * alerterait dès le premier coup : la mission reprend donc elle-même celui-là.
+ */
+function dozy(p) {
+  if (!p) return;
+  const awake = p.actor.hit;
+  p.actor.hit = (g, dmg, kx, ky, src, kt, by = null) => {
+    const A = g.actor,
+      sneak =
+        by &&
+        !by.car &&
+        SILENT.includes(by.weapon) &&
+        hyp(by.x - g.x, by.y - g.y) < 60 &&
+        Math.abs(angDiff(g.a, Math.atan2(by.y - g.y, by.x - g.x))) > PI / 2 &&
+        g.state === 'hold' &&
+        !A.engaged &&
+        !(A.sus > 0.25);
+    if (!sneak) return awake(g, dmg, kx, ky, src, kt, by);
+    Object.assign(g, { hp: 0, state: 'knock', timer: 30, vx: kx * 0.4, vy: ky * 0.4, spin: 0, cone: 0 });
+  };
+}
+
 function guards(m) {
   const night = isNight(),
     range = night ? NIGHT_RANGE : DAY_RANGE,
     guard = (path) => ({ path, range, fov: CONE }),
     y = TRUCK.y;
   // ronde au sud de la cour, ronde à l'entrée ouest, et le chef qui garde un oeil sur le camion
-  m.foe('vigile1', {
-    at: { x: zone.x0 + 80, y: y + 100 },
-    weapon: 'bat',
-    look: VIGILE,
-    guard: guard([
-      { x: zone.x0 + 80, y: y + 100 },
-      { x: zone.x1 - 80, y: y + 100 },
-    ]),
-  });
-  m.foe('vigile2', {
-    at: { x: zone.x0 + 30, y: zone.y0 + 100 },
-    weapon: 'fists',
-    look: VIGILE,
-    guard: guard([
-      { x: zone.x0 + 30, y: zone.y0 + 100 },
-      { x: zone.x0 + 30, y: y + 80 },
-    ]),
-  });
-  if (!night)
-    m.foe('vigile3', {
-      at: { x: TRUCK.x + 150, y, a: Math.PI },
-      weapon: 'pistol',
+  dozy(
+    m.foe('vigile1', {
+      at: { x: zone.x0 + 80, y: y + 100 },
+      weapon: 'bat',
       look: VIGILE,
-      guard: { range, fov: CONE },
-    });
+      guard: guard([
+        { x: zone.x0 + 80, y: y + 100 },
+        { x: zone.x1 - 80, y: y + 100 },
+      ]),
+    }),
+  );
+  dozy(
+    m.foe('vigile2', {
+      at: { x: zone.x0 + 30, y: zone.y0 + 100 },
+      weapon: 'fists',
+      look: VIGILE,
+      guard: guard([
+        { x: zone.x0 + 30, y: zone.y0 + 100 },
+        { x: zone.x0 + 30, y: y + 80 },
+      ]),
+    }),
+  );
+  if (!night)
+    dozy(
+      m.foe('vigile3', {
+        at: { x: TRUCK.x + 150, y, a: Math.PI },
+        weapon: 'pistol',
+        look: VIGILE,
+        guard: { range, fov: CONE },
+      }),
+    );
   m.vars.gardes = true;
 }
 
@@ -292,7 +322,7 @@ export default {
     approcher: {
       n: 1,
       text: 'Va aux entrepôts de Vitry',
-      hint: 'La nuit, les vigiles roupillent. Le jour, évite leurs cônes de vue, ou assomme-les.',
+      hint: 'Évite leurs cônes de vue, ou assomme-les : dans le dos, aux poings ou à la baguette.',
       target: () => ({ ...TRUCK, label: 'Entrepôts de Vitry' }),
       gauge: suspicion,
       enter(m) {

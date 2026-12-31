@@ -82,6 +82,31 @@ describe('D1 La Poudre', { timeout: 60_000 }, () => {
     expect(S.cars.includes(camion)).toBe(true); // le camion, conduit, reste un véhicule ordinaire
   });
 
+  it('un coup dans le dos assomme un vigile sans alerte ; de face, il donne l alerte', async () => {
+    const pl = join('A');
+    run(2);
+    await start(pl);
+    const guard = (key) => S.peds.find((p) => p.actor?.key === key);
+    /** Frappe à bout portant : side -1 dans son dos, 1 de face. */
+    const punch = (g, side) => {
+      const a = g.a + (side < 0 ? 0 : Math.PI);
+      Object.assign(pl, { x: g.x - Math.cos(a) * 24, y: g.y - Math.sin(a) * 24, a, weapon: 'fists' });
+      pl.cmd.fire = true;
+      run(1);
+      pl.cmd.fire = false;
+      Object.assign(pl, { x: d1.TRUCK.x - 400, y: d1.TRUCK.y + 200 });
+      run(90);
+    };
+    const first = guard('vigile1');
+    punch(first, -1);
+    expect(first.hp).toBe(0);
+    expect(first.state).toBe('dead');
+    expect(S.runs[0].vars.alerte).toBe(false);
+    expect(guard('vigile2').actor.engaged).toBeFalsy();
+    punch(guard('vigile2'), 1);
+    expect(S.runs[0].vars.alerte).toBe(true);
+  });
+
   it('en force : alerte à Vitry, barrage enfoncé avec des étoiles, gorilles à la livraison', async () => {
     const pl = join('A');
     run(2);
