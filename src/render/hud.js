@@ -217,7 +217,8 @@ function drawHUD() {
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
   }
-  const held = player.held && FOOD[player.held],
+  // en voiture, on ne tient rien : c'est l'arme qui s'affiche
+  const held = !player.car && player.held && FOOD[player.held],
     wl = held
       ? `${held.icon} ${held.name}  x${countOf(player, player.held)}`
       : WLABEL[player.weapon] +
