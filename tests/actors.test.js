@@ -153,6 +153,16 @@ describe('acteurs de mission', { timeout: 60_000 }, () => {
     expect(Math.hypot(c.x - end.x, c.y - end.y)).toBeLessThan(60);
   });
 
+  it('à pied, il contourne une voiture arrêtée devant lui au lieu d’attendre qu’elle parte', async () => {
+    const { S, player, actors, m, x, y, run, clearStreet } = await world();
+    clearStreet();
+    Object.assign(player, { x: x - 250, y });
+    const { makeCar } = await import('../src/entities/vehicles.js');
+    S.cars.push(makeCar('espace', x, y, 0));
+    actors.walker(m, 'elle', { at: { x, y: y - 70 }, path: [{ x, y: y + 70 }], speed: 0.7 });
+    expect(run(10, () => actors.get(m, 'elle').arrived)).toBe(true);
+  });
+
   it('un poursuivant rattrape la voiture du meneur et l’abîme', async () => {
     const { S, player, actors, act, m, x, y, run, clearStreet } = await world(6);
     clearStreet();
