@@ -174,7 +174,7 @@ export function blast(m, at, radius = 110) {
 /* ---------- boucle et fin ---------- */
 
 /** Un pas de simulation de la partie : traces du meneur, joueurs hostiles, deux-roues, équipages et objets. */
-export function update(m) {
+export function update(m, dt) {
   const crew = crews.get(m);
   if (!crew) return;
   for (const [pl, t] of crew.hostile)
@@ -195,7 +195,7 @@ export function update(m) {
     const c = a.e;
     if (a.kind !== 'car' || c.remove || !c.actor) continue;
     if (c.m.scooter && c.driver && !c.player && !c.actor.out && c.hp < c.actor.fallAt) unseat(c);
-    if (c.driver) deployCrew(c);
+    if (c.driver) deployCrew(c, dt);
   }
   carsVsProps(crew);
 }

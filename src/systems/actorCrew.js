@@ -23,6 +23,9 @@ const leaderOf = (crew) => crew.m.pl;
 const teamOf = (crew) => (crew.m.team || [crew.m.pl]).filter((pl) => S.players.includes(pl));
 const inTeam = (crew, pl) => teamOf(crew).includes(pl);
 
+/** `pl` est-il visé par cette équipe d'ennemis ? L'équipe de la partie, et les extérieurs qui les attaquent. */
+const isFoeTarget = (crew, pl) => inTeam(crew, pl) || crew.hostile.has(pl);
+
 const isPlayer = (t) => S.players.includes(t);
 /** Cible (joueur, personnage ou objet) toujours là. */
 const aliveTarget = (t) =>
@@ -93,6 +96,7 @@ export {
   discard,
   inFight,
   inTeam,
+  isFoeTarget,
   isPlayer,
   leaderOf,
   living,

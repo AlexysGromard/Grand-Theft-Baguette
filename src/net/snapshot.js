@@ -2,6 +2,7 @@
 // Chaque joueur ne reçoit que ce qui l'entoure. L'apparence d'une voiture ou d'un passant n'est envoyée
 // qu'une fois, puis seulement ses changements : une voiture garée ne coûte rien tant qu'on ne la touche pas.
 import { MODELS } from '../entities/vehicles.js';
+import { ARMS } from '../systems/actorPeds.js';
 import { KINDS } from '../systems/actorProps.js';
 
 const SNAP_HZ = 15;
@@ -43,12 +44,12 @@ const PED_LOOK = [
   'bonneteur',
   'rod',
   'night', // gardien du Louvre pendant un casse : sa lampe se dessine au sol
-  'weapon', // personnages de mission
-  'hatColor',
+  'hatColor', // personnages de mission
   'helmet',
 ];
-// sortes d'objets de mission
-const PROP_KINDS = Object.keys(KINDS);
+// sortes d'objets de mission, et armes de leurs personnages
+const PROP_KINDS = Object.keys(KINDS),
+  ARM_KINDS = Object.keys(ARMS);
 // drapeaux d'une voiture
 const SIREN = 1,
   WRECK = 2,
@@ -115,7 +116,8 @@ function pedRow(p) {
       (p.flinch > 0 ? FLINCHING | ((p.hitDir || 0) << HIT_DIR) : 0) |
       (p.low ? BELOW : 0),
   ];
-  // personnage de mission : ses gestes, sa place en voiture et son champ de vision (portée, demi-angle en centièmes)
+  // personnage de mission : ses gestes, sa place en voiture, son champ de vision (portée, demi-angle en centièmes)
+  // et son arme, qu'un ordre peut changer en cours de route
   if (p.type === 'actor')
     row.push([
       p.actN || 0,
@@ -123,10 +125,11 @@ function pedRow(p) {
       p.actor?.car?.id || 0,
       Math.round(p.cone || 0),
       Math.round((p.coneHalf || 0) * 100),
+      ARM_KINDS.indexOf(p.weapon),
     ]);
   return row;
 }
-/** Objet de mission : [id, x, y, cap, sorte, points de vie en centièmes, détruit]. */
+/** Objet de mission : [id, x, y, cap, sorte, points de vie en centièmes, détruit, obstacle]. */
 const propRow = (o) => [
   o.id,
   q(o.x),
@@ -135,6 +138,7 @@ const propRow = (o) => [
   PROP_KINDS.indexOf(o.kind),
   Math.round((100 * Math.max(0, o.hp)) / o.maxHp),
   o.broken ? 1 : 0,
+  o.solid ? 1 : 0,
 ];
 function carLook(c) {
   return { id: c.id, model: c.model, color: c.color, rider: c.rider, tuned: !!c.tuned };
@@ -260,8 +264,10 @@ function readRow(r, isCar) {
       low: !!(g & BELOW),
     });
     const x = r[8];
-    if (Array.isArray(x) && x.length === 5 && x.every(int))
+    if (Array.isArray(x) && x.length === 6 && x.every(int)) {
       Object.assign(o, { actN: x[0], seat: x[1], carId: x[2], cone: x[3], coneHalf: x[4] / 100 });
+      if (ARM_KINDS[x[5]]) o.weapon = ARM_KINDS[x[5]];
+    }
   }
   return o;
 }
@@ -296,9 +302,9 @@ function readPedLook(l) {
 
 /** Objet de mission reçu, ou null. */
 function readProp(r) {
-  if (!Array.isArray(r) || r.length !== 7 || !r.every(int) || !PROP_KINDS[r[4]]) return null;
+  if (!Array.isArray(r) || r.length !== 8 || !r.every(int) || !PROP_KINDS[r[4]]) return null;
   const kind = PROP_KINDS[r[4]],
-    { r: radius, h, solid } = KINDS[kind];
+    { r: radius, h } = KINDS[kind];
   return {
     id: r[0],
     x: r[1] / 4,
@@ -307,7 +313,7 @@ function readProp(r) {
     kind,
     r: radius,
     h,
-    solid,
+    solid: r[7] === 1,
     hp: r[5],
     maxHp: 100,
     broken: r[6] === 1,

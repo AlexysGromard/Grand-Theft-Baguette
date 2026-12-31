@@ -569,11 +569,19 @@ function stepRun(run, dt) {
   }
 }
 
-/** Les personnages des histoires à leur place, quand un joueur est dans le coin. */
+/**
+ * Les personnages des histoires à leur place, quand un joueur est dans le coin. Une partie qui a créé un acteur de
+ * la clé de l'histoire (Josiane passagère...) le joue elle-même : celui de la rue s'efface jusqu'à la fin.
+ */
 function updGivers(dt) {
   for (const story of ALL) {
     if (!story.look) continue;
-    const p = S.peds.find((p) => p.giver === story.id && !p.remove);
+    const p = S.peds.find((p) => p.giver === story.id && !p.remove),
+      acting = S.runs.some((r) => actors.get(r.m, story.id));
+    if (acting) {
+      if (p) p.remove = true;
+      continue;
+    }
     if (p) {
       if (p.folk) p.backT = GIVER_BACK;
       else if ((p.backT -= dt) <= 0) p.remove = true;
