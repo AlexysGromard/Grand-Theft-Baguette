@@ -27,7 +27,7 @@ export default {
   title: 'La fournée de 6 h',
   pitch: 'une phrase',
   reward: 900,
-  risk: 'faible', // 'faible' | 'moyen' | 'élevé'
+  risk: 'faible', // 'faible' | 'moyen' | 'élevé' ('maximal' : la finale)
   coop: true, // équipe jusqu'à 4
   total: 3, // nombre d'étapes affichées
   first: 'charger', // tant qu'on y est, on peut rejoindre l'équipe

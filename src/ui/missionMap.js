@@ -78,7 +78,7 @@ function drawMissionList(x, y) {
   });
 }
 
-const RISK = { faible: '#5ee08a', moyen: '#ffb84d', élevé: '#ff8a80' };
+const RISK = { faible: '#5ee08a', moyen: '#ffb84d', élevé: '#ff8a80', maximal: '#ff5252' };
 
 /** Fiche d'une mission (p : son lieu sur la carte) près de la souris. */
 function drawMissionCard(p) {
