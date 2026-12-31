@@ -112,11 +112,12 @@ function daze(m, keys, lines, t = 6 * SEC) {
   m.vars.s.daze = { keys: [...(m.vars.s.daze?.keys || []), ...live], t };
   return live.length;
 }
-function tickDaze(m, dt) {
+/** `hostile` faux : personne n'était repéré, ils reprennent simplement leur garde. */
+function tickDaze(m, dt, hostile = true) {
   const d = m.vars.s.daze;
   if (!d || (d.t -= dt) > 0) return;
   m.vars.s.daze = null;
-  alarm(m, d.keys);
+  if (hostile) alarm(m, d.keys);
 }
 
 /* ---------- méfiance des vigiles envers les faux invités ---------- */
@@ -140,6 +141,8 @@ function suspicion(m, aboard, keys, dt) {
       });
     if (close && watched) rate += 0.0025;
   }
+  // le nez en l'air ou plein de farine, ils ne remarquent plus rien
+  if (s.daze) rate = Math.min(rate, 0);
   s.sus = clamp((s.sus || 0) + rate * dt, 0, 1);
   return s.sus;
 }

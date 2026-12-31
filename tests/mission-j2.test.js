@@ -108,6 +108,20 @@ describe('J2, décongélation', { timeout: 60_000 }, () => {
     expect(pl.story.done.j2).toBeUndefined();
   });
 
+  it('barrer la route au camion finit par le caler, malgré ses marches arrière', async () => {
+    const { w, pl, m } = await started();
+    getSeen(w, pl, m);
+    w.run(30 * 60);
+    const { car } = w.actor('evac');
+    for (let i = 0; i < 40 * 60 && !m.vars.stopped; i++) {
+      const d = car.m.l / 2 + 14;
+      Object.assign(pl, { x: car.x + Math.cos(car.a) * d, y: car.y + Math.sin(car.a) * d, hp: 100 });
+      pl.wanted = 0;
+      w.run(1);
+    }
+    expect(m.vars.stopped).toBe(true);
+  });
+
   it('repéré tard à l’étape photo, la poursuite repart avec son propre temps', async () => {
     const { w, pl, m } = await started();
     w.at(pl, { x: 2700, y: 460 });

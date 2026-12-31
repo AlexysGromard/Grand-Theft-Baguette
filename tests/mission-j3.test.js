@@ -91,6 +91,24 @@ describe('J3, le concours', { timeout: 90_000 }, () => {
     expect(w.said(pl, 'Unanimité')).toBe(true);
   });
 
+  it('les fourgons surgissent près de la voiture, et ne se sèment pas à pied', async () => {
+    const { w, pl, m } = await aboard();
+    w.run(125);
+    for (const k of ['fourgon1', 'fourgon2'])
+      expect(Math.hypot(w.actor(k).x - pl.car.x, w.actor(k).y - pl.car.y)).toBeLessThan(950);
+    w.vehicleAction(pl);
+    for (const key of ['fourgon1', 'fourgon2']) Object.assign(w.actor(key).car, { x: 8800, y: 8800 });
+    w.run(400);
+    expect(m.vars.vans).toBe('on');
+  });
+
+  it('laisser filer Théo sans le suivre ne donne pas la meilleure fin', async () => {
+    const { w, pl, m } = await aboard();
+    toOpera(w, pl);
+    for (let i = 0; i < 60 && pl.mission?.step === 'theo'; i++) w.run(60);
+    expect(m.vars.method).not.toBe('suivi');
+  });
+
   it('en route, chaque choc secoue Josiane, jusqu’à l’hôpital', async () => {
     const { w, pl, m } = await aboard();
     w.run(2);
@@ -144,6 +162,10 @@ describe('J3, le concours', { timeout: 90_000 }, () => {
     toOpera(w, pl);
     knockTheo(w, pl);
     bringBread(w, pl, b);
+    // c'est l'équipier qui a le sac : le meneur ne peut pas la présenter à sa place
+    w.hold(pl, JURY, 70);
+    expect(pl.mission.step).toBe('jury');
+    expect(w.said(pl, `C’est ${b.name} qui l’a`)).toBe(true);
     const [ma, mb] = [pl.money, b.money];
     w.hold(b, JURY, 70);
     expect([pl.money - ma, b.money - mb]).toEqual([6000, 3000]);

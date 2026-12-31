@@ -104,6 +104,7 @@ const TABAC = {
   ],
   talk(m, w) {
     m.say(this, 'Mon neveu vient de filer avec la caisse des Morpions ! Ramène-le, et je paie.');
+    m.remove('shop'); // elle rentre surveiller le magasin
     const b = shopAt('Le Narval').b;
     const k = this.keeper;
     // il fait le tour du pâté de maisons, à fond
@@ -166,7 +167,7 @@ const TABAC = {
 
 const CAVISTE = {
   id: 'caviste',
-  name: 'M. Bertrand',
+  name: 'M. Fernand',
   emoji: '🍷',
   color: '#6b1d2a',
   label: 'Le Caviste',
@@ -281,7 +282,7 @@ const greet = (n) => ({
   enter(m) {
     const shop = shopOf(m),
       prev = byId(visited(m).at(-1))?.name;
-    Object.assign(m.vars, { aim: 0, aimed: false, held: 0 });
+    Object.assign(m.vars, { aim: 0, aimed: false, held: 0, hp: null });
     m.walker('shop', { at: shop.keeper, path: [shop.keeper], look: shop.look });
     m.say(shop, shop.lines[visited(m).length](prev));
   },
@@ -310,8 +311,10 @@ const greet = (n) => ({
       if (m.step !== `accueil${n}`) return;
     }
     const pressing = m.vars.aimed && aiming;
-    if (k.hp < k.maxHp) m.vars.aim = 1;
-    else m.vars.aim = Math.max(0, Math.min(1, m.vars.aim + (pressing ? dt / shop.holdAim : -dt / (8 * 60))));
+    // un coup presse le mouvement sans remplacer le braquage : ses amis ont le temps de s'en mêler
+    if (k.hp < (m.vars.hp ?? k.maxHp)) m.vars.aim += 0.3;
+    m.vars.hp = k.hp;
+    m.vars.aim = Math.max(0, Math.min(1, m.vars.aim + (pressing ? dt / shop.holdAim : -dt / (8 * 60))));
     if (m.vars.aim < 1) return;
     m.vars.brutal++;
     m.wanted(1, 'Un racket à main armée');

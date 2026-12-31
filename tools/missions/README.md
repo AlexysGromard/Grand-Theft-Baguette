@@ -1,6 +1,10 @@
 # Banc d'essai des missions
 
 `npm run essai` (ou `-- solo`, `-- duo`) joue le début de la Joconde ; images dans `captures/`.
+`node tools/missions/campagne.mjs [solo|duo] [j1 j2 j3 p1 p2 p3 r2 d1 d2]` joue les autres missions du début à la paie
+et `finale.mjs` la finale. Ces scripts se téléportent et abattent les vagues d'un coup : ils prouvent que les étapes
+s'enchaînent, pas que la mission est amusante ni faisable à la main.
+
 Nouveau script : `node tools/missions/<nom>.mjs`. Chacun ses ports : `ESSAI_PORT`, `ESSAI_SERVER_PORT`
 (défaut 5215 et 2615). Navigateur à installer une fois : `npx playwright install chromium --no-shell`.
 

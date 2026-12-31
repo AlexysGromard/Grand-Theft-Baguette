@@ -261,7 +261,7 @@ describe('F, 14 Juillet', { timeout: 120_000 }, () => {
       run(1);
     }
     expect(pl.mission.step).toBe('bateau');
-    expect(S.peds.filter((p) => p.actor?.key.startsWith('garde') && p.hp > 0)).toHaveLength(2);
+    expect(S.peds.filter((p) => p.actor?.key.startsWith('garde') && p.hp > 0)).toHaveLength(3);
     boat();
     run0().vars.s.left0 = Infinity;
     hurt(pl, 'garde');
@@ -308,12 +308,12 @@ describe('F, 14 Juillet', { timeout: 120_000 }, () => {
     expect(pl.mission.text).toBe('Tiens bon : les CRS chargent');
     expect(S.peds.some((p) => p.actor?.key.startsWith('vig'))).toBe(false);
     expect(S.cars.some((c) => c.actor?.key.startsWith('vig'))).toBe(false);
-    // attendre ne suffit plus : tant qu'un CRS est debout, il faut protéger Rocco
+    // attendre ne suffit plus : tant qu'un CRS est debout (insensible aux tirs de Rocco ici), il faut le protéger
     const rocco1 = ped('rocco');
     deploy(pl, 'crs');
     hurt(pl, 'crs1');
     for (let i = 0; i < 240 && pl.mission; i++) {
-      for (const p of S.peds) if (p.actor?.key.startsWith('crs0')) p.hp = 90;
+      for (const p of S.peds) if (p.actor?.key.startsWith('crs0')) p.actor.hit = () => {};
       rocco1.hp = 600;
       run(60);
     }
@@ -484,5 +484,96 @@ describe('F, 14 Juillet', { timeout: 120_000 }, () => {
     run(14 * 60 + 2);
     expect([paid(a), paid(b)]).toEqual([40000, 20000]);
     expect(b.story.flags.contrat).toBe('brule');
+  });
+
+  it('la diversion et la farine ne démasquent pas les invités', () => {
+    const pl = player('Arsène');
+    plan(pl, 'jd', 'invite');
+    const b = boat();
+    go(pl, { x: b.x + 100, y: fromWall(b.dir > 0 ? 'S' : 'N', PATH.mid), low: true });
+    run(2);
+    expect(run0().vars.s.boom).toBe(true); // la diversion part quand la péniche est là
+    board(pl, b);
+    pl.weapon = 'fists';
+    run(13 * 60);
+    expect(run0().vars.s.daze).toBe(null);
+    expect(ped('garde0').actor.aggressive).toBe(false);
+    run0().vars.s.sus = 0.75;
+    run(1);
+    expect(run0().vars.s.flour).toBe(true);
+    run(6 * 60);
+    expect(ped('garde0').actor.aggressive).toBe(false);
+    expect(run0().vars.s.alarm).toBeFalsy();
+  });
+
+  it('avec Pastis et Dédé, il reste un fourgon de CRS à combattre', () => {
+    const pl = player('Arsène');
+    plan(pl, 'pd', 'invite');
+    contract(pl);
+    rocco(pl);
+    repel(pl, 'vig');
+    expect(S.cars.filter((c) => c.actor?.key.startsWith('crs'))).toHaveLength(2);
+  });
+
+  it('les fourgons s’arrêtent près de Rocco sans l’écraser', () => {
+    const pl = player('Arsène');
+    plan(pl, 'pd', 'invite');
+    contract(pl);
+    rocco(pl);
+    const r = ped('rocco'),
+      hit = r.actor.hit,
+      by = [];
+    r.actor.hit = (p, dmg, kx, ky, src, ...rest) => (by.push(src), hit(p, dmg, kx, ky, src, ...rest));
+    for (let i = 0; i < 40 * 60 && !ped('vig0.0'); i++) run(1);
+    expect(ped('vig0.0')).toBeTruthy(); // venus par la route, l'équipage descend
+    run(3 * 60);
+    expect(by).not.toContain('car');
+  });
+
+  it('reprise à la vague : les fourgons attendent que l’équipe ait rejoint Rocco', () => {
+    const pl = player('Arsène');
+    plan(pl, 'pd', 'invite');
+    contract(pl);
+    rocco(pl);
+    run0().time = 2;
+    ped('rocco').hp = 0;
+    ped('rocco').state = 'dead';
+    run(3);
+    expect(pl.mission).toBe(null);
+    delete pl.story.cd.f;
+    pl.story.at.f.vars.vx = FINALE_AT.x + 1500;
+    go(pl, FINALE_AT);
+    act(pl, 'start', 'f');
+    run(30 * 60);
+    expect(pl.mission).toMatchObject({ step: 'vague', text: 'Rejoins Rocco, les vigiles arrivent' });
+    expect(car('vig0')).toBeUndefined();
+    go(pl, ped('rocco'));
+    run(2);
+    expect(car('vig0')).toBeTruthy();
+  });
+
+  it('mort à bord, on se réveille à l’hôpital et pas sur le bateau', () => {
+    const pl = player('Arsène');
+    plan(pl, 'pd', 'invite');
+    const b = boat();
+    board(pl, b);
+    pl.over = { type: 'dead', t: 1 };
+    run(3);
+    expect([pl.over, pl.boat, pl.low]).toEqual([null, null, false]);
+    expect(Math.abs(pl.y - b.y)).toBeGreaterThan(60);
+  });
+
+  it('un renfort qui n’en est pas à la finale ne garde pas le choix du contrat', () => {
+    const a = player('Arsène'),
+      b = world.addPlayer('Renfort');
+    go(b, { x: FINALE_AT.x + 20, y: FINALE_AT.y });
+    act(a, 'start', 'f');
+    run(1);
+    act(b, 'join', 'f');
+    run0().m.next('final');
+    run(1);
+    decide(a, 'vendre');
+    expect(a.story.flags.contrat).toBe('vendu');
+    expect(b.story.flags.contrat).toBeUndefined();
   });
 });

@@ -51,6 +51,9 @@ describe('campagne : progression', () => {
   it('place chaque personnage sur un trottoir, hors des obstacles', () => {
     for (const { id, at } of ALL) {
       expect(insideSolid(at.x, at.y), id).toBe(false);
+      const { trees, ptrees } = nearestBlock(at.x, at.y);
+      const tree = Math.min(...[...trees, ...ptrees].map(([x, y]) => Math.hypot(x - at.x, y - at.y)));
+      expect(tree, `${id} derrière un arbre`).toBeGreaterThan(30);
       if (id === 'rocco') continue; // cour du Louvre
       const b = nearestBlock(at.x, at.y),
         edge = Math.min(at.x - b.x0, b.x1 - at.x, at.y - b.y0, b.y1 - at.y);

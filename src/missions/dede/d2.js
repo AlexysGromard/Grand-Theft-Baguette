@@ -98,7 +98,13 @@ function lost(m) {
     m.fail('Dédé est à terre.');
     return true;
   }
-  if (m.vars.posed === 3 && !m.alive('mortier')) {
+  const left = m.vars.posed === 3 ? m.alive('mortier') : 3;
+  // retenu même après une reprise, où les mortiers sont rafistolés : la prime est pour qui n'en perd aucun
+  if (left < 3 && left > 0 && !m.vars.perdu) {
+    m.vars.perdu = true;
+    m.say('dede', 'MA GINETTE ! Le mortier de mon grand-père ! Il en reste. Garde-les, bon sang !');
+  }
+  if (!left) {
     m.news(
       "Pont d'Iéna : le feu d'artifice tombe à l'eau. Paris Village offre un spectacle de drones « artisanaux ».",
     );
@@ -207,9 +213,9 @@ const barrierGauge = () => ({
 const north = (dx) => ({ x: bridge.x + dx, y: NORTH - 90 });
 const quayAt = (i) => ({ x: QUAY.x - i * 30, y: QUAY.y });
 const detourAt = (i) => ({ x: QUAY.x - 150 - i * 30, y: QUAY.y });
-/** Un gorille de plus par équipier, là où la vague arrive. */
+/** Deux gorilles de plus par équipier, là où la vague arrive. */
 function extra(m, send) {
-  for (let i = 1; i < m.team.length; i++) send(i);
+  for (let i = 1; i <= 2 * (m.team.length - 1); i++) send(i);
 }
 
 function onFoot(m) {
@@ -444,6 +450,9 @@ function wave(n, label, spawn, next) {
       const w = m.vars.wave;
       if (w.wait > 0) return 'Ils arrivent ! Mets-toi à couvert et vise.';
       if (w.smashers.length) return 'Descends les casseurs avant que le barrage saute !';
+      if (n === 3 && m.vars.kevin === 'rallie') return 'Kevin est avec nous : finis ses anciens collègues.';
+      if (n === 3 && (m.vars.kevin === 'combat' || m.vars.kevin === 'battu'))
+        return 'Kevin a choisi Vasselin : protège les mortiers.';
       if (n === 3) return "Kevin arrive par le quai, à l'ouest. Ne le touche pas si tu veux lui parler.";
       return m.vars.barre
         ? "Le barrage tient : les autres font le tour par le quai, à l'ouest."
@@ -626,7 +635,7 @@ export default {
             if (m.get(`mortier${i}`)?.alive) bouquet(p, 1, 6);
           });
         if (v.show < 6 * 60) return;
-        const whole = m.alive('mortier') === 3,
+        const whole = m.alive('mortier') === 3 && !v.perdu,
           rallied = v.kevin === 'rallie';
         m.say('dede', methodLine(v, m.stats));
         m.win({

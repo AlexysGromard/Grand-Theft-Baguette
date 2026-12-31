@@ -4,43 +4,17 @@
 // La téléportation et les coups de pouce (bateau avancé, ennemis abattus d'un coup) prouvent l'enchaînement des
 // étapes et ce que chacun voit, pas que c'est jouable : distances, temps et dégâts se jugent à la main.
 import { withGame } from './harness.mjs';
+import { actor, bringBoat, calm, kill, near, stepOf, waitStep } from './helpers.mjs';
 
-const stepOf = async (g, i = 0) => (await g.serverState(i)).mission?.step;
-const waitStep = (g, step, i = 0, timeout = 20_000) =>
-  g.until(async () => (await stepOf(g, i)) === step, { label: `étape ${step}`, timeout });
-
-/** Ouvre la finale : une mission faite par histoire (les quatre ne sont pas sur cette branche). */
+/** Ouvre la finale : les quatre histoires finies. */
 const unlock = async ({ S, pl, load }) => {
   const { STORIES } = await load('src/missions/registry.js');
-  for (const s of STORIES) {
-    if (!s.missions.length) s.missions = [{ id: `x${s.id}`, title: 'x', steps: {} }];
-    pl.story.done[s.missions[0].id] = true;
-  }
+  for (const s of STORIES) if (s.id !== 'finale') for (const m of s.missions) pl.story.done[m.id] = true;
   Object.assign(pl.story.flags, { josiane: 'claque', gege: 'sauve', kevin: 'battu', toile: 'louvre' });
   pl.money = Math.max(pl.money, 1000);
   return !!S;
 };
 
-/** Le bateau de l'étape, amené au milieu de Paris ; renvoie où l'attendre sur le quai bas. */
-const bringBoat = async ({ S, load }, x) => {
-  const { BOATS } = await load('src/systems/boats.js'),
-    { PATH, fromWall } = await load('src/world/quais.js'),
-    run = S.runs[0],
-    b = BOATS[run.vars.boat];
-  b.x = x;
-  run.vars.s.track.left = Infinity;
-  if (run.vars.s.left0) run.vars.s.left0 = Infinity;
-  return { x: b.x, y: fromWall(b.dir > 0 ? 'S' : 'N', PATH.mid), low: true, by: b.y };
-};
-const actor = ({ S }, key) => {
-  const e = S.peds.find((p) => p.actor?.key === key && !p.remove) || S.cars.find((c) => c.actor?.key === key);
-  return e && { x: e.x, y: e.y };
-};
-const kill = ({ S, pl }, prefix) => {
-  for (const p of S.peds)
-    if (p.actor?.key.startsWith(prefix) && p.actor.role === 'foe' && p.hp > 0)
-      p.actor.hit(p, 999, 0, 0, 'player', 0, pl);
-};
 /** Les fourgons arrivent tout de suite près du meneur. */
 const vansHere = ({ S, pl }, prefix) => {
   S.cars
@@ -52,28 +26,6 @@ const vansHere = ({ S, pl }, prefix) => {
 };
 const deployed = ({ S }, prefix) =>
   S.cars.filter((c) => c.actor?.key.startsWith(prefix)).every((c) => !c.actor.troop);
-const calm = ({ S }) => {
-  for (const p of S.players) Object.assign(p, { hp: 100, wanted: 0 });
-};
-
-/** Téléportation à côté de p : une voiture garée ou un banc peut occuper la place, on essaie à côté. */
-async function near(g, i, p) {
-  for (const [dx, dy] of [
-    [0, 0],
-    [0, -50],
-    [0, 50],
-    [-60, -50],
-    [60, 50],
-    [0, -100],
-  ])
-    try {
-      return await g.teleport(i, { ...p, x: p.x + dx, y: p.y + dy });
-    } catch {
-      // place prise : la suivante
-    }
-  throw new Error(`aucune place libre près de ${Math.round(p.x)}, ${Math.round(p.y)}`);
-}
-
 async function finale(g) {
   const two = g.count > 1;
   await g.sim(unlock, 0);

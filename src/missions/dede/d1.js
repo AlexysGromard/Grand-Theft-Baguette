@@ -20,7 +20,7 @@ const DROP = { x: (champ.x0 + champ.x1) / 2, y: champ.y0 - HALF_ROAD + LANE };
 
 // part de la cargaison perdue par point de vie du camion : à environ 80 points de dégâts, tout saute
 const FRAGILE = 1.2;
-const CHECK_R = 190, // arrêté à cette distance du barrage, côté banlieue : contrôle
+const CHECK_R = 320, // arrêté à cette distance du barrage, côté banlieue : contrôle (un bouchon tient à l'écart)
   CHECK_TIME = 3 * 60;
 const NIGHT_RANGE = 130,
   DAY_RANGE = 220,
@@ -35,6 +35,9 @@ const GARDE = { name: 'Vigile de la mairie', emoji: '🔦', color: '#8a8f9a' };
 const isNight = () => S.clock >= 20 || S.clock < 6;
 const driverOf = (m, c) => m.team.find((pl) => pl.car === c) || null;
 const truck = (m) => m.get('camion');
+const truckTarget = (m) => ({ x: truck(m).x, y: truck(m).y, label: "Camion d'artifices" });
+/** Descendu, ou le camion volé par un autre : c'est lui qu'il faut retrouver, pas la livraison. */
+const manned = (m) => !truck(m) || !!driverOf(m, truck(m).car);
 const inParis = (c) =>
   !c.low && c.x > AXIS.x0 + WALL1 && c.x < AXIS.x1 - WALL1 && c.y > AXIS.y0 + WALL1 && c.y < AXIS.y1 - WALL1;
 const gauge = (m) => ({ label: 'Poudre', value: Math.max(0, m.vars.poudre / 100) });
@@ -256,13 +259,16 @@ function spawnChaser(m, c) {
 function arrive(m, c) {
   const v = m.vars,
     st = m.stats,
-    nice = v.poudre >= 80;
+    whole = v.poudre >= 80,
+    nice = whole && v.passage !== 'force';
   bouquet(DROP, 3);
   m.say(
     'dede',
     nice
       ? "Pas une rayure ! T'as des mains de pâtissier. Je peux pleurer, là ?"
-      : 'Il est tout cabossé... Comme moi. On est frères, lui et moi.',
+      : whole
+        ? "La poudre est entière. La porte d'Italie, beaucoup moins."
+        : 'Il est tout cabossé... Comme moi. On est frères, lui et moi.',
   );
   m.say('dede', methodLine(v, st));
   if (st.civHits > 0) m.say('dede', "Et le passant sur le capot, c'était compris dans la livraison ?");
@@ -355,7 +361,7 @@ export default {
         m.vars.alerte
           ? 'F - Monter dans le camion rouge, et fonce !'
           : 'F - Monter dans le camion rouge. En douce : reste hors des cônes de vue.',
-      target: (m) => ({ x: truck(m).x, y: truck(m).y, label: "Camion d'artifices" }),
+      target: truckTarget,
       gauge: suspicion,
       update(m) {
         if (!yard(m)) cargo(m);
@@ -363,12 +369,12 @@ export default {
     },
     barrage: {
       n: 3,
-      text: "Ramène-le à Paris par la porte d'Italie",
+      text: (m) => (manned(m) ? "Ramène-le à Paris par la porte d'Italie" : 'Remonte dans le camion'),
       hint: (m) =>
         m.vars.alerte
           ? 'Ils te cherchent : fonce dedans, ou prends les bretelles du périph.'
           : 'Arrête-toi au contrôle, fonce dedans, ou prends les bretelles du périph.',
-      target: () => ({ ...BARRAGE, label: "Porte d'Italie" }),
+      target: (m) => (manned(m) ? { ...BARRAGE, label: "Porte d'Italie" } : truckTarget(m)),
       gauge: (m) => (m.vars.inspect ? { label: 'Contrôle', value: m.vars.inspect / CHECK_TIME } : gauge(m)),
       enter(m) {
         const v = m.vars;
@@ -421,9 +427,9 @@ export default {
     },
     livrer: {
       n: 4,
-      text: 'Livre le camion à Dédé, au Champ-de-Mars',
+      text: (m) => (manned(m) ? 'Livre le camion à Dédé, au Champ-de-Mars' : 'Remonte dans le camion'),
       hint: 'Arrête-toi dans la rue devant le Champ-de-Mars. Ménage la poudre !',
-      target: () => ({ ...DROP, label: 'Dédé, Champ-de-Mars' }),
+      target: (m) => (manned(m) ? { ...DROP, label: 'Dédé, Champ-de-Mars' } : truckTarget(m)),
       gauge,
       enter(m) {
         m.vars.chaseT = 4 * 60;
